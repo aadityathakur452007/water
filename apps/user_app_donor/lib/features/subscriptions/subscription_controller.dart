@@ -252,6 +252,8 @@ class SubscriptionEntry {
     this.todayOrderId,
     this.todayOrderState,
     this.todayDeliveryOtp,
+    this.todayRiderName,
+    this.todayStopStatus,
   });
 
   final String id;
@@ -291,10 +293,12 @@ class SubscriptionEntry {
   /// Server warning that the prepaid balance no longer covers one delivery.
   final bool lowBalance;
 
-  /// Today's active delivery order id, state, and 4-digit OTP (if generated for today).
+  /// Today's active delivery order id, state, 4-digit OTP, and rider (if generated for today).
   final String? todayOrderId;
   final String? todayOrderState;
   final String? todayDeliveryOtp;
+  final String? todayRiderName;
+  final String? todayStopStatus;
 
   bool get isPrepaid => billingMode == 'monthly_prepaid';
 
@@ -347,6 +351,8 @@ class SubscriptionEntry {
       todayOrderId: j['today_order'] is Map ? optional(j['today_order']['order_id']) : null,
       todayOrderState: j['today_order'] is Map ? optional(j['today_order']['state']) : null,
       todayDeliveryOtp: j['today_order'] is Map ? optional(j['today_order']['delivery_otp']) : null,
+      todayRiderName: j['today_order'] is Map ? optional(j['today_order']['rider_name']) : null,
+      todayStopStatus: j['today_order'] is Map ? optional(j['today_order']['stop_status']) : null,
     );
   }
 }

@@ -129,18 +129,28 @@ class VendorRoutesMixin:
     # token match); NULL/unzoned pincodes match nothing, so unzoned orders
     # stay admin-queue-only (contract §9.1). Proves no cross-vendor read.
     async def placed_pool(self, vendor_id: str, limit: int = 50) -> dict:
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+
+        user_cols = await table_cols(self._conn, "users")
+        has_assigned = "assigned_vendor_id" in user_cols
+        assigned_clause = "u.assigned_vendor_id = ? OR " if has_assigned else ""
+        params: tuple = (vendor_id, vendor_id, max(1, min(int(limit), 50))) if has_assigned else (vendor_id, max(1, min(int(limit), 50)))
         rows = (await self._conn.execute(
-            "SELECT o.id AS order_id, o.user_id AS customer_id, o.n, o.total,"
-            " o.deposit_due, o.payment_mode, o.payment_status, o.window_start,"
+            "SELECT o.id AS order_id, o.user_id AS customer_id, u.name AS customer_name,"
+            " o.n, o.total, o.deposit_due, o.payment_mode, o.payment_status, o.window_start,"
             " a.label AS address_label, a.formatted AS address_text, a.pincode"
-            " FROM orders o LEFT JOIN addresses a ON a.id = o.address_id"
+            " FROM orders o"
+            " LEFT JOIN addresses a ON a.id = o.address_id"
+            " LEFT JOIN users u ON u.id = o.user_id"
             " WHERE o.state = 'placed' AND o.id NOT IN"
             " (SELECT order_id FROM stops WHERE order_id IS NOT NULL)"
-            " AND EXISTS (SELECT 1 FROM zones z JOIN vendor_zones vz"
-            " ON vz.zone_id = z.id AND vz.vendor_id = ?"
-            " WHERE instr(',' || z.pincodes || ',', ',' || a.pincode || ',') > 0)"
+            f" AND ({assigned_clause}EXISTS ("
+            "   SELECT 1 FROM zones z JOIN vendor_zones vz"
+            "   ON vz.zone_id = z.id AND vz.vendor_id = ?"
+            "   WHERE instr(',' || z.pincodes || ',', ',' || a.pincode || ',') > 0"
+            " ))"
             " ORDER BY o.created_at DESC LIMIT ?",
-            (vendor_id, max(1, min(int(limit), 50))),
+            params,
         )).fetchall()
         return {"data": [dict(r) for r in rows]}
 

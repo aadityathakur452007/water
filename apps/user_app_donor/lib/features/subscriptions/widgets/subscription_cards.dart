@@ -121,8 +121,7 @@ class _StaleBanner extends StatelessWidget {
   );
 }
 
-/// Dues are server-owned (`GET /billing/dues`); paying creates one idempotent
-/// `POST /payments/dues-intent` and opens the returned UPI deep link.
+/// COD-first dues summary: shows pending cash bill collected by rider at doorstep.
 class _DuesStrip extends StatelessWidget {
   const _DuesStrip({
     required this.duesPaise,
@@ -138,7 +137,7 @@ class _DuesStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
       color: ShodashaTheme.tealTint,
       border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.25)),
@@ -147,21 +146,20 @@ class _DuesStrip extends StatelessWidget {
     child: Row(
       children: [
         const Icon(
-          Icons.account_balance_wallet_outlined,
+          Icons.receipt_long_outlined,
           size: 20,
           color: ShodashaTheme.teal,
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                subStrings['duesTitle']!,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.4,
+              const Text(
+                'Pending water bill',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
                   color: ShodashaTheme.tealDeep,
                 ),
               ),
@@ -169,40 +167,33 @@ class _DuesStrip extends StatelessWidget {
               Text(
                 rupeesLabel(duesPaise),
                 style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
                   color: ShodashaTheme.ink,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Pay cash to your delivery partner on the next visit.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ShodashaTheme.muted,
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            AppButton(
-              label: subStrings['payDues']!,
-              kind: AppButtonKind.money,
-              expand: false,
-              height: ShodashaTheme.minTarget,
-              onPressed: busy ? null : onPay,
+        if (onOpenWallet != null) ...[
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: busy ? null : onOpenWallet,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: ShodashaTheme.tealDeep,
+              side: const BorderSide(color: ShodashaTheme.teal),
             ),
-            if (onOpenWallet != null)
-              TextButton(
-                onPressed: onOpenWallet,
-                style: TextButton.styleFrom(
-                  foregroundColor: ShodashaTheme.blue,
-                ),
-                child: Text(
-                  subStrings['wallet']!,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-          ],
-        ),
+            child: Text(subStrings['wallet']!),
+          ),
+        ],
       ],
     ),
   );
@@ -238,8 +229,8 @@ class _EmptyState extends StatelessWidget {
           subStrings['emptyTitle']!,
           style: const TextStyle(
             fontSize: 20,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.4,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
             color: ShodashaTheme.ink,
           ),
         ),
@@ -289,10 +280,12 @@ class _PlanCard extends StatelessWidget {
   String get _billingLabel => switch (sub.billingMode) {
     'monthly_prepaid' => subStrings['billingPrepaid']!,
     'monthly_postpaid' => subStrings['billingPostpaid']!,
+    'weekly_postpaid' => subStrings['billWeekly'] ?? 'Weekly bill (COD)',
+    'daily_bill' => subStrings['billDaily'] ?? 'Daily bill (COD)',
     _ => subStrings['billingPerDelivery']!,
   };
 
-  String get _paymentLabel => sub.paymentMethod == 'upi'
+  String get _paymentLabel => sub.paymentMethod == 'upi' && sub.isPrepaid
       ? subStrings['paymentUpi']!
       : subStrings['paymentCod']!;
 
@@ -321,8 +314,7 @@ class _PlanCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
+                    fontWeight: FontWeight.w600,
                     color: ShodashaTheme.ink,
                   ),
                 ),
@@ -372,7 +364,7 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 10),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: ShodashaTheme.tealTint,
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
@@ -387,49 +379,80 @@ class _PlanCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       const Expanded(
                         child: Text(
-                          "TODAY'S DELIVERY OTP",
+                          "Today's delivery OTP",
                           style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
                             color: ShodashaTheme.tealDeep,
-                            letterSpacing: 0.5,
                           ),
                         ),
                       ),
                       if (sub.todayOrderState != null)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
                             color: ShodashaTheme.surface,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
-                            sub.todayOrderState!.toUpperCase(),
+                            sub.todayOrderState![0].toUpperCase() +
+                                sub.todayOrderState!.substring(1),
                             style: const TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
                               color: ShodashaTheme.teal,
                             ),
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    sub.todayDeliveryOtp!,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                      color: ShodashaTheme.tealDeep,
-                      letterSpacing: 4,
-                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Text(
+                        sub.todayDeliveryOtp!,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: ShodashaTheme.tealDeep,
+                          letterSpacing: 4,
+                        ),
+                      ),
+                      if (sub.todayRiderName != null &&
+                          sub.todayRiderName!.isNotEmpty) ...[
+                        const Spacer(),
+                        Icon(
+                          Icons.delivery_dining_outlined,
+                          size: 16,
+                          color: ShodashaTheme.tealDeep,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          sub.todayRiderName!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: ShodashaTheme.tealDeep,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   const Text(
-                    'Share this 4-digit OTP with the delivery partner at your doorstep.',
-                    style: TextStyle(fontSize: 11, color: ShodashaTheme.ink),
+                    'Share this 4-digit code with your delivery partner at your doorstep.',
+                    style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
                   ),
                 ],
+              ),
+            ),
+          ] else if (sub.lifecycle == SubscriptionLifecycle.active) ...[
+            const SizedBox(height: 8),
+            const Text(
+              "Today's delivery OTP appears here once your morning order is scheduled.",
+              style: TextStyle(
+                fontSize: 12,
+                color: ShodashaTheme.muted,
               ),
             ),
           ],

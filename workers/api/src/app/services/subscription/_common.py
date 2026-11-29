@@ -72,8 +72,6 @@ def _advance(day: _dt.date, schedule: str, recurrence: str) -> _dt.date:
     if step < 1:
         step = 1
     nxt = day + _dt.timedelta(days=step)
-    while nxt.weekday() == 6:  # scheduler never generates Sundays (8-8 Sun-closed)
-        nxt += _dt.timedelta(days=1)
     return nxt
 
 

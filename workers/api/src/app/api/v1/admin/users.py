@@ -203,26 +203,39 @@ async def admin_assign_user_vendor(
             {"assigned_vendor_id": before_vendor},
             {"assigned_vendor_id": vendor_id},
         )
+        routed_orders: list[str] = []
+        routing_warnings: list[dict] = []
         if vendor_id:
-            try:
-                from app.services.dispatch_service import auto_assign_trusted_vendor
-                placed_orders = (await conn.execute(
-                    "SELECT id FROM orders WHERE user_id = ? AND state IN ('placed', 'accepted', 'picked', 'packed')",
-                    (user_id,),
-                )).fetchall()
-                for p_order in placed_orders:
-                    try:
-                        await auto_assign_trusted_vendor(conn, p_order["id"], user_id)
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+            from app.services.dispatch_service import assign_order
+
+            unrouted = (await conn.execute(
+                "SELECT id, state FROM orders WHERE user_id = ? AND ("
+                "  state IN ('placed', 'accepted', 'picked', 'packed')"
+                "  OR (state = 'assigned' AND NOT EXISTS ("
+                "    SELECT 1 FROM stops s WHERE s.order_id = orders.id AND s.status IN ('pending', 'done')"
+                "  ))"
+                ")",
+                (user_id,),
+            )).fetchall()
+            actor = {"id": user["id"], "role": "admin"}
+            for p_order in unrouted:
+                oid = str(p_order["id"])
+                try:
+                    if str(p_order["state"]) == "assigned":
+                        await conn.execute("UPDATE orders SET state = 'packed' WHERE id = ?", (oid,))
+                        conn.commit()
+                    await assign_order(conn, oid, vendor_id, actor)
+                    routed_orders.append(oid)
+                except Exception as exc:
+                    routing_warnings.append({"order_id": oid, "reason": str(exc)})
         conn.commit()
 
     return {
         "user_id": user_id,
         "assigned_vendor_id": vendor_id,
         "assigned_vendor_name": vendor_name,
+        "routed_orders": routed_orders,
+        "routing_warnings": routing_warnings,
         "success": True,
     }
 

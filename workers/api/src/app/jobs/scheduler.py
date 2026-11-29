@@ -123,8 +123,9 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
                 q = pricing.compute_quote(items, 0, _rates(), address_id=d["address_id"],
                                           window_start=window_start, rate_version=pricing.RATE_VERSION,
                                           deposit_already_paid_paise=dep_paid)
-                payment_mode = "upi" if billing_mode in ("monthly_prepaid", "monthly_postpaid") \
-                    else (d.get("payment_method") if d.get("payment_method") in ("upi", "cod") else "cod")
+                # COD-only ecosystem: monthly_postpaid settles in cash at doorstep;
+                # only explicit monthly_prepaid uses prepaid/upi wallet credit.
+                payment_mode = "upi" if billing_mode == "monthly_prepaid" else "cod"
                 payload = {
                     "items": items, "e": 0, "address_id": d["address_id"], "window_start": window_start,
                     "quote_hash": q["quote_hash"], "quote_total": q["total"],

@@ -562,6 +562,9 @@ class AuthController extends ChangeNotifier {
       return true;
     } catch (_) {
       if (gen != _restoreGeneration) return false;
+      // Never dump a signed-in user to login on a transient timeout if we
+      // already have a session in memory.
+      if (_session != null) return false;
       _restoreGeneration++;
       _session = null;
       _status = AuthStatus.idle;
@@ -579,31 +582,29 @@ class AuthController extends ChangeNotifier {
     if (gen != _restoreGeneration) return;
     final role = await _store.readRole();
     if (gen != _restoreGeneration) return;
-    if (access == null || refresh == null || expiryIso == null) {
+    if (access == null || refresh == null || refresh.isEmpty || expiryIso == null) {
       _status = AuthStatus.idle;
       _notify();
       return;
     }
     final expiresAt = DateTime.tryParse(expiryIso);
-    if (expiresAt == null || DateTime.now().isAfter(expiresAt)) {
-      // Access expired but refresh exists: try one rotation before forcing
-      // login. The local session is not cleared until the refresh fails.
-      final recovered = await recoverSession();
-      if (gen != _restoreGeneration) return;
-      if (recovered) return;
-      // recoverSession already set the idle state + expiry notice.
-      return;
-    }
     _session = AuthSession(
       accessToken: access,
       refreshToken: refresh,
-      expiresAt: expiresAt,
+      expiresAt: expiresAt ?? DateTime.now(),
       role: role ?? 'user',
     );
     _rateLimitStrikes = 0;
     _rateLimitUntil = null;
     _status = AuthStatus.authenticated;
     _notify();
+
+    // Access token expired (30m TTL): try refreshing now so cold restore
+    // rotates the token when online, while keeping the session alive if offline
+    // or timed out.
+    if (expiresAt == null || DateTime.now().isAfter(expiresAt)) {
+      await recoverSession();
+    }
   }
 
   /// Clears a surfaced error (e.g. user edits a field again).

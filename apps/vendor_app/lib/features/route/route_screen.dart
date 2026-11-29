@@ -264,10 +264,34 @@ class _RouteScreenState extends State<RouteScreen> {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 20),
-                OutlinedButton.icon(
-                  onPressed: () => c.load(),
-                  icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: Text(vtr('रिफ्रेश करें', 'Refresh')),
+                if (c.placed.isNotEmpty) ...[
+                  AppButton(
+                    label: vtr(
+                      'नए ऑर्डर (${c.placed.length}) — स्वीकार करें',
+                      'New orders (${c.placed.length}) — accept now',
+                    ),
+                    kind: AppButtonKind.primary,
+                    icon: Icons.download_outlined,
+                    onPressed: () => _pullPlaced(c),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => c.load(),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(vtr('रिफ्रेश करें', 'Refresh')),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _pullPlaced(c),
+                      icon: const Icon(Icons.inbox_outlined, size: 18),
+                      label: Text(vtr('नए ऑर्डर देखें', 'Check new orders')),
+                    ),
+                  ],
                 ),
               ],
             ),

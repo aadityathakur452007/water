@@ -12,6 +12,12 @@
 
 ## Overview
 
+- Customer Session Persistence, Pre-Assignment Vendor Routing & Subscription OTP/COD UI Overhaul (2026-11-29, ADR-232):
+  1. `apps/user_app_donor/lib/features/auth/auth_controller.dart`: `restoreSession()` / `_restoreSession()` hydrate `AuthStatus.authenticated` immediately when a refresh token is stored and call `recoverSession()` without wiping the session on timeout or transient network failures.
+  2. `workers/api/src/app/api/v1/admin/users.py:admin_assign_user_vendor()` + `VendorService.placed_pool()` + `apps/vendor_app/lib/features/route/route_screen.dart`: assigning a vendor routes all unfulfilled/orphan orders via `assign_order()` and returns `routed_orders`/`routing_warnings`; `placed_pool()` surfaces `assigned_vendor_id` orders; `RouteScreen` empty state exposes `Check new orders`.
+  3. `workers/api/src/app/services/subscription_service.py:list()/get_owned()` + `schedule.py` + `scheduler.py`: matches `idempotency_key LIKE '%sub:%'` in IST (`ist_today_iso()`), joins `stops`/`users` for `rider_name`, enables Sunday delivery, and sets `payment_mode = 'cod'` for `monthly_postpaid`.
+  4. `apps/user_app_donor/lib/features/subscriptions/{subscription_controller,widgets/subscription_cards}.dart`: surfaces `todayRiderName`, all 4 COD billing labels, clean `Today's delivery OTP` card, and COD-honest `_DuesStrip`.
+
 - COD-Only Checkout, Hold-Block Removal, Rider Cash/Empty-Jar Fixes & D1 Cleanup (2026-11-28, ADR-231):
   1. `order_service.py:create()` & `booking_controller.dart`: removed `HOLD_BLOCK_LIMIT` hard block (`holdBlocked => false`); `donor_wallet_screen.dart` surfaces `Request empty jar pickup` → `ReturnSheet(requireUpi: false)` when `heldJars > 0`.
   2. `booking_sheet.dart` & `plan_builder_sheet.dart`: hid `UPI (Upcoming in future)` chip, updated CTA to `Place Order · ₹X`, and hid `_damageAgreementCard` (`SizedBox.shrink()`) once `shodasha.damage_agreement_v1` is saved.

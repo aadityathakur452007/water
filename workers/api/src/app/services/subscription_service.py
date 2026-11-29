@@ -186,23 +186,35 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         subs = [self._decorate_sub(_row(r)) for r in rows]
         if not subs:
             return []
-        today_str = _now().date().isoformat()
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+
+        today_str = ist_today_iso()
         try:
             orders = (await self._conn.execute(
-                "SELECT id, state, delivery_otp, window_start, idempotency_key FROM orders"
-                " WHERE user_id = ? AND state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
-                " AND idempotency_key LIKE 'sub:%'",
+                "SELECT o.id, o.state, o.delivery_otp, o.window_start, o.idempotency_key,"
+                " o.payment_status, o.total, s.status AS stop_status, ru.name AS rider_name"
+                " FROM orders o"
+                " LEFT JOIN stops s ON s.order_id = o.id"
+                " LEFT JOIN users ru ON ru.id = s.rider_id"
+                " WHERE o.user_id = ? AND o.state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
+                " AND o.idempotency_key LIKE '%sub:%'",
                 (user_id,),
             )).fetchall()
             today_orders = {}
             for o in orders:
-                parts = (o["idempotency_key"] or "").split(":")
-                if len(parts) >= 3 and parts[2] == today_str:
-                    today_orders[parts[1]] = {
+                key = o["idempotency_key"] or ""
+                sub_part = key.split("sub:", 1)[1] if "sub:" in key else ""
+                parts = sub_part.split(":")
+                if len(parts) >= 2 and parts[1] == today_str:
+                    today_orders[parts[0]] = {
                         "order_id": o["id"],
                         "state": o["state"],
                         "delivery_otp": o["delivery_otp"],
                         "window_start": o["window_start"],
+                        "payment_status": o["payment_status"],
+                        "total": o["total"],
+                        "stop_status": o["stop_status"],
+                        "rider_name": o["rider_name"],
                     }
             for s in subs:
                 if s.get("id") in today_orders:
@@ -219,13 +231,19 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         if row is None:
             return None
         sub = self._decorate_sub(_row(row))
-        today_str = _now().date().isoformat()
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+
+        today_str = ist_today_iso()
         try:
             o = (await self._conn.execute(
-                "SELECT id, state, delivery_otp, window_start FROM orders"
-                " WHERE user_id = ? AND state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
-                " AND idempotency_key = ?",
-                (user_id, f"sub:{sub_id}:{today_str}"),
+                "SELECT o.id, o.state, o.delivery_otp, o.window_start, o.payment_status, o.total,"
+                " s.status AS stop_status, ru.name AS rider_name"
+                " FROM orders o"
+                " LEFT JOIN stops s ON s.order_id = o.id"
+                " LEFT JOIN users ru ON ru.id = s.rider_id"
+                " WHERE o.user_id = ? AND o.state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
+                " AND (o.idempotency_key = ? OR o.idempotency_key = ?)",
+                (user_id, f"POST /v1/orders:sub:{sub_id}:{today_str}", f"sub:{sub_id}:{today_str}"),
             )).fetchone()
             if o is not None:
                 sub["today_order"] = {
@@ -233,6 +251,10 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                     "state": o["state"],
                     "delivery_otp": o["delivery_otp"],
                     "window_start": o["window_start"],
+                    "payment_status": o["payment_status"],
+                    "total": o["total"],
+                    "stop_status": o["stop_status"],
+                    "rider_name": o["rider_name"],
                 }
         except Exception:
             pass

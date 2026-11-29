@@ -4,6 +4,21 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**CUSTOMER SESSION PERSISTENCE, PRE-ASSIGNMENT VENDOR ROUTING & SUBSCRIPTION OTP/COD UI OVERHAUL (2026-11-29, ADR-232):** on `main`
+- **1. Zero-Unexpected-Logout Auth (`apps/user_app_donor/lib/features/auth/auth_controller.dart`):**
+  - Updated `restoreSession()` and `_restoreSession()` to boot directly into `AuthStatus.authenticated` whenever a valid `refresh_token` exists in `SecureSessionStore`, refreshing expired 30m access tokens without dumping the customer to Login on cold-start timeouts or offline/flaky networks (wiping only on explicit `401`/`403` refresh rejection).
+- **2. Pre-Assignment Vendor Routing & Placed Pool Visibility (`workers/api`, `apps/vendor_app`):**
+  - Updated `admin_assign_user_vendor` (`workers/api/src/app/api/v1/admin/users.py`) to route all unfulfilled orders (`placed`, `accepted`, `picked`, `packed`, plus orphan `assigned` orders lacking a `stops` row) via `assign_order()` and return `routed_orders` + `routing_warnings`.
+  - Updated `VendorService.placed_pool()` (`workers/api/src/app/services/vendor/routes.py`) to include `placed` orders for customers bound to `assigned_vendor_id` (even before zone mapping) when `assigned_vendor_id` exists on `users`.
+  - Added `New orders (N)` / `Check new orders` `Wrap` actions to `RouteScreen` (`apps/vendor_app/lib/features/route/route_screen.dart`) empty state.
+  - Repaired Aaditya Thakur's orphaned order (`3459935bfb3642979c3cd9cf46fa729c`) in remote D1 `shodasha` (`state = 'placed'`).
+- **3. Subscription Daily OTP, Sunday Delivery & COD UI Rebuild (`workers/api`, `apps/user_app_donor`):**
+  - Fixed `SubscriptionService.list()` and `get_owned()` (`workers/api/src/app/services/subscription_service.py`) to match `idempotency_key LIKE '%sub:%'` (`POST /v1/orders:sub:<id>:<date>`), use `ist_today_iso()`, and return `rider_name`, `stop_status`, and `payment_status` on `today_order`.
+  - Enabled 7-day Indian household deliveries (including Sundays) in `subscription/_common.py` and `subscription/schedule.py`, and fixed `scheduler.py` so `monthly_postpaid` creates `payment_mode = 'cod'` orders.
+  - Rebuilt `subscription_cards.dart` and `subscription_controller.dart` (`apps/user_app_donor`) removing `w800`/`w900` weights, uppercase tracked labels, and broken UPI dues/top-up prompts in favor of COD doorstep billing labels, `Today's delivery OTP` with rider name & status pill, and `Pending water bill` COD strip.
+
+## Previous Phases
+
 **COD-ONLY CHECKOUT, HOLD-BLOCK REMOVAL, RIDER CASH/EMPTY-JAR FIXES & D1 CLEANUP (2026-11-28, ADR-231):** on `main`
 - **1. COD-Only & One-Time ₹650 Terms (`apps/user_app_donor`, `workers/api`):**
   - Hid `UPI (Upcoming in future)` chip in `booking_sheet.dart` and `plan_builder_sheet.dart`; updated checkout CTA to `Place Order · ₹X` (`Place COD Order`).

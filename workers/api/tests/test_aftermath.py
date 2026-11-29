@@ -165,7 +165,7 @@ async def test_process_due_generates_and_autoresumes_idempotently():
     c = _conn()
     svc = SubscriptionService(AsyncSqliteConn(c))
     due = await _sub(c, next_run="2026-09-29")
-    paused = await _sub(c, next_run="2026-09-20")
+    paused = await _sub(c, next_run="2026-10-01")
     await svc.pause("u1", paused["id"], "2026-09-20", "2026-09-25")  # hold_to < today
     held = await _sub(c, next_run="2026-09-29")
     await svc.pause("u1", held["id"], "2026-09-29", "2026-10-05")  # still held

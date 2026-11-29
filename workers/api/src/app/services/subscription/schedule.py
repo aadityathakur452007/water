@@ -170,7 +170,7 @@ class SubScheduleMixin:
                 )).fetchall()
                 for s in due:
                     d = _dt.date.fromisoformat(s["next_run"])
-                    if d.weekday() == 6 or await self._skipped(s["id"], d.isoformat()):
+                    if await self._skipped(s["id"], d.isoformat()):
                         await self._advance_past(s, _dt.date.fromisoformat(tday))
                         continue
                     billing = str(s.get("billing_mode") or "per_delivery")
@@ -238,12 +238,9 @@ class SubScheduleMixin:
         nxt = _advance(_dt.date.fromisoformat(str(expected_next_run)),
                        sub["schedule_type"], sub["recurrence"])
         guard = 0
-        while (nxt <= _dt.date.fromisoformat(tday) or nxt.weekday() == 6) and guard < 370:
+        while nxt <= _dt.date.fromisoformat(tday) and guard < 370:
             guard += 1
-            if nxt.weekday() == 6:
-                nxt += _dt.timedelta(days=1)
-            else:
-                nxt = _advance(nxt, sub["schedule_type"], sub["recurrence"])
+            nxt = _advance(nxt, sub["schedule_type"], sub["recurrence"])
         with WRITE_LOCK:
             cur = await self._conn.execute(
                 "UPDATE subscriptions SET next_run = ?, due_attempts = 0,"
@@ -279,12 +276,9 @@ class SubScheduleMixin:
         nxt = _advance(_dt.date.fromisoformat(sub["next_run"]),
                        sub["schedule_type"], sub["recurrence"])
         guard = 0
-        while (nxt <= today or nxt.weekday() == 6) and guard < 370:
+        while nxt <= today and guard < 370:
             guard += 1
-            if nxt.weekday() == 6:
-                nxt += _dt.timedelta(days=1)
-            else:
-                nxt = _advance(nxt, sub["schedule_type"], sub["recurrence"])
+            nxt = _advance(nxt, sub["schedule_type"], sub["recurrence"])
         await self._conn.execute(
             "UPDATE subscriptions SET next_run = ? WHERE id = ? AND next_run = ?",
             (nxt.isoformat(), sub["id"], sub["next_run"]),
@@ -306,6 +300,4 @@ class SubScheduleMixin:
 
     def _default_next_run(self) -> str:
         nxt = _now().date() + _dt.timedelta(days=1)
-        while nxt.weekday() == 6:
-            nxt += _dt.timedelta(days=1)
         return nxt.isoformat()
