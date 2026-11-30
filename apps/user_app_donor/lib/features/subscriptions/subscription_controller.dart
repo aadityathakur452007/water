@@ -210,7 +210,7 @@ String addressLabelOf(Map<String, dynamic> a) {
 
 enum SubStatus { initial, loading, loaded, error }
 
-/// Explicit Customer Subscription Lifecycle (Phase 2 State Machine Hardening).
+/// Explicit Customer Subscription Lifecycle (Monthly COD only: active, paused, canceled).
 enum SubscriptionLifecycle {
   /// Plan is cancelled (highest precedence: canceled_at != null || status == 'canceled')
   canceled,
@@ -218,13 +218,7 @@ enum SubscriptionLifecycle {
   /// Plan is on hold / paused (hold_from/to set or status == 'paused')
   paused,
 
-  /// Monthly prepaid plan whose initial topup is pending
-  awaitingPayment,
-
-  /// Prepaid plan with credit balance insufficient for next delivery
-  lowBalance,
-
-  /// Normal active daily delivery plan
+  /// Normal active delivery plan
   active,
 }
 
@@ -300,19 +294,14 @@ class SubscriptionEntry {
   final String? todayRiderName;
   final String? todayStopStatus;
 
-  bool get isPrepaid => billingMode == 'monthly_prepaid';
+  bool get isPrepaid => false;
 
-  /// Prepaid plan whose top-up has not been confirmed yet — never call this
-  /// active: no delivery will run until the server flips billing_status.
-  bool get awaitingPayment =>
-      !canceled && isPrepaid && billingStatus == 'pending_payment';
+  bool get awaitingPayment => false;
 
-  /// Deterministic lifecycle state per Phase 2 state machine rules.
+  /// Deterministic lifecycle state (active / paused / canceled).
   SubscriptionLifecycle get lifecycle {
     if (canceled) return SubscriptionLifecycle.canceled;
     if (paused) return SubscriptionLifecycle.paused;
-    if (awaitingPayment) return SubscriptionLifecycle.awaitingPayment;
-    if (lowBalance) return SubscriptionLifecycle.lowBalance;
     return SubscriptionLifecycle.active;
   }
 
@@ -343,11 +332,11 @@ class SubscriptionEntry {
       nextRun: optional(j['next_run']),
       dueTodayPaise: (j['due_today_paise'] as num?)?.toInt(),
       monthlyEstimatePaise: (j['monthly_estimate_paise'] as num?)?.toInt(),
-      billingMode: (j['billing_mode'] ?? 'per_delivery').toString(),
-      paymentMethod: (j['payment_method'] ?? 'cod').toString(),
-      billingStatus: (j['billing_status'] ?? 'active').toString(),
-      creditBalancePaise: (j['credit_balance_paise'] as num?)?.toInt() ?? 0,
-      lowBalance: j['low_balance'] == true,
+      billingMode: 'monthly_postpaid',
+      paymentMethod: 'cod',
+      billingStatus: canceled ? 'canceled' : 'active',
+      creditBalancePaise: 0,
+      lowBalance: false,
       todayOrderId: j['today_order'] is Map ? optional(j['today_order']['order_id']) : null,
       todayOrderState: j['today_order'] is Map ? optional(j['today_order']['state']) : null,
       todayDeliveryOtp: j['today_order'] is Map ? optional(j['today_order']['delivery_otp']) : null,

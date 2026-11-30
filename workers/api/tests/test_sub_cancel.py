@@ -54,21 +54,23 @@ async def test_per_delivery_cancel_refunds_nothing_and_returns_bottles():
     svc = SubscriptionService(conn)
     sub = await svc.create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "upi", "sku_mix": "refill",
+        "payment_method": "cod", "sku_mix": "refill",
+        "billing_mode": "monthly_postpaid",
     })
-    res = await svc.cancel("u1", sub["id"], reason="Relocating", upi_id="user@oksbi")
+    res = await svc.cancel("u1", sub["id"], reason="Relocating", upi_id="")
 
     assert res["status"] == "canceled"
     assert res["is_prepaid"] is False
     assert res["unused_water_refund_paise"] == 0
-    assert res["refund"] is None  # no money was ever collected
+    assert res["refund"] is None
+    assert res["total_dues_paise"] == 0
     assert res["jars_to_return"] == 1
     assert res["deposit_refund_expected_paise"] == 15000
     assert res["return_id"] is not None
 
     ret_row = (await conn.execute("SELECT * FROM returns WHERE id = ?",
                                   (res["return_id"],))).fetchone()
-    assert ret_row is not None and ret_row["upi_id"] == "user@oksbi"
+    assert ret_row is not None
     assert ret_row["status"] == "requested"
 
     with pytest.raises(SubValidationError):
@@ -81,32 +83,28 @@ async def test_per_delivery_cancel_refunds_nothing_and_returns_bottles():
 
 
 @pytest.mark.asyncio
-async def test_prepaid_cancel_refunds_real_remaining_credit():
+async def test_monthly_cod_cancel_rejects_non_monthly_and_tracks_dues():
     raw = _conn()
     conn = AsyncSqliteConn(raw)
     raw.execute("INSERT INTO addresses(id, user_id) VALUES ('a1', 'u1')")
     raw.commit()
 
     svc = SubscriptionService(conn)
+    for bad_mode in ("per_delivery", "daily_bill", "weekly_postpaid", "monthly_prepaid"):
+        with pytest.raises(SubValidationError):
+            await svc.create("u1", {
+                "address_id": "a1", "qty": 1, "schedule_type": "daily",
+                "payment_method": "cod", "billing_mode": bad_mode,
+            })
+
     sub = await svc.create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "upi", "billing_mode": "monthly_prepaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
-    assert sub["billing_status"] == "pending_payment"
-    await _seed_credit(conn, sub["id"], "u1", 84000, "2026-10-01T00:00:00+00:00")
-
+    assert sub["billing_status"] == "active"
     res = await svc.cancel("u1", sub["id"], reason="Moving away")
-
-    assert res["is_prepaid"] is True
-    assert res["unused_water_refund_paise"] == 84000
-    assert res["refund"]["amount"] == 84000
-    refund = (await conn.execute("SELECT * FROM refunds WHERE id=?",
-                                 (res["refund"]["id"],))).fetchone()
-    assert refund["subscription_id"] == sub["id"]
-    assert refund["order_id"] is None and refund["status"] == "pending"
-    row = (await conn.execute("SELECT billing_status, credit_balance_paise FROM subscriptions"
-                              " WHERE id=?", (sub["id"],))).fetchone()
-    assert row["billing_status"] == "canceled" and row["credit_balance_paise"] == 0
+    assert res["status"] == "canceled"
+    assert res["total_dues_paise"] == 0
 
 
 @pytest.mark.asyncio
@@ -120,10 +118,10 @@ async def test_cancel_never_writes_off_ledger_dues():
     svc = SubscriptionService(conn)
     sub = await svc.create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "upi", "billing_mode": "monthly_prepaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
-    await _seed_credit(conn, sub["id"], "u1", 84000, "2026-10-01T00:00:00+00:00")
 
-    await svc.cancel("u1", sub["id"], reason="Stop")
+    res = await svc.cancel("u1", sub["id"], reason="Stop")
     led = await LedgerRepo(conn).get("u1")
     assert led["dues"] == 5600  # cancellation never forgave real debt
+    assert res["total_dues_paise"] == 5600

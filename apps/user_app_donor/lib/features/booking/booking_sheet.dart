@@ -11,6 +11,8 @@
 //
 // Holds contract tunables: COD cap Rs 2,000, hold-block 3, quote TTL 15m.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +22,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../core/utils/date_utils.dart';
+import '../../shared/audio/confirm_sound.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_icon_button.dart';
 import '../addresses/address_screen.dart';
@@ -458,6 +461,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       if (!mounted) return;
       _placed = result;
       if (result.isSubscription || c.paymentMode == PaymentMode.cod) {
+        unawaited(ConfirmSound.play());
         c.resetBookingSession();
         widget.onDone(result);
         return;

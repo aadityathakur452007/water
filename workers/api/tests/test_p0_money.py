@@ -169,96 +169,20 @@ async def test_cancel_with_zero_payments_has_no_refund_and_keeps_dues():
     assert (await LedgerRepo(AsyncSqliteConn(raw)).get("u1"))["dues"] == o["total"]
 
 
-async def test_monthly_prepaid_charge_credit_consume_and_refund(rzp):
-    raw = _conn()
-    conn = AsyncSqliteConn(raw)
-    s = _svc(raw)
-    subs = SubscriptionService(conn)
-    sub = await subs.create("u1", {
-        "address_id": "a1", "qty": 1, "schedule_type": "daily", "next_run": DAY,
-        "payment_method": "upi", "billing_mode": "monthly_prepaid",
-    })
-    assert sub["billing_status"] == "pending_payment"
-
-    topup = await s.subscription_intent("u1", sub["id"], "topup-1")
-    amount = int(topup["charge"]["amount"])
-    assert amount == int(sub["due_today_paise"]) * 30
-    body, sig = signed_event(topup["provider_ref"], amount,
-                             order_id=f"sub:{sub['id']}")
-    paid = await s.webhook_ingest(body, sig)
-    assert paid["ok"] and paid["charge"]["credited_paise"] == amount
-    row = raw.execute("SELECT billing_status, credit_balance_paise FROM subscriptions"
-                      " WHERE id=?", (sub["id"],)).fetchone()
-    assert row["billing_status"] == "active" and row["credit_balance_paise"] == amount
-
-    run1 = await run_due_subscriptions(conn, DAY)
-    assert len(run1["created"]) == 1 and not run1["failed"]
-    order = raw.execute("SELECT * FROM orders WHERE id=?", (run1["created"][0]["order_id"],)).fetchone()
-    assert order["payment_status"] == "paid_upi"
-    after = raw.execute("SELECT credit_balance_paise FROM subscriptions WHERE id=?",
-                        (sub["id"],)).fetchone()["credit_balance_paise"]
-    assert after == amount - 2800
-
-    # Replayed webhook and same-day replay never double-credit/debit.
-    await s.webhook_ingest(body, sig)
-    assert raw.execute("SELECT credit_balance_paise FROM subscriptions WHERE id=?",
-                       (sub["id"],)).fetchone()["credit_balance_paise"] == after
-    run2 = await run_due_subscriptions(conn, DAY)
-    assert run2["created"] == []
-
-    cancel = await subs.cancel("u1", sub["id"], "stop", "u1@upi")
-    assert cancel["unused_water_refund_paise"] == after
-    refund = raw.execute("SELECT * FROM refunds WHERE subscription_id=?",
-                         (sub["id"],)).fetchone()
-    assert refund["amount"] == after and refund["order_id"] is None
-    assert refund["upi_id"] == "u1@upi"
-    assert raw.execute("SELECT refund_upi FROM subscriptions WHERE id=?",
-                       (sub["id"],)).fetchone()["refund_upi"] == "u1@upi"
-
-
-async def test_prepaid_low_balance_pauses_until_top_up(rzp):
-    raw = _conn()
-    conn = AsyncSqliteConn(raw)
-    s = _svc(raw)
-    subs = SubscriptionService(conn)
-    sub = await subs.create("u1", {
-        "address_id": "a1", "qty": 1, "schedule_type": "daily", "next_run": DAY,
-        "payment_method": "upi", "billing_mode": "monthly_prepaid",
-    })
-    now = datetime.now(timezone.utc).isoformat()
-    raw.execute(
-        "INSERT INTO subscription_credit_entries(id, subscription_id, user_id, delta, kind,"
-        " ref, created_at) VALUES ('small', ?, 'u1', 2799, 'adjust', 'seed', ?)",
-        (sub["id"], now))
-    raw.execute("UPDATE subscriptions SET credit_balance_paise=2799, billing_status='active'"
-                " WHERE id=?", (sub["id"],))
-    raw.commit()
-
-    blocked = await run_due_subscriptions(conn, DAY)
-    assert blocked["created"] == []
-    assert blocked["low_balance"][0]["reason"] == "low_balance"
-    assert raw.execute("SELECT COUNT(*) c FROM orders").fetchone()["c"] == 0
-
-    topup = await s.subscription_intent("u1", sub["id"], "topup-2")
-    body, sig = signed_event(topup["provider_ref"], int(topup["charge"]["amount"]),
-                             order_id=f"sub:{sub['id']}")
-    await s.webhook_ingest(body, sig)
-    unblocked = await run_due_subscriptions(conn, DAY)
-    assert len(unblocked["created"]) == 1
-
-
 async def test_cron_tick_creates_one_order_then_noop(rzp):
     raw = _conn()
     conn = AsyncSqliteConn(raw)
     await SubscriptionService(conn).create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily", "next_run": DAY,
-        "payment_method": "cod", "billing_mode": "per_delivery",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
     first = await cron_tick(conn, DAY)
     assert len(first["due"]["created"]) == 1
     second = await cron_tick(conn, DAY)
     assert second["due"]["created"] == []
     assert raw.execute("SELECT COUNT(*) c FROM orders").fetchone()["c"] == 1
+    order = raw.execute("SELECT payment_mode FROM orders").fetchone()
+    assert order["payment_mode"] == "cod"
 
 
 async def _walk_to_delivered(raw, order_id: str) -> None:
@@ -273,7 +197,7 @@ async def test_postpaid_delivery_posts_real_dues_once(rzp):
     subs = SubscriptionService(conn)
     sub = await subs.create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily", "next_run": DAY,
-        "payment_method": "upi", "billing_mode": "monthly_postpaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
     assert sub["billing_status"] == "active"
     run = await run_due_subscriptions(conn, DAY)
@@ -309,7 +233,7 @@ async def test_postpaid_cancel_before_delivery_owes_nothing(rzp):
     conn = AsyncSqliteConn(raw)
     await SubscriptionService(conn).create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily", "next_run": DAY,
-        "payment_method": "upi", "billing_mode": "monthly_postpaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
     run = await run_due_subscriptions(conn, DAY)
     order_id = run["created"][0]["order_id"]
@@ -355,7 +279,7 @@ async def test_real_pod_route_posts_postpaid_dues_once(rzp):
 
     await SubscriptionService(conn).create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily", "next_run": DAY,
-        "payment_method": "upi", "billing_mode": "monthly_postpaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
     run = await run_due_subscriptions(conn, DAY)
     order_id = run["created"][0]["order_id"]

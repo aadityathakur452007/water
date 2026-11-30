@@ -79,12 +79,12 @@ def _row(r: sqlite3.Row) -> dict:
     return dict(r)
 
 
-BILLING_MODES = ("per_delivery", "monthly_prepaid", "monthly_postpaid", "daily_bill", "weekly_postpaid")
-PAYMENT_METHODS = ("upi", "cod")
+BILLING_MODES = ("monthly_postpaid",)
+PAYMENT_METHODS = ("cod",)
 
 
 _BILLING_COLS = (
-    ("billing_mode", "TEXT NOT NULL DEFAULT 'per_delivery'"),
+    ("billing_mode", "TEXT NOT NULL DEFAULT 'monthly_postpaid'"),
     ("billing_status", "TEXT NOT NULL DEFAULT 'active'"),
     ("credit_balance_paise", "INTEGER NOT NULL DEFAULT 0"),
     ("refund_upi", "TEXT NOT NULL DEFAULT ''"),

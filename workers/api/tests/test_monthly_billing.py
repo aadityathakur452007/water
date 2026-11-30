@@ -46,35 +46,40 @@ def _addr(c, user="u1", aid="a1"):
 async def _mk(c, **over):
     _addr(c)
     kw = {"address_id": "a1", "qty": 2, "schedule_type": "daily",
-          "next_run": "2026-10-05", "payment_method": "upi",
-          "billing_mode": "monthly_prepaid"}
+          "next_run": "2026-10-05", "payment_method": "cod",
+          "billing_mode": "monthly_postpaid"}
     kw.update(over)
     return await SubscriptionService(AsyncSqliteConn(c)).create("u1", kw)
 
 
-async def test_create_monthly_prepaid_upi():
+async def test_create_monthly_postpaid_cod_only():
     c = _conn()
     s = await _mk(c)
-    assert s["billing_mode"] == "monthly_prepaid"
-    assert s["payment_method"] == "upi"
-
-
-async def test_create_monthly_postpaid_upi():
-    c = _conn()
-    s = await _mk(c, billing_mode="monthly_postpaid", payment_method="upi")
     assert s["billing_mode"] == "monthly_postpaid"
-    assert s["payment_method"] == "upi"
+    assert s["payment_method"] == "cod"
 
 
-async def test_monthly_prepaid_cod_rejected():
+async def test_upi_subscription_rejected():
     c = _conn()
     _addr(c)
     try:
-        await _mk(c, billing_mode="monthly_prepaid", payment_method="cod")
+        await _mk(c, billing_mode="monthly_postpaid", payment_method="upi")
     except Exception as e:
         assert getattr(e, "code", "") == "VALIDATION"
     else:
-        raise AssertionError("monthly prepaid plans must be UPI")
+        raise AssertionError("UPI subscriptions must be rejected")
+
+
+async def test_non_monthly_modes_rejected():
+    c = _conn()
+    _addr(c)
+    for mode in ("per_delivery", "daily_bill", "weekly_postpaid", "monthly_prepaid"):
+        try:
+            await _mk(c, billing_mode=mode, payment_method="cod")
+        except Exception as e:
+            assert getattr(e, "code", "") == "VALIDATION"
+        else:
+            raise AssertionError(f"{mode} must be rejected")
 
 
 async def test_monthly_postpaid_cod_accepted():
@@ -103,7 +108,7 @@ async def test_plan_qty_over_household_cap_rejected():
     with pytest.raises(SubValidationError) as e:
         await SubscriptionService(AsyncSqliteConn(c)).create("u1", {
             "address_id": "a1", "qty": 11, "schedule_type": "daily",
-            "payment_method": "upi", "billing_mode": "monthly_prepaid"})
+            "payment_method": "cod", "billing_mode": "monthly_postpaid"})
     assert e.value.code == "VALIDATION" and e.value.details["max"] == 10
     assert c.execute("SELECT COUNT(*) n FROM subscriptions").fetchone()["n"] == 0
 
@@ -112,7 +117,7 @@ async def test_list_carries_mode_and_estimate():
     c = _conn()
     await _mk(c, qty=2)
     rows = await SubscriptionService(AsyncSqliteConn(c)).list("u1")
-    assert rows[0]["billing_mode"] == "monthly_prepaid"
+    assert rows[0]["billing_mode"] == "monthly_postpaid"
     assert rows[0]["monthly_estimate_paise"] == 2 * 2800 * 30
     assert rows[0]["due_today_paise"] == 2 * 2800
 
@@ -133,7 +138,7 @@ async def test_convergence_without_012():
     base = API_ROOT / "src" / "app" / "db" / "migrations"
     for m in ("002_auth.sql", "003_addresses.sql", "004_orders.sql"):
         c.executescript((base / m).read_text())
-    s = await _mk(c, billing_mode="monthly_postpaid", payment_method="upi")
+    s = await _mk(c, billing_mode="monthly_postpaid", payment_method="cod")
     assert s["billing_mode"] == "monthly_postpaid"
     assert s["billing_status"] == "active"
     assert s["credit_balance_paise"] == 0

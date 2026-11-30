@@ -4,6 +4,22 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**MONTHLY COD-ONLY SUBSCRIPTIONS, STATE SIMPLIFICATION, CANCELLATION DUES & CONFIRMATION CHIME (2026-11-30, ADR-233):** on `main`
+- **1. Monthly Bill (COD Only) & State Simplification (`workers/api`, `apps/user_app_donor`):**
+  - Restricted `BILLING_MODES` to `("monthly_postpaid",)` and `PAYMENT_METHODS` to `("cod",)` in `subscription/_common.py`, `subscription_service.py`, `api/v1/subscriptions.py`, `subscription/schedule.py`, `scheduler.py`, and `rider_service.py` (removing `daily_bill`, `weekly_postpaid`, `per_delivery`, and `monthly_prepaid`).
+  - Simplified `SubscriptionLifecycle` in `subscription_controller.dart` and `subscription_cards.dart` to 3 states (`active`, `paused`, `canceled`), removing `awaitingPayment` and `lowBalance`.
+  - Replaced the 4-option billing chip picker in `plan_builder_sheet.dart` with a single `Monthly bill · Cash on delivery` summary.
+- **2. Daily Subscription OTP IST Alignment & Verification (`workers/api`, `apps/user_app_donor`):**
+  - Updated `process_due()`, `due_backlog()`, `advance_due()` in `subscription/schedule.py` to use `ist_today_iso()`, aligning daily order creation + `delivery_otp` minting with `SubscriptionService.list()`/`get_owned()` IST matching.
+  - Added widget test in `subscription_lifecycle_test.dart` verifying `Today's delivery OTP` and `rider_name` render from `today_order`.
+- **3. Cancellation Dues & Cross-App Cash Display (`workers/api`, `apps/user_app_donor`, `apps/admin_app`):**
+  - Updated `SubscriptionService.cancel()` (`subscription/billing.py`) to match all `sub:<id>:` / `sub_<id>` unpaid delivered orders, post `d_dues`, and return `total_dues_paise` so `subscription_screen.dart` displays `Amount to be collected: ₹X` on cancel.
+  - Extended `GET /v1/admin/orders` (`admin/orders.py`) with `cash_collected_paise`, `rider_name`, and `customer_dues_paise` and added `Cash Collected` + `Dues` display in `apps/admin_app` Orders table (`orders.tsx`, `admin-types.ts`), matching Rider and Vendor apps.
+- **4. Human-Friendly Confirmation Chime (`apps/user_app_donor`):**
+  - Generated `assets/sounds/confirm_chime.wav` (warm two-note ascending C5→E5 harmonic chime) and added `ConfirmSound.play()` (`lib/shared/audio/confirm_sound.dart` via `audioplayers`) + `HapticFeedback.mediumImpact()` on one-time order confirmation (`booking_sheet.dart`) and subscription creation (`subscription_screen.dart`).
+
+## Previous Phases
+
 **CUSTOMER SESSION PERSISTENCE, PRE-ASSIGNMENT VENDOR ROUTING & SUBSCRIPTION OTP/COD UI OVERHAUL (2026-11-29, ADR-232):** on `main`
 - **1. Zero-Unexpected-Logout Auth (`apps/user_app_donor/lib/features/auth/auth_controller.dart`):**
   - Updated `restoreSession()` and `_restoreSession()` to boot directly into `AuthStatus.authenticated` whenever a valid `refresh_token` exists in `SecureSessionStore`, refreshing expired 30m access tokens without dumping the customer to Login on cold-start timeouts or offline/flaky networks (wiping only on explicit `401`/`403` refresh rejection).

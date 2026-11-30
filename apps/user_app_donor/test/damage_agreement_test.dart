@@ -45,14 +45,8 @@ void main() {
           findsOneWidget,
         );
 
-        // 2. Select monthly bill and COD
-        await tester.ensureVisible(find.text('Monthly bill'));
-        await tester.tap(find.text('Monthly bill'));
-        await tester.pumpAndSettle();
-
-        await tester.ensureVisible(find.text('Cash on delivery'));
-        await tester.tap(find.text('Cash on delivery'));
-        await tester.pumpAndSettle();
+        // 2. Verify Monthly bill · Cash on delivery badge is shown
+        expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
 
         // 3. Before checking the box, submit button should not trigger create
         await tester.ensureVisible(find.text(subStrings['startPlan']!));

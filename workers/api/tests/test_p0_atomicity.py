@@ -387,7 +387,7 @@ async def test_two_transitions_one_event_one_postpaid_dues(rzp):
     conn = AsyncSqliteConn(raw)
     sub = await SubscriptionService(conn).create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "upi", "billing_mode": "monthly_postpaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
         "next_run": DAY,
     })
     o = await _order(raw, key=f"sub:{sub['id']}:{DAY}")
@@ -419,10 +419,8 @@ async def test_subscription_cancel_failure_leaves_credit_untouched(rzp):
     subs = SubscriptionService(conn)
     sub = await subs.create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "upi", "billing_mode": "monthly_prepaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
-    await _seed_credit(conn, sub["id"], 84000)
-    before = (_count(raw, "refunds"), _count(raw, "subscription_credit_entries"))
 
     original = conn.batch
 
@@ -434,40 +432,29 @@ async def test_subscription_cancel_failure_leaves_credit_untouched(rzp):
         await subs.cancel("u1", sub["id"])
     conn.batch = original
 
-    row = raw.execute("SELECT credit_balance_paise, canceled_at FROM subscriptions"
+    row = raw.execute("SELECT canceled_at FROM subscriptions"
                       " WHERE id=?", (sub["id"],)).fetchone()
-    assert row["credit_balance_paise"] == 84000
     assert row["canceled_at"] is None
-    assert (_count(raw, "refunds"),
-            _count(raw, "subscription_credit_entries")) == before
 
 
 async def test_prepaid_and_postpaid_cancel_refund_only_collected_credit(rzp):
     raw = _conn()
     conn = AsyncSqliteConn(raw)
     subs = SubscriptionService(conn)
-    pre = await subs.create("u1", {
-        "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "upi", "billing_mode": "monthly_prepaid",
-    })
-    await _seed_credit(conn, pre["id"], 84000)
     post = await subs.create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "upi", "billing_mode": "monthly_postpaid",
+        "payment_method": "cod", "billing_mode": "monthly_postpaid",
     })
     await LedgerRepo(conn).apply_event("u1", d_dues=5600, ref="order:o-post",
                                        reason="postpaid delivery")
 
-    prepaid = await subs.cancel("u1", pre["id"])
     postpaid = await subs.cancel("u1", post["id"])
 
-    assert prepaid["unused_water_refund_paise"] == 84000
-    assert prepaid["refund"]["amount"] == 84000
     assert postpaid["unused_water_refund_paise"] == 0
     assert postpaid["refund"] is None
+    assert postpaid["total_dues_paise"] == 5600
     assert _ledger(raw)["dues"] == 5600  # never forgiven
-    assert _count(raw, "refunds") == 1
-    assert raw.execute("SELECT amount FROM refunds").fetchone()["amount"] == 84000
+    assert _count(raw, "refunds") == 0
 
 
 # -- delivery-code reissue ------------------------------------------------

@@ -32,29 +32,60 @@ async def orders_queue(state: str | None = Query(default=None),
     args: list[object] = []
     clauses = []
     if state:
-        clauses.append("state = ?")
+        clauses.append("o.state = ?")
         args.append(state)
     if payment_status:
-        clauses.append("payment_status = ?")
+        clauses.append("o.payment_status = ?")
         args.append(payment_status)
     if query:
-        clauses.append("(user_id IN (SELECT id FROM users WHERE phone LIKE ?) OR user_id = ? OR id = ?)")
+        clauses.append("(o.user_id IN (SELECT id FROM users WHERE phone LIKE ?) OR o.user_id = ? OR o.id = ?)")
         like = f"%{query}%"
         args.extend([like, query, query])
     if cursor:
         try:
-            clauses.append("rowid < ?")
+            clauses.append("o.rowid < ?")
             args.append(int(cursor))
         except ValueError:
             pass
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    from app.core.db_utils import table_cols  # noqa: PLC0415
+
+    stop_cols = await table_cols(conn, "stops")
+    has_rider_id = "rider_id" in stop_cols
+    has_triple = "triple" in stop_cols
+    rider_select = ", ru.name AS rider_name" if has_rider_id else ", NULL AS rider_name"
+    triple_select = ", s.triple AS stop_triple" if has_triple else ", NULL AS stop_triple"
+    rider_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if has_rider_id else ""
+    stops_join = " LEFT JOIN stops s ON s.order_id = o.id" if stop_cols else ""
+
     rows = (await conn.execute(
-        f"SELECT id, user_id, n, e, water_bill, deposit_due, cap_charge, total, payment_status,"
-        f" state, window_start, created_at,"  # noqa: S608
-        f" rowid AS _rowid FROM orders {where} ORDER BY rowid DESC LIMIT ?",
+        f"SELECT o.id, o.user_id, o.n, o.e, o.water_bill, o.deposit_due, o.cap_charge, o.total,"
+        f" o.payment_status, o.state, o.window_start, o.created_at"
+        f"{triple_select}{rider_select},"
+        f" COALESCE(l.dues, 0) AS customer_dues_paise,"
+        f" o.rowid AS _rowid"
+        f" FROM orders o"
+        f"{stops_join}{rider_join}"
+        f" LEFT JOIN ledger l ON l.customer_id = o.user_id"
+        f" {where} ORDER BY o.rowid DESC LIMIT ?",  # noqa: S608
         (*args, limit + 1),
     )).fetchall()
-    data = [dict(r) for r in rows[:limit]]
+    import json  # noqa: PLC0415
+    data = []
+    for r in rows[:limit]:
+        d = dict(r)
+        cash_collected = 0
+        try:
+            triple_raw = d.pop("stop_triple", None)
+            triple_obj = json.loads(triple_raw) if isinstance(triple_raw, str) and triple_raw else (
+                triple_raw if isinstance(triple_raw, dict) else {}
+            )
+            pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
+            cash_collected = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
+        except Exception:
+            cash_collected = 0
+        d["cash_collected_paise"] = cash_collected
+        data.append(d)
     next_cursor = str(rows[limit]["_rowid"]) if len(rows) > limit else ""
     return {"data": data, "next_cursor": next_cursor}
 

@@ -128,6 +128,7 @@ export function Orders() {
                 <TableHead className="py-3">Jars (full/empty)</TableHead>
                 <TableHead className="py-3">Amount</TableHead>
                 <TableHead className="py-3">Payment</TableHead>
+                <TableHead className="py-3">Cash Collected</TableHead>
                 <TableHead className="py-3">State</TableHead>
                 <TableHead className="py-3">Window</TableHead>
                 <TableHead className="py-3">Placed</TableHead>
@@ -144,7 +145,24 @@ export function Orders() {
                   <TableCell className="px-3 py-3 text-sm">{r.user_id}</TableCell>
                   <TableCell className="px-3 py-3 text-sm tabular-nums">{`${r.n} / ${r.e}`}</TableCell>
                   <TableCell className="px-3 py-3 font-medium text-sm tabular-nums">{rupees(r.total)}</TableCell>
-                  <TableCell className="px-3 py-3 text-sm">{r.payment_status}</TableCell>
+                  <TableCell className="px-3 py-3 text-sm">
+                    <div>{r.payment_status}</div>
+                    {(r.customer_dues_paise ?? 0) > 0 ? (
+                      <div className="text-amber-600 text-xs">{`Dues: ${rupees(r.customer_dues_paise ?? 0)}`}</div>
+                    ) : null}
+                  </TableCell>
+                  <TableCell className="px-3 py-3 text-sm tabular-nums">
+                    {(r.cash_collected_paise ?? 0) > 0 ? (
+                      <div>
+                        <span className="font-medium text-emerald-600">{rupees(r.cash_collected_paise ?? 0)}</span>
+                        {r.rider_name ? (
+                          <div className="text-muted-foreground text-xs">{`by ${r.rider_name}`}</div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
                   <TableCell className="px-3 py-3 text-sm">
                     <span
                       className={`inline-flex rounded-full border px-2 py-0.5 text-xs ${STATE_BADGE[r.state] ?? ""}`}
@@ -160,7 +178,7 @@ export function Orders() {
               ))}
               {rows.length === 0 && !isFetching ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                  <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
                     No orders match the filters.
                   </TableCell>
                 </TableRow>

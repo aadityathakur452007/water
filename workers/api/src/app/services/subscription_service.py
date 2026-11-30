@@ -92,17 +92,13 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         payment_method = str(payload.get("payment_method") or "cod").strip().lower()
         if payment_method not in PAYMENT_METHODS:
             raise SubValidationError(
-                message="payment_method must be upi or cod.",
+                message="Only Cash on Delivery (cod) subscriptions are supported.",
                 details={"payment_method": payment_method})
-        billing_mode = str(payload.get("billing_mode") or "per_delivery").strip().lower()
+        billing_mode = str(payload.get("billing_mode") or "monthly_postpaid").strip().lower()
         if billing_mode not in BILLING_MODES:
             raise SubValidationError(
-                message=f"billing_mode must be one of {', '.join(BILLING_MODES)}.",
+                message="Only monthly_postpaid (Monthly bill · COD) subscriptions are supported.",
                 details={"billing_mode": billing_mode})
-        if billing_mode == "monthly_prepaid" and payment_method != "upi":
-            raise SubValidationError(
-                message="Monthly prepaid plans are paid by UPI.",
-                details={"billing_mode": billing_mode, "payment_method": payment_method})
         key = (idempotency_key or "").strip()
         scoped = f"POST /v1/subscriptions:{key}" if key else ""
         idem_phash = hashlib.sha256(json.dumps(
@@ -138,9 +134,9 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             "next_run": next_run,
             "schedule_type": schedule,
             "recurrence": recurrence,
-            "payment_method": payment_method,
-            "billing_mode": billing_mode,
-            "billing_status": "pending_payment" if billing_mode == "monthly_prepaid" else "active",
+            "payment_method": "cod",
+            "billing_mode": "monthly_postpaid",
+            "billing_status": "active",
             "status": "active",
         }
         with WRITE_LOCK:
@@ -264,16 +260,12 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
     def _decorate_sub(d: dict) -> dict:
         if d.get("canceled_at"):
             d["status"] = "canceled"
-        d.setdefault("billing_mode", "per_delivery")
-        d.setdefault("payment_method", "cod")
-        d.setdefault("billing_status", "active")
-        d.setdefault("credit_balance_paise", 0)
+        d["billing_mode"] = "monthly_postpaid"
+        d["payment_method"] = "cod"
+        d["billing_status"] = "canceled" if d.get("canceled_at") else "active"
+        d["credit_balance_paise"] = 0
         due_today = _due_today(d.get("qty"), d.get("sku_mix"))
         d["due_today_paise"] = due_today
         d["monthly_estimate_paise"] = _monthly_estimate(d.get("qty"), d.get("sku_mix"))
-        d["low_balance"] = bool(
-            d.get("billing_mode") == "monthly_prepaid"
-            and not d.get("canceled_at")
-            and int(d.get("credit_balance_paise") or 0) < due_today
-        )
+        d["low_balance"] = False
         return d

@@ -10,32 +10,25 @@ import 'package:shodasha_donor/features/subscriptions/subscription_screen.dart';
 /// until the server confirms, and cancel copy never invents a refund.
 void main() {
   group('subscription billing payload', () {
-    test('parses server billing fields and never calls pending active', () {
-      final pending = SubscriptionEntry.fromApi({
+    test('parses server billing fields and enforces monthly COD only', () {
+      final active = SubscriptionEntry.fromApi({
         'id': 's1',
-        'billing_mode': 'monthly_prepaid',
-        'payment_method': 'upi',
-        'billing_status': 'pending_payment',
-        'credit_balance_paise': 0,
-        'low_balance': true,
+        'billing_mode': 'monthly_postpaid',
+        'payment_method': 'cod',
+        'billing_status': 'active',
       });
-      expect(pending.isPrepaid, isTrue);
-      expect(pending.awaitingPayment, isTrue);
-      expect(pending.lowBalance, isTrue);
+      expect(active.billingMode, 'monthly_postpaid');
+      expect(active.paymentMethod, 'cod');
+      expect(active.isPrepaid, isFalse);
+      expect(active.awaitingPayment, isFalse);
 
       final canceled = SubscriptionEntry.fromApi({
         'id': 's2',
-        'billing_mode': 'monthly_prepaid',
-        'billing_status': 'pending_payment',
+        'billing_mode': 'monthly_postpaid',
         'canceled_at': '2026-10-24T00:00:00+00:00',
       });
       expect(canceled.canceled, isTrue);
-      expect(canceled.awaitingPayment, isFalse);
-
-      final perDelivery = SubscriptionEntry.fromApi({'id': 's3'});
-      expect(perDelivery.billingMode, 'per_delivery');
-      expect(perDelivery.paymentMethod, 'cod');
-      expect(perDelivery.awaitingPayment, isFalse);
+      expect(canceled.lifecycle, SubscriptionLifecycle.canceled);
     });
 
     test('honest cancel copy has no unearned refund promise', () {
@@ -63,14 +56,8 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Monthly bill'));
-      await tester.tap(find.text('Monthly bill'));
-      await tester.pumpAndSettle();
-
-      expect(find.textContaining('collected via Cash on Delivery at month end'), findsWidgets);
-      await tester.ensureVisible(find.text('Cash on delivery'));
-      await tester.tap(find.text('Cash on delivery'));
-      await tester.pumpAndSettle();
+      expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+      expect(find.textContaining('collected via cash at your doorstep at month end'), findsWidgets);
 
       await tester.ensureVisible(find.byType(Checkbox));
       await tester.tap(find.byType(Checkbox));
@@ -86,19 +73,16 @@ void main() {
       expect(api.idempotencyKey, isNotEmpty);
     });
 
-    testWidgets('prepaid card shows awaiting payment, balance and top-up', (
+    testWidgets('monthly COD card renders Monthly bill and Cash on delivery', (
       tester,
     ) async {
       final api = _ScreenApi();
       await tester.pumpWidget(MaterialApp(home: SubscriptionScreen(api: api)));
       await tester.pumpAndSettle();
 
-      expect(find.text('Awaiting payment'), findsOneWidget);
-      expect(find.text(subStrings['prepaidBalance']!), findsOneWidget);
-      expect(find.text(subStrings['addTopUp']!), findsOneWidget);
-      expect(find.text(subStrings['lowBalance']!), findsOneWidget);
-      expect(find.text(subStrings['billingPrepaid']!), findsOneWidget);
-      expect(find.text(subStrings['paymentUpi']!), findsOneWidget);
+      expect(find.text(subStrings['active']!), findsOneWidget);
+      expect(find.text(subStrings['billingPostpaid']!), findsOneWidget);
+      expect(find.text(subStrings['paymentCod']!), findsOneWidget);
     });
   });
 }

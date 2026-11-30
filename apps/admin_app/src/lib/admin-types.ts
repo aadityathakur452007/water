@@ -15,6 +15,9 @@ export type OrderRow = {
   state: string;
   window_start: string;
   created_at: string;
+  cash_collected_paise?: number;
+  rider_name?: string | null;
+  customer_dues_paise?: number;
 };
 
 export type Overview = {

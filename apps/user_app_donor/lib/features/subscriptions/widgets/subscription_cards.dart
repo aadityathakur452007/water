@@ -277,17 +277,9 @@ class _PlanCard extends StatelessWidget {
   String get _skuLabel =>
       sub.skuMix == 'container' ? '20L jar + container' : '20L refill jar';
 
-  String get _billingLabel => switch (sub.billingMode) {
-    'monthly_prepaid' => subStrings['billingPrepaid']!,
-    'monthly_postpaid' => subStrings['billingPostpaid']!,
-    'weekly_postpaid' => subStrings['billWeekly'] ?? 'Weekly bill (COD)',
-    'daily_bill' => subStrings['billDaily'] ?? 'Daily bill (COD)',
-    _ => subStrings['billingPerDelivery']!,
-  };
+  String get _billingLabel => subStrings['billingPostpaid']!;
 
-  String get _paymentLabel => sub.paymentMethod == 'upi' && sub.isPrepaid
-      ? subStrings['paymentUpi']!
-      : subStrings['paymentCod']!;
+  String get _paymentLabel => subStrings['paymentCod']!;
 
   @override
   Widget build(BuildContext context) {
@@ -639,16 +631,6 @@ class _StatusPill extends StatelessWidget {
         subStrings['paused']!,
         ShodashaTheme.muted,
         ShodashaTheme.bg,
-      ),
-      SubscriptionLifecycle.awaitingPayment => (
-        subStrings['billingPending']!,
-        ShodashaTheme.solarDark,
-        ShodashaTheme.solarTint,
-      ),
-      SubscriptionLifecycle.lowBalance => (
-        subStrings['lowBalanceStatus']!,
-        ShodashaTheme.solarDark,
-        ShodashaTheme.solarTint,
       ),
       SubscriptionLifecycle.active => (
         subStrings['active']!,

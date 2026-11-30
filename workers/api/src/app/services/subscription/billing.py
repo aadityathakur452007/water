@@ -428,8 +428,8 @@ class SubBillingMixin:
             unpaid_orders = (await self._conn.execute(
                 "SELECT id, total FROM orders WHERE user_id = ? AND state = 'delivered'"
                 " AND payment_status NOT IN ('paid_upi', 'paid_cash')"
-                " AND (idempotency_key LIKE ? OR idempotency_key LIKE ?)",
-                (user_id, f"%:sub:{sub_id}:%", f"%sub_{sub_id}%"),
+                " AND (idempotency_key LIKE ? OR idempotency_key LIKE ? OR idempotency_key LIKE ?)",
+                (user_id, f"%:sub:{sub_id}:%", f"sub:{sub_id}:%", f"%sub_{sub_id}%"),
             )).fetchall()
 
             unpaid_dues_posted = 0
@@ -468,6 +468,9 @@ class SubBillingMixin:
                 raise SubValidationError(
                     message="Subscription could not be canceled.", details={"id": sub_id})
 
+        led_after = await LedgerRepo(self._conn).get(user_id)
+        total_dues_paise = max(0, int(led_after.get("dues", 0)))
+
         return {
             "id": sub_id,
             "status": "canceled",
@@ -478,10 +481,12 @@ class SubBillingMixin:
             "return_id": return_id,
             "jars_to_return": jars_to_return,
             "unpaid_dues_posted_paise": unpaid_dues_posted,
+            "total_dues_paise": total_dues_paise,
             "deposit_refund_expected_paise": jars_to_return * deposit_rate,
             "message": (
-                "Subscription canceled. Future deliveries are stopped. "
-                "If a refund is due, we will process it to your UPI after pickup. "
-                "Nothing is refunded for deliveries that were never paid."
+                f"Subscription canceled. Future deliveries are stopped. "
+                f"Pending doorstep COD bill: ₹{total_dues_paise / 100:.0f}."
+                if total_dues_paise > 0
+                else "Subscription canceled. Future deliveries are stopped. No pending dues."
             ),
         }

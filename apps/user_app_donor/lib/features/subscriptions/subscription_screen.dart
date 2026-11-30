@@ -12,12 +12,15 @@
 // States.md: skeleton → empty (teaches the plan builder) → error + retry;
 // stale list with a refresh warning; every mutation pending/success/failure.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
+import '../../shared/audio/confirm_sound.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_icon_button.dart';
 import 'plan_builder_sheet.dart';
@@ -87,6 +90,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       onAddAddress: widget.onAddAddress,
     );
     if (res == null || !mounted) return;
+    unawaited(ConfirmSound.play());
     await _controller.load();
     if (!mounted) return;
     // Doorstep Cash on Delivery (COD) activation — bypass external gateway redirect (Point 4)
@@ -377,9 +381,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       return;
     }
     final message = (outcome['message'] ?? '').toString();
-    final water = (outcome['unused_water_refund_paise'] as num?)?.toInt();
+    final totalDues = (outcome['total_dues_paise'] as num?)?.toInt() ?? 0;
+    final postedDues = (outcome['unpaid_dues_posted_paise'] as num?)?.toInt() ?? 0;
+    final effectiveDues = totalDues > 0 ? totalDues : postedDues;
     final jars = (outcome['jars_to_return'] as num?)?.toInt();
-    final deposit = (outcome['deposit_refund_expected_paise'] as num?)?.toInt();
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -393,41 +398,41 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               message.isNotEmpty ? message : subStrings['cancelDoneBody']!,
               style: const TextStyle(fontSize: 13),
             ),
-            if ((water == null || water <= 0) &&
-                (jars == null || jars <= 0)) ...[
-              const SizedBox(height: 8),
-              Text(
-                subStrings['cancelNoRefund']!,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+            if (effectiveDues > 0) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.solarTint,
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                  border: Border.all(color: ShodashaTheme.solarBorder),
                 ),
-              ),
-            ],
-            if (water != null && water > 0) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Unused water refund: ${rupeesLabel(water)}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Amount to be collected: ${rupeesLabel(effectiveDues)}',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.onSolar,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Our delivery partner will collect this Cash on Delivery amount at your doorstep.',
+                      style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
+                    ),
+                  ],
                 ),
               ),
             ],
             if (jars != null && jars > 0) ...[
-              const SizedBox(height: 4),
+              const SizedBox(height: 8),
               Text(
-                'Jars to pick up: $jars',
-                style: const TextStyle(fontSize: 13),
-              ),
-            ],
-            if (deposit != null && deposit > 0) ...[
-              const SizedBox(height: 4),
-              Text(
-                'Deposit refund expected: ${rupeesLabel(deposit)}',
-                style: const TextStyle(fontSize: 13),
+                'Empty jars to return: $jars',
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ],
           ],

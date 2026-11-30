@@ -12,6 +12,12 @@
 
 ## Overview
 
+- Monthly COD-Only Subscriptions, State Simplification, Cancellation Dues & Confirmation Chime (2026-11-30, ADR-233):
+  1. `workers/api/src/app/services/subscription/{_common,billing,schedule}.py` + `subscription_service.py` + `api/v1/subscriptions.py` + `scheduler.py`: enforces `monthly_postpaid` + `cod` only; `process_due()` uses `ist_today_iso()` to create daily `cod` orders with `delivery_otp` matching `list()`/`get_owned()`.
+  2. `workers/api/src/app/services/subscription/billing.py:cancel()` → `apps/user_app_donor/lib/features/subscriptions/subscription_screen.dart`: computes unpaid delivered `sub:<id>:` orders into `d_dues`, returns `total_dues_paise`, and displays `Amount to be collected: ₹X` in the cancel dialog.
+  3. `workers/api/src/app/api/v1/admin/orders.py:orders_queue()` → `apps/admin_app/src/routes/(main)/dashboard/orders/-components/orders.tsx`: joins `stops.triple` (`cash_collected_paise`), `rider_name`, and `ledger.dues` (`customer_dues_paise`) so Rider cash collections and customer dues surface across Rider, Vendor, and Admin.
+  4. `apps/user_app_donor/lib/shared/audio/confirm_sound.dart:ConfirmSound.play()` → `booking_sheet.dart` & `subscription_screen.dart`: plays `assets/sounds/confirm_chime.wav` + `HapticFeedback.mediumImpact()` on order/subscription confirmation.
+
 - Customer Session Persistence, Pre-Assignment Vendor Routing & Subscription OTP/COD UI Overhaul (2026-11-29, ADR-232):
   1. `apps/user_app_donor/lib/features/auth/auth_controller.dart`: `restoreSession()` / `_restoreSession()` hydrate `AuthStatus.authenticated` immediately when a refresh token is stored and call `recoverSession()` without wiping the session on timeout or transient network failures.
   2. `workers/api/src/app/api/v1/admin/users.py:admin_assign_user_vendor()` + `VendorService.placed_pool()` + `apps/vendor_app/lib/features/route/route_screen.dart`: assigning a vendor routes all unfulfilled/orphan orders via `assign_order()` and returns `routed_orders`/`routing_warnings`; `placed_pool()` surfaces `assigned_vendor_id` orders; `RouteScreen` empty state exposes `Check new orders`.

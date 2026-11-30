@@ -132,7 +132,9 @@ class SubScheduleMixin:
         cron failure can never skip a delivery. Skipped Sundays and resumes
         still advance in this pass. Bounded to ``limit`` rows per tick.
         """
-        tday = _parse_day(today) if today is not None else _now().date().isoformat()
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+
+        tday = _parse_day(today) if today is not None else ist_today_iso()
         assert tday is not None, "today must be a date"
         now = _now().isoformat()
         await _ensure_billing_mode(self._conn)
@@ -144,7 +146,6 @@ class SubScheduleMixin:
                 paused = (await self._conn.execute(
                     "SELECT id, user_id FROM subscriptions"
                     " WHERE status = 'paused' AND canceled_at IS NULL"
-                    " AND billing_status != 'pending_payment'"
                     " AND hold_to IS NOT NULL AND hold_to < ?"
                     " ORDER BY id LIMIT ?",
                     (tday, int(limit)),
@@ -173,28 +174,12 @@ class SubScheduleMixin:
                     if await self._skipped(s["id"], d.isoformat()):
                         await self._advance_past(s, _dt.date.fromisoformat(tday))
                         continue
-                    billing = str(s.get("billing_mode") or "per_delivery")
-                    if str(s.get("billing_status") or "active") == "pending_payment":
-                        low_balance.append({
-                            "sub_id": s["id"], "user_id": s["user_id"],
-                            "reason": "payment_pending",
-                        })
-                        continue
-                    if billing == "monthly_prepaid":
-                        need = _due_today(s["qty"], s["sku_mix"])
-                        if int(s.get("credit_balance_paise") or 0) < need:
-                            low_balance.append({
-                                "sub_id": s["id"], "user_id": s["user_id"],
-                                "reason": "low_balance", "needed_paise": need,
-                                "balance_paise": int(s.get("credit_balance_paise") or 0),
-                            })
-                            continue
                     generated.append({
                         "sub_id": s["id"], "user_id": s["user_id"],
                         "address_id": s["address_id"], "qty": s["qty"],
                         "sku_mix": s["sku_mix"], "window": s["window"],
-                        "payment_method": s.get("payment_method", "cod"),
-                        "billing_mode": billing,
+                        "payment_method": "cod",
+                        "billing_mode": "monthly_postpaid",
                         "date": d.isoformat(),
                     })
                 self._conn.commit()
@@ -206,7 +191,9 @@ class SubScheduleMixin:
 
     async def due_backlog(self, today: object = None) -> int:
         """Count due subs with the same filters as ``process_due``."""
-        tday = _parse_day(today) if today is not None else _now().date().isoformat()
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+
+        tday = _parse_day(today) if today is not None else ist_today_iso()
         assert tday is not None, "today must be a date"
         row = (await self._conn.execute(
             "SELECT COUNT(*) c FROM subscriptions"
@@ -233,7 +220,9 @@ class SubScheduleMixin:
         )).fetchone()
         if sub is None or str(sub["next_run"]) != str(expected_next_run):
             return False
-        tday = _parse_day(today) if today is not None else _now().date().isoformat()
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+
+        tday = _parse_day(today) if today is not None else ist_today_iso()
         assert tday is not None, "today must be a date"
         nxt = _advance(_dt.date.fromisoformat(str(expected_next_run)),
                        sub["schedule_type"], sub["recurrence"])

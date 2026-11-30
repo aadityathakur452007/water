@@ -115,7 +115,7 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
             sku = str(d.get("sku_mix") or "refill").lower()
             items = [{"sku": sku if sku in ("refill", "container") else "refill", "qty": int(d["qty"])}]
             window_start = f"{d['date']}T{SUB_WINDOW_START}"
-            billing_mode = str(d.get("billing_mode") or "per_delivery")
+            billing_mode = "monthly_postpaid"
             try:
                 from app.repositories.ledger_repo import LedgerRepo
                 led = await LedgerRepo(conn).get(str(d["user_id"]))
@@ -123,9 +123,8 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
                 q = pricing.compute_quote(items, 0, _rates(), address_id=d["address_id"],
                                           window_start=window_start, rate_version=pricing.RATE_VERSION,
                                           deposit_already_paid_paise=dep_paid)
-                # COD-only ecosystem: monthly_postpaid settles in cash at doorstep;
-                # only explicit monthly_prepaid uses prepaid/upi wallet credit.
-                payment_mode = "upi" if billing_mode == "monthly_prepaid" else "cod"
+                # COD-only ecosystem: all subscriptions settle via monthly_postpaid COD.
+                payment_mode = "cod"
                 payload = {
                     "items": items, "e": 0, "address_id": d["address_id"], "window_start": window_start,
                     "quote_hash": q["quote_hash"], "quote_total": q["total"],

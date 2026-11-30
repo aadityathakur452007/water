@@ -75,8 +75,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
 
   int _qty = 1;
   String _schedule = 'daily';
-  String _billing = 'per_delivery';
-  String _payment = 'cod';
+  static const String _billing = 'monthly_postpaid';
+  static const String _payment = 'cod';
   bool _agreedToDamage = false;
   bool _alreadyAcceptedDamage = false;
   static const _damagePrefKey = 'shodasha.damage_agreement_v1';
@@ -230,25 +230,6 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       _idemKey = const Uuid().v4();
     });
   }
-
-  void _setBilling(String value) {
-    if (value == _billing) return;
-    setState(() {
-      _billing = value;
-      _payment = 'cod';
-      _idemKey = const Uuid().v4();
-    });
-  }
-
-  void _setPayment(String value) {
-    if (value == _payment || !_paymentAllowed(value)) return;
-    setState(() {
-      _payment = value;
-      _idemKey = const Uuid().v4();
-    });
-  }
-
-  bool _paymentAllowed(String value) => value == 'cod';
 
   void _setAddress(String value) {
     if (value == _addressId) return;
@@ -538,54 +519,35 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     ],
   );
 
-  Widget _billingChips() => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final entry in const [
-        ('per_delivery', 'billPerDelivery'),
-        ('daily_bill', 'billDaily'),
-        ('weekly_postpaid', 'billWeekly'),
-        ('monthly_postpaid', 'billPostpaid'),
-      ])
-        _choiceChip(
-          subStrings[entry.$2]!,
-          _billing == entry.$1,
-          _submitting ? null : () => _setBilling(entry.$1),
+  Widget _billingChips() => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: ShodashaTheme.tealTint,
+      borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+      border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.3)),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.receipt_long_outlined, size: 18, color: ShodashaTheme.tealDeep),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: ShodashaTheme.tealDeep,
+            ),
+          ),
         ),
-    ],
+      ],
+    ),
   );
 
-  Widget _paymentChips() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          _choiceChip(
-            subStrings['payCod']!,
-            _payment == 'cod',
-            _submitting || !_paymentAllowed('cod')
-                ? null
-                : () => _setPayment('cod'),
-          ),
-        ],
-      ),
-      Padding(
-        padding: const EdgeInsets.only(top: 6),
-        child: Text(
-          _billing == 'monthly_postpaid'
-              ? 'Monthly dues collected via cash at your doorstep at month end.'
-              : _billing == 'weekly_postpaid'
-              ? 'Weekly dues collected via cash at your doorstep.'
-              : _billing == 'daily_bill'
-              ? 'Daily bill collected via cash at your doorstep.'
-              : 'Pay cash to delivery partner at doorstep upon arrival.',
-          style: const TextStyle(fontSize: 11, color: ShodashaTheme.muted),
-        ),
-      ),
-    ],
+  Widget _paymentChips() => Text(
+    'Monthly dues collected via cash at your doorstep at month end.',
+    style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
   );
 
   Widget _choiceChip(String label, bool selected, VoidCallback? onSelected) =>
@@ -610,27 +572,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         ),
       );
 
-  String get _paymentSummary {
-    final estimate = _estimate;
-    if (_billing == 'monthly_prepaid') {
-      final topup = estimate?.monthlyTopupPaise;
-      return topup == null || topup <= 0
-          ? subStrings['billPrepaidNote']!
-          : '${rupeesLabel(topup)} by UPI now covers 30 days of water.';
-    }
-    if (_billing == 'monthly_postpaid') {
-      return subStrings['billPostpaidNote']!;
-    }
-    final due = estimate?.waterBillPaise;
-    if (due == null || due <= 0) {
-      return subStrings['billPerDeliveryNote']!;
-    }
-    final deposit = (estimate?.depositDuePaise ?? 0) > 0
-        ? ' plus the one-time jar deposit'
-        : '';
-    return "No payment is collected now. You'll pay ${rupeesLabel(due)} per "
-        'delivery$deposit.';
-  }
+  String get _paymentSummary => subStrings['billPostpaidNote']!;
 
   Widget _addressSection() {
     if (_loadingAddresses) {
