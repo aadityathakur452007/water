@@ -55,7 +55,7 @@ from app.core.db_utils import (
     table_cols as _cols,
     write_audit,
 )
-from app.core.time_utils import utc_now_iso as _now, utc_today_iso as _today
+from app.core.time_utils import ist_today_iso as _today, utc_now_iso as _now
 
 async def _mint_stop_pod_otp(conn: Conn) -> str | None:
     """Random PoD code for a new order stop, or None on pre-015 DBs.

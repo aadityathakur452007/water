@@ -12,6 +12,10 @@
 
 ## Overview
 
+- Subscription Orders Visibility on Vendor & Rider — IST Route Date Unification (2026-12-01, ADR-235):
+  1. `dispatch_service.py` + `services/vendor/_common.py` + `subscription/schedule.py`: unified `_today()` and `_default_next_run()` to `ist_today_iso()`.
+  2. `VendorService.today_route()` + `RiderService.routes_today()`: query `r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)` so subscription stops always appear on Vendor and Rider today routes.
+
 - Confirm Sound Fix, Schedule/SKU-Aware Monthly Estimates & Checkout Stepper (2026-12-01, ADR-234):
   1. `apps/user_app_donor/lib/shared/audio/confirm_sound.dart`: `PlayerMode.mediaPlayer` + `AudioContext` (`notificationEvent` / `gainTransientMayDuck`) at `1.0` volume; triggered on all confirmation paths in `booking_sheet.dart` and `subscription_screen.dart`.
   2. `workers/api/src/app/services/subscription/{_common.py,subscription_service.py}` + `api/v1/subscriptions.py`: `SCHEDULE_TYPES = ("daily", "alternate")`; `_monthly_estimate()` computes `30×` (`daily`) vs `15×` (`alternate`) × SKU rate (`₹28` refill vs `₹30` container); `plan_builder_sheet.dart` surfaces SKU chips + live monthly estimate.

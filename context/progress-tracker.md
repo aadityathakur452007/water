@@ -4,6 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**SUBSCRIPTION ORDERS VISIBILITY ON VENDOR & RIDER — IST ROUTE DATE UNIFICATION (2026-12-01, ADR-235):** on `main`
+- **1. IST Route & Dispatch Date Alignment (`workers/api`):**
+  - Unified `dispatch_service.py` and `services/vendor/_common.py` from `utc_today_iso` to `ist_today_iso`, and updated `subscription/schedule.py:_default_next_run()` to compute `ist_today_iso() + 1 day`.
+  - Eliminated the 00:00–05:30 IST window mismatch where cron-created subscription orders (`ist_today_iso()`) were assigned onto yesterday's UTC `routes.date`, hiding them from Vendor and Rider apps all day.
+- **2. Window-Date Fallback on Vendor & Rider Today Queries (`workers/api`):**
+  - Updated `VendorService.today_route()` (`services/vendor/routes.py`) and `RiderService.routes_today()` (`services/rider_service.py`) to match stops where `r.date = day OR substr(o.window_start, 1, 10) = day`, surfacing both newly aligned stops and any existing early-morning IST subscription stops.
+
+## Previous Phases
+
 **CONFIRM SOUND FIX, SCHEDULE/SKU-AWARE MONTHLY ESTIMATES & CHECKOUT STEPPER (2026-12-01, ADR-234):** on `main`
 - **1. Reliable Android Confirmation Chime (`apps/user_app_donor/lib/shared/audio/confirm_sound.dart`):**
   - Switched `ConfirmSound.play()` from `PlayerMode.lowLatency` (`SoundPool`) at `0.45` volume to `PlayerMode.mediaPlayer` at `1.0` volume with `AudioContext` (`AndroidUsageType.notificationEvent`, `AndroidAudioFocus.gainTransientMayDuck`), and wired it into UPI polling & COD fallback confirmation paths in `booking_sheet.dart`.

@@ -38,8 +38,6 @@ class VendorRoutesMixin:
             "SELECT id, date, vendor_id, zone, status FROM routes WHERE vendor_id = ? AND date = ?",
             (vendor_id, day),
         )).fetchone()
-        if route is None:
-            return {"route": None, "stops": [], "loading": {"take_fulls": 0, "expect_empties": 0}, "skip": []}
         extra = await _stop_field_cols(self._conn)
         ij = ", s.items_json" if extra["items_json"] else ""
         ins = ", o.instructions" if extra["instructions"] else ""
@@ -55,14 +53,24 @@ class VendorRoutesMixin:
             " a.label AS address_label, a.formatted AS address_text, a.pincode,"
             " u.name AS customer_name, u.phone AS customer_phone"
             f"{rid_col}{ij}{ins}{fr}{asnap}"
-            " FROM stops s LEFT JOIN orders o ON o.id = s.order_id"
+            " FROM stops s"
+            " JOIN routes r ON r.id = s.route_id"
+            " LEFT JOIN orders o ON o.id = s.order_id"
             " LEFT JOIN returns ret ON ret.id = s.return_id"
             " LEFT JOIN addresses a ON a.id = COALESCE(o.address_id, ret.address_id)"
             " LEFT JOIN users u ON u.id = s.customer_id"
             f"{rid_join}"
-            " WHERE s.route_id = ? ORDER BY s.seq",
-            (route["id"],),
+            " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+            " ORDER BY s.seq",
+            (vendor_id, day, day),
         )).fetchall()
+        if route is None and not rows:
+            return {"route": None, "stops": [], "loading": {"take_fulls": 0, "expect_empties": 0}, "skip": []}
+        if route is None and rows:
+            route = (await self._conn.execute(
+                "SELECT id, date, vendor_id, zone, status FROM routes WHERE id = ?",
+                (rows[0]["route_id"],),
+            )).fetchone()
         stops = [self._stop_out(dict(r)) for r in rows]
         # F3: hold-block surfacing (same >3 rule as order create).
         # Lights the vendor's existing hold UI; bounded reads (route ≤ caps).

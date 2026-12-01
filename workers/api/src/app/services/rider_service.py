@@ -120,23 +120,13 @@ class RiderService:
             return {"rider": rider, "stops": [], "summary": {"total": 0, "delivered": 0, "pending": 0}}
 
         day = date or _today()
-        # Find route for the vendor on the given day
-        route_row = (await self._conn.execute(
-            "SELECT id, date, vendor_id, zone, status FROM routes WHERE vendor_id = ? AND date = ?",
-            (vendor_id, day),
-        )).fetchone()
-        if route_row is None:
-            return {"rider": rider, "stops": [], "summary": {"total": 0, "delivered": 0, "pending": 0}}
-
-        route_id = route_row["id"]
-
         cols = {r["name"] for r in (
             await self._conn.execute("SELECT name FROM pragma_table_info('stops')")
         ).fetchall()}
         fr_col = ", s.failure_reason" if "failure_reason" in cols else ""
 
-        # Fetch stops for this route assigned to this rider OR unassigned (NULL rider_id)
-        # Only include today's deliveries (exclude previous-day orders that lingered on route)
+        # Fetch stops for this vendor on today's IST date (either route.date == day
+        # or order window_start == day, so early-morning IST cron orders always surface)
         query = (
             f"SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp, "
             f" s.status, s.triple, s.rider_id{fr_col}, "
@@ -144,17 +134,20 @@ class RiderService:
             " a.formatted AS address_text, a.landmark, a.lift_flag, "
             " u.name AS customer_name, u.phone AS customer_phone "
             " FROM stops s "
+            " JOIN routes r ON r.id = s.route_id "
             " LEFT JOIN orders o ON o.id = s.order_id "
             " LEFT JOIN returns ret ON ret.id = s.return_id "
             " LEFT JOIN addresses a ON a.id = COALESCE(o.address_id, ret.address_id) "
             " LEFT JOIN users u ON u.id = s.customer_id "
-            " WHERE s.route_id = ? AND (s.rider_id = ? OR s.rider_id IS NULL) "
+            " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?) "
+            " AND (s.rider_id = ? OR s.rider_id IS NULL) "
             " AND (o.window_start IS NULL OR length(o.window_start) < 10 "
             "      OR substr(o.window_start, 5, 1) != '-' "
             "      OR substr(o.window_start, 1, 10) >= ?) "
             " ORDER BY s.seq ASC"
         )
-        rows = (await self._conn.execute(query, (route_id, rider_id, day))).fetchall()
+        rows = (await self._conn.execute(query, (vendor_id, day, day, rider_id, day))).fetchall()
+        route_id = rows[0]["route_id"] if rows else None
 
         # Batch-load subscriptions and ledger (held + dues) in 2 queries total (zero N+1)
         cust_ids = list({r["customer_id"] for r in rows if r["customer_id"]})

@@ -288,5 +288,7 @@ class SubScheduleMixin:
         return row is not None
 
     def _default_next_run(self) -> str:
-        nxt = _now().date() + _dt.timedelta(days=1)
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+
+        nxt = _dt.date.fromisoformat(ist_today_iso()) + _dt.timedelta(days=1)
         return nxt.isoformat()

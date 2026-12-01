@@ -66,7 +66,7 @@ class PayloadMismatchError(AppError):
 
 
 
-from app.core.time_utils import utc_now_iso as _now, utc_today_iso as _today  # noqa: F401
+from app.core.time_utils import ist_today_iso as _today, utc_now_iso as _now  # noqa: F401
 
 
 def _decode_cursor(cursor: str) -> tuple[str, str] | None:
