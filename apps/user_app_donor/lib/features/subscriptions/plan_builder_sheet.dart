@@ -74,6 +74,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   static const int _maxQty = 10; // household cap for one delivery
 
   int _qty = 1;
+  String _skuMix = 'refill';
   String _schedule = 'daily';
   static const String _billing = 'monthly_postpaid';
   static const String _payment = 'cod';
@@ -183,7 +184,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     try {
       final raw = await widget.api.subscriptionEstimate(
         qty: _qty,
-        skuMix: 'refill', // calculator plans are refill plans (legacy parity)
+        skuMix: _skuMix,
+        scheduleType: _schedule,
       );
       final estimate = SubscriptionEstimate.fromApi(raw);
       if (!mounted || seq != _estimateSeq) return;
@@ -229,6 +231,16 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       _schedule = value;
       _idemKey = const Uuid().v4();
     });
+    _refreshEstimate();
+  }
+
+  void _setSkuMix(String value) {
+    if (value == _skuMix) return;
+    setState(() {
+      _skuMix = value;
+      _idemKey = const Uuid().v4();
+    });
+    _refreshEstimate();
   }
 
   void _setAddress(String value) {
@@ -250,7 +262,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       final res = await widget.api.createSubscription(
         addressId: addressId,
         qty: _qty,
-        skuMix: 'refill',
+        skuMix: _skuMix,
         window: '', // scheduler-owned window (see file header)
         scheduleType: _schedule,
         recurrence: '',
@@ -371,6 +383,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                   )
                 else ...[
                   _qtyCard(),
+                  const SizedBox(height: 12),
+                  _skuChips(),
                   const SizedBox(height: 16),
                   _eyebrow(subStrings['rhythm']!),
                   const SizedBox(height: 8),
@@ -502,6 +516,23 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     ),
   );
 
+  Widget _skuChips() => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      _choiceChip(
+        '20L Refill · ₹28',
+        _skuMix == 'refill',
+        _submitting ? null : () => _setSkuMix('refill'),
+      ),
+      _choiceChip(
+        '20L Jar + Container · ₹30',
+        _skuMix == 'container',
+        _submitting ? null : () => _setSkuMix('container'),
+      ),
+    ],
+  );
+
   Widget _scheduleChips() => Wrap(
     spacing: 8,
     runSpacing: 8,
@@ -509,7 +540,6 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       for (final entry in const [
         ('daily', 'daily'),
         ('alternate', 'alternate'),
-        ('weekly', 'weekly'),
       ])
         _choiceChip(
           subStrings[entry.$2]!,
@@ -758,8 +788,16 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                 subStrings['estimateDeposit']!,
                 _estimate!.depositDuePaise!,
               ),
+            if (_estimate!.monthlyEstimatePaise != null)
+              _estimateRow(
+                'Monthly estimate (${_schedule == 'alternate' ? '15' : '30'} deliveries)',
+                _estimate!.monthlyEstimatePaise!,
+              ),
             const Divider(height: 14),
-            _totalRow(subStrings['estimateTotal']!, _estimate!.totalPaise),
+            _totalRow(
+              'Monthly estimate',
+              _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
+            ),
           ],
         ],
         const SizedBox(height: 6),

@@ -160,6 +160,7 @@ class _FakeDamageApi extends ApiClient {
   Future<Map<String, dynamic>> subscriptionEstimate({
     required int qty,
     required String skuMix,
+    String scheduleType = 'daily',
   }) async => {
     'water_bill': 2800,
     'deposit_due': 0,

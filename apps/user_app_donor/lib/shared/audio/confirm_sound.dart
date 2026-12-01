@@ -8,16 +8,38 @@ import 'package:flutter/services.dart';
 class ConfirmSound {
   ConfirmSound._();
 
-  static AudioPlayer? _player;
+  static final AudioContext _audioContext = AudioContext(
+    android: const AudioContextAndroid(
+      isSpeakerphoneOn: false,
+      stayAwake: false,
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.notificationEvent,
+      audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+    ),
+    iOS: AudioContextIOS(
+      category: AVAudioSessionCategory.ambient,
+      options: {AVAudioSessionOptions.mixWithOthers},
+    ),
+  );
 
   static Future<void> play() async {
     unawaited(HapticFeedback.mediumImpact());
     try {
-      final player = _player ??= AudioPlayer();
-      await player.setVolume(0.45);
+      final player = AudioPlayer();
+      await player.setAudioContext(_audioContext);
+      await player.setReleaseMode(ReleaseMode.release);
+      await player.setVolume(1.0);
       await player.play(
         AssetSource('sounds/confirm_chime.wav'),
-        mode: PlayerMode.lowLatency,
+        mode: PlayerMode.mediaPlayer,
+      );
+      // Dispose after chime completes (~440ms) with a generous buffer.
+      unawaited(
+        Future<void>.delayed(const Duration(seconds: 2), () async {
+          try {
+            await player.dispose();
+          } catch (_) {}
+        }),
       );
     } catch (_) {
       // Headless tests / muted audio channels must never fail order confirmation.

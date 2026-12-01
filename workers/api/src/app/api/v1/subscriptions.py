@@ -60,6 +60,7 @@ async def create_subscription(payload: SubCreateIn, user=Depends(_user),
 class SubEstimateIn(BaseModel):
     qty: int = Field(ge=1, le=10)
     sku_mix: str = Field(default="refill", max_length=32)
+    schedule_type: str = Field(default="daily", max_length=16)
 
 
 @router.post("/subscriptions/estimate")
@@ -68,7 +69,7 @@ async def estimate_subscription(payload: SubEstimateIn, user=Depends(_user),
     """Phase 7 F5: pure first-cycle amount (water + once-only deposit) —
     no write. The sheet shows this on Pay instead of client math."""
     return await SubscriptionService(conn).estimate_first_cycle(
-        _uid(user), payload.qty, payload.sku_mix)
+        _uid(user), payload.qty, payload.sku_mix, payload.schedule_type)
 
 
 @router.get("/subscriptions")

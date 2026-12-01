@@ -14,6 +14,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -95,14 +96,12 @@ const Map<DeliveryType, String> _deliveryLabels = {
   DeliveryType.once: 'One-time',
   DeliveryType.daily: 'Daily plan',
   DeliveryType.alternate: 'Alternate days',
-  DeliveryType.weekly: 'Weekly',
 };
 
 const Map<DeliveryType, IconData> _deliveryIcons = {
   DeliveryType.once: Icons.bolt_outlined,
   DeliveryType.daily: Icons.repeat,
   DeliveryType.alternate: Icons.event_repeat_outlined,
-  DeliveryType.weekly: Icons.calendar_view_week_outlined,
 };
 
 class _CheckoutSheet extends StatefulWidget {
@@ -641,6 +640,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       final cod = placed.asCod();
       _placed = cod;
       _allowPop = true;
+      unawaited(ConfirmSound.play());
       c.resetBookingSession();
       widget.onDone(cod);
     } on ApiException catch (e) {
@@ -729,6 +729,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         final data = (fresh['order'] as Map<String, dynamic>?) ?? fresh;
         final status = (data['payment_status'] ?? '') as String;
         if (status == 'paid_upi') {
+          unawaited(ConfirmSound.play());
           c.resetBookingSession();
           widget.onDone(pending);
           return;
@@ -1443,6 +1444,23 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         text: 'Waiting for the server price…',
       );
     }
+    final isContainerOnly = c.containerQty > 0 && c.refillQty == 0;
+    final activeQty = isContainerOnly ? c.containerQty : c.refillQty;
+    final otherQty = isContainerOnly ? c.refillQty : c.containerQty;
+    final canStep = _placed == null && _phase != _Phase.paying && !_quoteLoading;
+
+    void stepActive(int delta) {
+      final next = (activeQty + delta).clamp(otherQty > 0 ? 0 : 1, kStepperMax);
+      if (next == activeQty) return;
+      HapticFeedback.lightImpact();
+      if (isContainerOnly) {
+        c.setContainer(next);
+      } else {
+        c.setRefill(next);
+      }
+      _loadQuote();
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -1454,21 +1472,73 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if ((c.serverDepositPaise ?? 0) > 0)
-            Text(
-              'Water ${rupeesLabel(c.serverWaterPaise ?? 0)} + Deposit '
-              '${rupeesLabel(c.serverDepositPaise ?? 0)}',
-              style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
-            )
-          else
-            Text(
-              'Water ${rupeesLabel(c.serverWaterPaise ?? total)} (Zero deposit)',
-              style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
-            ),
-          const SizedBox(height: 2),
-          Text(
-            'Total ${rupeesLabel(total)}',
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if ((c.serverDepositPaise ?? 0) > 0)
+                      Text(
+                        'Water ${rupeesLabel(c.serverWaterPaise ?? 0)} + Deposit '
+                        '${rupeesLabel(c.serverDepositPaise ?? 0)}',
+                        style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                      )
+                    else
+                      Text(
+                        'Water ${rupeesLabel(c.serverWaterPaise ?? total)} (Zero deposit)',
+                        style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                      ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Total ${rupeesLabel(total)}',
+                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.bg,
+                  border: Border.all(color: ShodashaTheme.border),
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Remove jar',
+                      onPressed: canStep && activeQty > (otherQty > 0 ? 0 : 1)
+                          ? () => stepActive(-1)
+                          : null,
+                      icon: const Icon(Icons.remove, size: 18, color: ShodashaTheme.tealDeep),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Text(
+                        '$activeQty',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Add jar',
+                      onPressed: canStep && activeQty < kStepperMax
+                          ? () => stepActive(1)
+                          : null,
+                      icon: const Icon(Icons.add, size: 18, color: ShodashaTheme.tealDeep),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           if (c.serverQuoteCapNote.isNotEmpty) ...[
             const SizedBox(height: 6),

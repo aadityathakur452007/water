@@ -24,9 +24,8 @@ Conn = D1Conn | AsyncSqliteConn
 RESUME_LEAD_HOURS = 24  # Bisleri rule: resume needs >=24h notice (E2)
 SKIP_CUTOFF_HOUR = 18  # after 18:00 UTC a same-day skip is late (tunable, §8)
 
-# Phase 7 F4: the only schedules the runner understands (_advance steps
-# daily/alternate/weekly/custom; anything else stalls at step 0 forever).
-SCHEDULE_TYPES = ("daily", "alternate", "weekly", "custom")
+# Only daily and alternate rhythms are allowed for monthly COD subscriptions.
+SCHEDULE_TYPES = ("daily", "alternate")
 MAX_PLAN_JARS = 10  # same household hard stop as one-time orders
 
 
@@ -154,8 +153,10 @@ def _due_today(qty: object, sku_mix: object) -> int:
     return q * rate
 
 
-def _monthly_estimate(qty: object, sku_mix: object) -> int:
-    """026: 30-day prepaid estimate (qty x rate x 30). Postpaid settles dues."""
-    return _due_today(qty, sku_mix) * 30
+def _monthly_estimate(qty: object, sku_mix: object, schedule_type: object = "daily") -> int:
+    """Schedule-aware 30-day estimate: daily=30, alternate=15, legacy weekly=4."""
+    s = str(schedule_type or "daily").strip().lower()
+    deliveries = {"daily": 30, "alternate": 15, "weekly": 4}.get(s, 30)
+    return _due_today(qty, sku_mix) * deliveries
 
 

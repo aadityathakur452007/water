@@ -353,6 +353,7 @@ class SubscriptionEstimate {
     required this.totalPaise,
     this.waterBillPaise,
     this.depositDuePaise,
+    this.monthlyEstimatePaise,
     this.monthlyTopupPaise,
     this.rateVersion = '',
   });
@@ -360,8 +361,9 @@ class SubscriptionEstimate {
   final int totalPaise;
   final int? waterBillPaise;
   final int? depositDuePaise;
+  final int? monthlyEstimatePaise;
 
-  /// 30 days of water (server-computed); the prepaid amount, deposit excluded.
+  /// Schedule-adjusted monthly water estimate (server-computed).
   final int? monthlyTopupPaise;
   final String rateVersion;
 
@@ -370,10 +372,13 @@ class SubscriptionEstimate {
     if (total == null) {
       throw const FormatException('estimate missing total');
     }
+    final monthly = (j['monthly_estimate_paise'] as num?)?.toInt() ??
+        (j['monthly_topup_paise'] as num?)?.toInt();
     return SubscriptionEstimate(
       totalPaise: total,
       waterBillPaise: (j['water_bill'] as num?)?.toInt(),
       depositDuePaise: (j['deposit_due'] as num?)?.toInt(),
+      monthlyEstimatePaise: monthly,
       monthlyTopupPaise: (j['monthly_topup_paise'] as num?)?.toInt(),
       rateVersion: (j['rate_version'] ?? '').toString(),
     );

@@ -12,6 +12,11 @@
 
 ## Overview
 
+- Confirm Sound Fix, Schedule/SKU-Aware Monthly Estimates & Checkout Stepper (2026-12-01, ADR-234):
+  1. `apps/user_app_donor/lib/shared/audio/confirm_sound.dart`: `PlayerMode.mediaPlayer` + `AudioContext` (`notificationEvent` / `gainTransientMayDuck`) at `1.0` volume; triggered on all confirmation paths in `booking_sheet.dart` and `subscription_screen.dart`.
+  2. `workers/api/src/app/services/subscription/{_common.py,subscription_service.py}` + `api/v1/subscriptions.py`: `SCHEDULE_TYPES = ("daily", "alternate")`; `_monthly_estimate()` computes `30×` (`daily`) vs `15×` (`alternate`) × SKU rate (`₹28` refill vs `₹30` container); `plan_builder_sheet.dart` surfaces SKU chips + live monthly estimate.
+  3. `apps/user_app_donor/lib/features/booking/booking_sheet.dart:_quoteCard()`: inline `- / qty / +` stepper updates `BookingController` and triggers `_loadQuote()`.
+
 - Monthly COD-Only Subscriptions, State Simplification, Cancellation Dues & Confirmation Chime (2026-11-30, ADR-233):
   1. `workers/api/src/app/services/subscription/{_common,billing,schedule}.py` + `subscription_service.py` + `api/v1/subscriptions.py` + `scheduler.py`: enforces `monthly_postpaid` + `cod` only; `process_due()` uses `ist_today_iso()` to create daily `cod` orders with `delivery_otp` matching `list()`/`get_owned()`.
   2. `workers/api/src/app/services/subscription/billing.py:cancel()` → `apps/user_app_donor/lib/features/subscriptions/subscription_screen.dart`: computes unpaid delivered `sub:<id>:` orders into `d_dues`, returns `total_dues_paise`, and displays `Amount to be collected: ₹X` in the cancel dialog.

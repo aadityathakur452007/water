@@ -39,7 +39,9 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
     def __init__(self, conn: Conn):
         self._conn = conn
 
-    async def estimate_first_cycle(self, user_id: str, qty: int, sku_mix: str) -> dict:
+    async def estimate_first_cycle(
+        self, user_id: str, qty: int, sku_mix: str, schedule_type: str = "daily",
+    ) -> dict:
         """Phase 7 F5: server first-cycle amount (water + once-only deposit).
 
         Same math the doorstep order will carry: dominant-SKU water bill +
@@ -62,11 +64,11 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             paid = 0
         quote = pricing.compute_quote([{"sku": sku, "qty": q}], 0, rates,
                                       deposit_already_paid_paise=paid)
+        monthly_est = _monthly_estimate(q, sku, schedule_type)
         return {"water_bill": quote["water_bill"], "deposit_due": quote["deposit_due"],
                 "total": quote["total"], "rate_version": quote["rate_version"],
-                # Monthly prepaid charges water only; the jar deposit stays a
-                # first-delivery charge so cancelling cannot strand it.
-                "monthly_topup_paise": int(quote["water_bill"]) * 30}
+                "monthly_estimate_paise": monthly_est,
+                "monthly_topup_paise": monthly_est}
 
     # -- create / list ----------------------------------------------------
 
@@ -120,7 +122,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                         details={"user_id": user_id})
                 out = json.loads(row["result"])
                 out["first_cycle_estimate"] = await self.estimate_first_cycle(
-                    user_id, qty, payload.get("sku_mix"))
+                    user_id, qty, payload.get("sku_mix"), schedule)
                 return out
         next_run = _parse_day(payload.get("next_run")) or self._default_next_run()
         await _ensure_billing_mode(self._conn)
@@ -158,7 +160,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 raise
         out = await self.get_owned(user_id, sub["id"]) or sub
         out["first_cycle_estimate"] = await self.estimate_first_cycle(
-            user_id, qty, payload.get("sku_mix"))
+            user_id, qty, payload.get("sku_mix"), schedule)
         if key:
             with WRITE_LOCK:
                 try:
@@ -266,6 +268,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         d["credit_balance_paise"] = 0
         due_today = _due_today(d.get("qty"), d.get("sku_mix"))
         d["due_today_paise"] = due_today
-        d["monthly_estimate_paise"] = _monthly_estimate(d.get("qty"), d.get("sku_mix"))
+        d["monthly_estimate_paise"] = _monthly_estimate(
+            d.get("qty"), d.get("sku_mix"), d.get("schedule_type"))
         d["low_balance"] = False
         return d

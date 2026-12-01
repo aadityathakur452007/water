@@ -187,7 +187,7 @@ def test_router_sub_crud_owner_scoped():
     _addr(c)
     client = _client(subs_mod, c)
     r = client.post("/v1/subscriptions",
-                    json={"address_id": "a1", "qty": 2, "schedule_type": "weekly"})
+                    json={"address_id": "a1", "qty": 2, "schedule_type": "alternate"})
     assert r.status_code == 201, r.text
     sid = r.json()["id"]
     assert client.get("/v1/subscriptions").json()["data"][0]["id"] == sid
@@ -204,18 +204,23 @@ def test_router_sub_estimate_and_schedule_allowlist():
     c = _conn()
     _addr(c)
     client = _client(subs_mod, c)
-    r = client.post("/v1/subscriptions/estimate", json={"qty": 2, "sku_mix": "refill"})
+    r = client.post("/v1/subscriptions/estimate", json={"qty": 2, "sku_mix": "refill", "schedule_type": "daily"})
     assert r.status_code == 200, r.text
     assert r.json()["total"] == 5600  # 2x refill, refill never deposits
-    r = client.post("/v1/subscriptions/estimate", json={"qty": 1, "sku_mix": "container"})
+    assert r.json()["monthly_estimate_paise"] == 5600 * 30
+    r_alt = client.post("/v1/subscriptions/estimate", json={"qty": 1, "sku_mix": "refill", "schedule_type": "alternate"})
+    assert r_alt.json()["monthly_estimate_paise"] == 2800 * 15  # ₹420
+    r = client.post("/v1/subscriptions/estimate", json={"qty": 1, "sku_mix": "container", "schedule_type": "daily"})
     assert r.json()["total"] == 3000  # deposit waived: 0
+    assert r.json()["monthly_estimate_paise"] == 3000 * 30  # ₹900 (different from ₹28 -> ₹840)
     bad = client.post("/v1/subscriptions",
-                      json={"address_id": "a1", "qty": 2, "schedule_type": "monthly"})
+                      json={"address_id": "a1", "qty": 2, "schedule_type": "weekly"})
     assert bad.status_code == 400
     ok = client.post("/v1/subscriptions",
-                     json={"address_id": "a1", "qty": 2, "schedule_type": "weekly"})
+                     json={"address_id": "a1", "qty": 2, "schedule_type": "alternate"})
     assert ok.status_code == 201, ok.text
     assert ok.json()["first_cycle_estimate"]["total"] == 5600
+    assert ok.json()["monthly_estimate_paise"] == 5600 * 15
 
 
 # -- returns --------------------------------------------------------------

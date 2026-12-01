@@ -657,11 +657,16 @@ class ApiClient {
   Future<Map<String, dynamic>> subscriptionEstimate({
     required int qty,
     required String skuMix,
+    String scheduleType = 'daily',
   }) async =>
       (await send(
             'POST',
             '/subscriptions/estimate',
-            body: {'qty': qty, 'sku_mix': skuMix},
+            body: {
+              'qty': qty,
+              'sku_mix': skuMix,
+              'schedule_type': scheduleType,
+            },
           ))
           as Map<String, dynamic>;
 

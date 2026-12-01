@@ -4,6 +4,17 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**CONFIRM SOUND FIX, SCHEDULE/SKU-AWARE MONTHLY ESTIMATES & CHECKOUT STEPPER (2026-12-01, ADR-234):** on `main`
+- **1. Reliable Android Confirmation Chime (`apps/user_app_donor/lib/shared/audio/confirm_sound.dart`):**
+  - Switched `ConfirmSound.play()` from `PlayerMode.lowLatency` (`SoundPool`) at `0.45` volume to `PlayerMode.mediaPlayer` at `1.0` volume with `AudioContext` (`AndroidUsageType.notificationEvent`, `AndroidAudioFocus.gainTransientMayDuck`), and wired it into UPI polling & COD fallback confirmation paths in `booking_sheet.dart`.
+- **2. Schedule & SKU-Aware Monthly Estimates (No Weekly) (`workers/api`, `apps/user_app_donor`):**
+  - Restricted `SCHEDULE_TYPES` to `("daily", "alternate")` in `subscription/_common.py` and removed `Weekly` from `plan_builder_sheet.dart` and `booking_sheet.dart`.
+  - Updated `_monthly_estimate(qty, sku_mix, schedule_type)` to multiply by `30` for `daily` (₹840 for ₹28 refill, ₹900 for ₹30 container) and `15` for `alternate` (₹420 for ₹28 refill, ₹450 for ₹30 container), and exposed `schedule_type` + `sku_mix` in `POST /v1/subscriptions/estimate` and `plan_builder_sheet.dart`.
+- **3. Step 2 Checkout Jar Quantity Stepper (`apps/user_app_donor/lib/features/booking/booking_sheet.dart`):**
+  - Added an inline `- / qty / +` jar stepper directly on `_quoteCard()` in Step 2 (Payment) that updates `BookingController` and immediately refreshes the server quote and `Place Order · ₹X` total.
+
+## Previous Phases
+
 **MONTHLY COD-ONLY SUBSCRIPTIONS, STATE SIMPLIFICATION, CANCELLATION DUES & CONFIRMATION CHIME (2026-11-30, ADR-233):** on `main`
 - **1. Monthly Bill (COD Only) & State Simplification (`workers/api`, `apps/user_app_donor`):**
   - Restricted `BILLING_MODES` to `("monthly_postpaid",)` and `PAYMENT_METHODS` to `("cod",)` in `subscription/_common.py`, `subscription_service.py`, `api/v1/subscriptions.py`, `subscription/schedule.py`, `scheduler.py`, and `rider_service.py` (removing `daily_bill`, `weekly_postpaid`, `per_delivery`, and `monthly_prepaid`).
