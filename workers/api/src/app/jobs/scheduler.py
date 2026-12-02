@@ -117,10 +117,12 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
             window_start = f"{d['date']}T{SUB_WINDOW_START}"
             billing_mode = "monthly_postpaid"
             try:
+                from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
                 from app.repositories.ledger_repo import LedgerRepo
                 led = await LedgerRepo(conn).get(str(d["user_id"]))
                 dep_paid = int(led.get("deposit_paid", 0) or 0)
-                q = pricing.compute_quote(items, 0, _rates(), address_id=d["address_id"],
+                eff_rates = await get_effective_rates(conn, str(d["user_id"]), _rates())
+                q = pricing.compute_quote(items, 0, eff_rates, address_id=d["address_id"],
                                           window_start=window_start, rate_version=pricing.RATE_VERSION,
                                           deposit_already_paid_paise=dep_paid)
                 # COD-only ecosystem: all subscriptions settle via monthly_postpaid COD.

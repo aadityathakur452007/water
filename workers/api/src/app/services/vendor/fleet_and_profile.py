@@ -175,7 +175,12 @@ class VendorFleetMixin:
     # -- customers (011_port: derived from today_route stops — Water-native) -----
 
     async def today_customers(self, vendor_id: str, date: str | None = None) -> dict:
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
+        from app.services import pricing  # noqa: PLC0415
+
         day = date or _today()
+        await ensure_rates_table(self._conn)
         rows = (await self._conn.execute(
             "SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
             " s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone"
@@ -198,20 +203,242 @@ class VendorFleetMixin:
             g["fulls_exp"] += int(r["fulls_exp"] or 0)
             g["empties_exp"] += int(r["empties_exp"] or 0)
             g["done"] += 1 if r["status"] == "done" else 0
+
+        # Also include all customers permanently assigned to this vendor
+        # (including migrated paper-register customers with no stop today).
+        user_cols = await table_cols(self._conn, "users")
+        if "assigned_vendor_id" in user_cols:
+            bound_rows = (await self._conn.execute(
+                "SELECT id, name, phone FROM users"
+                " WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0"
+                " ORDER BY created_at DESC",
+                (vendor_id,),
+            )).fetchall()
+            for br in bound_rows:
+                cid = str(br["id"])
+                grouped.setdefault(cid, {
+                    "customer_id": cid,
+                    "customer_name": br["name"] or br["phone"] or cid,
+                    "customer_phone": br["phone"],
+                    "stops": [], "fulls_exp": 0, "empties_exp": 0, "done": 0,
+                })
+
+        rates_by_cid: dict[str, tuple[int, int]] = {}
+        try:
+            rate_rows = (await self._conn.execute(
+                "SELECT customer_id, refill_paise, container_paise"
+                " FROM vendor_customer_rates WHERE vendor_id = ?",
+                (vendor_id,),
+            )).fetchall()
+            for rr in rate_rows:
+                rates_by_cid[str(rr["customer_id"])] = (
+                    int(rr["refill_paise"]), int(rr["container_paise"]),
+                )
+        except Exception:
+            pass
+
         customers = list(grouped.values())
-        # 016: additive can-ledger fields (server truth, display-only).
-        # Owner-scoped by construction: customers derive from this vendor's
-        # own stops. Keys mirror ledger_repo.get (`held` = jars, `dues` =
-        # paise); missing ledger row → honest 0s, never nulls.
         for g in customers:
-            if g["customer_id"]:
-                led = await self.ledger.get(g["customer_id"])
+            cid = g["customer_id"]
+            if cid:
+                led = await self.ledger.get(cid)
                 g["held"] = int(led.get("held", 0))
                 g["dues"] = int(led.get("dues", 0))
             else:
                 g["held"] = 0
                 g["dues"] = 0
+            custom = rates_by_cid.get(cid)
+            g["refill_paise"] = custom[0] if custom else pricing.REFILL_PAISE
+            g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE
+            g["has_custom_rate"] = custom is not None
         return {"date": day, "customers": customers}
+
+    async def add_customer(self, vendor_id: str, payload: dict) -> dict:
+        """Onboard a vendor's existing paper-register customer with optional custom rate."""
+        from app.core.db_utils import table_cols, write_audit  # noqa: PLC0415
+        from app.core.phone_utils import normalize_indian_phone  # noqa: PLC0415
+        from app.core.time_utils import ist_today_iso, utc_now_iso  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+            ensure_rates_table, validate_rate_paise,
+        )
+        from app.services import pricing  # noqa: PLC0415
+
+        name = str(payload.get("name") or "").strip()
+        if len(name) < 2:
+            raise ValidationError(message="Customer name must be at least 2 characters.", details={})
+        try:
+            phone = normalize_indian_phone(str(payload.get("phone") or ""))
+        except ValueError as exc:
+            raise ValidationError(message=str(exc), details={"field": "phone"}) from exc
+
+        address_text = str(payload.get("address") or "").strip()
+        pincode = str(payload.get("pincode") or "").strip()
+        if address_text and pincode and (len(pincode) != 6 or not pincode.isdigit() or pincode.startswith("0")):
+            raise ValidationError(message="Enter a valid 6-digit Indian pincode.", details={"field": "pincode"})
+
+        refill_paise = validate_rate_paise(
+            int(payload.get("refill_paise") or pricing.REFILL_PAISE), "Refill price",
+        )
+        container_paise = validate_rate_paise(
+            int(payload.get("container_paise") or pricing.CONTAINER_PAISE), "Container price",
+        )
+        opening_held = max(0, min(50, int(payload.get("opening_held") or 0)))
+        opening_dues = max(0, min(500000, int(payload.get("opening_dues_paise") or 0)))
+
+        start_sub = bool(payload.get("start_subscription"))
+        schedule_type = str(payload.get("schedule_type") or "daily").strip().lower()
+        if schedule_type not in ("daily", "alternate"):
+            schedule_type = "daily"
+        sub_qty = max(1, min(10, int(payload.get("sub_qty") or 1)))
+        sub_sku = "container" if str(payload.get("sub_sku_mix") or "").strip().lower() == "container" else "refill"
+
+        await ensure_rates_table(self._conn)
+        user_cols = await table_cols(self._conn, "users")
+        now = utc_now_iso()
+
+        existing = (await self._conn.execute(
+            "SELECT id, name, role, assigned_vendor_id FROM users WHERE phone = ?",
+            (phone,),
+        )).fetchone()
+
+        if existing is not None:
+            if str(existing["role"]) != "user":
+                raise ConflictError(
+                    message="This mobile number belongs to a non-customer account.",
+                    details={"phone": phone},
+                )
+            bound = str(existing["assigned_vendor_id"] or "")
+            if bound and bound != vendor_id:
+                raise ConflictError(
+                    message="Customer is already registered with another partner. Contact Admin to transfer.",
+                    details={"phone": phone},
+                )
+            customer_id = str(existing["id"])
+            is_new = False
+        else:
+            customer_id = uuid.uuid4().hex
+            is_new = True
+
+        addr_id: str | None = None
+        sub_id: str | None = None
+
+        with WRITE_LOCK:
+            try:
+                if is_new:
+                    if "assigned_vendor_id" in user_cols:
+                        await self._conn.execute(
+                            "INSERT INTO users(id, phone, name, role, suspended, assigned_vendor_id, created_at)"
+                            " VALUES (?, ?, ?, 'user', 0, ?, ?)",
+                            (customer_id, phone, name, vendor_id, now),
+                        )
+                    else:
+                        await self._conn.execute(
+                            "INSERT INTO users(id, phone, name, role, suspended, created_at)"
+                            " VALUES (?, ?, ?, 'user', 0, ?)",
+                            (customer_id, phone, name, now),
+                        )
+                else:
+                    if "assigned_vendor_id" in user_cols:
+                        await self._conn.execute(
+                            "UPDATE users SET assigned_vendor_id = ?, name = COALESCE(NULLIF(name, ''), ?) WHERE id = ?",
+                            (vendor_id, name, customer_id),
+                        )
+
+                if address_text:
+                    addr_cols = await table_cols(self._conn, "addresses")
+                    addr_id = uuid.uuid4().hex
+                    if "pincode" in addr_cols and "formatted" in addr_cols:
+                        await self._conn.execute(
+                            "INSERT INTO addresses(id, user_id, label, formatted, pincode, created_at)"
+                            " VALUES (?, ?, 'Home', ?, ?, ?)",
+                            (addr_id, customer_id, address_text, pincode or "462001", now),
+                        )
+                    else:
+                        await self._conn.execute(
+                            "INSERT INTO addresses(id, user_id, label, created_at) VALUES (?, ?, ?, ?)",
+                            (addr_id, customer_id, address_text, now),
+                        )
+                else:
+                    arow = (await self._conn.execute(
+                        "SELECT id FROM addresses WHERE user_id = ? ORDER BY rowid DESC LIMIT 1",
+                        (customer_id,),
+                    )).fetchone()
+                    if arow is not None:
+                        addr_id = str(arow["id"])
+
+                await self._conn.execute(
+                    "INSERT INTO vendor_customer_rates(vendor_id, customer_id, refill_paise, container_paise, updated_at)"
+                    " VALUES (?, ?, ?, ?, ?)"
+                    " ON CONFLICT(vendor_id, customer_id) DO UPDATE SET"
+                    " refill_paise = excluded.refill_paise,"
+                    " container_paise = excluded.container_paise,"
+                    " updated_at = excluded.updated_at",
+                    (vendor_id, customer_id, refill_paise, container_paise, now),
+                )
+
+                # Opening register balance: only on new customers or accounts with zero prior ledger events
+                if opening_held > 0 or opening_dues > 0:
+                    prior = (await self._conn.execute(
+                        "SELECT 1 FROM ledger_events WHERE customer_id = ? LIMIT 1",
+                        (customer_id,),
+                    )).fetchone()
+                    if prior is None:
+                        for sql, params in self.ledger.build_event_stmts(
+                            customer_id,
+                            d_held=opening_held,
+                            d_dues=opening_dues,
+                            ref=f"vendor_onboard:{vendor_id}",
+                            actor=vendor_id,
+                            reason="opening paper register balance",
+                        ):
+                            await self._conn.execute(sql, params)
+
+                if start_sub and addr_id is not None:
+                    sub_id = uuid.uuid4().hex
+                    nxt = (_dt.date.fromisoformat(ist_today_iso()) + _dt.timedelta(days=1)).isoformat()
+                    await self._conn.execute(
+                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
+                        " next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                        " billing_status, credit_balance_paise, status)"
+                        " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active')",
+                        (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type),
+                    )
+
+                await write_audit(
+                    self._conn,
+                    actor=vendor_id,
+                    actor_role="vendor",
+                    action="vendor.customer.onboard",
+                    entity="users",
+                    entity_id=customer_id,
+                    before="",
+                    after=f"refill={refill_paise},container={container_paise},held={opening_held},dues={opening_dues}",
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+        return {
+            "customer_id": customer_id,
+            "name": name,
+            "phone": phone,
+            "refill_paise": refill_paise,
+            "container_paise": container_paise,
+            "opening_held": opening_held,
+            "opening_dues_paise": opening_dues,
+            "subscription_id": sub_id,
+            "is_new": is_new,
+        }
+
+    async def set_customer_rate(
+        self, vendor_id: str, customer_id: str, refill_paise: int, container_paise: int,
+    ) -> dict:
+        from app.repositories.customer_rate_repo import set_customer_rates  # noqa: PLC0415
+
+        return await set_customer_rates(
+            self._conn, vendor_id, customer_id, refill_paise, container_paise,
+        )
 
     # -- vendor complaint queue (011_port: ticket thread reads, verify writes) ---
 

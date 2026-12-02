@@ -164,7 +164,31 @@ class AdminReadRepo:
                 ).fetchall()
             else:
                 raise
-        return _page(rows, limit)
+        items, next_cursor = _page(rows, limit)
+        if items:
+            try:
+                from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
+
+                await ensure_rates_table(self._conn)
+                rrows = (await self._conn.execute(
+                    "SELECT vendor_id, customer_id, refill_paise, container_paise FROM vendor_customer_rates"
+                )).fetchall()
+                rates_map = {
+                    (str(r["vendor_id"]), str(r["customer_id"])): (
+                        int(r["refill_paise"]), int(r["container_paise"]),
+                    )
+                    for r in rrows
+                }
+                for it in items:
+                    vid = str(it.get("assigned_vendor_id") or "")
+                    cid = str(it.get("id") or "")
+                    pair = rates_map.get((vid, cid))
+                    if pair is not None:
+                        it["custom_refill_paise"] = pair[0]
+                        it["custom_container_paise"] = pair[1]
+            except Exception:
+                pass
+        return items, next_cursor
 
     async def user_detail(self, user_id: str) -> dict | None:
         try:
@@ -321,7 +345,31 @@ class AdminReadRepo:
                 (*args, limit + 1),
             )
         ).fetchall()
-        return _page(rows, limit)
+        items, next_cursor = _page(rows, limit)
+        if items:
+            try:
+                from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
+
+                await ensure_rates_table(self._conn)
+                rrows = (await self._conn.execute(
+                    "SELECT vendor_id, customer_id, refill_paise, container_paise FROM vendor_customer_rates"
+                )).fetchall()
+                rates_map = {
+                    (str(r["vendor_id"]), str(r["customer_id"])): (
+                        int(r["refill_paise"]), int(r["container_paise"]),
+                    )
+                    for r in rrows
+                }
+                for it in items:
+                    vid = str(it.get("assigned_vendor_id") or "")
+                    cid = str(it.get("id") or "")
+                    pair = rates_map.get((vid, cid))
+                    if pair is not None:
+                        it["custom_refill_paise"] = pair[0]
+                        it["custom_container_paise"] = pair[1]
+            except Exception:
+                pass
+        return items, next_cursor
 
     async def refunds_page(self, *, status: str, limit: int, cursor: int) -> tuple[list[dict], str]:
         where, args = [], []
@@ -347,7 +395,31 @@ class AdminReadRepo:
                 (*args, limit + 1),
             )
         ).fetchall()
-        return _page(rows, limit)
+        items, next_cursor = _page(rows, limit)
+        if items:
+            try:
+                from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
+
+                await ensure_rates_table(self._conn)
+                rrows = (await self._conn.execute(
+                    "SELECT vendor_id, customer_id, refill_paise, container_paise FROM vendor_customer_rates"
+                )).fetchall()
+                rates_map = {
+                    (str(r["vendor_id"]), str(r["customer_id"])): (
+                        int(r["refill_paise"]), int(r["container_paise"]),
+                    )
+                    for r in rrows
+                }
+                for it in items:
+                    vid = str(it.get("assigned_vendor_id") or "")
+                    cid = str(it.get("id") or "")
+                    pair = rates_map.get((vid, cid))
+                    if pair is not None:
+                        it["custom_refill_paise"] = pair[0]
+                        it["custom_container_paise"] = pair[1]
+            except Exception:
+                pass
+        return items, next_cursor
 
     async def ledger_page(self, *, limit: int, cursor: int) -> tuple[list[dict], str]:
         where, args = [], []
@@ -364,4 +436,28 @@ class AdminReadRepo:
                 (*args, limit + 1),
             )
         ).fetchall()
-        return _page(rows, limit)
+        items, next_cursor = _page(rows, limit)
+        if items:
+            try:
+                from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
+
+                await ensure_rates_table(self._conn)
+                rrows = (await self._conn.execute(
+                    "SELECT vendor_id, customer_id, refill_paise, container_paise FROM vendor_customer_rates"
+                )).fetchall()
+                rates_map = {
+                    (str(r["vendor_id"]), str(r["customer_id"])): (
+                        int(r["refill_paise"]), int(r["container_paise"]),
+                    )
+                    for r in rrows
+                }
+                for it in items:
+                    vid = str(it.get("assigned_vendor_id") or "")
+                    cid = str(it.get("id") or "")
+                    pair = rates_map.get((vid, cid))
+                    if pair is not None:
+                        it["custom_refill_paise"] = pair[0]
+                        it["custom_container_paise"] = pair[1]
+            except Exception:
+                pass
+        return items, next_cursor

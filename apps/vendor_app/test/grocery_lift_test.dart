@@ -120,7 +120,8 @@ void main() {
     expect(find.text('Cust One'), findsOneWidget);
     expect(find.text('+912222222222'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right), findsOneWidget);
-    expect(find.byIcon(Icons.person_outline), findsOneWidget);
+    expect(find.text('C'), findsOneWidget);
+    expect(find.text('₹28/jar'), findsOneWidget);
     expect(find.byType(CascadeScope), findsOneWidget);
     expect(find.byType(CascadeItem), findsOneWidget);
   });

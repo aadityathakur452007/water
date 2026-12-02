@@ -138,25 +138,33 @@ async def _ensure_billing_mode(conn: Conn) -> None:
         pass
 
 
-def _due_today(qty: object, sku_mix: object) -> int:
-    """Today's dues preview: qty x rate (container 3000, else refill 2800).
-
-    Paid/previous dues stay with GET /billing/dues (no new endpoint here).
-    """
+def _due_today(
+    qty: object, sku_mix: object,
+    refill_paise: int | None = None, container_paise: int | None = None,
+) -> int:
+    """Today's dues preview: qty x rate (container 3000, else refill 2800)."""
     from app.services import pricing  # noqa: PLC0415 (leaf module, no cycle)
 
     try:
         q = max(0, int(qty or 0))  # type: ignore[arg-type]
     except (TypeError, ValueError):
         q = 0
-    rate = pricing.CONTAINER_PAISE if str(sku_mix or "").strip().lower() == "container" else pricing.REFILL_PAISE
+    is_container = str(sku_mix or "").strip().lower() == "container"
+    rate = (
+        (container_paise if container_paise is not None else pricing.CONTAINER_PAISE)
+        if is_container
+        else (refill_paise if refill_paise is not None else pricing.REFILL_PAISE)
+    )
     return q * rate
 
 
-def _monthly_estimate(qty: object, sku_mix: object, schedule_type: object = "daily") -> int:
+def _monthly_estimate(
+    qty: object, sku_mix: object, schedule_type: object = "daily",
+    refill_paise: int | None = None, container_paise: int | None = None,
+) -> int:
     """Schedule-aware 30-day estimate: daily=30, alternate=15, legacy weekly=4."""
     s = str(schedule_type or "daily").strip().lower()
     deliveries = {"daily": 30, "alternate": 15, "weekly": 4}.get(s, 30)
-    return _due_today(qty, sku_mix) * deliveries
+    return _due_today(qty, sku_mix, refill_paise=refill_paise, container_paise=container_paise) * deliveries
 
 

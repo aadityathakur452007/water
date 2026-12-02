@@ -6,10 +6,12 @@ Pydantic boundary failures surface via B1's validation handler (400 VALIDATION).
 """
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
-from app.api.deps import get_settings
+from app.api.auth_deps import get_optional_user
+from app.api.deps import get_db_conn, get_settings
 from app.core.errors import AppError
+from app.repositories.customer_rate_repo import get_effective_rates
 from app.schemas.catalog import QuoteIn, QuoteOut
 from app.services import pricing
 
@@ -24,16 +26,26 @@ class OverLimitError(AppError):
 
 
 @router.post("/quotes", response_model=QuoteOut, status_code=200)
-async def create_quote(payload: QuoteIn) -> QuoteOut:
+async def create_quote(
+    payload: QuoteIn,
+    conn=Depends(get_db_conn),
+    user: dict | None = Depends(get_optional_user),
+) -> QuoteOut:
     s = get_settings()
+    base_rates = {
+        "refill": s.rate_refill_paise,
+        "container": s.rate_container_paise,
+        "deposit": s.deposit_per_jar_paise,
+    }
+    eff_rates = (
+        await get_effective_rates(conn, str(user.get("id") or ""), base_rates)
+        if isinstance(user, dict)
+        else base_rates
+    )
     q = pricing.compute_quote(
         [{"sku": i.sku, "qty": i.qty} for i in payload.items],
         payload.e,
-        {
-            "refill": s.rate_refill_paise,
-            "container": s.rate_container_paise,
-            "deposit": s.deposit_per_jar_paise,
-        },
+        eff_rates,
         address_id=payload.address_id,
         window_start=payload.window_start,
         rate_version=str(getattr(s, "rate_version", pricing.RATE_VERSION)),

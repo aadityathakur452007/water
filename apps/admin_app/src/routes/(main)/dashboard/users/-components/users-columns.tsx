@@ -164,14 +164,23 @@ export const usersColumns: ColumnDef<DataTableFeatures, UserRow>[] = [
     header: "Assigned Vendor",
     cell: ({ row }) => {
       const vName = row.original.assigned_vendor_name;
+      const rPaise = row.original.custom_refill_paise;
+      const cPaise = row.original.custom_container_paise;
       if (!vName) {
         return <span className="text-muted-foreground text-xs">—</span>;
       }
       return (
-        <Badge variant="outline" className="gap-1 font-normal text-xs">
-          <Truck className="size-3" />
-          {vName}
-        </Badge>
+        <div className="flex flex-col items-start gap-1">
+          <Badge variant="outline" className="gap-1 font-normal text-xs">
+            <Truck className="size-3" />
+            {vName}
+          </Badge>
+          {rPaise != null ? (
+            <span className="text-emerald-600 text-xs tabular-nums">
+              {`Custom: ₹${Math.round(rPaise / 100)} / ₹${Math.round((cPaise ?? 3000) / 100)}`}
+            </span>
+          ) : null}
+        </div>
       );
     },
   },

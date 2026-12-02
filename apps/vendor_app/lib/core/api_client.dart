@@ -532,6 +532,57 @@ class ApiClient {
     return (raw as Map<String, dynamic>);
   }
 
+  Future<Map<String, dynamic>> addVendorCustomer({
+    required String name,
+    required String phone,
+    String address = '',
+    String pincode = '',
+    int refillPaise = 2800,
+    int containerPaise = 3000,
+    int openingHeld = 0,
+    int openingDuesPaise = 0,
+    bool startSubscription = false,
+    String scheduleType = 'daily',
+    int subQty = 1,
+    String subSkuMix = 'refill',
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/customers',
+      body: {
+        'name': name,
+        'phone': phone,
+        'address': address,
+        'pincode': pincode,
+        'refill_paise': refillPaise,
+        'container_paise': containerPaise,
+        'opening_held': openingHeld,
+        'opening_dues_paise': openingDuesPaise,
+        'start_subscription': startSubscription,
+        'schedule_type': scheduleType,
+        'sub_qty': subQty,
+        'sub_sku_mix': subSkuMix,
+      },
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> updateCustomerRate({
+    required String customerId,
+    required int refillPaise,
+    required int containerPaise,
+  }) async {
+    final raw = await send(
+      'PATCH',
+      '/vendor/customers/$customerId/rate',
+      body: {
+        'refill_paise': refillPaise,
+        'container_paise': containerPaise,
+      },
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
   Future<Map<String, dynamic>> vendorComplaints() async {
     final raw = await send('GET', '/vendor/complaints');
     return (raw as Map<String, dynamic>);

@@ -210,16 +210,19 @@ class OrderService:
                 message="Returned empties cannot exceed jars on hold.",
                 details={"e": e, "held": held_jars},
             )
+        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+
+        eff_rates = await get_effective_rates(self.orders._conn, user_id, self.rates)
         try:
             q = self.pricing.compute_quote(
-                items, e, self.rates,
+                items, e, eff_rates,
                 address_id=payload.get("address_id", ""),
                 window_start=payload.get("window_start", ""),
                 rate_version=current_rv,
                 deposit_already_paid_paise=held_paid,
             )
             q_full = self.pricing.compute_quote(
-                items, e, self.rates,
+                items, e, eff_rates,
                 address_id=payload.get("address_id", ""),
                 window_start=payload.get("window_start", ""),
                 rate_version=current_rv,

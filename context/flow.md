@@ -12,6 +12,12 @@
 
 ## Overview
 
+- Vendor Paper-Register Customer Onboarding & Per-Customer Custom Rates (2026-12-02, ADR-236):
+  1. `POST /v1/vendor/customers` → `VendorService.add_customer()` (`workers/api`): validates Indian mobile (`phone_utils.py`), blocks cross-vendor `409`, creates/links `users` + `addresses` + `vendor_customer_rates` (`₹20–₹100`) + one-time `opening_register` `ledger_events` + optional `monthly_postpaid` COD subscription.
+  2. `PATCH /v1/vendor/customers/{id}/rate` → `customer_rate_repo.set_customer_rates()`: updates `vendor_customer_rates` with `assigned_vendor_id` ownership check and audit trail.
+  3. `get_effective_rates()` resolves custom rates across `GET /v1/catalog`, `POST /v1/quotes`, `OrderService.create()`, `SubscriptionService`, and `scheduler.py`.
+  4. `apps/vendor_app/lib/features/customers/{customers_screen,add_customer_sheet,customers_controller}.dart` + `apps/admin_app` Users table surface customer directory, onboarding, rate editing, and custom rates.
+
 - Subscription Orders Visibility on Vendor & Rider — IST Route Date Unification (2026-12-01, ADR-235):
   1. `dispatch_service.py` + `services/vendor/_common.py` + `subscription/schedule.py`: unified `_today()` and `_default_next_run()` to `ist_today_iso()`.
   2. `VendorService.today_route()` + `RiderService.routes_today()`: query `r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)` so subscription stops always appear on Vendor and Rider today routes.

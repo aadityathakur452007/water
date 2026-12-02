@@ -5,6 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
+from app.api.auth_deps import get_optional_user
 from app.api.caching import cached
 from app.api.deps import get_db_conn, get_settings
 from app.core import memo
@@ -39,7 +40,33 @@ def _is_serviceable(pincode: str) -> bool:
 
 
 @router.get("/catalog")
-async def get_catalog(request: Request) -> object:
+async def get_catalog(
+    request: Request,
+    conn=Depends(get_db_conn),
+    user: dict | None = Depends(get_optional_user),
+) -> object:
+    if isinstance(user, dict):
+        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+
+        s = get_settings()
+        base = {
+            "refill": s.rate_refill_paise,
+            "container": s.rate_container_paise,
+            "deposit": s.deposit_per_jar_paise,
+        }
+        eff = await get_effective_rates(conn, str(user.get("id") or ""), base)
+        if eff["refill"] != base["refill"] or eff["container"] != base["container"]:
+            return CatalogOut(
+                skus=[
+                    SkuOut(id="refill", price_paise=eff["refill"]),
+                    SkuOut(id="container", price_paise=eff["container"]),
+                ],
+                deposit_per_jar=s.deposit_per_jar_paise,
+                cap_charge=s.cap_charge_paise,
+                hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
+                holidays=list(getattr(s, "holidays", None) or []),
+            ).model_dump(mode="json")
+
     # Phase 8 §8.5: cached 5 min + ETag (rates change via deploy/config,
     # not per request). Shape identical to the former response_model.
     body = memo.get("catalog")

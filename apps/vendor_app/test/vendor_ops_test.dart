@@ -35,7 +35,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump();
 
-      final retryFinder = find.widgetWithText(AppButton, 'Dobara try karein');
+      final retryFinder = find.widgetWithText(AppButton, 'Retry');
       expect(retryFinder, findsOneWidget);
       final button = tester.widget<AppButton>(retryFinder);
       expect(button.kind, AppButtonKind.primary);

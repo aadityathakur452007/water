@@ -4,6 +4,21 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**VENDOR PAPER-REGISTER CUSTOMER ONBOARDING & PER-CUSTOMER CUSTOM RATES (2026-12-02, ADR-236):** on `main`
+- **1. D1 Schema, Strict Indian Phone & Rate Bounds (`workers/api`):**
+  - Added migration `035_vendor_customer_rates.sql` (`vendor_customer_rates` keyed on `(vendor_id, customer_id)` with `2000..10000` paise ₹20–₹100 CHECK bounds).
+  - Added `normalize_indian_phone()` (`app/core/phone_utils.py`) rejecting non-`6-9` starts, repeating digits (`9999999999`), and dummy sequences.
+  - Added `customer_rate_repo.py` (`get_effective_rates`, `set_customer_rates` with `assigned_vendor_id` IDOR guard and audit logging).
+- **2. Vendor Onboarding & Pricing Propagation (`workers/api`):**
+  - Added `POST /v1/vendor/customers` (`VendorService.add_customer`) and `PATCH /v1/vendor/customers/{customer_id}/rate` (`VendorService.set_customer_rate`), and updated `GET /v1/vendor/customers` (`today_customers`) to list all bound customers with custom rates, `held` jars, and `dues`.
+  - Blocked cross-vendor hijacking with `409 Conflict` if a phone already belongs to another vendor.
+  - Wired `get_effective_rates()` into `GET /v1/catalog`, `POST /v1/quotes`, `OrderService.create()`, `SubscriptionService`, and `scheduler.py:run_due_subscriptions()`.
+- **3. Vendor App & Admin Dashboard UI (`apps/vendor_app`, `apps/admin_app`):**
+  - Rebuilt `CustomersScreen` + `add_customer_sheet.dart` (`unslop` + `premium-design` + `validateIndianMobile`) with `+ Add` sheet (name, strict Indian phone, address, ₹20–₹100 refill/container rates, opening held jars & dues, optional Monthly COD plan) and `Edit Rate` detail sheet.
+  - Extended `AdminReadRepo.users_page()` and `apps/admin_app` Users table (`users-columns.tsx`) to display custom refill/container rates under `Assigned Vendor`.
+
+## Previous Phases
+
 **SUBSCRIPTION ORDERS VISIBILITY ON VENDOR & RIDER — IST ROUTE DATE UNIFICATION (2026-12-01, ADR-235):** on `main`
 - **1. IST Route & Dispatch Date Alignment (`workers/api`):**
   - Unified `dispatch_service.py` and `services/vendor/_common.py` from `utc_today_iso` to `ist_today_iso`, and updated `subscription/schedule.py:_default_next_run()` to compute `ist_today_iso() + 1 day`.

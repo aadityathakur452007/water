@@ -152,6 +152,16 @@ async def get_current_user(request: Request, conn=Depends(get_db_conn)) -> dict:
     return user
 
 
+async def get_optional_user(request: Request, conn=Depends(get_db_conn)) -> dict | None:
+    """Best-effort Bearer session -> user dict, or None when anonymous/invalid."""
+    if _bearer(request) is None:
+        return None
+    try:
+        return await get_current_user(request, conn)
+    except HTTPException:
+        return None
+
+
 def require_active_user(user: dict = Depends(get_current_user)) -> dict:
     """Write gate for users: suspended -> 403 FORBIDDEN (pay-dues/appeal only)."""
     if user.get("suspended"):

@@ -41,6 +41,9 @@ class VendorCustomer {
     required this.done,
     this.held = 0,
     this.duesPaise = 0,
+    this.refillPaise = 2800,
+    this.containerPaise = 3000,
+    this.hasCustomRate = false,
   });
 
   final String id;
@@ -51,11 +54,11 @@ class VendorCustomer {
   final int emptiesExpected;
   final int done;
 
-  /// 016: server-computed can ledger (display-only). `held` = jars with the
-  /// customer; `duesPaise` = paise still owed. Zero = honest zero from the
-  /// server (never null-money); rows hide zero parts when rendering.
   final int held;
   final int duesPaise;
+  final int refillPaise;
+  final int containerPaise;
+  final bool hasCustomRate;
 
   int get total => stops.length;
   int get pending => total - done;
@@ -73,6 +76,9 @@ class VendorCustomer {
         done: (j['done'] as num?)?.toInt() ?? 0,
         held: (j['held'] as num?)?.toInt() ?? 0,
         duesPaise: (j['dues'] as num?)?.toInt() ?? 0,
+        refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 2800,
+        containerPaise: (j['container_paise'] as num?)?.toInt() ?? 3000,
+        hasCustomRate: j['has_custom_rate'] == true,
       );
 }
 
@@ -123,12 +129,57 @@ class CustomersController extends ChangeNotifier {
     } on ApiException catch (e) {
       if (e.isNetwork) {
         _state = CustomersState.offline;
-        _error = 'Network nahi — dobara try karein';
+        _error = 'No network connection — please retry';
       } else {
         _state = CustomersState.error;
-        _error = 'Customers load nahi hue';
+        _error = 'Could not load customers';
       }
     }
     notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> addCustomer({
+    required String name,
+    required String phone,
+    String address = '',
+    String pincode = '',
+    int refillPaise = 2800,
+    int containerPaise = 3000,
+    int openingHeld = 0,
+    int openingDuesPaise = 0,
+    bool startSubscription = false,
+    String scheduleType = 'daily',
+    int subQty = 1,
+    String subSkuMix = 'refill',
+  }) async {
+    final res = await _api.addVendorCustomer(
+      name: name,
+      phone: phone,
+      address: address,
+      pincode: pincode,
+      refillPaise: refillPaise,
+      containerPaise: containerPaise,
+      openingHeld: openingHeld,
+      openingDuesPaise: openingDuesPaise,
+      startSubscription: startSubscription,
+      scheduleType: scheduleType,
+      subQty: subQty,
+      subSkuMix: subSkuMix,
+    );
+    await load();
+    return res;
+  }
+
+  Future<void> updateRate({
+    required String customerId,
+    required int refillPaise,
+    required int containerPaise,
+  }) async {
+    await _api.updateCustomerRate(
+      customerId: customerId,
+      refillPaise: refillPaise,
+      containerPaise: containerPaise,
+    );
+    await load();
   }
 }

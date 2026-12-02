@@ -54,17 +54,22 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         q = max(0, int(qty or 0))
         sku = "container" if str(sku_mix or "").strip().lower() == "container" else "refill"
         from app.core.config import get_settings  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
 
         s = get_settings()
-        rates = {"refill": int(s.rate_refill_paise), "container": int(s.rate_container_paise),
-                 "deposit": int(s.deposit_per_jar_paise)}
+        base_rates = {"refill": int(s.rate_refill_paise), "container": int(s.rate_container_paise),
+                      "deposit": int(s.deposit_per_jar_paise)}
+        rates = await get_effective_rates(self._conn, user_id, base_rates)
         try:
             paid = int((await LedgerRepo(self._conn).get(user_id)).get("deposit_paid", 0))
         except Exception:
             paid = 0
         quote = pricing.compute_quote([{"sku": sku, "qty": q}], 0, rates,
                                       deposit_already_paid_paise=paid)
-        monthly_est = _monthly_estimate(q, sku, schedule_type)
+        monthly_est = _monthly_estimate(
+            q, sku, schedule_type,
+            refill_paise=rates["refill"], container_paise=rates["container"],
+        )
         return {"water_bill": quote["water_bill"], "deposit_due": quote["deposit_due"],
                 "total": quote["total"], "rate_version": quote["rate_version"],
                 "monthly_estimate_paise": monthly_est,
@@ -181,7 +186,13 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         rows = (await self._conn.execute(
             "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY rowid", (user_id,)
         )).fetchall()
-        subs = [self._decorate_sub(_row(r)) for r in rows]
+        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+        from app.services import pricing  # noqa: PLC0415
+
+        eff = await get_effective_rates(
+            self._conn, user_id, {"refill": pricing.REFILL_PAISE, "container": pricing.CONTAINER_PAISE},
+        )
+        subs = [self._decorate_sub(_row(r), eff["refill"], eff["container"]) for r in rows]
         if not subs:
             return []
         from app.core.time_utils import ist_today_iso  # noqa: PLC0415
@@ -228,7 +239,13 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         )).fetchone()
         if row is None:
             return None
-        sub = self._decorate_sub(_row(row))
+        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+        from app.services import pricing  # noqa: PLC0415
+
+        eff = await get_effective_rates(
+            self._conn, user_id, {"refill": pricing.REFILL_PAISE, "container": pricing.CONTAINER_PAISE},
+        )
+        sub = self._decorate_sub(_row(row), eff["refill"], eff["container"])
         from app.core.time_utils import ist_today_iso  # noqa: PLC0415
 
         today_str = ist_today_iso()
@@ -259,16 +276,25 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         return sub
 
     @staticmethod
-    def _decorate_sub(d: dict) -> dict:
+    def _decorate_sub(
+        d: dict,
+        refill_paise: int | None = None,
+        container_paise: int | None = None,
+    ) -> dict:
         if d.get("canceled_at"):
             d["status"] = "canceled"
         d["billing_mode"] = "monthly_postpaid"
         d["payment_method"] = "cod"
         d["billing_status"] = "canceled" if d.get("canceled_at") else "active"
         d["credit_balance_paise"] = 0
-        due_today = _due_today(d.get("qty"), d.get("sku_mix"))
+        due_today = _due_today(
+            d.get("qty"), d.get("sku_mix"),
+            refill_paise=refill_paise, container_paise=container_paise,
+        )
         d["due_today_paise"] = due_today
         d["monthly_estimate_paise"] = _monthly_estimate(
-            d.get("qty"), d.get("sku_mix"), d.get("schedule_type"))
+            d.get("qty"), d.get("sku_mix"), d.get("schedule_type"),
+            refill_paise=refill_paise, container_paise=container_paise,
+        )
         d["low_balance"] = False
         return d

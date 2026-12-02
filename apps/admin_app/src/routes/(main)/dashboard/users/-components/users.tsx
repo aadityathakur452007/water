@@ -64,6 +64,8 @@ function adapt(u: ApiUserRow): UserRow {
     joinedDate: Number.isNaN(created.getTime()) ? u.created_at : format(created, "dd MMM yyyy, h:mm a"),
     assigned_vendor_id: u.assigned_vendor_id ?? null,
     assigned_vendor_name: u.assigned_vendor_name ?? null,
+    custom_refill_paise: u.custom_refill_paise ?? null,
+    custom_container_paise: u.custom_container_paise ?? null,
   };
 }
 

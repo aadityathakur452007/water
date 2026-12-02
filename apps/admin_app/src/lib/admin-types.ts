@@ -60,6 +60,8 @@ export type UserRow = {
   created_at: string;
   assigned_vendor_id?: string | null;
   assigned_vendor_name?: string | null;
+  custom_refill_paise?: number | null;
+  custom_container_paise?: number | null;
   /** Live vendor-profile join — present on /v1/admin/vendors rows only. */
   on_duty?: number | null;
   in_hand?: number | null;

@@ -12,6 +12,8 @@ export type UserRow = {
   status: UserStatus;
   assigned_vendor_id?: string | null;
   assigned_vendor_name?: string | null;
+  custom_refill_paise?: number | null;
+  custom_container_paise?: number | null;
 };
 
 export const filters = {

@@ -190,6 +190,40 @@ async def vendor_customers(date: str | None = None,
     return await _svc(conn).today_customers(_uid(user), date)
 
 
+class VendorAddCustomerIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=10, max_length=16)
+    address: str = Field(default="", max_length=300)
+    pincode: str = Field(default="", max_length=10)
+    refill_paise: int = Field(default=2800, ge=2000, le=10000)
+    container_paise: int = Field(default=3000, ge=2000, le=10000)
+    opening_held: int = Field(default=0, ge=0, le=50)
+    opening_dues_paise: int = Field(default=0, ge=0, le=500000)
+    start_subscription: bool = False
+    schedule_type: str = Field(default="daily", max_length=16)
+    sub_qty: int = Field(default=1, ge=1, le=10)
+    sub_sku_mix: str = Field(default="refill", max_length=24)
+
+
+@router.post("/vendor/customers", status_code=201)
+async def vendor_add_customer(payload: VendorAddCustomerIn,
+                              conn=Depends(get_db_conn), user=Depends(_vendor)):
+    return await _svc(conn).add_customer(_uid(user), payload.model_dump(mode="json"))
+
+
+class VendorCustomerRateIn(BaseModel):
+    refill_paise: int = Field(ge=2000, le=10000)
+    container_paise: int = Field(ge=2000, le=10000)
+
+
+@router.patch("/vendor/customers/{customer_id}/rate")
+async def vendor_set_customer_rate(customer_id: str, payload: VendorCustomerRateIn,
+                                   conn=Depends(get_db_conn), user=Depends(_vendor)):
+    return await _svc(conn).set_customer_rate(
+        _uid(user), customer_id, payload.refill_paise, payload.container_paise,
+    )
+
+
 @router.get("/vendor/complaints")
 async def vendor_complaints(limit: int = Query(default=100, ge=1, le=200),
                      cursor: str = Query(default=""),
