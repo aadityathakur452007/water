@@ -4,6 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UI ELEVATION STEP 6 — WATERPROOF HOME REDESIGN: DEEP SKY GRADIENT, 2-COLUMN JAR BENTO & ASYMMETRIC MOTION (2026-12-03, ADR-248):** on `feat/ui-elevation`
+- **1. Deep Sky-Water Zone (`customer_home_screen.dart`, `top_bar.dart`):**
+  - Moved the `#BAE6FD` → `#E0F2FE` → `#F8FAFC` gradient into `DonorHomeTab`'s root `DecoratedBox` (`stops: [0.0, 0.28, 0.52]`) so `DonorTopBar`, Today's OTP / Active Delivery slot, and the `"Pure water, delivered."` hero share one seamless sky-water upper zone.
+- **2. 2-Column Water Jar Bento & De-duplication (`featured_products.dart`, `customer_home_screen.dart`):**
+  - Removed redundant `ModeSelectionCards` (`Instant order` + `Subscribe`) and Home `_SupportCard` (Support remains in `Profile`), replacing them with a 2-column `FeaturedProductsShowcase` (`20L Refill` | `20L + New Jar`) using `ShodashaTheme.blue` (`#0284C7`), `tabularFigures` pricing, bottom-aligned `Order` pills, and a quiet 1-line `"Want automatic daily water? Set a plan ›"` link below.
+- **3. Asymmetric Apple Motion (`animate`, `animation-vocabulary`, `apple-design`, `emil-design-eng`):**
+  - Added `60ms` staggered `scale(0.95) + slide + fade` entrance (`260ms`, `--ease-out`), `100ms` snap-down / `220ms` `--ease-out` asymmetric press physics (`scale(0.97)` + jar frame ripple), and `MediaQuery.disableAnimationsOf` guards.
+
 **UI ELEVATION STEP 5 — ALL-TAB HOMEBAR CLEARANCE, CRYSTAL-CLEAR DROPLET GLASS & MOTION AUDIT (2026-12-03, ADR-247):** on `feat/ui-elevation`
 - **1. Cross-Tab Bottom Clearance (`my_orders_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, `subscription_screen.dart`):**
   - Updated all 4 remaining tab `ListView`s to `bottom: 116dp` padding so bottom actions (including Profile `Sign out`, Wallet `Request empty jar pickup`, Orders, and Subscriptions) scroll completely above the floating `LiquidGlassNavBar`.

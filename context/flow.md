@@ -12,6 +12,10 @@
 
 ## Overview
 
+- UI Elevation Step 6 — Waterproof Home Redesign (`feat/ui-elevation`, 2026-12-03, ADR-248):
+  1. `customer_home_screen.dart` & `top_bar.dart`: continuous `#BAE6FD` → `#E0F2FE` → `#F8FAFC` sky-water upper zone spanning `DonorTopBar`, active delivery / Daily OTP card, and hero; removed redundant `ModeSelectionCards` and Home `_SupportCard`, adding quiet `_SubscriptionLink` (`Set a plan ›`).
+  2. `featured_products.dart`: 2-column `FeaturedProductsShowcase` (`20L Refill` | `20L + New Jar`) with `60ms` staggered `scale(0.95)+fade+slide` entrance and asymmetric `100ms`/`220ms` press physics.
+
 - UI Elevation Step 5 — All-Tab Clearance, Crystal-Clear Droplet Glass & Motion Audit (`feat/ui-elevation`, 2026-12-03, ADR-247):
   1. `my_orders_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, `subscription_screen.dart`: `116dp` bottom `ListView` clearance across all 5 tabs.
   2. `liquid_glass_nav_bar.dart`: crystal-clear `BackdropFilter(sigmaX/Y: 12)` glass capsule + colorless crystal droplet (water-blue color only on icon/label) + `140ms` press scale.

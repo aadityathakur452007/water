@@ -16,7 +16,6 @@ import '../addresses/address_screen.dart';
 import '../booking/booking_controller.dart';
 import '../orders/orders_controller.dart';
 import 'widgets/featured_products.dart';
-import 'widgets/mode_selection_cards.dart';
 import 'widgets/top_bar.dart';
 
 class DonorHomeTab extends StatefulWidget {
@@ -78,9 +77,22 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
         final addressStatus = widget.addresses.status;
         final ratesOffline = widget.booking.ratesOffline;
 
-        return Column(
-          children: [
-            DonorTopBar(
+        return DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFBAE6FD), // Water sky-blue
+                Color(0xFFE0F2FE), // Light sky mist
+                ShodashaTheme.bg, // Fades smoothly into page ground
+              ],
+              stops: [0.0, 0.28, 0.52],
+            ),
+          ),
+          child: Column(
+            children: [
+              DonorTopBar(
               addressLabel: selected?.label,
               addressDetail: selected?.addressLine,
               addressLoading:
@@ -192,26 +204,31 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                         AppSpacing.lg,
                         AppSpacing.xs,
                         AppSpacing.lg,
-                        AppSpacing.sm,
+                        AppSpacing.lg,
                       ),
-                      child: Text(
-                        'Pure water, delivered.',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.5,
-                          height: 1.15,
-                          color: ShodashaTheme.ink,
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                      ),
-                      child: ModeSelectionCards(
-                        onInstantOrder: widget.onInstantOrder,
-                        onSubscribe: widget.onSubscribe,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Pure water, delivered.',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.6,
+                              height: 1.15,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Morning delivery • 7 AM – 12 PM',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF475569),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     if (widget.booking.ratesError != null &&
@@ -240,91 +257,94 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                         onOrder: widget.onOrderProduct,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: AppSpacing.lg),
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.lg,
                       ),
-                      child: _SupportCard(onTap: widget.onOpenSupport),
+                      child: _SubscriptionLink(onTap: widget.onSubscribe),
                     ),
                   ],
                 ),
               ),
             ),
           ],
+        ),
         );
       },
     );
   }
 }
 
-class _SupportCard extends StatelessWidget {
-  const _SupportCard({required this.onTap});
+class _SubscriptionLink extends StatefulWidget {
+  const _SubscriptionLink({required this.onTap});
 
   final VoidCallback onTap;
 
   @override
+  State<_SubscriptionLink> createState() => _SubscriptionLinkState();
+}
+
+class _SubscriptionLinkState extends State<_SubscriptionLink> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return AppCard(
-      color: ShodashaTheme.surface,
-      borderColor: ShodashaTheme.border,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: ShodashaTheme.tealTint,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: ShodashaTheme.border,
-              ),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      label: 'Want automatic daily water? Set a plan',
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedOpacity(
+          opacity: _pressed ? 0.65 : 1.0,
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 120),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: ShodashaTheme.minTarget,
             ),
-            child: const Icon(
-              Icons.support_agent_rounded,
-              color: ShodashaTheme.tealDeep,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  'Need help with a delivery?',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                const Expanded(
+                  child: Text(
+                    'Want automatic daily water?',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: ShodashaTheme.muted,
+                    ),
                   ),
                 ),
-                SizedBox(height: 2),
-                Text(
-                  'Call or WhatsApp Bhopal support directly',
+                const Text(
+                  'Set a plan',
                   style: TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: ShodashaTheme.muted,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.blue,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                AnimatedSlide(
+                  offset: _pressed && !reduceMotion
+                      ? const Offset(0.18, 0)
+                      : Offset.zero,
+                  duration: const Duration(milliseconds: 140),
+                  curve: Curves.easeOut,
+                  child: const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: ShodashaTheme.blue,
                   ),
                 ),
               ],
             ),
           ),
-          AppButton(
-            label: 'Support',
-            kind: AppButtonKind.ghost,
-            expand: false,
-            height: ShodashaTheme.minTarget,
-            onPressed: onTap,
-          ),
-        ],
+        ),
       ),
     );
   }

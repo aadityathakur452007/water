@@ -1,19 +1,18 @@
-// Donor featured-products list, fed by the server catalog. Prices and deposit
-// come from GET /catalog; ordering opens the real quote -> order checkout.
-// Real 20L can imagery (assets/20l.jpg), 48dp minimum touch targets,
-// and quiet, unsloped mobile cards without generic placeholder icons.
+// 2-column Water Jar Bento (`FeaturedProductsShowcase`), fed by GET /catalog.
+// Uses 60-30-10 color hierarchy (ShodashaTheme.blue accent only, zero mint-teal),
+// tabular-nums pricing, bottom-aligned CTAs, staggered scale-in entrance, and
+// asymmetric Apple press physics (100ms down / 220ms ease-out release).
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/money.dart';
 import '../../../core/theme.dart';
-import '../../../shared/ui/app_button.dart';
-import '../../../shared/ui/app_card.dart';
 import '../../../shared/ui/app_state_view.dart';
-import '../../../shared/ui/section_header.dart';
+import '../../../shared/ui/status_pill.dart';
 import '../../booking/booking_controller.dart';
 
-class FeaturedProductsShowcase extends StatelessWidget {
+class FeaturedProductsShowcase extends StatefulWidget {
   const FeaturedProductsShowcase({
     super.key,
     required this.rates,
@@ -30,192 +29,336 @@ class FeaturedProductsShowcase extends StatelessWidget {
   final void Function({required int refill, required int container}) onOrder;
 
   @override
+  State<FeaturedProductsShowcase> createState() =>
+      _FeaturedProductsShowcaseState();
+}
+
+class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entryCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    )..forward();
+  }
+
+  @override
+  void dispose() {
+    _entryCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(
-          title: 'Featured water cans',
-          trailing: const Text(
-            'Daily verified',
-            style: TextStyle(
-              fontSize: 12,
-              color: ShodashaTheme.tealDeep,
-              fontWeight: FontWeight.w700,
+        Row(
+          children: const [
+            Expanded(
+              child: Text(
+                'Order 20L Water',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
             ),
-          ),
+            StatusPill(
+              label: 'RO + UV',
+              tone: StatusPillTone.info,
+              icon: Icons.verified_outlined,
+            ),
+          ],
         ),
-        if (loading && rates == null)
+        const SizedBox(height: AppSpacing.md),
+        if (widget.loading && widget.rates == null)
           const _ProductsSkeleton()
-        else if (error != null && rates == null)
+        else if (widget.error != null && widget.rates == null)
           AppStateView.error(
             title: 'Prices unavailable',
-            message: error,
-            onRetry: onRetry,
+            message: widget.error,
+            onRetry: widget.onRetry,
           )
-        else if (rates != null) ...[
-          _ProductCard(
-            title: '20L refill can',
-            subtitle: 'Exchange empty jar at delivery · RO + UV purified',
-            price: formatInr(rates!.refillPaise),
-            tag: 'Bestseller',
-            icon: Icons.water_drop_outlined,
-            imageAsset: 'assets/20l.jpg',
-            actionLabel: 'Order',
-            onTap: () => onOrder(refill: 1, container: 0),
+        else if (widget.rates != null)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _StaggeredEntrance(
+                    controller: _entryCtrl,
+                    start: 0.0,
+                    end: 0.80,
+                    reduceMotion: reduceMotion,
+                    child: _JarColumnCard(
+                      title: '20L Refill',
+                      subtitle: 'Exchange empty jar',
+                      price: formatInr(widget.rates!.refillPaise),
+                      primary: true,
+                      onTap: () => widget.onOrder(refill: 1, container: 0),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: _StaggeredEntrance(
+                    controller: _entryCtrl,
+                    start: 0.18,
+                    end: 1.0,
+                    reduceMotion: reduceMotion,
+                    child: _JarColumnCard(
+                      title: '20L + New Jar',
+                      subtitle: widget.rates!.depositPaise > 0
+                          ? 'Includes ${formatInr(widget.rates!.depositPaise)} deposit'
+                          : 'Zero jar deposit',
+                      price: formatInr(widget.rates!.containerPaise),
+                      primary: false,
+                      onTap: () => widget.onOrder(refill: 0, container: 1),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          _ProductCard(
-            title: '20L can + new jar',
-            subtitle:
-                'Includes ${formatInr(rates!.depositPaise)} refundable jar deposit',
-            price: formatInr(rates!.containerPaise),
-            tag: 'First order',
-            icon: Icons.local_drink_outlined,
-            imageAsset: 'assets/20l.jpg',
-            actionLabel: 'Order',
-            onTap: () => onOrder(refill: 0, container: 1),
-          ),
-        ],
       ],
     );
   }
 }
 
-class _ProductCard extends StatelessWidget {
-  const _ProductCard({
+class _StaggeredEntrance extends StatelessWidget {
+  const _StaggeredEntrance({
+    required this.controller,
+    required this.start,
+    required this.end,
+    required this.reduceMotion,
+    required this.child,
+  });
+
+  final AnimationController controller;
+  final double start;
+  final double end;
+  final bool reduceMotion;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (reduceMotion) return child;
+    final curve = CurvedAnimation(
+      parent: controller,
+      curve: Interval(start, end, curve: const Cubic(0.23, 1.0, 0.32, 1.0)),
+    );
+    return FadeTransition(
+      opacity: curve,
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.95, end: 1.0).animate(curve),
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.04),
+            end: Offset.zero,
+          ).animate(curve),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _JarColumnCard extends StatefulWidget {
+  const _JarColumnCard({
     required this.title,
     required this.subtitle,
     required this.price,
-    required this.tag,
-    required this.icon,
-    this.imageAsset,
-    required this.actionLabel,
+    required this.primary,
     required this.onTap,
   });
 
   final String title;
   final String subtitle;
   final String price;
-  final String tag;
-  final IconData icon;
-  final String? imageAsset;
-  final String actionLabel;
+  final bool primary;
   final VoidCallback onTap;
 
   @override
+  State<_JarColumnCard> createState() => _JarColumnCardState();
+}
+
+class _JarColumnCardState extends State<_JarColumnCard> {
+  bool _pressed = false;
+
+  static const _pressDown = Duration(milliseconds: 100);
+  static const _release = Duration(milliseconds: 220);
+  static const _releaseCurve = Cubic(0.23, 1.0, 0.32, 1.0);
+
+  @override
   Widget build(BuildContext context) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                child: Container(
-                  height: 54,
-                  width: 54,
-                  color: ShodashaTheme.tealTint,
-                  child: imageAsset != null
-                      ? Image.asset(
-                          imageAsset!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Icon(
-                            icon,
-                            color: ShodashaTheme.tealDeep,
-                            size: 26,
-                          ),
-                        )
-                      : Icon(
-                          icon,
-                          color: ShodashaTheme.tealDeep,
-                          size: 26,
-                        ),
-                ),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration = reduceMotion
+        ? Duration.zero
+        : (_pressed ? _pressDown : _release);
+    final curve = _pressed ? Curves.easeOut : _releaseCurve;
+    final radius = BorderRadius.circular(22);
+
+    return Semantics(
+      button: true,
+      label: '${widget.title}, ${widget.price}. ${widget.subtitle}',
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          widget.onTap();
+        },
+        child: AnimatedScale(
+          scale: _pressed && !reduceMotion ? 0.97 : 1.0,
+          duration: duration,
+          curve: curve,
+          child: AnimatedContainer(
+            duration: duration,
+            curve: curve,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.surface,
+              borderRadius: radius,
+              border: Border.all(
+                color: _pressed || widget.primary
+                    ? ShodashaTheme.blue.withValues(alpha: _pressed ? 0.45 : 0.22)
+                    : ShodashaTheme.border,
+                width: widget.primary ? 1.3 : 1.0,
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              height: 1.25,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: ShodashaTheme.solarTint,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            tag,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.warning,
-                            ),
-                          ),
-                        ),
-                      ],
+              boxShadow: [
+                BoxShadow(
+                  color: ShodashaTheme.blue.withValues(
+                    alpha: widget.primary ? 0.08 : 0.04,
+                  ),
+                  blurRadius: _pressed ? 8 : 16,
+                  offset: Offset(0, _pressed ? 2 : 6),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Clean sky-tinted jar image frame with subtle press ripple
+                AnimatedContainer(
+                  duration: duration,
+                  curve: curve,
+                  height: 104,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: _pressed
+                          ? const [Color(0xFFE0F2FE), Color(0xFFBAE6FD)]
+                          : const [Color(0xFFF0F9FF), Color(0xFFE0F2FE)],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
-                        color: ShodashaTheme.muted,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  padding: const EdgeInsets.all(10),
+                  child: AnimatedScale(
+                    scale: _pressed && !reduceMotion ? 1.05 : 1.0,
+                    duration: duration,
+                    curve: curve,
+                    child: Image.asset(
+                      'assets/20l.jpg',
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.water_drop_rounded,
+                        color: ShodashaTheme.blue,
+                        size: 38,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  widget.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    color: ShodashaTheme.ink,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  widget.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: ShodashaTheme.muted,
+                    height: 1.3,
+                  ),
+                ),
+                const Spacer(),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          widget.price,
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: ShodashaTheme.ink,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    AnimatedContainer(
+                      duration: duration,
+                      curve: curve,
+                      height: 34,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: widget.primary || _pressed
+                            ? ShodashaTheme.blue
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: ShodashaTheme.blue,
+                          width: 1.3,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Order',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: widget.primary || _pressed
+                              ? Colors.white
+                              : ShodashaTheme.blue,
+                        ),
                       ),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  price,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                    color: ShodashaTheme.ink,
-                  ),
-                ),
-              ),
-              AppButton(
-                label: actionLabel,
-                kind: AppButtonKind.secondary,
-                expand: false,
-                height: ShodashaTheme.minTarget,
-                onPressed: onTap,
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -226,18 +369,30 @@ class _ProductsSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: List.generate(2, (i) {
-        return Container(
-          height: 136,
-          margin: const EdgeInsets.only(bottom: AppSpacing.md),
-          decoration: BoxDecoration(
-            color: ShodashaTheme.surface,
-            borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
-            border: Border.all(color: ShodashaTheme.border),
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 224,
+            decoration: BoxDecoration(
+              color: ShodashaTheme.surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: ShodashaTheme.border),
+            ),
           ),
-        );
-      }),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Container(
+            height: 224,
+            decoration: BoxDecoration(
+              color: ShodashaTheme.surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: ShodashaTheme.border),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

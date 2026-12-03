@@ -57,39 +57,28 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Verify StatusPill RO + UV
+      // 1. Verify Hero & RO + UV trust pill
+      expect(find.text('Pure water, delivered.'), findsOneWidget);
+      expect(find.text('Morning delivery • 7 AM – 12 PM'), findsOneWidget);
       expect(find.widgetWithText(StatusPill, 'RO + UV'), findsOneWidget);
 
-      // 2. Verify ModeSelectionCards
-      expect(find.text('Instant order'), findsOneWidget);
-      expect(find.text('Subscribe'), findsOneWidget);
-      expect(find.text('20L jar • Morning 7 AM – 12 PM'), findsOneWidget);
-      expect(find.text('Daily or alternate morning plan'), findsOneWidget);
+      // 2. Verify 2-column Water Jar Grid
+      expect(find.text('Order 20L Water'), findsOneWidget);
+      expect(find.text('20L Refill'), findsOneWidget);
+      expect(find.text('20L + New Jar'), findsOneWidget);
+      expect(find.text('Exchange empty jar'), findsOneWidget);
+      expect(find.text('Includes ₹150 deposit'), findsOneWidget);
 
-      await tester.tap(find.text('Instant order'));
-      await tester.pump();
-      expect(instantTapped, isTrue);
-
-      await tester.tap(find.text('Subscribe'));
-      await tester.pump();
-      expect(subscribeTapped, isTrue);
-
-      // 3. Verify Featured Products updated copy
-      expect(
-        find.text('Exchange empty jar at delivery · RO + UV purified'),
-        findsOneWidget,
-      );
-      expect(find.text('Includes ₹150 refundable jar deposit'), findsOneWidget);
-
-      // 4. Scroll down to verify Support Card updated copy
+      // 3. Verify quiet subscription link below
       await tester.scrollUntilVisible(
-        find.text('Call or WhatsApp Bhopal support directly'),
+        find.text('Want automatic daily water?'),
         200,
       );
-      expect(
-        find.text('Call or WhatsApp Bhopal support directly'),
-        findsOneWidget,
-      );
+      expect(find.text('Want automatic daily water?'), findsOneWidget);
+      await tester.tap(find.text('Set a plan'));
+      await tester.pump();
+      expect(subscribeTapped, isTrue);
+      expect(instantTapped, isFalse);
     },
   );
 }

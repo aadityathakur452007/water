@@ -57,27 +57,14 @@ class DonorTopBar extends StatelessWidget {
       _ => ('Add a delivery address', 'Tap to set delivery location'),
     };
 
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFFBAE6FD), // Water sky-blue
-            Color(0xFFE0F2FE), // Light sky mist
-            ShodashaTheme.bg, // Seamless fade into page ground (#F8FAFC)
-          ],
-          stops: [0.0, 0.58, 1.0],
-        ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.md,
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.sm,
-          AppSpacing.lg,
-          AppSpacing.md,
-        ),
-        child: Column(
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -146,7 +133,6 @@ class DonorTopBar extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }
