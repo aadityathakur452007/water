@@ -176,7 +176,12 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
             onRefresh: _refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.xl),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.xl,
+                AppSpacing.xl,
+                116,
+              ),
               children: [
                 if (loading)
                   const _ProfileSkeleton()

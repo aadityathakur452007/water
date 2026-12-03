@@ -63,8 +63,8 @@ void main() {
       // 2. Verify ModeSelectionCards
       expect(find.text('Instant order'), findsOneWidget);
       expect(find.text('Subscribe'), findsOneWidget);
-      expect(find.text('Morning 7 AM – 12 PM'), findsOneWidget);
-      expect(find.text('Set a repeat plan'), findsOneWidget);
+      expect(find.text('20L jar • Morning 7 AM – 12 PM'), findsOneWidget);
+      expect(find.text('Daily or alternate morning plan'), findsOneWidget);
 
       await tester.tap(find.text('Instant order'));
       await tester.pump();

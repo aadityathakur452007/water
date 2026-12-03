@@ -12,6 +12,32 @@
 
 ## Overview
 
+- UI Elevation Step 5 — All-Tab Clearance, Crystal-Clear Droplet Glass & Motion Audit (`feat/ui-elevation`, 2026-12-03, ADR-247):
+  1. `my_orders_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, `subscription_screen.dart`: `116dp` bottom `ListView` clearance across all 5 tabs.
+  2. `liquid_glass_nav_bar.dart`: crystal-clear `BackdropFilter(sigmaX/Y: 12)` glass capsule + colorless crystal droplet (water-blue color only on icon/label) + `140ms` press scale.
+  3. `mode_selection_cards.dart` & `customer_home_screen.dart`: directional `AnimatedSlide` on arrows, `AnimatedSize` (`220ms`) on active delivery/OTP slot, and `MediaQuery.disableAnimationsOf` guards.
+
+- UI Elevation Step 4C — Homebar Clearance & Crystal-Clear Glass (`feat/ui-elevation`, 2026-12-03, ADR-246):
+  1. `customer_home_screen.dart`: `ListView` bottom padding `116dp` clears `LiquidGlassNavBar` on scroll-to-bottom.
+  2. `liquid_glass_nav_bar.dart`: `BackdropFilter(sigmaX/Y: 18)` + lower fill opacities for crystal-clear glass transparency.
+
+- UI Elevation Step 4B — Restore ADR-243 Water-Glass Home & Nav Bar (`feat/ui-elevation`, 2026-12-03, ADR-245):
+  1. Restored `top_bar.dart`, `mode_selection_cards.dart`, `customer_home_screen.dart`, `liquid_glass_nav_bar.dart`, and `home_tab_test.dart` back to the ADR-243 Option A + Direction A water-glass design.
+
+- UI Elevation Step 4 — Complete Home Screen Redesign (`feat/ui-elevation`, 2026-12-03, ADR-244):
+  1. `apps/user_app_donor/lib/features/home/widgets/top_bar.dart`: `DonorTopBar` composes `HomeHeader` + `DeliveryLocationSelector` on `#F5FAFD` without `HOME` badge clutter.
+  2. `apps/user_app_donor/lib/features/home/widgets/mode_selection_cards.dart`: exports `ModeSelectionCards` composing `HomeHeroSection`, `InstantOrderCard`, `SubscriptionCard`, and `QualityInformationSection` (`RO + UV`, `Food-grade 20L jars`, `Zero deposit`), respecting `MediaQuery.disableAnimationsOf`.
+  3. `apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`: clean `#FFFFFF` capsule with `#EAF7FF` active pill and `#078DD0` bottom-up `_AnimatedFillIcon`.
+
+- UI Elevation Step 3 — Direction A Water-Glass Home Stack & Deep Frosted Glass (`feat/ui-elevation`, 2026-12-03, ADR-243):
+  1. `apps/user_app_donor/lib/features/home/customer_home_screen.dart`: places active delivery / Daily OTP card first below `DonorTopBar` (collapsing cleanly when idle), followed by compact `Pure water, delivered.` and `ModeSelectionCards`.
+  2. `apps/user_app_donor/lib/features/home/widgets/mode_selection_cards.dart`: Direction A asymmetric stack (`_PrimaryWaterGlassCard` + `_SecondaryGlassStrip` + quiet `RO + UV` trust strip) with entrance transition and press-down water-fill feedback.
+  3. `apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart` & `top_bar.dart`: deepened translucent `BackdropFilter` water-droplet glass with specular/caustic rims and clear `Icons.notifications_outlined` droplet button.
+
+- UI Elevation Step 2B — Outlined Bell & Progressive Water-Fill Nav Icons (`feat/ui-elevation`, 2026-12-03, ADR-242):
+  1. `apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart:_AnimatedWaterFillIcon`: overlays `filledIcon` over `outlineIcon` via bottom-up `ClipRect` + `Align(heightFactor)` + `Opacity` (`240ms`, `--ease-out`) on matching icon pairs.
+  2. `apps/user_app_donor/lib/features/home/widgets/top_bar.dart`: `_WaterBubbleIconButton` uses `Icons.notifications_outlined` by default; `DonorTopBar` currently previews Option A seamless sky-to-white fade.
+
 - UI Elevation Step 2 — Sky-Water Frosted Glass Header (`feat/ui-elevation`, 2026-12-03, ADR-241):
   1. `apps/user_app_donor/lib/features/home/widgets/top_bar.dart`: `DonorTopBar` renders a rounded-bottom (`24dp`) `BackdropFilter` sky-blue-to-white glass header with `_WaterBubbleIconButton` (filled water-glass notification bell) and `_AddressGlassCapsule` (tag badge + `Delivering to` + 1-line address detail).
 

@@ -1,7 +1,6 @@
 // Donor top bar, wired to real state. The address comes from GET /addresses.
-// Option B Sky-Water Frosted Glass header: sky-blue to icy-white gradient,
-// rounded 24dp glass bottom edge, water-bubble notification button, and a
-// frosted white-glass address capsule.
+// Option A Sky-Water Seamless Header: sky-blue to #F8FAFC page-ground fade,
+// clear frosted water-bubble notification button, and frosted address capsule.
 
 import 'dart:ui';
 
@@ -37,10 +36,6 @@ class DonorTopBar extends StatelessWidget {
   final bool addressEmpty;
   final VoidCallback? onRetryAddress;
 
-  static const _bottomRadius = BorderRadius.vertical(
-    bottom: Radius.circular(24),
-  );
-
   @override
   Widget build(BuildContext context) {
     final trimmedLabel = (addressLabel ?? '').trim();
@@ -63,130 +58,100 @@ class DonorTopBar extends StatelessWidget {
     };
 
     return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: _bottomRadius,
-        boxShadow: [
-          BoxShadow(
-            color: ShodashaTheme.blue.withValues(alpha: 0.10),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFBAE6FD), // Water sky-blue
+            Color(0xFFE0F2FE), // Light sky mist
+            ShodashaTheme.bg, // Seamless fade into page ground (#F8FAFC)
+          ],
+          stops: [0.0, 0.58, 1.0],
+        ),
       ),
-      child: ClipRRect(
-        borderRadius: _bottomRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFBAE6FD), // Water sky-blue
-                  Color(0xFFE0F2FE), // Light sky mist
-                  Color(0xF0FFFFFF), // Frosted white bottom
-                ],
-                stops: [0.0, 0.55, 1.0],
-              ),
-              borderRadius: _bottomRadius,
-              border: Border(
-                bottom: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.90),
-                  width: 1.2,
-                ),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                AppSpacing.md,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: Colors.white,
-                            width: 1,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Image.asset(
-                          'assets/logo.png',
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
-                            Icons.water_drop_rounded,
-                            color: ShodashaTheme.blue,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      const Expanded(
-                        child: Text(
-                          'Shodasha',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                      ),
-                      _WaterBubbleIconButton(
-                        icon: Icons.notifications_rounded,
-                        tooltip: 'Notifications',
-                        onPressed: onNotifications,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.white,
+                      width: 1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  _AddressGlassCapsule(
-                    hasAddress: hasAddress,
-                    addressTag: trimmedLabel,
-                    addressTitle: addressTitle,
-                    addressSubtitle: addressSubtitle,
-                    addressLoading: addressLoading,
-                    addressError: addressError,
-                    onTap: addressError
-                        ? (onRetryAddress ?? onAddressTap)
-                        : onAddressTap,
+                  child: Image.asset(
+                    'assets/logo.png',
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.water_drop_rounded,
+                      color: ShodashaTheme.blue,
+                      size: 20,
+                    ),
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                const Expanded(
+                  child: Text(
+                    'Shodasha',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.4,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                ),
+                _WaterBubbleIconButton(
+                  icon: Icons.notifications_outlined,
+                  tooltip: 'Notifications',
+                  onPressed: onNotifications,
+                ),
+              ],
             ),
-          ),
+            const SizedBox(height: AppSpacing.sm),
+            _AddressGlassCapsule(
+              hasAddress: hasAddress,
+              addressTag: trimmedLabel,
+              addressTitle: addressTitle,
+              addressSubtitle: addressSubtitle,
+              addressLoading: addressLoading,
+              addressError: addressError,
+              onTap: addressError
+                  ? (onRetryAddress ?? onAddressTap)
+                  : onAddressTap,
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _WaterBubbleIconButton extends StatelessWidget {
+class _WaterBubbleIconButton extends StatefulWidget {
   const _WaterBubbleIconButton({
     required this.icon,
     required this.tooltip,
@@ -198,68 +163,87 @@ class _WaterBubbleIconButton extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
+  State<_WaterBubbleIconButton> createState() => _WaterBubbleIconButtonState();
+}
+
+class _WaterBubbleIconButtonState extends State<_WaterBubbleIconButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onPressed,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: ShodashaTheme.minTarget,
-            height: ShodashaTheme.minTarget,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white.withValues(alpha: 0.85),
-                  ShodashaTheme.blue.withValues(alpha: 0.14),
-                  ShodashaTheme.blue.withValues(alpha: 0.22),
-                ],
-                stops: const [0.0, 0.5, 1.0],
-              ),
-              border: Border.all(
-                color: ShodashaTheme.blue.withValues(alpha: 0.28),
-                width: 1.0,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: ShodashaTheme.blue.withValues(alpha: 0.16),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
+      message: widget.tooltip,
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onPressed,
+        child: AnimatedScale(
+          scale: _pressed ? 0.92 : 1.0,
+          duration: const Duration(milliseconds: 160),
+          curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                width: ShodashaTheme.minTarget,
+                height: ShodashaTheme.minTarget,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: _pressed ? 0.65 : 0.45),
+                      Colors.white.withValues(alpha: 0.14),
+                      const Color(0xFF38BDF8).withValues(
+                        alpha: _pressed ? 0.28 : 0.18,
+                      ),
+                    ],
+                    stops: const [0.0, 0.5, 1.0],
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    width: 1.3,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: ShodashaTheme.blue.withValues(alpha: 0.14),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned(
-                  top: 3,
-                  left: 11,
-                  right: 11,
-                  child: Container(
-                    height: 1.5,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(2),
-                      gradient: LinearGradient(
-                        colors: [
-                          Colors.white.withValues(alpha: 0.0),
-                          Colors.white.withValues(alpha: 0.95),
-                          Colors.white.withValues(alpha: 0.0),
-                        ],
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Positioned(
+                      top: 3.5,
+                      left: 11,
+                      right: 11,
+                      child: Container(
+                        height: 1.8,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(2),
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.white.withValues(alpha: 0.0),
+                              Colors.white.withValues(alpha: 0.98),
+                              Colors.white.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    Icon(
+                      widget.icon,
+                      color: ShodashaTheme.ink,
+                      size: 22,
+                    ),
+                  ],
                 ),
-                Icon(
-                  icon,
-                  color: ShodashaTheme.blue,
-                  size: 22,
-                ),
-              ],
+              ),
             ),
           ),
         ),

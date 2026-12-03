@@ -507,12 +507,12 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
                   ),
                   LiquidNavItem(
                     icon: Icons.receipt_long_outlined,
-                    selectedIcon: Icons.receipt_rounded,
+                    selectedIcon: Icons.receipt_long_rounded,
                     label: 'Orders',
                   ),
                   LiquidNavItem(
                     icon: Icons.calendar_month_outlined,
-                    selectedIcon: Icons.event_available_rounded,
+                    selectedIcon: Icons.calendar_month_rounded,
                     label: 'Plans',
                   ),
                   LiquidNavItem(

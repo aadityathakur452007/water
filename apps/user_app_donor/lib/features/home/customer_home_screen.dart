@@ -12,7 +12,6 @@ import '../../core/theme.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
-import '../../shared/ui/status_pill.dart';
 import '../addresses/address_screen.dart';
 import '../booking/booking_controller.dart';
 import '../orders/orders_controller.dart';
@@ -115,53 +114,16 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                 },
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+                  padding: const EdgeInsets.only(bottom: 116),
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.md,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  '20L RO + UV delivery',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: ShodashaTheme.muted,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                const Text(
-                                  'Pure water, delivered.',
-                                  style: TextStyle(
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.6,
-                                    height: 1.15,
-                                    color: ShodashaTheme.ink,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const StatusPill(
-                            label: 'RO + UV',
-                            tone: StatusPillTone.brand,
-                            icon: Icons.verified_outlined,
-                          ),
-                        ],
-                      ),
-                    ),
                     if (widget.orders != null)
-                      ListenableBuilder(
+                      AnimatedSize(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                        alignment: Alignment.topCenter,
+                        child: ListenableBuilder(
                         listenable: widget.orders!,
                         builder: (context, _) {
                           Order? activeOrder;
@@ -224,6 +186,25 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                           );
                         },
                       ),
+                      ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.xs,
+                        AppSpacing.lg,
+                        AppSpacing.sm,
+                      ),
+                      child: Text(
+                        'Pure water, delivered.',
+                        style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                          height: 1.15,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.lg,

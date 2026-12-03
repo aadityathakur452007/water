@@ -142,7 +142,7 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                 AppSpacing.lg,
                 AppSpacing.md,
                 AppSpacing.lg,
-                AppSpacing.xxl,
+                116,
               ),
               children: [
                 if (c.isOffline)

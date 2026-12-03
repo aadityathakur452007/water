@@ -495,7 +495,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             onRefresh: c.load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 116),
               children: [
                 if (c.busy)
                   const Padding(

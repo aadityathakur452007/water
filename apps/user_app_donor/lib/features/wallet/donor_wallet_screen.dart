@@ -182,7 +182,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                 AppSpacing.lg,
                 AppSpacing.md,
                 AppSpacing.lg,
-                AppSpacing.xxl,
+                116,
               ),
               children: [
                 if (c.isOffline)

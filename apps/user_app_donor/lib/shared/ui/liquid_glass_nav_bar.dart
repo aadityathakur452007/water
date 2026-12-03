@@ -19,9 +19,9 @@ class LiquidNavItem {
   final String label;
 }
 
-/// Floating iOS-style frosted glass bottom navigation bar where each tab
-/// blooms a stationary, translucent water-bubble lens in place (never
-/// sliding across intermediate icons) using smooth `ease-in-out` motion.
+/// Floating crystal-clear Apple glass bottom navigation bar where the active
+/// tab sits inside a pure transparent glass droplet (no blue fill on the
+/// bubble itself — only the icon and label carry the water-blue color).
 class LiquidGlassNavBar extends StatelessWidget {
   const LiquidGlassNavBar({
     super.key,
@@ -34,8 +34,7 @@ class LiquidGlassNavBar extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final List<LiquidNavItem> items;
 
-  static const _flowCurve = Cubic(0.65, 0.0, 0.35, 1.0);
-  static const _flowDuration = Duration(milliseconds: 260);
+  static const _flowCurve = Cubic(0.23, 1.0, 0.32, 1.0);
 
   void _select(int index) {
     HapticFeedback.selectionClick();
@@ -46,43 +45,49 @@ class LiquidGlassNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final duration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(36),
           boxShadow: [
             BoxShadow(
-              color: ShodashaTheme.blue.withValues(alpha: 0.12),
-              blurRadius: 26,
-              offset: const Offset(0, 10),
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 24,
+              offset: const Offset(0, 8),
             ),
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 12,
-              offset: const Offset(0, 3),
+              color: ShodashaTheme.blue.withValues(alpha: 0.06),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(36),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
             child: Container(
-              height: 66,
+              height: 68,
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Color(0xA8FFFFFF),
-                    Color(0x88EBF5FF),
+                    Colors.white.withValues(alpha: 0.24),
+                    Colors.white.withValues(alpha: 0.08),
+                    Colors.white.withValues(alpha: 0.16),
                   ],
+                  stops: const [0.0, 0.5, 1.0],
                 ),
-                borderRadius: BorderRadius.circular(32),
+                borderRadius: BorderRadius.circular(36),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.85),
+                  color: Colors.white.withValues(alpha: 0.88),
                   width: 1.2,
                 ),
               ),
@@ -94,7 +99,8 @@ class LiquidGlassNavBar extends StatelessWidget {
                         item: items[i],
                         selected: i == selectedIndex,
                         curve: _flowCurve,
-                        duration: _flowDuration,
+                        duration: duration,
+                        reduceMotion: reduceMotion,
                         onTap: () => _select(i),
                       ),
                     ),
@@ -108,12 +114,13 @@ class LiquidGlassNavBar extends StatelessWidget {
   }
 }
 
-class _NavSlot extends StatelessWidget {
+class _NavSlot extends StatefulWidget {
   const _NavSlot({
     required this.item,
     required this.selected,
     required this.curve,
     required this.duration,
+    required this.reduceMotion,
     required this.onTap,
   });
 
@@ -121,116 +128,198 @@ class _NavSlot extends StatelessWidget {
   final bool selected;
   final Curve curve;
   final Duration duration;
+  final bool reduceMotion;
   final VoidCallback onTap;
 
   @override
+  State<_NavSlot> createState() => _NavSlotState();
+}
+
+class _NavSlotState extends State<_NavSlot> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final color = selected ? ShodashaTheme.blue : ShodashaTheme.muted;
+    final color = widget.selected ? ShodashaTheme.blue : ShodashaTheme.muted;
+    final pressDuration = widget.reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 140);
 
     return Semantics(
       button: true,
-      selected: selected,
-      label: item.label,
+      selected: widget.selected,
+      label: widget.item.label,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Stationary iOS water-bubble glass lens that blooms in place.
-            Positioned.fill(
-              child: AnimatedOpacity(
-                opacity: selected ? 1.0 : 0.0,
-                duration: duration,
-                curve: curve,
-                child: AnimatedScale(
-                  scale: selected ? 1.0 : 0.88,
-                  duration: duration,
-                  curve: curve,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(26),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.white.withValues(alpha: 0.72),
-                          ShodashaTheme.blue.withValues(alpha: 0.14),
-                          ShodashaTheme.blue.withValues(alpha: 0.22),
-                        ],
-                        stops: const [0.0, 0.45, 1.0],
-                      ),
-                      border: Border.all(
-                        color: ShodashaTheme.blue.withValues(alpha: 0.28),
-                        width: 1.0,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: ShodashaTheme.blue.withValues(alpha: 0.16),
-                          blurRadius: 12,
-                          offset: const Offset(0, 4),
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTap: widget.onTap,
+        child: AnimatedScale(
+          scale: _pressed && !widget.reduceMotion ? 0.94 : 1.0,
+          duration: pressDuration,
+          curve: widget.curve,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // Crystal-clear glass droplet (no opaque blue fill; pure glass
+              // specular glint & rim refracting whatever is behind it).
+              Positioned.fill(
+                child: AnimatedOpacity(
+                  opacity: widget.selected ? 1.0 : 0.0,
+                  duration: widget.duration,
+                  curve: widget.curve,
+                  child: AnimatedScale(
+                    scale: widget.selected ? 1.0 : 0.90,
+                    duration: widget.duration,
+                    curve: widget.curve,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(29),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.42),
+                            Colors.white.withValues(alpha: 0.06),
+                            Colors.white.withValues(alpha: 0.24),
+                          ],
+                          stops: const [0.0, 0.5, 1.0],
                         ),
-                      ],
-                    ),
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: Container(
-                        height: 1.5,
-                        margin: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 2,
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          width: 1.2,
                         ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(2),
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.white.withValues(alpha: 0.0),
-                              Colors.white.withValues(alpha: 0.95),
-                              Colors.white.withValues(alpha: 0.0),
-                            ],
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.05),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
                           ),
-                        ),
+                        ],
+                      ),
+                      child: Stack(
+                        children: [
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: Container(
+                              height: 1.8,
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(2),
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.white.withValues(alpha: 0.0),
+                                    Colors.white.withValues(alpha: 0.98),
+                                    Colors.white.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                AnimatedScale(
-                  scale: selected ? 1.06 : 1.0,
-                  duration: duration,
-                  curve: curve,
-                  child: Icon(
-                    selected ? item.selectedIcon : item.icon,
-                    size: 24,
-                    color: color,
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AnimatedScale(
+                    scale: widget.selected && !widget.reduceMotion ? 1.06 : 1.0,
+                    duration: widget.duration,
+                    curve: widget.curve,
+                    child: _AnimatedWaterFillIcon(
+                      outlineIcon: widget.item.icon,
+                      filledIcon: widget.item.selectedIcon,
+                      selected: widget.selected,
+                      duration: widget.duration,
+                      curve: widget.curve,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 2),
-                AnimatedDefaultTextStyle(
-                  duration: duration,
-                  curve: curve,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: color,
-                    letterSpacing: -0.1,
-                    height: 1.1,
+                  const SizedBox(height: 2),
+                  AnimatedDefaultTextStyle(
+                    duration: widget.duration,
+                    curve: widget.curve,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight:
+                          widget.selected ? FontWeight.w700 : FontWeight.w500,
+                      color: color,
+                      letterSpacing: -0.1,
+                      height: 1.1,
+                    ),
+                    child: Text(
+                      widget.item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Progressively fills [outlineIcon] with [filledIcon] from bottom to top
+/// like water rising inside the icon (`animate` skill `--ease-out`, 220ms).
+class _AnimatedWaterFillIcon extends StatelessWidget {
+  const _AnimatedWaterFillIcon({
+    required this.outlineIcon,
+    required this.filledIcon,
+    required this.selected,
+    required this.duration,
+    required this.curve,
+  });
+
+  final IconData outlineIcon;
+  final IconData filledIcon;
+  final bool selected;
+  final Duration duration;
+  final Curve curve;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: selected ? 1.0 : 0.0),
+      duration: duration,
+      curve: curve,
+      builder: (context, t, _) {
+        final iconColor = Color.lerp(ShodashaTheme.muted, ShodashaTheme.blue, t)!;
+        return SizedBox(
+          width: 24,
+          height: 24,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(outlineIcon, size: 24, color: iconColor),
+              if (t > 0.01)
+                Opacity(
+                  opacity: t.clamp(0.0, 1.0),
+                  child: ClipRect(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      heightFactor: t.clamp(0.0, 1.0),
+                      child: Icon(
+                        filledIcon,
+                        size: 24,
+                        color: ShodashaTheme.blue,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
