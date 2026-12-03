@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/liquid_glass_nav_bar.dart';
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../booking/booking_controller.dart';
@@ -465,7 +466,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       },
       child: Scaffold(
         backgroundColor: ShodashaTheme.bg,
+        extendBody: true,
         body: SafeArea(
+          bottom: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: _maxWidth),
@@ -493,33 +496,33 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: _maxWidth),
-              child: NavigationBar(
+              child: LiquidGlassNavBar(
                 selectedIndex: _tab.index,
                 onDestinationSelected: (i) => _selectTab(DonorTab.values[i]),
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.home_outlined),
-                    selectedIcon: Icon(Icons.home_rounded),
+                items: const [
+                  LiquidNavItem(
+                    icon: Icons.home_outlined,
+                    selectedIcon: Icons.home_rounded,
                     label: 'Home',
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.receipt_long_outlined),
-                    selectedIcon: Icon(Icons.receipt_long_rounded),
+                  LiquidNavItem(
+                    icon: Icons.receipt_long_outlined,
+                    selectedIcon: Icons.receipt_rounded,
                     label: 'Orders',
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.calendar_month_outlined),
-                    selectedIcon: Icon(Icons.calendar_month_rounded),
+                  LiquidNavItem(
+                    icon: Icons.calendar_month_outlined,
+                    selectedIcon: Icons.event_available_rounded,
                     label: 'Plans',
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+                  LiquidNavItem(
+                    icon: Icons.account_balance_wallet_outlined,
+                    selectedIcon: Icons.account_balance_wallet_rounded,
                     label: 'Wallet',
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.person_outline_rounded),
-                    selectedIcon: Icon(Icons.person_rounded),
+                  LiquidNavItem(
+                    icon: Icons.person_outline_rounded,
+                    selectedIcon: Icons.person_rounded,
                     label: 'Profile',
                   ),
                 ],

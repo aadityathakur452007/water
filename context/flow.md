@@ -12,6 +12,22 @@
 
 ## Overview
 
+- UI Elevation Step 2 — Sky-Water Frosted Glass Header (`feat/ui-elevation`, 2026-12-03, ADR-241):
+  1. `apps/user_app_donor/lib/features/home/widgets/top_bar.dart`: `DonorTopBar` renders a rounded-bottom (`24dp`) `BackdropFilter` sky-blue-to-white glass header with `_WaterBubbleIconButton` (filled water-glass notification bell) and `_AddressGlassCapsule` (tag badge + `Delivering to` + 1-line address detail).
+
+- UI Elevation Step 1D — Stationary iOS Water-Bubble Glass Homebar (`feat/ui-elevation`, 2026-12-03, ADR-240):
+  1. `apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`: `LiquidGlassNavBar` renders a `BackdropFilter(sigmaX/Y: 28)` frosted capsule where each `_NavSlot` blooms a stationary iOS water-bubble glass lens in place (`AnimatedScale` `0.88 → 1.0` + `AnimatedOpacity`, `260ms` `Cubic(0.65, 0, 0.35, 1)`), with `24dp` solid-filled active icons configured in `DonorShell`.
+
+- UI Elevation Step 1C — Smooth `easeInOut` Glassmorphic Homebar (`feat/ui-elevation`, 2026-12-03, ADR-239):
+  1. `apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`: `LiquidGlassNavBar` renders a translucent `BackdropFilter(sigmaX/Y: 24)` frosted-blue capsule with white specular rim and a calm `Cubic(0.65, 0, 0.35, 1)` (`320ms`) flowing `ShodashaTheme.blue` pill (zero `elasticOut` bounce) + horizontal drag-to-switch across all 5 `DonorShell` tabs.
+
+- UI Elevation Step 1B — Real Liquid Glass Homebar (`feat/ui-elevation`, 2026-12-03, ADR-238):
+  1. `apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`: `LiquidGlassNavBar` wraps `package:liquid_glass_bottom_nav` (`pkg.LiquidGlassNavBar`) inside a `Stack`, providing Impeller optical glass refraction, specular rim glint, draggable lens (`liquidActiveBubble: true`), and `ShodashaTheme.blue` active tint across all 5 `DonorShell` tabs.
+
+- UI Elevation Step 1 — Blue Glassmorphic Gooey Homebar (`feat/ui-elevation`, 2026-12-02, ADR-237):
+  1. `apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`: `LiquidGlassNavBar` renders a `BackdropFilter` frosted-blue floating bar with a dual-spring (`_leadCtrl`, `_trailCtrl`) `_GooeyBlobPainter` metaball bridge and pointer-down scale/haptic feedback.
+  2. `apps/user_app_donor/lib/features/shell/donor_shell.dart`: uses `extendBody: true` and `LiquidGlassNavBar` across all 5 tabs (`Home`, `Orders`, `Plans`, `Wallet`, `Profile`).
+
 - Vendor Paper-Register Customer Onboarding & Per-Customer Custom Rates (2026-12-02, ADR-236):
   1. `POST /v1/vendor/customers` → `VendorService.add_customer()` (`workers/api`): validates Indian mobile (`phone_utils.py`), blocks cross-vendor `409`, creates/links `users` + `addresses` + `vendor_customer_rates` (`₹20–₹100`) + one-time `opening_register` `ledger_events` + optional `monthly_postpaid` COD subscription.
   2. `PATCH /v1/vendor/customers/{id}/rate` → `customer_rate_repo.set_customer_rates()`: updates `vendor_customer_rates` with `assigned_vendor_id` ownership check and audit trail.

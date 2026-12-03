@@ -4,6 +4,37 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UI ELEVATION STEP 2 — SKY-WATER FROSTED GLASS HEADER & ADDRESS CAPSULE (2026-12-03, ADR-241):** on `feat/ui-elevation`
+- **1. `DonorTopBar` (`apps/user_app_donor/lib/features/home/widgets/top_bar.dart`):**
+  - Replaced solid `ShodashaTheme.tealDeep` block with a rounded-bottom (`24dp`) `BackdropFilter(sigmaX/Y: 24)` frosted header using a water sky-blue to icy-white gradient (`#BAE6FD` → `#E0F2FE` → `#F0FFFFFF`).
+  - Added `_WaterBubbleIconButton` (`44dp` water-droplet glass notification bell with top specular highlight arc and filled `Icons.notifications_rounded` in `ShodashaTheme.blue`).
+  - Added `_AddressGlassCapsule` (frosted white-glass card displaying an uppercase tag badge `HOME`/`WORK`/`OTHER` + `Delivering to` + 1-line street address, plus calm loading/empty/error states).
+
+**UI ELEVATION STEP 1D — STATIONARY iOS WATER-BUBBLE GLASS HOMEBAR & FILLED ICONS (2026-12-03, ADR-240):** on `feat/ui-elevation`
+- **1. In-Place Water-Bubble Glass (`apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`):**
+  - Removed horizontal cross-bar pill travel so far-tab jumps (`Home` → `Profile`) never slide across intermediate icons; each `_NavSlot` blooms its own iOS water-bubble glass lens in place (`AnimatedScale` `0.88 → 1.0` + `AnimatedOpacity` over `260ms` `Cubic(0.65, 0, 0.35, 1)` with top white specular highlight arc and translucent `ShodashaTheme.blue` gradient).
+  - Updated `DonorShell` (`donor_shell.dart`) active `selectedIcon`s (`home_rounded`, `receipt_rounded`, `event_available_rounded`, `account_balance_wallet_rounded`, `person_rounded`) at `24dp` so all active icons are solid-filled.
+
+**UI ELEVATION STEP 1C — SMOOTH `easeInOut` FLOWING GLASSMORPHIC HOMEBAR (2026-12-03, ADR-239):** on `feat/ui-elevation`
+- **1. Calm `ease-in-out` Glass Pill (`apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`):**
+  - Removed `liquid_glass_bottom_nav` (whose hardcoded `Curves.elasticOut` caused violent shaking) and returned to **0 KB** extra dependencies.
+  - Built a translucent frosted-blue glass capsule (`BackdropFilter` `sigmaX/Y: 24`, `0xB8FFFFFF` → `0x9CE8F4FE` fill, `1.2px` white specular rim, layered drop shadow) with a smooth, zero-bounce `Cubic(0.65, 0, 0.35, 1)` (`320ms`) flowing `ShodashaTheme.blue` glass pill and smooth horizontal drag-to-switch.
+
+**UI ELEVATION STEP 1B — REAL LIQUID GLASS NAVBAR VIA `liquid_glass_bottom_nav` (2026-12-03, ADR-238):** on `feat/ui-elevation`
+- **1. Package-Backed Liquid Glass Bar (`apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`):**
+  - Replaced the flat opaque-fill custom `BackdropFilter` + `_GooeyBlobPainter` with `liquid_glass_bottom_nav` (`0.0.14`), using Impeller optical refraction (`LiquidGlassLayer`), specular rim highlight, draggable glass lens (`liquidActiveBubble: true`), and translucent `ShodashaTheme.blue` active pill (`ShodashaTheme.muted` inactive).
+  - Kept `LiquidGlassNavBar` / `LiquidNavItem` wrapper API inside `SizedBox(height: 84, child: Stack(...))` so `DonorShell` and widget tests work without changes.
+
+**UI ELEVATION STEP 1 — BLUE GLASSMORPHIC GOOEY HOMEBAR (2026-12-02, ADR-237):** on `feat/ui-elevation`
+- **1. Reusable `LiquidGlassNavBar` (`apps/user_app_donor/lib/shared/ui/liquid_glass_nav_bar.dart`):**
+  - Built a zero-dependency (`0 KB` extra package overhead) floating frosted-blue glassmorphic bottom navigation bar (`BackdropFilter` `sigmaX/Y: 20`, translucent icy-blue tint, 1px hairline border) with a dual-spring (`SpringSimulation` lead + trail) metaball/gooey `CustomPainter` (`_GooeyBlobPainter`) in `ShodashaTheme.blue`.
+  - Added instant pointer-down `AnimatedScale(0.92)` + `HapticFeedback.selectionClick()`.
+- **2. Shell Integration & Verification (`apps/user_app_donor`):**
+  - Wired `LiquidGlassNavBar` into `DonorShell` (`donor_shell.dart`) with `extendBody: true` and `SafeArea(bottom: false)` so content scrolls behind the floating glass bar.
+  - Added `test/liquid_glass_nav_bar_test.dart`.
+
+## Previous Phases
+
 **VENDOR PAPER-REGISTER CUSTOMER ONBOARDING & PER-CUSTOMER CUSTOM RATES (2026-12-02, ADR-236):** on `main`
 - **1. D1 Schema, Strict Indian Phone & Rate Bounds (`workers/api`):**
   - Added migration `035_vendor_customer_rates.sql` (`vendor_customer_rates` keyed on `(vendor_id, customer_id)` with `2000..10000` paise ₹20–₹100 CHECK bounds).

@@ -7,6 +7,7 @@ import 'package:shodasha_donor/features/booking/booking_controller.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
 import 'package:shodasha_donor/features/profile/profile_controller.dart';
 import 'package:shodasha_donor/features/shell/donor_shell.dart';
+import 'package:shodasha_donor/shared/ui/liquid_glass_nav_bar.dart';
 
 void main() {
   testWidgets('donor shell mounts and opens all five real tabs', (
@@ -190,7 +191,7 @@ void main() {
 }
 
 Finder _tabIcon(IconData icon) => find.descendant(
-  of: find.byType(NavigationBar),
+  of: find.byType(LiquidGlassNavBar),
   matching: find.byIcon(icon),
 );
 
