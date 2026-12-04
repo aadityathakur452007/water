@@ -405,9 +405,25 @@ class OrdersPage {
   final String? nextCursor;
 }
 
+@immutable
+class OrderDeliveryStats {
+  const OrderDeliveryStats({
+    required this.totalDeliveredOrders,
+    required this.totalRefillJars,
+    required this.totalNewJars,
+    required this.totalDeliveredJars,
+  });
+
+  final int totalDeliveredOrders;
+  final int totalRefillJars;
+  final int totalNewJars;
+  final int totalDeliveredJars;
+}
+
 /// Backend seam. [ApiBackedOrdersRepository] is the live implementation over
 /// the ported [ApiClient]; the stub below exists only for tests.
 abstract class OrdersRepository {
+  Future<OrderDeliveryStats?> fetchStats() async => null;
   Future<OrdersPage> fetchOrders({String? cursor});
   Future<Order> fetchOrder(String id);
   Future<Order> cancelOrder(String id, String reasonCode);

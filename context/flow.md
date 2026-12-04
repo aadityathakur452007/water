@@ -12,6 +12,26 @@
 
 ## Overview
 
+- UI Elevation Step 12 — App-Wide Sky-Water Blue, Liquid Glass, Apple Motion & Bouncing Scroll (`feat/ui-elevation`, 2026-12-04, ADR-254):
+  1. `core/theme.dart` & `main.dart`: `ShodashaTheme.blue` `ThemeData` defaults, `CupertinoPageTransitionsBuilder`, and global `_AppleBouncingScrollBehavior` (`BouncingScrollPhysics`).
+  2. `shared/ui/liquid_glass_header.dart`, `app_button.dart`, `app_icon_button.dart`, `app_card.dart`, `app_state_view.dart`: `SkyWaterBackdrop`, `LiquidGlassIcon`, pointer-down `AnimatedScale` press physics, frosted `AppIconButton`, and `Ticker`-driven shimmer/fade-scale `AppStateView`.
+  3. `donor_shell.dart` (`AnimatedOpacity` tab transitions), `donor_wallet_screen.dart`, `subscription_screen.dart`, `donor_profile_screen.dart`, `support_screen.dart`, `notifications_screen.dart` + 13 screen token migrations.
+
+- UI Elevation Step 11 — Delivery Addresses, Instant Order Stepper & Order Confirm Redesign (`feat/ui-elevation`, 2026-12-04, ADR-253):
+  1. `address_screen.dart` & `address_form_sheet.dart`: sky-water blue theme (`AppButton.skyBlue`), removed optional phone field, street-first card hierarchy, bottom-sheet delete confirmation, floating icon toasts.
+  2. `booking_sheet.dart`: instant optimistic quantity stepper with rolling `AnimatedSwitcher` numbers + `350ms` debounced `POST /quotes` sync, removed redundant `Cash on delivery (COD)` chip, sky-blue CTAs.
+  3. `quote_confirm.dart`: sky-water wash, `Pop in` check badge, `#EFF6FF` OTP card, sky-blue `Track order` + `Done` buttons.
+
+- UI Elevation Step 10 — Order Tracking Sky-Water Blue, Compact Cancel/Reschedule Sheets & Smart Home Allowance (`feat/ui-elevation`, 2026-12-04, ADR-252):
+  1. `tracking_screen.dart` & `widgets/tracking_cards.dart`: `Track order` + `#XXXXXXXX` header, sky-water top gradient, `ShodashaTheme.blue` stepper/cards/CTAs, shimmer `_TrackingSkeleton`, compact `_CancelOrderSheet` (1-tap reason rows), and blue reschedule sheet.
+  2. `customer_home_screen.dart`: `_onOrdersChanged()` auto-refreshes `_loadAllowance()`, and `_shouldShowAllowance` surfaces `_DailyAllowanceStrip` only when `remaining <= 2 || pending_request != null`.
+
+- UI Elevation Step 9 — Incoming Order Sheet, Direct Tracking, 3-Field Signup Stepper & Orders Redesign (`feat/ui-elevation`, 2026-12-04, ADR-251):
+  1. `incoming_order_sheet.dart`: `showIncomingOrderSheet` replaces `showIncomingOrderToast` with a timerless modal bottom sheet.
+  2. `donor_shell.dart` & `customer_home_screen.dart`: `_openOrderTracking(orderId)` routes Home `_ActiveDeliveryCard` and `showIncomingOrderSheet` directly to `TrackingScreen`.
+  3. `login_screen.dart`, `auth_controller.dart`, `auth_helpers.py`: 3-field signup (`Name`, `Mobile`, `Password` with `1 symbol` rule) + live animated requirement pills.
+  4. `orders.py` (`GET /orders/stats`), `order_repo.py` (`delivered_stats`), `orders_controller.dart` (`limit=8`, `deliveryStats`), `my_orders_screen.dart`, `order_card.dart`: lifetime delivered jars hero card + compact progressive-disclosure glassmorphic order cards.
+
 - UI Elevation Step 7 (Part 1) — Blue OTP Card, Arrival Clarity & `shadcn_ui` Incoming-Order Toast (`feat/ui-elevation`, 2026-12-03, ADR-249):
   1. `apps/user_app_donor/lib/shared/ui/incoming_order_toast.dart`: `showIncomingOrderToast` renders a `shadcn_ui`-powered double-bezel gradient toast with `Track order`, `Call vendor`, `×` dismiss, and 5s animated progress bar.
   2. `apps/user_app_donor/lib/features/home/customer_home_screen.dart`: `_handleOrderTap()` intercepts `Order` when an active order is in flight (`_findActiveOrder()`), `_ActiveDeliveryCard` renders in `#E0F2FE`→`#FFFFFF` + `ShodashaTheme.blue` with `_arrivalSummary(order)`, and Home backdrop uses a deeper 4-stop sky-water gradient.

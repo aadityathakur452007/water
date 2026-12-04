@@ -144,6 +144,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   Map<String, dynamic>? _quote;
   bool _quoteLoading = false;
   String _quoteError = '';
+  Timer? _quoteDebounce;
+  int? _optimisticWaterPaise;
+  int? _optimisticTotalPaise;
+  int? _cachedUnitWaterPaise;
+  int? _cachedUnitDepositPaise;
 
   /// Server first-cycle total for a recurring checkout.
   int? _subTotal;
@@ -197,6 +202,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
 
   @override
   void dispose() {
+    _quoteDebounce?.cancel();
     c.removeListener(_onChange);
     _gateway?.clear();
     super.dispose();
@@ -313,7 +319,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     }
   }
 
-  Future<void> _loadQuote() async {
+  Future<void> _loadQuote({bool keepOptimistic = false}) async {
     final addr = widget.address;
     if (!_isOnce || addr == null || _quoteLoading) return;
     if (_windowStart.isEmpty) {
@@ -328,6 +334,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       return;
     }
     setState(() {
+      if (!keepOptimistic) _quote = null;
       _quoteLoading = true;
       _quoteError = '';
     });
@@ -339,9 +346,19 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         windowStart: _windowStart,
       );
       if (!mounted) return;
+      final totalQty = (c.refillQty + c.containerQty).clamp(1, kStepperMax);
+      final w = c.serverWaterPaise;
+      final d = c.serverDepositPaise;
       setState(() {
         _quote = quote;
         _quoteLoading = false;
+        _optimisticWaterPaise = null;
+        _optimisticTotalPaise = null;
+        if (w != null && w > 0) _cachedUnitWaterPaise = w ~/ totalQty;
+        if (d != null) {
+          _cachedUnitDepositPaise =
+              c.containerQty > 0 ? d ~/ c.containerQty : 0;
+        }
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -420,6 +437,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     if (addr == null || !_stepValid) return;
     // A placed row is only ever paid through _recoverPayment/_switchToCod.
     if (_placed != null) return;
+    if (_quoteDebounce?.isActive == true) {
+      _quoteDebounce?.cancel();
+      await _loadQuote(keepOptimistic: true);
+      if (!mounted) return;
+    }
     if (!_canPay(_phase == _Phase.paying)) return;
     _saveDamageAcceptance();
     setState(() {
@@ -894,6 +916,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                         child: AppButton(
                           label: 'Back',
                           kind: AppButtonKind.secondary,
+                          skyBlue: true,
                           onPressed: busy ? null : _back,
                         ),
                       ),
@@ -903,15 +926,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       child: _step < _payStepIdx
                           ? AppButton(
                               label: 'Next',
+                              skyBlue: true,
                               onPressed: (_stepValid && !busy && !_advancing)
                                   ? _next
                                   : null,
                             )
                           : AppButton(
                               label: _payLabel,
-                              kind: _isOnce
-                                  ? AppButtonKind.money
-                                  : AppButtonKind.primary,
+                              kind: AppButtonKind.primary,
+                              skyBlue: true,
                               busy: busy,
                               onPressed: _canPay(busy) ? _pay : null,
                             ),
@@ -928,7 +951,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
 
   String get _payLabel {
     if (_isOnce) {
-      final total = c.serverTotalPaise;
+      final total = _optimisticTotalPaise ?? c.serverTotalPaise;
       return total == null ? 'Place COD Order' : 'Place Order · ${rupeesLabel(total)}';
     }
     // No online subscription payment is collected in this flow. Never imply
@@ -970,11 +993,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             },
             calendarStyle: const CalendarStyle(
               selectedDecoration: BoxDecoration(
-                color: ShodashaTheme.teal,
+                color: ShodashaTheme.blue,
                 shape: BoxShape.circle,
               ),
               todayDecoration: BoxDecoration(
-                color: ShodashaTheme.tealTint,
+                color: Color(0xFFEFF6FF),
                 shape: BoxShape.circle,
               ),
               todayTextStyle: TextStyle(
@@ -993,7 +1016,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShodashaTheme.tealTint,
+              color: Color(0xFFEFF6FF),
               borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             ),
             child: const Text(
@@ -1034,7 +1057,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             }
           },
           backgroundColor: ShodashaTheme.surface,
-          selectedColor: ShodashaTheme.teal,
+          selectedColor: ShodashaTheme.blue,
           labelStyle: TextStyle(
             color: selected ? ShodashaTheme.surface : ShodashaTheme.ink,
             fontWeight: FontWeight.w700,
@@ -1043,7 +1066,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             side: BorderSide(
-              color: selected ? ShodashaTheme.teal : ShodashaTheme.border,
+              color: selected ? ShodashaTheme.blue : ShodashaTheme.border,
             ),
           ),
         );
@@ -1053,9 +1076,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
 
   Widget _payStep(bool busy) {
     final codOk = c.codAllowed;
-    // The payment method is sealed once the row exists: switching then would
-    // only change the label while the server order keeps its mode.
-    final chipsFrozen = busy || _placed != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1068,34 +1088,24 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           const SizedBox(height: 12),
         ],
         if (_isOnce) ...[
-          Row(
-            children: [
-              _PayChip(
-                label: 'Cash on delivery (COD)',
-                selected: true,
-                enabled: !chipsFrozen,
-                onTap: () => setState(() => c.paymentMode = PaymentMode.cod),
-              ),
-            ],
-          ),
           if (!codOk)
             const Padding(
-              padding: EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(bottom: 4),
               child: Text(
                 'Cash on delivery is unavailable over Rs 2,000 or with dues.',
-                style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+                style: TextStyle(color: ShodashaTheme.danger, fontSize: 13),
               ),
             ),
         ] else
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShodashaTheme.tealTint,
+              color: Color(0xFFEFF6FF),
               borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             ),
             child: const Row(
               children: [
-                Icon(Icons.info_outline, size: 18, color: ShodashaTheme.teal),
+                Icon(Icons.info_outline, size: 18, color: ShodashaTheme.blue),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1107,26 +1117,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             ),
           ),
         _damageAgreementCard(busy),
-        if (_phase == _Phase.paying) ...[
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  _placed == null
-                      ? 'Placing your order…'
-                      : 'Order placed — confirming payment…',
-                ),
-              ),
-            ],
-          ),
-        ],
         if (_phase == _Phase.error) ...[
           const SizedBox(height: 12),
           Container(
@@ -1304,12 +1294,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 height: 36,
                 alignment: Alignment.center,
                 decoration: const BoxDecoration(
-                  color: ShodashaTheme.tealTint,
+                  color: Color(0xFFEFF6FF),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.wb_sunny_outlined,
-                  color: ShodashaTheme.teal,
+                  color: ShodashaTheme.blue,
                   size: 20,
                 ),
               ),
@@ -1406,13 +1396,14 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Widget _moneyCard() {
-    if (_quoteLoading) {
+    final displayTotal = _optimisticTotalPaise ?? c.serverTotalPaise;
+    if (_quoteLoading && displayTotal == null) {
       return const _InfoCard(
         icon: Icons.hourglass_empty,
         text: 'Fetching the live price…',
       );
     }
-    if (_quoteError.isNotEmpty) {
+    if (_quoteError.isNotEmpty && displayTotal == null) {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -1439,8 +1430,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         ),
       );
     }
-    final total = c.serverTotalPaise;
-    if (total == null) {
+    if (displayTotal == null) {
       return const _InfoCard(
         icon: Icons.hourglass_empty,
         text: 'Waiting for the server price…',
@@ -1449,18 +1439,33 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     final isContainerOnly = c.containerQty > 0 && c.refillQty == 0;
     final activeQty = isContainerOnly ? c.containerQty : c.refillQty;
     final otherQty = isContainerOnly ? c.refillQty : c.containerQty;
-    final canStep = _placed == null && _phase != _Phase.paying && !_quoteLoading;
+    final canStep = _placed == null && _phase != _Phase.paying;
+    final waterDisplay = _optimisticWaterPaise ?? c.serverWaterPaise ?? displayTotal;
 
     void stepActive(int delta) {
       final next = (activeQty + delta).clamp(otherQty > 0 ? 0 : 1, kStepperMax);
       if (next == activeQty) return;
-      HapticFeedback.lightImpact();
+      HapticFeedback.selectionClick();
       if (isContainerOnly) {
         c.setContainer(next);
       } else {
         c.setRefill(next);
       }
-      _loadQuote();
+      final totalQty = c.refillQty + c.containerQty;
+      final unitWater = _cachedUnitWaterPaise;
+      if (unitWater != null) {
+        final unitDep = _cachedUnitDepositPaise ?? 0;
+        final nextWater = unitWater * totalQty;
+        final nextDep = unitDep * c.containerQty;
+        setState(() {
+          _optimisticWaterPaise = nextWater;
+          _optimisticTotalPaise = nextWater + nextDep;
+        });
+      }
+      _quoteDebounce?.cancel();
+      _quoteDebounce = Timer(const Duration(milliseconds: 350), () {
+        if (mounted) _loadQuote(keepOptimistic: true);
+      });
     }
 
     return Container(
@@ -1468,8 +1473,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+        border: Border.all(color: const Color(0xFFBAE6FD)),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: ShodashaTheme.blue.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1482,60 +1494,117 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                   children: [
                     if ((c.serverDepositPaise ?? 0) > 0)
                       Text(
-                        'Water ${rupeesLabel(c.serverWaterPaise ?? 0)} + Deposit '
+                        'Water ${rupeesLabel(waterDisplay)} + Deposit '
                         '${rupeesLabel(c.serverDepositPaise ?? 0)}',
                         style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
                       )
                     else
                       Text(
-                        'Water ${rupeesLabel(c.serverWaterPaise ?? total)} (Zero deposit)',
-                        style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                        'Water ${rupeesLabel(waterDisplay)} · Pay cash on delivery',
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
                       ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Total ${rupeesLabel(total)}',
-                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+                    const SizedBox(height: 3),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Total ',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 20,
+                            letterSpacing: -0.3,
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                        ClipRect(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                            switchOutCurve: Curves.easeOut,
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.45),
+                                  end: Offset.zero,
+                                ).animate(anim),
+                                child: child,
+                              ),
+                            ),
+                            child: Text(
+                              rupeesLabel(displayTotal),
+                              key: ValueKey('total-$displayTotal'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 20,
+                                letterSpacing: -0.3,
+                                color: ShodashaTheme.ink,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               Container(
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.bg,
-                  border: Border.all(color: ShodashaTheme.border),
-                  borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                  color: const Color(0xFFEFF6FF),
+                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
                       padding: EdgeInsets.zero,
                       tooltip: 'Remove jar',
                       onPressed: canStep && activeQty > (otherQty > 0 ? 0 : 1)
                           ? () => stepActive(-1)
                           : null,
-                      icon: const Icon(Icons.remove, size: 18, color: ShodashaTheme.tealDeep),
+                      icon: const Icon(Icons.remove, size: 18, color: ShodashaTheme.blue),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: Text(
-                        '$activeQty',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
+                      child: ClipRect(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 160),
+                          switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                          switchOutCurve: Curves.easeOut,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.45),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          ),
+                          child: Text(
+                            '$activeQty',
+                            key: ValueKey('qty-$activeQty'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                     IconButton(
-                      constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
                       padding: EdgeInsets.zero,
                       tooltip: 'Add jar',
                       onPressed: canStep && activeQty < kStepperMax
                           ? () => stepActive(1)
                           : null,
-                      icon: const Icon(Icons.add, size: 18, color: ShodashaTheme.tealDeep),
+                      icon: const Icon(Icons.add, size: 18, color: ShodashaTheme.blue),
                     ),
                   ],
                 ),
@@ -1648,11 +1717,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _agreedToDamage
-            ? ShodashaTheme.tealTint
+            ? Color(0xFFEFF6FF)
             : ShodashaTheme.surface,
         border: Border.all(
           color: _agreedToDamage
-              ? ShodashaTheme.teal
+              ? ShodashaTheme.blue
               : ShodashaTheme.border,
           width: _agreedToDamage ? 1.5 : 1.0,
         ),
@@ -1671,7 +1740,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               width: 24,
               child: Checkbox(
                 value: _agreedToDamage,
-                activeColor: ShodashaTheme.teal,
+                activeColor: ShodashaTheme.blue,
                 onChanged: busy
                     ? null
                     : (val) => setState(() => _agreedToDamage = val ?? false),

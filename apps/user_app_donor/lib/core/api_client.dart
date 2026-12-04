@@ -218,7 +218,7 @@ class ApiClient {
     bool notifyUnauthorized = true,
     bool retryPost = false,
     int maxAttempts = 3,
-    Duration timeout = const Duration(seconds: 12),
+    Duration timeout = const Duration(seconds: 25),
   }) {
     if (method == 'GET') {
       // Authed keys are token-scoped: user B must never join user A's request.
@@ -321,7 +321,7 @@ class ApiClient {
     bool notifyUnauthorized = true,
     bool retryPost = false,
     int maxAttempts = 3,
-    Duration timeout = const Duration(seconds: 12),
+    Duration timeout = const Duration(seconds: 25),
   }) async {
     // POST without an idempotency key (or explicit replay-safety) must never
     // auto-retry: a timeout may mean the server already applied it.
@@ -392,7 +392,7 @@ class ApiClient {
     bool authed = true,
     String? idempotencyKey,
     String? bearerToken,
-    Duration timeout = const Duration(seconds: 12),
+    Duration timeout = const Duration(seconds: 25),
   }) async {
     final uri = _uri(path, query);
     final http.Response resp;
@@ -709,10 +709,14 @@ class ApiClient {
   Future<Map<String, dynamic>> getOrder(String id) => getOrderFull(id);
 
   // ── Orders list/detail/mutations (§4.4 — ApiBackedOrdersRepository seam) ──
+  /// GET /orders/stats → {total_delivered_orders, total_refill_jars, total_new_jars, total_delivered_jars}.
+  Future<Map<String, dynamic>> orderStats() async =>
+      (await send('GET', '/orders/stats')) as Map<String, dynamic>;
+
   /// GET /orders?limit=&cursor= → {data:[OrderOut], next_cursor}.
   Future<Map<String, dynamic>> listOrders({
     String? cursor,
-    int limit = 20,
+    int limit = 8,
   }) async =>
       (await send(
             'GET',

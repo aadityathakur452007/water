@@ -17,6 +17,7 @@ class AppButton extends StatelessWidget {
     this.busy = false,
     this.expand = true,
     this.height = 52,
+    this.skyBlue = false,
   });
 
   final String label;
@@ -26,6 +27,7 @@ class AppButton extends StatelessWidget {
   final bool busy;
   final bool expand;
   final double height;
+  final bool skyBlue;
 
   @override
   Widget build(BuildContext context) {
@@ -34,9 +36,12 @@ class AppButton extends StatelessWidget {
         : height;
     final interactive = !busy && onPressed != null;
 
+    final primaryBlue = ShodashaTheme.blue;
+    final borderBlue = ShodashaTheme.blue;
+
     final fill = switch (kind) {
       AppButtonKind.money => ShodashaTheme.greenDark,
-      AppButtonKind.primary => ShodashaTheme.tealDeep,
+      AppButtonKind.primary => primaryBlue,
       AppButtonKind.danger => ShodashaTheme.danger,
       AppButtonKind.secondary => ShodashaTheme.surface,
       AppButtonKind.ghost => Colors.transparent,
@@ -45,7 +50,7 @@ class AppButton extends StatelessWidget {
       AppButtonKind.money ||
       AppButtonKind.primary ||
       AppButtonKind.danger => ShodashaTheme.surface,
-      AppButtonKind.secondary || AppButtonKind.ghost => ShodashaTheme.tealDeep,
+      AppButtonKind.secondary || AppButtonKind.ghost => primaryBlue,
     };
     final disabledFill =
         kind == AppButtonKind.secondary || kind == AppButtonKind.ghost
@@ -81,7 +86,7 @@ class AppButton extends StatelessWidget {
           return BorderSide(
             color: states.contains(WidgetState.disabled)
                 ? ShodashaTheme.border
-                : ShodashaTheme.tealDark,
+                : borderBlue,
           );
         }
         if (kind == AppButtonKind.ghost) return BorderSide.none;
@@ -162,11 +167,50 @@ class AppButton extends StatelessWidget {
       label: label,
       value: busy ? 'Busy' : null,
       child: ExcludeSemantics(
-        child: SizedBox(
-          width: expand ? double.infinity : null,
-          height: buttonHeight,
-          child: button,
+        child: _PressScaleWrap(
+          enabled: interactive,
+          child: SizedBox(
+            width: expand ? double.infinity : null,
+            height: buttonHeight,
+            child: button,
+          ),
         ),
+      ),
+    );
+  }
+}
+
+class _PressScaleWrap extends StatefulWidget {
+  const _PressScaleWrap({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_PressScaleWrap> createState() => _PressScaleWrapState();
+}
+
+class _PressScaleWrapState extends State<_PressScaleWrap> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      onPointerDown: widget.enabled
+          ? (_) => setState(() => _pressed = true)
+          : null,
+      onPointerUp: widget.enabled
+          ? (_) => setState(() => _pressed = false)
+          : null,
+      onPointerCancel: widget.enabled
+          ? (_) => setState(() => _pressed = false)
+          : null,
+      child: AnimatedScale(
+        scale: _pressed && !reduceMotion ? 0.97 : 1.0,
+        duration: Duration(milliseconds: _pressed ? 100 : 160),
+        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+        child: widget.child,
       ),
     );
   }

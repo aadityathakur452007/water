@@ -197,7 +197,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     if (_payments.isEmpty) return const _EmptyState();
 
     return RefreshIndicator(
-      color: ShodashaTheme.tealDeep,
+      color: ShodashaTheme.blue,
       onRefresh: _fetch,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -256,7 +256,7 @@ class _PaymentCard extends StatelessWidget {
                   CircleAvatar(
                     radius: 20,
                     backgroundColor: payment.isPaid
-                        ? ShodashaTheme.tealTint
+                        ? Color(0xFFEFF6FF)
                         : (payment.isRefund
                               ? ShodashaTheme.solarTint
                               : ShodashaTheme.bg),
@@ -266,7 +266,7 @@ class _PaymentCard extends StatelessWidget {
                           : (payment.isRefund ? Icons.undo : Icons.payment),
                       size: 20,
                       color: payment.isPaid
-                          ? ShodashaTheme.teal
+                          ? ShodashaTheme.blue
                           : (payment.isRefund
                                 ? ShodashaTheme.onSolar
                                 : ShodashaTheme.muted),
@@ -417,11 +417,11 @@ class _EmptyState extends StatelessWidget {
           children: [
             const CircleAvatar(
               radius: 32,
-              backgroundColor: ShodashaTheme.tealTint,
+              backgroundColor: Color(0xFFEFF6FF),
               child: Icon(
                 Icons.receipt_long_outlined,
                 size: 32,
-                color: ShodashaTheme.teal,
+                color: ShodashaTheme.blue,
               ),
             ),
             const SizedBox(height: 16),

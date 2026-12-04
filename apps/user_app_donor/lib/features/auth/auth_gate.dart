@@ -7,6 +7,7 @@
 // transient network failures never get that copy.
 
 import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../core/theme.dart';
 import 'auth_controller.dart';
@@ -77,70 +78,117 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
-        if (!_ready) return const _AuthSplash();
-        if (widget.controller.isAuthenticated) return widget.home;
-        return DonorLoginScreen(
-          controller: widget.controller,
-          notice: _gateNotice,
+        final Widget child;
+        if (!_ready) {
+          child = const KeyedSubtree(
+            key: ValueKey('auth-splash'),
+            child: _AuthSplash(),
+          );
+        } else if (widget.controller.isAuthenticated) {
+          child = KeyedSubtree(
+            key: const ValueKey('auth-home'),
+            child: widget.home,
+          );
+        } else {
+          child = KeyedSubtree(
+            key: const ValueKey('auth-login'),
+            child: DonorLoginScreen(
+              controller: widget.controller,
+              notice: _gateNotice,
+            ),
+          );
+        }
+        return AnimatedSwitcher(
+          duration: Duration(milliseconds: reduceMotion ? 0 : 340),
+          switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+          switchOutCurve: Curves.easeOut,
+          transitionBuilder: (c, anim) => FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.985, end: 1.0).animate(anim),
+              child: c,
+            ),
+          ),
+          child: child,
         );
       },
     );
   }
 }
 
-/// Branded cold-start splash while secure-storage restore is in flight.
+/// Unified sky-water intro using flutter_animate (via shadcn_ui) — no second
+/// text-and-spinner splash screen.
 class _AuthSplash extends StatelessWidget {
   const _AuthSplash();
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: SafeArea(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.asset(
-                'assets/logo.png',
-                width: 72,
-                height: 72,
-                cacheWidth: 144,
-                errorBuilder: (_, _, _) => const Icon(
-                  Icons.water_drop,
-                  size: 56,
-                  color: ShodashaTheme.teal,
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Shodasha',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
-                  color: ShodashaTheme.ink,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Pure 20L water delivered to your doorstep',
-                style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
-              ),
-              const SizedBox(height: 16),
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: ShodashaTheme.teal,
-                ),
-              ),
-            ],
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final logo = Container(
+      width: 96,
+      height: 96,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: Colors.white, width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: ShodashaTheme.blue.withValues(alpha: 0.16),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
           ),
+        ],
+      ),
+      child: Image.asset(
+        'assets/logo.png',
+        cacheWidth: 192,
+        errorBuilder: (_, _, _) => const Icon(
+          Icons.water_drop_rounded,
+          size: 52,
+          color: ShodashaTheme.blue,
+        ),
+      ),
+    );
+
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFBAE6FD),
+              Color(0xFFE0F2FE),
+              Color(0xFFFFFFFF),
+            ],
+            stops: [0.0, 0.45, 1.0],
+          ),
+        ),
+        child: Center(
+          child: reduceMotion
+              ? logo
+              : logo
+                    .animate()
+                    .fadeIn(
+                      duration: const Duration(milliseconds: 360),
+                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                    )
+                    .scale(
+                      begin: const Offset(0.88, 0.88),
+                      end: const Offset(1.0, 1.0),
+                      duration: const Duration(milliseconds: 420),
+                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                    )
+                    .shimmer(
+                      delay: const Duration(milliseconds: 220),
+                      duration: const Duration(milliseconds: 900),
+                      color: const Color(0x55FFFFFF),
+                    ),
         ),
       ),
     );

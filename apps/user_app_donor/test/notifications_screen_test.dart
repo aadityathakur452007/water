@@ -22,7 +22,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final appBar = tester.widget<AppBar>(find.byType(AppBar));
-      expect(appBar.backgroundColor, ShodashaTheme.surface);
+      expect(appBar.backgroundColor, Colors.transparent);
       expect(appBar.elevation, 0);
 
       final title = tester.widget<Text>(find.text('Notifications'));

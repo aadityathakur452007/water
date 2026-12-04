@@ -4,6 +4,47 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UI ELEVATION STEP 12 — APP-WIDE SKY-WATER BLUE, LIQUID GLASS ICONS, APPLE MOTION & BOUNCING SCROLL (2026-12-04, ADR-254):** on `feat/ui-elevation`
+- **1. Global Theme, Transitions & Bouncing Scroll (`core/theme.dart`, `main.dart`):**
+  - Migrated `buildShodashaTheme()` `colorScheme`, `navigationBarTheme`, `elevatedButtonTheme`, `filledButtonTheme`, `outlinedButtonTheme`, and `inputDecorationTheme` from `teal*` to `ShodashaTheme.blue` (`#0284C7`) / `#EFF6FF`, and configured `CupertinoPageTransitionsBuilder` for Android & iOS.
+  - Added global `_AppleBouncingScrollBehavior` (`BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())`) on `MaterialApp`.
+- **2. Shared Liquid Glass, Press Physics & Shimmer (`shared/ui/`):**
+  - Created `liquid_glass_header.dart` (`SkyWaterBackdrop` `#93C5FD` → `#BAE6FD` → `#E0F2FE` → `#F8FAFC` top wash and `LiquidGlassIcon` frosted container).
+  - Added pointer-down `AnimatedScale` press physics on `AppButton` (`0.97`) and `AppCard` (`0.98` + `HapticFeedback.selectionClick()`), frosted blue `AppIconButton`, and `Ticker`-driven shimmer/fade-scale states in `AppStateView` (with `disableAnimationsOf` guards and zero pending test timers).
+- **3. App-Wide Screen & Shell Rollout (`donor_shell.dart`, `donor_wallet_screen.dart`, `subscription_screen.dart`, `donor_profile_screen.dart`, `support_screen.dart`, `notifications_screen.dart`, + 13 screen token migrations):**
+  - Added `AnimatedOpacity` (`180ms`) tab transitions in `DonorShell`, migrated remaining `teal*` tokens to `ShodashaTheme.blue` across 13 screens/sheets, and applied `SkyWaterBackdrop` + transparent `AppBar` across Wallet, Subscriptions, Profile, Support, and Notifications.
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (134/134 passing).
+
+**UI ELEVATION STEP 11 — DELIVERY ADDRESSES, INSTANT ORDER STEPPER & ORDER CONFIRM SKY-BLUE REDESIGN (2026-12-04, ADR-253):** on `feat/ui-elevation`
+- **1. Delivery Addresses & Form Sheet (`address_screen.dart`, `address_form_sheet.dart`, `app_button.dart`):**
+  - Added `skyBlue` option on `AppButton`, migrated all `teal` tokens in `AddressScreen` & `_AddressFormSheet` to `ShodashaTheme.blue` (`#0284C7`) / `#EFF6FF`, removed the optional phone field from `_AddressFormSheet`, promoted the street address line in card hierarchy, replaced `AlertDialog` delete confirmation with a compact bottom sheet, and added floating icon+text Edit/Delete SnackBars.
+- **2. Instant Order Stepper & COD Cleanup (`booking_sheet.dart`):**
+  - Stopped blocking `+`/`-` jar stepper behind `_quoteLoading`: computes optimistic water/total paise instantaneously from the initial server-fetched unit rate (preserving custom customer pricing) with rolling `AnimatedSwitcher` number transitions, and debounces background `POST /quotes` (`350ms`) while flushing any pending debounce in `_pay()`.
+  - Removed the redundant `Cash on delivery (COD)` button chip (replaced with inline `Pay cash on delivery` note) and migrated all `teal` / `money` tokens to `ShodashaTheme.blue` (`skyBlue: true`).
+- **3. Order Confirmed Sheet (`quote_confirm.dart`):**
+  - Redesigned `_ConfirmSheet` with sky-water `#E0F2FE` → `#FFFFFF` top wash, `Pop in` check badge (`flutter_animate` via `shadcn_ui`), `#EFF6FF` + `#BAE6FD` Delivery OTP card, `skyBlue` `Track order` + `Done` buttons, and `viewPaddingOf` bottom clearance.
+
+**UI ELEVATION STEP 10 — TRACKING SCREEN SKY-WATER BLUE, SHIMMER SKELETON, COMPACT CANCEL/RESCHEDULE SHEETS & SMART HOME ALLOWANCE (2026-12-04, ADR-252):** on `feat/ui-elevation`
+- **1. Order Tracking Screen (`tracking_screen.dart`, `widgets/tracking_cards.dart`):**
+  - Replaced the 32-char UUID AppBar title with `Track order` + short `#XXXXXXXX` subtitle, added the sky-water top gradient (`#93C5FD` → `#BAE6FD` → `#E0F2FE` → `#F8FAFC`), replaced all green (`teal`) tokens across stepper, delivery code, window card, and primary CTAs with `ShodashaTheme.blue` (`#0284C7`) / `#EFF6FF`, and added `shadcn_ui`/`flutter_animate` shimmer to `_TrackingSkeleton`.
+  - Replaced the heavy `AlertDialog` + `DropdownButtonFormField` cancel flow with a compact, color-coded `_CancelOrderSheet` (`showModalBottomSheet` with amber/rose context strip, 1-tap selectable reason rows, crimson `Confirm cancellation`, and quiet `Keep order`).
+  - Upgraded `_confirmReschedule` to sky-water blue chips, window card, and `_BlueGradientButton`.
+- **2. Home Allowance Auto-Refresh & Progressive Disclosure (`customer_home_screen.dart`):**
+  - Subscribed `DonorHomeTab` to `widget.orders` changes so `_loadAllowance()` refreshes automatically after order placement/cancellation, and hid `_DailyAllowanceStrip` when `remaining > 2` and `pending_request == null` to reduce Home clutter.
+
+**UI ELEVATION STEP 9 — INCOMING ORDER SHEET (NO TIMER), DIRECT TRACKING, 3-FIELD SIGNUP WITH LIVE STEPPER & GLASSMORPHIC ORDERS REDESIGN (2026-12-04, ADR-251):** on `feat/ui-elevation`
+- **1. Incoming Order Bottom Sheet (`apps/user_app_donor/lib/shared/ui/incoming_order_sheet.dart`):**
+  - Replaced `incoming_order_toast.dart` (and its 5s auto-dismiss timer) with `showIncomingOrderSheet` (`showModalBottomSheet`, darkened scrim, `28dp` top radius, sky-water header wash, pulsing live status dot, highlighted ETA card, stacked `Track order` + `Call vendor` CTAs, `MediaQuery.viewPaddingOf` clearance).
+- **2. Direct Order Tracking Navigation (`donor_shell.dart`, `customer_home_screen.dart`):**
+  - Added `_openOrderTracking(String orderId)` in `DonorShell` so both Home's `_ActiveDeliveryCard` and `showIncomingOrderSheet`'s `Track order` button push `TrackingScreen(orderId: ...)` directly instead of switching to the Orders tab.
+- **3. Create Account UX, Unified Blue Intro & Symbol Password Rule (`auth_gate.dart`, `launch_background.xml`, `login_screen.dart`, `auth_controller.dart`, `workers/api/src/app/services/auth_helpers.py`):**
+  - Unified Android `launch_background.xml` (`#E0F2FE`) and `AuthGate` `_AuthSplash` (sky-water gradient + `shadcn_ui`/`flutter_animate` `fadeIn` + `scale` + `shimmer` logo reveal + `AnimatedSwitcher` handoff, removing the second text-and-spinner splash).
+  - Removed all green (`teal`) from `login_screen.dart` in favor of the sky-water blue gradient, kept `assets/delivery_hero.png`, removed `Email (optional)` & `Confirm password` (3 fields), replaced pill badges with a 4-segment password strength bar + single dynamic line (`Needs: 8+ chars · letter · number · special char (@ # ! $)`), and kept phone validation error-only.
+  - Enforced symbol requirement in both Flutter `isValidPassword` and backend `validate_password`.
+- **4. Orders Page Redesign & Lifetime Stats (`workers/api/src/app/api/v1/orders.py`, `order_repo.py`, `api_client.dart`, `orders_controller.dart`, `my_orders_screen.dart`, `order_card.dart`):**
+  - Added `GET /v1/orders/stats` (`OrderRepo.delivered_stats`) returning `{total_delivered_orders, total_refill_jars, total_new_jars, total_delivered_jars}` via a single indexed SQL aggregate, and reduced initial `listOrders` page size to `8`.
+  - Redesigned `DonorOrdersScreen` with Home's sky-water top gradient, frosted glassmorphic `_DeliveredSummaryCard` with animated count-up, and `Scrollbar`; rebuilt `DonorOrderCard` as a compact glassmorphic card (active cards tap straight to `TrackingScreen`; past cards expand inline with color shift + `AnimatedSize` reveal).
+
 **UI ELEVATION STEP 8 — DAILY JAR LIMIT, EXTRA-JAR VENDOR APPROVAL, CENTERED JAR BENTO & 6 `flutter-improve-design` FIXES (2026-12-03, ADR-250):** on `feat/ui-elevation`
 - **1. Backend Per-User/Per-Address Daily Jar Limit & Extra-Jar Request Flow (`036_daily_jar_limits_and_requests.sql`, `jar_limit_repo.py`, `order_service.py`, `orders.py`, `vendor.py`, `admin/users.py`):**
   - Added `daily_jar_limit` (`DEFAULT 10`, configurable `1..100` by Vendor via `PATCH /vendor/customers/{customer_id}/daily-limit` or Admin via `PATCH /admin/users/{user_id}/daily-limit`) and `extra_jar_requests` table (`pending` / `approved` / `rejected`).

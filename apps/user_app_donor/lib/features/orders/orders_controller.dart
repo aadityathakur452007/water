@@ -126,6 +126,7 @@ class OrdersController extends ChangeNotifier {
 
   OrdersListStatus _status = OrdersListStatus.initial;
   final List<Order> _all = [];
+  OrderDeliveryStats? _stats;
   String _query = '';
   String? _errorMessage;
   bool _isOffline = false;
@@ -159,6 +160,7 @@ class OrdersController extends ChangeNotifier {
   static const int pollMaxSeconds = 300;
 
   OrdersListStatus get status => _status;
+  OrderDeliveryStats? get deliveryStats => _stats;
   String? get errorMessage => _errorMessage;
   bool get isOffline => _isOffline;
   bool get isServerError => _isServerError;
@@ -249,11 +251,17 @@ class OrdersController extends ChangeNotifier {
     }
     final gen = _generation;
     try {
-      final page = await _repo.fetchOrders();
+      final results = await Future.wait([
+        _repo.fetchOrders(),
+        _repo.fetchStats().catchError((_) => null),
+      ]);
+      final page = results[0] as OrdersPage;
+      final stats = results[1] as OrderDeliveryStats?;
       if (gen != _generation) return; // reset mid-flight (logout/user switch)
       _all
         ..clear()
         ..addAll(page.orders);
+      if (stats != null) _stats = stats;
       _cursor = page.nextCursor;
       _hasMore = page.nextCursor != null;
       _status = OrdersListStatus.loaded;

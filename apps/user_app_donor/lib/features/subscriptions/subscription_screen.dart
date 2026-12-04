@@ -23,6 +23,7 @@ import '../../core/theme.dart';
 import '../../shared/audio/confirm_sound.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_icon_button.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import 'plan_builder_sheet.dart';
 import 'subscription_controller.dart';
 
@@ -221,7 +222,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
               child: Text(subStrings['ok']!),
             ),
           ],
@@ -270,7 +271,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
               child: Text(subStrings['ok']!),
             ),
           ],
@@ -343,7 +344,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: Text(subStrings['ok']!),
           ),
         ],
@@ -440,7 +441,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: Text(subStrings['ok']!),
           ),
         ],
@@ -451,12 +452,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: const Color(0xFFF8FAFC),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        shape: const Border(bottom: BorderSide(color: ShodashaTheme.border)),
         title: Text(
           subStrings['title']!,
           style: const TextStyle(
@@ -478,7 +479,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      body: ListenableBuilder(
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
           final c = _controller;
@@ -507,8 +513,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     padding: EdgeInsets.only(bottom: 12),
                     child: LinearProgressIndicator(
                       minHeight: 2,
-                      color: ShodashaTheme.teal,
-                      backgroundColor: ShodashaTheme.tealTint,
+                      color: ShodashaTheme.blue,
+                      backgroundColor: Color(0xFFEFF6FF),
                     ),
                   ),
                 if (c.status == SubStatus.error && c.items.isNotEmpty) ...[
@@ -549,6 +555,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
           );
         },
+            ),
+          ),
+        ],
       ),
     );
   }

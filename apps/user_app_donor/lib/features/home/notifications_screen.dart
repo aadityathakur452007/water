@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import '../orders/orders_controller.dart';
 
 class DonorNotificationsScreen extends StatefulWidget {
@@ -94,11 +95,13 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: const Color(0xFFF8FAFC),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
+        backgroundColor: Colors.transparent,
         foregroundColor: ShodashaTheme.ink,
         elevation: 0,
+        scrolledUnderElevation: 0,
         title: const Text(
           'Notifications',
           style: TextStyle(
@@ -115,7 +118,12 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
           ),
         ],
       ),
-      body: ListenableBuilder(
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: ListenableBuilder(
         listenable: widget.orders,
         builder: (context, _) {
           final notes =
@@ -194,6 +202,9 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
             ),
           );
         },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -268,10 +279,10 @@ class _NoteTile extends StatelessWidget {
             height: 40,
             width: 40,
             decoration: BoxDecoration(
-              color: ShodashaTheme.tealTint,
+              color: Color(0xFFEFF6FF),
               borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             ),
-            child: Icon(note.icon, color: ShodashaTheme.tealDeep, size: 20),
+            child: Icon(note.icon, color: ShodashaTheme.blue, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(

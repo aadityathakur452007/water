@@ -16,7 +16,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
   late final TextEditingController _pincode;
   late final TextEditingController _landmark;
   late final TextEditingController _customLabel;
-  late final TextEditingController _phone;
 
   String _selectedTag = 'Home'; // 'Home', 'Work', 'Other'
   bool _lift = false;
@@ -39,7 +38,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     _street = TextEditingController(text: e?.street ?? e?.area ?? '');
     _pincode = TextEditingController(text: e?.pincode ?? '');
     _landmark = TextEditingController(text: e?.landmark ?? '');
-    _phone = TextEditingController(text: e?.phone ?? '');
     _lift = e?.lift ?? false;
 
     if (e != null) {
@@ -77,7 +75,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     _pincode.dispose();
     _landmark.dispose();
     _customLabel.dispose();
-    _phone.dispose();
     _houseFocus.dispose();
     _streetFocus.dispose();
     _pincodeFocus.dispose();
@@ -87,8 +84,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
   bool get _houseOk => _house.text.trim().isNotEmpty;
   bool get _streetOk => _street.text.trim().isNotEmpty;
   bool get _pinOk => isValidPincode(_pincode.text);
-  bool get _phoneOk => isValidOptionalPhone(_phone.text);
-  bool get _valid => _houseOk && _streetOk && _pinOk && _phoneOk;
+  bool get _valid => _houseOk && _streetOk && _pinOk;
 
   Future<void> _checkPincodeService(String pin) async {
     final clean = pin.trim();
@@ -138,7 +134,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     final fullAddress = '$house, $street';
     final landmark = _landmark.text.trim().isEmpty ? null : _landmark.text.trim();
     final pincode = _pincode.text.trim();
-    final phone = _phone.text.trim();
 
     String label = _selectedTag;
     if (_selectedTag == 'Other' && _customLabel.text.trim().isNotEmpty) {
@@ -149,7 +144,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
       id: widget.existing?.id ?? '',
       label: label,
       type: _selectedTag == 'Work' ? AddrType.office : AddrType.home,
-      phone: phone,
+      phone: '',
       pincode: pincode,
       addressLine: fullAddress,
       house: house,
@@ -188,11 +183,11 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             color: selected
-                ? ShodashaTheme.tealTint
+                ? Color(0xFFEFF6FF)
                 : ShodashaTheme.surface,
             border: Border.all(
               color: selected
-                  ? ShodashaTheme.teal
+                  ? ShodashaTheme.blue
                   : ShodashaTheme.border,
               width: selected ? 1.5 : 1,
             ),
@@ -205,7 +200,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                 icon,
                 size: 17,
                 color: selected
-                    ? ShodashaTheme.teal
+                    ? ShodashaTheme.blue
                     : ShodashaTheme.muted,
               ),
               const SizedBox(width: 6),
@@ -215,7 +210,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   color: selected
-                      ? ShodashaTheme.teal
+                      ? ShodashaTheme.blue
                       : ShodashaTheme.ink,
                 ),
               ),
@@ -463,7 +458,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     addressStrings['serviceYes']!,
                     style: const TextStyle(
                       fontSize: 12,
-                      color: ShodashaTheme.teal,
+                      color: ShodashaTheme.blue,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -498,14 +493,14 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: ShodashaTheme.tealTint,
+                        color: Color(0xFFEFF6FF),
                         borderRadius:
                             BorderRadius.circular(ShodashaTheme.radiusSm),
                       ),
                       child: const Icon(
                         Icons.elevator_outlined,
                         size: 20,
-                        color: ShodashaTheme.teal,
+                        color: ShodashaTheme.blue,
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -533,7 +528,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     ),
                     Switch.adaptive(
                       value: _lift,
-                      activeTrackColor: ShodashaTheme.teal,
+                      activeTrackColor: ShodashaTheme.blue,
                       onChanged: (v) => setState(() => _lift = v),
                     ),
                   ],
@@ -541,34 +536,6 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               ),
 
               const SizedBox(height: AppSpacing.sm),
-
-              // Contact Phone
-              TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                textInputAction: TextInputAction.done,
-                style: const TextStyle(fontSize: 15),
-                decoration: InputDecoration(
-                  labelText: addressStrings['phone'],
-                  hintText: 'Optional 10-digit contact number',
-                  counterText: '',
-                  prefixIcon: const Icon(Icons.phone_outlined, size: 20),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  ),
-                  errorText: _touched && !_phoneOk
-                      ? addressStrings['errPhone']
-                      : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
 
               if (_saveError != null)
                 Padding(
@@ -590,6 +557,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     ? addressStrings['save']!
                     : addressStrings['update']!,
                 kind: AppButtonKind.primary,
+                skyBlue: true,
                 height: 48,
                 busy: _busy,
                 onPressed: _save,

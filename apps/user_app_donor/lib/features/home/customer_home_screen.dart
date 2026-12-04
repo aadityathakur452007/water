@@ -12,8 +12,7 @@ import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_card.dart';
-import '../../shared/ui/incoming_order_toast.dart';
+import '../../shared/ui/incoming_order_sheet.dart';
 import '../addresses/address_screen.dart';
 import '../booking/booking_controller.dart';
 import '../orders/orders_controller.dart';
@@ -36,9 +35,11 @@ class DonorHomeTab extends StatefulWidget {
     this.orders,
     required this.onOrderProduct,
     this.onOpenOrders,
+    this.onTrackOrder,
   });
 
   final VoidCallback? onOpenOrders;
+  final void Function(String orderId)? onTrackOrder;
 
   final ApiClient api;
   final BookingController booking;
@@ -60,6 +61,7 @@ class DonorHomeTab extends StatefulWidget {
 
 class _DonorHomeTabState extends State<DonorHomeTab> {
   Map<String, dynamic>? _allowance;
+  String _lastOrderSig = '';
 
   @override
   void initState() {
@@ -70,9 +72,34 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
         if (mounted) widget.booking.refreshRates();
       });
     }
+    widget.orders?.addListener(_onOrdersChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadAllowance();
     });
+  }
+
+  @override
+  void dispose() {
+    widget.orders?.removeListener(_onOrdersChanged);
+    super.dispose();
+  }
+
+  void _onOrdersChanged() {
+    final orders = widget.orders;
+    if (orders == null || !mounted) return;
+    final sig = '${orders.totalCount}:${_findActiveOrder()?.id ?? ''}';
+    if (sig != _lastOrderSig) {
+      _lastOrderSig = sig;
+      _loadAllowance();
+    }
+  }
+
+  bool get _shouldShowAllowance {
+    final a = _allowance;
+    if (a == null) return false;
+    final remaining = (a['remaining'] as num?)?.toInt() ?? 10;
+    final pendingReq = a['pending_request'] as Map<String, dynamic>?;
+    return remaining <= 2 || pendingReq != null;
   }
 
   Future<void> _loadAllowance() async {
@@ -98,13 +125,29 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
     return null;
   }
 
+  String _orderSummary(Order order) {
+    final bits = <String>[];
+    if (order.refillQty > 0) bits.add('${order.refillQty} × 20L refill');
+    if (order.containerQty > 0) bits.add('${order.containerQty} × 20L new jar');
+    return bits.isEmpty ? '20L Jar Delivery' : bits.join(' + ');
+  }
+
+  void _trackSpecific(Order order) {
+    if (widget.onTrackOrder != null) {
+      widget.onTrackOrder!(order.id);
+    } else {
+      widget.onOpenOrders?.call();
+    }
+  }
+
   void _handleOrderTap({required int refill, required int container}) {
     final active = _findActiveOrder();
     if (active != null) {
-      showIncomingOrderToast(
+      showIncomingOrderSheet(
         context: context,
+        orderSummary: _orderSummary(active),
         statusLine: _arrivalSummary(active),
-        onTrackOrder: () => widget.onOpenOrders?.call(),
+        onTrackOrder: () => _trackSpecific(active),
       );
       return;
     }
@@ -247,7 +290,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                           if (activeOrder != null) {
                             return _ActiveDeliveryCard(
                               order: activeOrder,
-                              onTap: widget.onOpenOrders,
+                              onTap: () => _trackSpecific(activeOrder!),
                             );
                           }
                           if (recentFailedOrder != null) {
@@ -334,7 +377,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                         onOrder: _handleOrderTap,
                       ),
                     ),
-                    if (_allowance != null) ...[
+                    if (_shouldShowAllowance) ...[
                       const SizedBox(height: AppSpacing.md),
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -775,66 +818,109 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
   }
 }
 
-class _QuickReorderCard extends StatelessWidget {
+class _QuickReorderCard extends StatefulWidget {
   const _QuickReorderCard({required this.order, required this.onReorder});
 
   final Order order;
   final VoidCallback onReorder;
 
   @override
+  State<_QuickReorderCard> createState() => _QuickReorderCardState();
+}
+
+class _QuickReorderCardState extends State<_QuickReorderCard> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final summary = order.itemSummary.isEmpty
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final summary = widget.order.itemSummary.isEmpty
         ? 'last order'
-        : order.itemSummary;
-    return AppCard(
-      color: ShodashaTheme.tealTint,
-      borderColor: ShodashaTheme.teal.withValues(alpha: 0.22),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.sm,
-        AppSpacing.md,
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.replay_rounded,
-            color: ShodashaTheme.tealDeep,
-            size: 22,
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Reorder last delivery',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
-                  ),
-                ),
-                SizedBox(height: 2),
-                Text(
-                  summary,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: ShodashaTheme.muted,
-                  ),
-                ),
-              ],
+        : widget.order.itemSummary;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _pressed = true),
+      onTapCancel: () => setState(() => _pressed = false),
+      onTapUp: (_) => setState(() => _pressed = false),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        widget.onReorder();
+      },
+      child: AnimatedScale(
+        scale: _pressed && !reduceMotion ? 0.975 : 1.0,
+        duration: Duration(milliseconds: _pressed ? 100 : 160),
+        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFEFF6FF), Color(0xFFFFFFFF)],
             ),
+            border: Border.all(color: const Color(0xFFBAE6FD)),
+            boxShadow: [
+              BoxShadow(
+                color: ShodashaTheme.blue.withValues(alpha: 0.08),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
+              ),
+            ],
           ),
-          AppButton(
-            label: 'Reorder',
-            kind: AppButtonKind.money,
-            expand: false,
-            height: ShodashaTheme.minTarget,
-            onPressed: onReorder,
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.replay_rounded,
+                  color: ShodashaTheme.blue,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Reorder last delivery',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      summary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF475569),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              AppButton(
+                label: 'Reorder',
+                kind: AppButtonKind.primary,
+                skyBlue: true,
+                expand: false,
+                height: 40,
+                onPressed: widget.onReorder,
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1225,7 +1311,7 @@ class _StaleDeliveryReconciliationCardState
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.teal,
+                      color: ShodashaTheme.blue,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -1276,7 +1362,7 @@ class _StaleDeliveryReconciliationCardState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Delivery confirmed! 20L jar added to your account.'),
-          backgroundColor: ShodashaTheme.teal,
+          backgroundColor: ShodashaTheme.blue,
         ),
       );
       widget.onCompleted();
@@ -1312,7 +1398,7 @@ class _StaleDeliveryReconciliationCardState
             ),
             const SizedBox(height: AppSpacing.lg),
             ListTile(
-              leading: const Icon(Icons.wb_sunny_outlined, color: ShodashaTheme.teal),
+              leading: const Icon(Icons.wb_sunny_outlined, color: ShodashaTheme.blue),
               title: const Text('Deliver Today Morning', style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: const Text('Reschedule to today morning route (7 AM - 12 PM)'),
               shape: RoundedRectangleBorder(

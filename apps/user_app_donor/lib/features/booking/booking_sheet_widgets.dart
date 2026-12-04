@@ -12,12 +12,12 @@ class _InfoCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ShodashaTheme.tealTint,
+        color: Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: ShodashaTheme.teal),
+          Icon(icon, size: 18, color: ShodashaTheme.blue),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -80,9 +80,9 @@ class _Dot extends StatelessWidget {
       height: 24,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: active || done ? ShodashaTheme.teal : ShodashaTheme.bg,
+        color: active || done ? ShodashaTheme.blue : ShodashaTheme.bg,
         border: Border.all(
-          color: active || done ? ShodashaTheme.teal : ShodashaTheme.border,
+          color: active || done ? ShodashaTheme.blue : ShodashaTheme.border,
         ),
         shape: BoxShape.circle,
       ),
@@ -122,12 +122,12 @@ class _AddressRow extends StatelessWidget {
             height: 40,
             alignment: Alignment.center,
             decoration: const BoxDecoration(
-              color: ShodashaTheme.tealTint,
+              color: Color(0xFFEFF6FF),
               shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.location_on,
-              color: ShodashaTheme.teal,
+              color: ShodashaTheme.blue,
               size: 20,
             ),
           ),
@@ -162,63 +162,6 @@ class _AddressRow extends StatelessWidget {
             child: Text(a == null ? 'Add address' : 'Change'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PayChip extends StatelessWidget {
-  const _PayChip({
-    required this.label,
-    required this.selected,
-    this.enabled = true,
-    this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool enabled;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final box = Container(
-      constraints: const BoxConstraints(minHeight: ShodashaTheme.minTarget),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      decoration: BoxDecoration(
-        color: selected ? ShodashaTheme.teal : ShodashaTheme.surface,
-        border: Border.all(
-          color: selected ? ShodashaTheme.teal : ShodashaTheme.border,
-        ),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: selected ? ShodashaTheme.surface : ShodashaTheme.ink,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-    if (!enabled || onTap == null) {
-      return Opacity(
-        opacity: 0.5,
-        child: Semantics(
-          button: true,
-          enabled: false,
-          label: '$label — unavailable',
-          child: ExcludeSemantics(child: box),
-        ),
-      );
-    }
-    return Semantics(
-      button: true,
-      enabled: true,
-      selected: selected,
-      label: label,
-      child: ExcludeSemantics(
-        child: GestureDetector(onTap: onTap, child: box),
       ),
     );
   }

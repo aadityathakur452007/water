@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
 
 /// Elevated/Flat card: 16 radius, 1px border, 2dp subtle drop shadow, 16dp padding.
-class AppCard extends StatelessWidget {
+/// Includes subtle Apple press scale when [onTap] is provided.
+class AppCard extends StatefulWidget {
   const AppCard({
     super.key,
     required this.child,
@@ -22,29 +24,59 @@ class AppCard extends StatelessWidget {
   final bool elevation;
 
   @override
+  State<AppCard> createState() => _AppCardState();
+}
+
+class _AppCardState extends State<AppCard> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final radius = BorderRadius.circular(ShodashaTheme.radiusLg);
-    final content = Padding(padding: padding, child: child);
+    final content = Padding(padding: widget.padding, child: widget.child);
+
+    final card = Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: widget.elevation ? ShodashaTheme.subtleCardShadow : null,
+      ),
+      child: Material(
+        color: widget.color,
+        elevation: 0,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: widget.borderColor),
+        ),
+        child: widget.onTap == null
+            ? content
+            : InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  widget.onTap!();
+                },
+                child: content,
+              ),
+      ),
+    );
 
     return Semantics(
       container: true,
-      button: onTap != null,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: elevation ? ShodashaTheme.subtleCardShadow : null,
-        ),
-        child: Material(
-          color: color,
-          elevation: 0,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: borderColor),
-          ),
-          child: onTap == null ? content : InkWell(onTap: onTap, child: content),
-        ),
-      ),
+      button: widget.onTap != null,
+      child: widget.onTap == null
+          ? card
+          : Listener(
+              onPointerDown: (_) => setState(() => _pressed = true),
+              onPointerUp: (_) => setState(() => _pressed = false),
+              onPointerCancel: (_) => setState(() => _pressed = false),
+              child: AnimatedScale(
+                scale: _pressed && !reduceMotion ? 0.98 : 1.0,
+                duration: Duration(milliseconds: _pressed ? 100 : 160),
+                curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                child: card,
+              ),
+            ),
     );
   }
 }

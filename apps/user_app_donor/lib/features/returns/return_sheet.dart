@@ -436,7 +436,7 @@ class _AddressCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.location_on_outlined, color: ShodashaTheme.teal),
+          const Icon(Icons.location_on_outlined, color: ShodashaTheme.blue),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

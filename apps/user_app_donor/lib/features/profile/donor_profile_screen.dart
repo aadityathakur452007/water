@@ -11,6 +11,7 @@ import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_sheet.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../legal/privacy_policy_screen.dart';
@@ -130,9 +131,10 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: const Color(0xFFF8FAFC),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
+        backgroundColor: Colors.transparent,
         foregroundColor: ShodashaTheme.ink,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -153,7 +155,12 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
           ),
         ],
       ),
-      body: ListenableBuilder(
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: ListenableBuilder(
         listenable: Listenable.merge([
           widget.controller,
           widget.addressController,
@@ -208,7 +215,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                               label: 'Profile avatar for $name',
                               child: CircleAvatar(
                                 radius: 32,
-                                backgroundColor: ShodashaTheme.teal.withValues(
+                                backgroundColor: ShodashaTheme.blue.withValues(
                                   alpha: 0.12,
                                 ),
                                 child: Text(
@@ -216,7 +223,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                   style: const TextStyle(
                                     fontSize: 22,
                                     fontWeight: FontWeight.w900,
-                                    color: ShodashaTheme.teal,
+                                    color: ShodashaTheme.blue,
                                   ),
                                 ),
                               ),
@@ -261,7 +268,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                               onPressed: _edit,
                               icon: const Icon(
                                 Icons.edit_outlined,
-                                color: ShodashaTheme.teal,
+                                color: ShodashaTheme.blue,
                               ),
                             ),
                           ],
@@ -273,7 +280,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                             vertical: 12,
                           ),
                           decoration: BoxDecoration(
-                            color: ShodashaTheme.teal.withValues(alpha: 0.06),
+                            color: ShodashaTheme.blue.withValues(alpha: 0.06),
                             borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                           ),
                           child: Row(
@@ -400,6 +407,9 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
             ),
           );
         },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -440,7 +450,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
           style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w800,
-            color: ShodashaTheme.tealDeep,
+            color: ShodashaTheme.blue,
           ),
         ),
         const SizedBox(height: 2),
@@ -474,10 +484,10 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 height: 40,
                 width: 40,
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.tealTint,
+                  color: Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
-                child: Icon(icon, color: ShodashaTheme.tealDeep, size: 20),
+                child: Icon(icon, color: ShodashaTheme.blue, size: 20),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(

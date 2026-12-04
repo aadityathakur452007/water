@@ -26,6 +26,7 @@ import '../../core/utils/date_utils.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_icon_button.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import 'support_controller.dart';
 
 String _supportDate(DateTime value) {
@@ -194,12 +195,12 @@ class _SupportScreenState extends State<SupportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: const Color(0xFFF8FAFC),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
-        shape: const Border(bottom: BorderSide(color: ShodashaTheme.border)),
         leadingWidth: 56,
         leading: AppIconButton(
           icon: Icons.arrow_back_rounded,
@@ -216,46 +217,54 @@ class _SupportScreenState extends State<SupportScreen> {
           ),
         ),
       ),
-      body: RefreshIndicator(
-        color: ShodashaTheme.tealDeep,
-        onRefresh: _controller.load,
-        child: ListView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xxl,
-          ),
-          children: [
-            _HelplineCard(
-              phone: AppConstants.kSupportPhone,
-              onWhatsApp: _openWhatsApp,
-              onCall: _openCall,
-            ),
-            const _SectionLabel('Complaints'),
-            _ComplaintEntryCard(onNewComplaint: _openComplaintForm),
-            const SizedBox(height: AppSpacing.xl),
-            const Text(
-              'Your complaints',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: RefreshIndicator(
+              color: ShodashaTheme.blue,
+              onRefresh: _controller.load,
+              child: ListView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  AppSpacing.xxl,
+                ),
+                children: [
+                  _HelplineCard(
+                    phone: AppConstants.kSupportPhone,
+                    onWhatsApp: _openWhatsApp,
+                    onCall: _openCall,
+                  ),
+                  const _SectionLabel('Complaints'),
+                  _ComplaintEntryCard(onNewComplaint: _openComplaintForm),
+                  const SizedBox(height: AppSpacing.xl),
+                  const Text(
+                    'Your complaints',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) =>
+                        _ComplaintsSection(controller: _controller),
+                  ),
+                  const _SectionLabel('Common questions'),
+                  for (final faq in _faqs)
+                    _Faq(question: faq.question, answer: faq.answer),
+                ],
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            ListenableBuilder(
-              listenable: _controller,
-              builder: (context, _) =>
-                  _ComplaintsSection(controller: _controller),
-            ),
-            const _SectionLabel('Common questions'),
-            for (final faq in _faqs)
-              _Faq(question: faq.question, answer: faq.answer),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -279,7 +288,7 @@ class _HelplineCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.teal,
+        color: ShodashaTheme.blue,
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
       ),
       child: Column(
@@ -320,7 +329,7 @@ class _HelplineCard extends StatelessWidget {
             style: TextStyle(
               fontSize: 13,
               height: 1.4,
-              color: ShodashaTheme.tealTint,
+              color: Color(0xFFEFF6FF),
             ),
           ),
           const SizedBox(height: 8),
@@ -498,13 +507,13 @@ class _ComplaintEntryCard extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: ShodashaTheme.tealTint,
+              color: Color(0xFFEFF6FF),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
             child: const Icon(
               Icons.report_outlined,
               size: 20,
-              color: ShodashaTheme.teal,
+              color: ShodashaTheme.blue,
             ),
           ),
           const SizedBox(width: 12),
@@ -627,7 +636,7 @@ class _ComplaintCard extends StatelessWidget {
       ShodashaTheme.onSolar,
       ShodashaTheme.solarTint,
     ),
-    _ => ('Open', ShodashaTheme.teal, ShodashaTheme.tealTint),
+    _ => ('Open', ShodashaTheme.blue, Color(0xFFEFF6FF)),
   };
 
   @override
@@ -724,7 +733,7 @@ class _ComplaintsSkeleton extends StatelessWidget {
               height: 64,
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: ShodashaTheme.tealTint,
+                color: Color(0xFFEFF6FF),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
               ),
             ),
@@ -769,7 +778,7 @@ class _ComplaintsError extends StatelessWidget {
           ),
           TextButton(
             onPressed: onRetry,
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: const Text('Try again'),
           ),
         ],
@@ -892,12 +901,12 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop('call'),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
               child: const Text('Call'),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop('whatsapp'),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
               child: const Text('WhatsApp'),
             ),
           ],
@@ -1020,18 +1029,18 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                         selected: selected,
                         showCheckmark: false,
                         materialTapTargetSize: MaterialTapTargetSize.padded,
-                        selectedColor: ShodashaTheme.tealTint,
+                        selectedColor: Color(0xFFEFF6FF),
                         backgroundColor: ShodashaTheme.bg,
                         side: BorderSide(
                           color: selected
-                              ? ShodashaTheme.teal
+                              ? ShodashaTheme.blue
                               : ShodashaTheme.border,
                         ),
                         labelStyle: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: selected
-                              ? ShodashaTheme.tealDeep
+                              ? ShodashaTheme.blue
                               : ShodashaTheme.ink,
                         ),
                         onSelected: (_) =>

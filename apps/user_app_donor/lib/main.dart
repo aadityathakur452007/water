@@ -141,6 +141,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       theme: buildShodashaTheme(),
+      scrollBehavior: const _AppleBouncingScrollBehavior(),
       home: AuthGate(
         controller: _auth,
         home: DonorShell(
@@ -153,6 +154,17 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
           razorpayKeyId: kRazorpayKeyId,
         ),
       ),
+    );
+  }
+}
+
+class _AppleBouncingScrollBehavior extends MaterialScrollBehavior {
+  const _AppleBouncingScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics(
+      parent: AlwaysScrollableScrollPhysics(),
     );
   }
 }

@@ -7,6 +7,7 @@
 // live here, and duplicate signup pivots to sign-in without claiming the row.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +15,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
 import '../legal/privacy_policy_screen.dart';
 import 'auth_controller.dart';
 
@@ -36,20 +36,19 @@ class DonorLoginScreen extends StatefulWidget {
   State<DonorLoginScreen> createState() => _DonorLoginScreenState();
 }
 
-class _DonorLoginScreenState extends State<DonorLoginScreen> {
+class _DonorLoginScreenState extends State<DonorLoginScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
-  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
-  final _confirm = TextEditingController();
   final _passwordFocus = FocusNode();
-  final _confirmFocus = FocusNode();
 
+  late final AnimationController _shakeCtrl;
   late AuthMode _mode;
   bool _showPassword = false;
-  bool _showConfirm = false;
   bool _submitting = false;
+  bool _attemptedSubmit = false;
   String? _localNotice;
   Timer? _rateTimer;
 
@@ -60,19 +59,29 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
     super.initState();
     _mode = widget.initialMode ??
         (widget.notice != null ? AuthMode.signIn : AuthMode.welcome);
+    _shakeCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    _phone.addListener(_onInputChanged);
+    _password.addListener(_onInputChanged);
     if (_auth.rateLimitSecondsRemaining > 0) _startRateTimer();
+  }
+
+  void _onInputChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _rateTimer?.cancel();
+    _shakeCtrl.dispose();
+    _phone.removeListener(_onInputChanged);
+    _password.removeListener(_onInputChanged);
     _name.dispose();
-    _email.dispose();
     _phone.dispose();
     _password.dispose();
-    _confirm.dispose();
     _passwordFocus.dispose();
-    _confirmFocus.dispose();
     super.dispose();
   }
 
@@ -92,6 +101,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
     _auth.clearError();
     setState(() {
       _mode = mode;
+      _attemptedSubmit = false;
       _localNotice = null;
     });
   }
@@ -99,7 +109,14 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
   Future<void> _submit() async {
     if (_submitting || _auth.rateLimitSecondsRemaining > 0) return;
     FocusScope.of(context).unfocus();
-    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() => _attemptedSubmit = true);
+    if (!(_formKey.currentState?.validate() ?? false)) {
+      HapticFeedback.lightImpact();
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        _shakeCtrl.forward(from: 0);
+      }
+      return;
+    }
 
     setState(() {
       _submitting = true;
@@ -111,10 +128,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
         ? await _auth.login(rawPhone: _phone.text, password: _password.text)
         : await _auth.register(
             name: _name.text,
-            email: _email.text,
             rawPhone: _phone.text,
             password: _password.text,
-            confirmPassword: _confirm.text,
           );
     if (!mounted) return;
 
@@ -174,7 +189,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: ShodashaTheme.tealDeep,
+              backgroundColor: ShodashaTheme.blue,
             ),
             onPressed: () async {
               Navigator.of(ctx).pop();
@@ -206,9 +221,20 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-              child: _mode == AuthMode.welcome
-                  ? _buildWelcomeView()
-                  : _buildFormView(),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                switchOutCurve: Curves.easeOut,
+                child: _mode == AuthMode.welcome
+                    ? KeyedSubtree(
+                        key: const ValueKey('auth-welcome'),
+                        child: _buildWelcomeView(),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey('auth-form'),
+                        child: _buildFormView(),
+                      ),
+              ),
             ),
           ),
         ),
@@ -219,7 +245,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
   Widget _buildHeroBanner({required bool showBackButton}) {
     return Container(
       width: double.infinity,
-      color: ShodashaTheme.teal,
+      color: Colors.white,
       child: SafeArea(
         bottom: false,
         child: Column(
@@ -233,7 +259,9 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                       button: true,
                       label: 'Back',
                       child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () {
+                          HapticFeedback.selectionClick();
                           if (_mode != AuthMode.welcome) {
                             _switchMode(AuthMode.welcome);
                           } else if (Navigator.of(context).canPop()) {
@@ -241,8 +269,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                           }
                         },
                         child: Container(
-                          width: 40,
-                          height: 40,
+                          width: 44,
+                          height: 44,
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.88),
                             shape: BoxShape.circle,
@@ -276,7 +304,20 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
     return Column(
       children: [
         _buildHeroBanner(showBackButton: Navigator.of(context).canPop()),
-        Padding(
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFFFFFFF),
+                Color(0xFFEFF8FF),
+                Color(0xFFFFFFFF),
+              ],
+              stops: [0.0, 0.24, 0.72],
+            ),
+          ),
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.xl,
             AppSpacing.lg,
@@ -306,7 +347,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.tealDeep,
+                            color: ShodashaTheme.ink,
                             letterSpacing: -0.4,
                           ),
                         ),
@@ -328,27 +369,9 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                 ],
               ),
               const SizedBox(height: 28),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: ElevatedButton(
-                  onPressed: () => _switchMode(AuthMode.signIn),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: ShodashaTheme.teal,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(26),
-                    ),
-                  ),
-                  child: const Text(
-                    'Login',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+              _PrimaryGradientButton(
+                label: 'Login',
+                onPressed: () => _switchMode(AuthMode.signIn),
               ),
               const SizedBox(height: 14),
               SizedBox(
@@ -358,8 +381,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                   onPressed: () => _switchMode(AuthMode.create),
                   style: OutlinedButton.styleFrom(
                     backgroundColor: Colors.white,
-                    foregroundColor: ShodashaTheme.tealDeep,
-                    side: const BorderSide(color: ShodashaTheme.teal, width: 1.5),
+                    foregroundColor: ShodashaTheme.blue,
+                    side: const BorderSide(color: ShodashaTheme.blue, width: 1.5),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(26),
@@ -394,7 +417,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                             text: 'Terms & Privacy Policy',
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
-                              color: ShodashaTheme.tealDeep,
+                              color: ShodashaTheme.blue,
                               decoration: TextDecoration.underline,
                             ),
                           ),
@@ -417,19 +440,40 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
     return Column(
       children: [
         _buildHeroBanner(showBackButton: true),
-        if (widget.notice != null)
-          _banner(widget.notice!, tone: _BannerTone.warning),
-        if (_localNotice != null)
-          _banner(_localNotice!, tone: _BannerTone.info),
-        Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xFFFFFFFF),
+                Color(0xFFEFF8FF),
+                Color(0xFFFFFFFF),
+              ],
+              stops: [0.0, 0.22, 0.65],
+            ),
           ),
-          child: Form(
-            key: _formKey,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
-            child: AutofillGroup(child: _formBody()),
+          child: Column(
+            children: [
+              if (widget.notice != null)
+                _banner(widget.notice!, tone: _BannerTone.warning),
+              if (_localNotice != null)
+                _banner(_localNotice!, tone: _BannerTone.info),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.md,
+                ),
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: _attemptedSubmit
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  child: AutofillGroup(child: _formBody()),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -479,25 +523,6 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                 isValidUserName(value ?? '') ? null : authStrings['nameError'],
           ),
           const SizedBox(height: AppSpacing.lg),
-          _label(authStrings['emailLabel']!),
-          TextFormField(
-            controller: _email,
-            enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            autofillHints: const [AutofillHints.email],
-            style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
-            decoration: _decoration(
-              hint: authStrings['emailHint']!,
-              icon: Icons.mail_outline,
-            ),
-            validator: (value) {
-              final text = (value ?? '').trim();
-              if (text.isEmpty) return null; // optional contact field
-              return isValidUserEmail(text) ? null : authStrings['emailError'];
-            },
-          ),
-          const SizedBox(height: AppSpacing.lg),
         ],
         _label(authStrings['phoneLabel']!),
         TextFormField(
@@ -519,15 +544,6 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
               ? null
               : authStrings['phoneError'],
         ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          authStrings['phoneHelper']!,
-          style: const TextStyle(
-            fontSize: 12,
-            height: 1.4,
-            color: ShodashaTheme.muted,
-          ),
-        ),
         const SizedBox(height: AppSpacing.lg),
         _label(authStrings['passwordLabel']!),
         TextFormField(
@@ -535,7 +551,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
           focusNode: _passwordFocus,
           enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
           obscureText: !_showPassword,
-          textInputAction: create ? TextInputAction.next : TextInputAction.done,
+          textInputAction: TextInputAction.done,
           autofillHints: [
             create ? AutofillHints.newPassword : AutofillHints.password,
           ],
@@ -547,19 +563,13 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
               visible: _showPassword,
               onTap: () => setState(() => _showPassword = !_showPassword),
             ),
+          ).copyWith(
+            errorStyle: create ? const TextStyle(height: 0, fontSize: 0) : null,
           ),
-          onFieldSubmitted: (_) {
-            if (create) {
-              _confirmFocus.requestFocus();
-            } else {
-              _submit();
-            }
-          },
+          onFieldSubmitted: (_) => _submit(),
           validator: (value) {
             if (create) {
-              return isValidPassword(value ?? '')
-                  ? null
-                  : authStrings['passwordError'];
+              return isValidPassword(value ?? '') ? null : '';
             }
             return (value ?? '').isEmpty
                 ? authStrings['passwordRequired']
@@ -567,32 +577,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
           },
         ),
         if (create) ...[
-          const SizedBox(height: AppSpacing.lg),
-          _label(authStrings['confirmLabel']!),
-          TextFormField(
-            controller: _confirm,
-            focusNode: _confirmFocus,
-            enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
-            obscureText: !_showConfirm,
-            textInputAction: TextInputAction.done,
-            autofillHints: const [AutofillHints.newPassword],
-            style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
-            decoration: _decoration(
-              hint: authStrings['confirmLabel']!,
-              icon: Icons.lock_reset_outlined,
-              suffix: _visibilityToggle(
-                visible: _showConfirm,
-                onTap: () => setState(() => _showConfirm = !_showConfirm),
-              ),
-            ),
-            onFieldSubmitted: (_) => _submit(),
-            validator: (value) {
-              if ((value ?? '').isEmpty) return authStrings['confirmError'];
-              return value == _password.text
-                  ? null
-                  : authStrings['confirmError'];
-            },
-          ),
+          const SizedBox(height: 10),
+          _buildPasswordStrength(),
         ],
         const SizedBox(height: AppSpacing.sm),
         if (!create)
@@ -609,16 +595,15 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.tealDeep,
+                  color: ShodashaTheme.blue,
                 ),
               ),
             ),
           ),
         const SizedBox(height: AppSpacing.sm),
         _errorPanel(),
-        AppButton(
+        _PrimaryGradientButton(
           label: create ? authStrings['createGo']! : authStrings['signInGo']!,
-          kind: AppButtonKind.primary,
           busy: _submitting,
           onPressed: _auth.rateLimitSecondsRemaining > 0 ? null : _submit,
         ),
@@ -637,7 +622,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.tealDeep,
+                color: ShodashaTheme.blue,
               ),
             ),
           ),
@@ -663,7 +648,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                         text: 'Terms & Privacy Policy',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.tealDeep,
+                          color: ShodashaTheme.blue,
                           decoration: TextDecoration.underline,
                         ),
                       ),
@@ -719,7 +704,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        borderSide: const BorderSide(color: ShodashaTheme.tealDark, width: 2),
+        borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
@@ -835,6 +820,103 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
     );
   }
 
+  Widget _shakeWrap(Widget child) {
+    return AnimatedBuilder(
+      animation: _shakeCtrl,
+      builder: (context, c) {
+        final t = _shakeCtrl.value;
+        final dx = math.sin(t * math.pi * 4) * (1 - t) * 7;
+        return Transform.translate(offset: Offset(dx, 0), child: c);
+      },
+      child: child,
+    );
+  }
+
+  Widget _buildPasswordStrength() {
+    final pw = _password.text;
+    final hasLen = pw.runes.length >= 8 && pw.runes.length <= 128;
+    final hasLetter = RegExp(r'[A-Za-z]').hasMatch(pw);
+    final hasDigit = RegExp(r'\d').hasMatch(pw);
+    final hasSpecial = RegExp(r'[^A-Za-z0-9\s]').hasMatch(pw);
+
+    final missing = <String>[
+      if (!hasLen) '8+ chars',
+      if (!hasLetter) 'letter',
+      if (!hasDigit) 'number',
+      if (!hasSpecial) 'special char (@ # ! \$)',
+    ];
+    final metCount = 4 - missing.length;
+    final allMet = metCount == 4;
+    final showErr = _attemptedSubmit && !allMet;
+
+    return _shakeWrap(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: List.generate(4, (i) {
+              final filled = i < metCount;
+              final barColor = filled
+                  ? ShodashaTheme.blue
+                  : (showErr
+                        ? const Color(0xFFFCA5A5)
+                        : const Color(0xFFE2E8F0));
+              return Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                  height: 3.5,
+                  margin: EdgeInsets.only(right: i < 3 ? 6 : 0),
+                  decoration: BoxDecoration(
+                    color: barColor,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              );
+            }),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(
+                allMet
+                    ? Icons.check_circle_rounded
+                    : (showErr
+                          ? Icons.error_outline_rounded
+                          : Icons.info_outline_rounded),
+                size: 14,
+                color: allMet
+                    ? ShodashaTheme.blue
+                    : (showErr
+                          ? const Color(0xFFDC2626)
+                          : const Color(0xFF64748B)),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  allMet
+                      ? 'Strong password'
+                      : 'Needs: ${missing.join(' · ')}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: allMet || showErr
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                    color: allMet
+                        ? ShodashaTheme.blue
+                        : (showErr
+                              ? const Color(0xFFDC2626)
+                              : const Color(0xFF64748B)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _banner(String message, {required _BannerTone tone}) {
     final warning = tone == _BannerTone.warning;
     return Padding(
@@ -848,12 +930,12 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: warning ? ShodashaTheme.solarTint : ShodashaTheme.etaTint,
+          color: warning ? ShodashaTheme.solarTint : const Color(0xFFEFF6FF),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
           border: Border.all(
             color: warning
                 ? ShodashaTheme.solarBorder
-                : ShodashaTheme.tealDark.withValues(alpha: 0.2),
+                : ShodashaTheme.blue.withValues(alpha: 0.25),
           ),
         ),
         child: Row(
@@ -862,7 +944,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
             Icon(
               warning ? Icons.info_outline : Icons.check_circle_outline,
               size: 18,
-              color: warning ? ShodashaTheme.warning : ShodashaTheme.link,
+              color: warning ? ShodashaTheme.warning : ShodashaTheme.blue,
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
@@ -871,7 +953,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.4,
-                  color: warning ? ShodashaTheme.warning : ShodashaTheme.link,
+                  color: warning ? ShodashaTheme.warning : ShodashaTheme.blue,
                 ),
               ),
             ),
@@ -883,3 +965,86 @@ class _DonorLoginScreenState extends State<DonorLoginScreen> {
 }
 
 enum _BannerTone { warning, info }
+
+class _PrimaryGradientButton extends StatefulWidget {
+  const _PrimaryGradientButton({
+    required this.label,
+    required this.onPressed,
+    this.busy = false,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final bool busy;
+
+  @override
+  State<_PrimaryGradientButton> createState() => _PrimaryGradientButtonState();
+}
+
+class _PrimaryGradientButtonState extends State<_PrimaryGradientButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final enabled = !widget.busy && widget.onPressed != null;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+      onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+      onTap: enabled
+          ? () {
+              HapticFeedback.lightImpact();
+              widget.onPressed!();
+            }
+          : null,
+      child: AnimatedScale(
+        scale: _pressed && !reduceMotion ? 0.97 : 1.0,
+        duration: Duration(milliseconds: _pressed ? 100 : 160),
+        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+        child: Container(
+          width: double.infinity,
+          height: 52,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            gradient: enabled || widget.busy
+                ? const LinearGradient(
+                    colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
+                  )
+                : null,
+            color: enabled || widget.busy ? null : ShodashaTheme.border,
+            boxShadow: enabled
+                ? [
+                    BoxShadow(
+                      color: ShodashaTheme.blue.withValues(alpha: 0.28),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: widget.busy
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: enabled ? Colors.white : ShodashaTheme.muted,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}

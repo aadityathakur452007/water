@@ -103,9 +103,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Verify AppBar uses ShodashaTheme.surface and ShodashaTheme.ink
+    // 1. Verify AppBar uses transparent background over SkyWaterBackdrop and ShodashaTheme.ink
     final appBar = tester.widget<AppBar>(find.byType(AppBar));
-    expect(appBar.backgroundColor, ShodashaTheme.surface);
+    expect(appBar.backgroundColor, Colors.transparent);
     expect(appBar.foregroundColor, ShodashaTheme.ink);
 
     // 2. Verify identity card info

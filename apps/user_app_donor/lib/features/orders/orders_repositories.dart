@@ -8,6 +8,25 @@ class StubOrdersRepository implements OrdersRepository {
   void seed(Order order) => _orders.add(order);
 
   @override
+  Future<OrderDeliveryStats?> fetchStats() async {
+    final delivered = _orders.where((o) => o.state == OrderState.delivered);
+    var refills = 0;
+    var newJars = 0;
+    var count = 0;
+    for (final o in delivered) {
+      count++;
+      refills += o.refillQty;
+      newJars += o.containerQty;
+    }
+    return OrderDeliveryStats(
+      totalDeliveredOrders: count,
+      totalRefillJars: refills,
+      totalNewJars: newJars,
+      totalDeliveredJars: refills + newJars,
+    );
+  }
+
+  @override
   Future<OrdersPage> fetchOrders({String? cursor}) async {
     const pageSize = 20;
     var start = 0;
@@ -274,6 +293,18 @@ class ApiBackedOrdersRepository implements OrdersRepository {
   ApiBackedOrdersRepository(this._api);
 
   final ApiClient _api;
+
+  @override
+  Future<OrderDeliveryStats?> fetchStats() async {
+    final res = await _api.orderStats();
+    return OrderDeliveryStats(
+      totalDeliveredOrders:
+          (res['total_delivered_orders'] as num?)?.toInt() ?? 0,
+      totalRefillJars: (res['total_refill_jars'] as num?)?.toInt() ?? 0,
+      totalNewJars: (res['total_new_jars'] as num?)?.toInt() ?? 0,
+      totalDeliveredJars: (res['total_delivered_jars'] as num?)?.toInt() ?? 0,
+    );
+  }
 
   @override
   Future<OrdersPage> fetchOrders({String? cursor}) async {

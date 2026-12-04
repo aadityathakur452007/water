@@ -102,6 +102,24 @@ class AppStateView extends StatelessWidget {
   Widget build(BuildContext context) {
     if (_kind == _StateKind.content) return child ?? const SizedBox.shrink();
     if (_kind == _StateKind.loading) {
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+      final skel = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _SkeletonBlock(width: 148, height: 14),
+          const SizedBox(height: AppSpacing.md),
+          const _SkeletonBlock(width: double.infinity, height: 72),
+          const SizedBox(height: AppSpacing.md),
+          for (var i = 0; i < skeletonLines; i++) ...[
+            _SkeletonBlock(
+              width: i.isEven ? double.infinity : 220,
+              height: 12,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ],
+      );
       return Semantics(
         container: true,
         label: message ?? 'Loading',
@@ -109,44 +127,69 @@ class AppStateView extends StatelessWidget {
           child: Padding(
             key: const Key('app-state-loading'),
             padding: const EdgeInsets.all(AppSpacing.xl),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _SkeletonBlock(width: 148, height: 14),
-                const SizedBox(height: AppSpacing.md),
-                const _SkeletonBlock(width: double.infinity, height: 72),
-                const SizedBox(height: AppSpacing.md),
-                for (var i = 0; i < skeletonLines; i++) ...[
-                  _SkeletonBlock(
-                    width: i.isEven ? double.infinity : 220,
-                    height: 12,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                ],
-              ],
-            ),
+            child: reduceMotion ? skel : _ShimmerWrap(child: skel),
           ),
         ),
       );
     }
 
     final tint = switch (_kind) {
-      _StateKind.empty => ShodashaTheme.tealTint,
+      _StateKind.empty => const Color(0xFFE0F2FE),
       _StateKind.stale => ShodashaTheme.solarTint,
       _StateKind.error =>
         isNetwork
             ? ShodashaTheme.solarTint
             : ShodashaTheme.danger.withValues(alpha: 0.08),
-      _StateKind.loading || _StateKind.content => ShodashaTheme.tealTint,
+      _StateKind.loading || _StateKind.content => const Color(0xFFE0F2FE),
     };
     final tone = switch (_kind) {
-      _StateKind.empty => ShodashaTheme.tealDeep,
+      _StateKind.empty => ShodashaTheme.blue,
       _StateKind.stale => ShodashaTheme.warning,
       _StateKind.error =>
         isNetwork ? ShodashaTheme.warning : ShodashaTheme.danger,
-      _StateKind.loading || _StateKind.content => ShodashaTheme.tealDeep,
+      _StateKind.loading || _StateKind.content => ShodashaTheme.blue,
     };
+
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: ShodashaTheme.minTarget,
+          height: ShodashaTheme.minTarget,
+          decoration: BoxDecoration(
+            color: tint,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 24, color: tone),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          title ?? '',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (message != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            message!,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        if (onAction != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            label: actionLabel ?? 'Retry',
+            kind: AppButtonKind.secondary,
+            skyBlue: true,
+            onPressed: onAction,
+            expand: false,
+            height: ShodashaTheme.minTarget,
+          ),
+        ],
+      ],
+    );
 
     return Semantics(
       container: true,
@@ -156,47 +199,72 @@ class AppStateView extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: ShodashaTheme.minTarget,
-                  height: ShodashaTheme.minTarget,
-                  decoration: BoxDecoration(
-                    color: tint,
-                    shape: BoxShape.circle,
+            child: reduceMotion
+                ? body
+                : TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 220),
+                    curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                    builder: (context, t, child) => Opacity(
+                      opacity: t,
+                      child: Transform.scale(
+                        scale: 0.95 + (0.05 * t),
+                        child: child,
+                      ),
+                    ),
+                    child: body,
                   ),
-                  child: Icon(icon, size: 24, color: tone),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  title ?? '',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                if (message != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    message!,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-                if (onAction != null) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  AppButton(
-                    label: actionLabel ?? 'Retry',
-                    kind: AppButtonKind.secondary,
-                    onPressed: onAction,
-                    expand: false,
-                    height: ShodashaTheme.minTarget,
-                  ),
-                ],
-              ],
-            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ShimmerWrap extends StatefulWidget {
+  const _ShimmerWrap({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ShimmerWrap> createState() => _ShimmerWrapState();
+}
+
+class _ShimmerWrapState extends State<_ShimmerWrap>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) {
+        final slide = -1.0 + (_controller.value * 3.0);
+        return ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (bounds) => LinearGradient(
+            begin: Alignment(slide - 0.6, -0.2),
+            end: Alignment(slide + 0.6, 0.2),
+            colors: const [
+              Color(0x00FFFFFF),
+              Color(0x88FFFFFF),
+              Color(0x00FFFFFF),
+            ],
+            stops: const [0.1, 0.5, 0.9],
+          ).createShader(bounds),
+          child: child,
+        );
+      },
     );
   }
 }

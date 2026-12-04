@@ -6,6 +6,7 @@
 // Primary action uses canonical AppButton.
 
 import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
@@ -27,11 +28,13 @@ void showOrderConfirm(
 }) {
   showModalBottomSheet<void>(
     context: context,
-    backgroundColor: ShodashaTheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(ShodashaTheme.radiusSheet),
-      ),
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.44),
+    sheetAnimationStyle: const AnimationStyle(
+      duration: Duration(milliseconds: 280),
+      reverseDuration: Duration(milliseconds: 200),
+      curve: Cubic(0.23, 1.0, 0.32, 1.0),
     ),
     builder: (_) => _ConfirmSheet(
       result: result,
@@ -65,22 +68,68 @@ class _ConfirmSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = result;
     final id = r.isSubscription ? r.subscriptionId : r.orderId;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final viewBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final bottomPad = viewBottom > 20 ? viewBottom : 20.0;
 
-    return SafeArea(
+    final badge = Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: r.attention
+            ? const Color(0xFFFFFBEB)
+            : ShodashaTheme.blue.withValues(alpha: 0.14),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(
+        r.attention ? Icons.info_outline_rounded : Icons.check_rounded,
+        color: r.attention ? const Color(0xFFD97706) : ShodashaTheme.blue,
+        size: 22,
+      ),
+    );
+
+    return Container(
+      decoration: const BoxDecoration(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+          stops: [0.0, 0.36],
+        ),
+      ),
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPad),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             Row(
               children: [
-                Icon(
-                  r.attention ? Icons.info_outline : Icons.check_circle_outline,
-                  color: r.attention ? ShodashaTheme.blue : ShodashaTheme.teal,
-                  size: 28,
-                ),
-                const SizedBox(width: AppSpacing.sm),
+                if (reduceMotion)
+                  badge
+                else
+                  badge
+                      .animate()
+                      .fadeIn(duration: const Duration(milliseconds: 220))
+                      .scale(
+                        begin: const Offset(0.82, 0.82),
+                        end: const Offset(1.0, 1.0),
+                        duration: const Duration(milliseconds: 260),
+                        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                      ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     r.isSubscription
@@ -90,8 +139,8 @@ class _ConfirmSheet extends StatelessWidget {
                         : 'Order confirmed',
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 18,
-                      letterSpacing: -0.3,
+                      fontSize: 19,
+                      letterSpacing: -0.35,
                       color: ShodashaTheme.ink,
                     ),
                   ),
@@ -116,8 +165,9 @@ class _ConfirmSheet extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                border: Border.all(color: ShodashaTheme.border),
-                borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                color: Colors.white,
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,7 +177,7 @@ class _ConfirmSheet extends StatelessWidget {
                       const Icon(
                         Icons.schedule_rounded,
                         size: 16,
-                        color: ShodashaTheme.tealDeep,
+                        color: ShodashaTheme.blue,
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
@@ -218,19 +268,19 @@ class _ConfirmSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.tealTint,
-                  border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.3)),
-                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                  color: const Color(0xFFEFF6FF),
+                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   children: [
                     Container(
-                      padding: const EdgeInsets.all(AppSpacing.xs),
+                      padding: const EdgeInsets.all(7),
                       decoration: BoxDecoration(
-                        color: ShodashaTheme.teal,
-                        borderRadius: BorderRadius.circular(6),
+                        color: ShodashaTheme.blue,
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(Icons.key, color: Colors.white, size: 18),
+                      child: const Icon(Icons.key_rounded, color: Colors.white, size: 18),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
@@ -242,7 +292,7 @@ class _ConfirmSheet extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: ShodashaTheme.ink,
+                              color: Color(0xFF0369A1),
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -252,7 +302,7 @@ class _ConfirmSheet extends StatelessWidget {
                               fontSize: 22,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 4,
-                              color: ShodashaTheme.tealDeep,
+                              color: ShodashaTheme.ink,
                             ),
                           ),
                         ],
@@ -314,7 +364,7 @@ class _ConfirmSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.tealTint,
+                  color: const Color(0xFFEFF6FF),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
                 child: const Row(
@@ -322,7 +372,7 @@ class _ConfirmSheet extends StatelessWidget {
                     Icon(
                       Icons.shield_outlined,
                       size: 18,
-                      color: ShodashaTheme.tealDeep,
+                      color: ShodashaTheme.blue,
                     ),
                     SizedBox(width: AppSpacing.sm),
                     Expanded(
@@ -339,12 +389,14 @@ class _ConfirmSheet extends StatelessWidget {
             AppButton(
               label: r.isSubscription ? 'View plans' : 'Track order',
               kind: AppButtonKind.primary,
+              skyBlue: true,
               onPressed: () => _primary(context),
             ),
             const SizedBox(height: AppSpacing.xs),
             AppButton(
               label: 'Done',
               kind: AppButtonKind.secondary,
+              skyBlue: true,
               onPressed: () => Navigator.of(context).pop(),
             ),
             if (id.isNotEmpty) ...[

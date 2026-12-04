@@ -13,6 +13,7 @@ import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_icon_button.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/section_header.dart';
 import '../returns/return_sheet.dart' show ReturnAddressPicker, ReturnSheet;
 import 'payment_history_screen.dart';
@@ -124,13 +125,13 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: const Color(0xFFF8FAFC),
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
         automaticallyImplyLeading: false,
-        shape: const Border(bottom: BorderSide(color: ShodashaTheme.border)),
         title: const Text(
           'Wallet',
           style: TextStyle(
@@ -149,7 +150,12 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
-      body: ListenableBuilder(
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: ListenableBuilder(
         listenable: _controller,
         builder: (context, _) {
           final c = _controller;
@@ -174,7 +180,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             );
           }
           return RefreshIndicator(
-            color: ShodashaTheme.tealDeep,
+            color: ShodashaTheme.blue,
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
@@ -210,7 +216,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   if (ledger.heldJars > 0) ...[
                     _actionTile(
                       icon: Icons.recycling_outlined,
-                      color: ShodashaTheme.tealDeep,
+                      color: ShodashaTheme.blue,
                       title: 'Request empty jar pickup',
                       subtitle:
                           'Schedule a rider to collect ${ledger.heldJars} empty ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
@@ -268,6 +274,9 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             ),
           );
         },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -289,7 +298,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
         Container(
           padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
-            color: ShodashaTheme.tealDeep,
+            color: ShodashaTheme.blue,
             borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
           ),
           child: Column(

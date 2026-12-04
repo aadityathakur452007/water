@@ -36,13 +36,12 @@ const Map<String, String> authStrings = {
   'emailError': 'Enter a valid email address, or leave it blank.',
   'phoneLabel': 'Mobile number',
   'phoneHint': '93021 90067',
-  'phoneHelper': '10 digits only, starting 6–9',
-  'phoneError':
-      'Enter a valid 10-digit mobile number (digits only, starting 6–9)',
+  'phoneHelper': '10-digit Indian mobile number',
+  'phoneError': 'Enter a valid 10-digit mobile number',
   'passwordLabel': 'Password',
-  'passwordHint': '8+ characters, letter + number',
+  'passwordHint': '8+ chars, letter, number & @ # ! \$',
   'passwordError':
-      'Use 8–128 characters with at least one letter and one digit.',
+      'Use 8+ chars with a letter, a number, and a special char (@ # ! \$).',
   'passwordRequired': 'Enter your password.',
   'confirmLabel': 'Confirm password',
   'confirmError': 'Passwords do not match.',
@@ -116,7 +115,9 @@ bool isValidUserEmail(String raw) {
 bool isValidPassword(String raw) {
   final length = raw.runes.length;
   if (length < 8 || length > 128) return false;
-  return RegExp(r'[A-Za-z]').hasMatch(raw) && RegExp(r'\d').hasMatch(raw);
+  return RegExp(r'[A-Za-z]').hasMatch(raw) &&
+      RegExp(r'\d').hasMatch(raw) &&
+      RegExp(r'[^A-Za-z0-9\s]').hasMatch(raw);
 }
 
 /// `9876543210` → `+91 ••••• 43210` (never show full digits on screen).
@@ -310,7 +311,7 @@ class AuthController extends ChangeNotifier {
     String email = '',
     required String rawPhone,
     required String password,
-    required String confirmPassword,
+    String? confirmPassword,
   }) async {
     _beginAttempt();
     if (!isValidUserName(name)) {
@@ -331,7 +332,7 @@ class AuthController extends ChangeNotifier {
       _fail(authStringsHi['passwordError']!, AuthStatus.idle);
       return false;
     }
-    if (password != confirmPassword) {
+    if (confirmPassword != null && password != confirmPassword) {
       _fail(authStringsHi['confirmError']!, AuthStatus.idle);
       return false;
     }

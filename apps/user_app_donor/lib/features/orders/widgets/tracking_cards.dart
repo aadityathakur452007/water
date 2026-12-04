@@ -201,7 +201,7 @@ class _FourStepTracker extends StatelessWidget {
                             ? FontWeight.w800
                             : FontWeight.w500,
                         color: i <= step
-                            ? ShodashaTheme.teal
+                            ? ShodashaTheme.blue
                             : ShodashaTheme.muted,
                       ),
                       textAlign: i == 0
@@ -243,10 +243,10 @@ class _Dot extends StatelessWidget {
         width: 20,
         height: 20,
         decoration: BoxDecoration(
-          color: filled ? ShodashaTheme.teal : ShodashaTheme.surface,
+          color: filled ? ShodashaTheme.blue : ShodashaTheme.surface,
           shape: BoxShape.circle,
           border: Border.all(
-            color: filled ? ShodashaTheme.teal : ShodashaTheme.border,
+            color: filled ? ShodashaTheme.blue : ShodashaTheme.border,
             width: 2,
           ),
         ),
@@ -263,10 +263,10 @@ class _Dot extends StatelessWidget {
         width: 20,
         height: 20,
         decoration: BoxDecoration(
-          color: filled ? ShodashaTheme.teal : ShodashaTheme.surface,
+          color: filled ? ShodashaTheme.blue : ShodashaTheme.surface,
           shape: BoxShape.circle,
           border: Border.all(
-            color: filled ? ShodashaTheme.teal : ShodashaTheme.border,
+            color: filled ? ShodashaTheme.blue : ShodashaTheme.border,
             width: 2,
           ),
         ),
@@ -300,7 +300,7 @@ class _Connector extends StatelessWidget {
         height: 3,
         margin: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: filled ? ShodashaTheme.teal : ShodashaTheme.border,
+          color: filled ? ShodashaTheme.blue : ShodashaTheme.border,
           borderRadius: BorderRadius.circular(2),
         ),
       ),
@@ -313,28 +313,38 @@ class _TrackingSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Mirrors the loaded layout (header card + tracker card + bill card)
-    // so content replaces boxes 1:1 with no layout pop.
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final boxes = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _skelBox(72),
+        const SizedBox(height: 14),
+        _skelBox(132),
+        const SizedBox(height: 14),
+        _skelBox(88),
+        const SizedBox(height: 14),
+        _skelBox(80),
+      ],
+    );
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _skelBox(64),
-          const SizedBox(height: 16),
-          _skelBox(132),
-          const SizedBox(height: 16),
-          _skelBox(88),
-        ],
-      ),
+      child: reduceMotion
+          ? boxes
+          : boxes
+                .animate(onPlay: (c) => c.repeat())
+                .shimmer(
+                  duration: const Duration(milliseconds: 1200),
+                  color: const Color(0x88FFFFFF),
+                ),
     );
   }
 
   static Widget _skelBox(double height) => Container(
     height: height,
     decoration: BoxDecoration(
-      color: ShodashaTheme.tealTint,
-      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      color: const Color(0xFFE0F2FE).withValues(alpha: 0.75),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
     ),
   );
 }
@@ -353,12 +363,12 @@ class _WindowCard extends StatelessWidget {
       // 900-weight time as the value line.
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.tealTint,
+        color: Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
       ),
       child: Row(
         children: [
-          const Icon(Icons.schedule, size: 20, color: ShodashaTheme.teal),
+          const Icon(Icons.schedule, size: 20, color: ShodashaTheme.blue),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -369,7 +379,7 @@ class _WindowCard extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.teal,
+                    color: ShodashaTheme.blue,
                   ),
                 ),
                 // F10: date rides with the time — a bare HH:MM hides
@@ -416,11 +426,11 @@ class _LiveStopsAheadBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ShodashaTheme.tealTint,
+        color: Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
         border: Border.all(
           color: isNext
-              ? ShodashaTheme.teal.withValues(alpha: 0.45)
+              ? ShodashaTheme.blue.withValues(alpha: 0.45)
               : ShodashaTheme.border,
         ),
       ),
@@ -430,12 +440,12 @@ class _LiveStopsAheadBanner extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: isNext ? ShodashaTheme.teal : ShodashaTheme.surface,
+              color: isNext ? ShodashaTheme.blue : ShodashaTheme.surface,
               shape: BoxShape.circle,
             ),
             child: Icon(
               isNext ? Icons.local_shipping : Icons.route,
-              color: isNext ? ShodashaTheme.surface : ShodashaTheme.teal,
+              color: isNext ? ShodashaTheme.surface : ShodashaTheme.blue,
               size: 20,
             ),
           ),
@@ -493,13 +503,13 @@ class _RiderCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(AppSpacing.sm),
             decoration: const BoxDecoration(
-              color: ShodashaTheme.tealTint,
+              color: Color(0xFFEFF6FF),
               shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.delivery_dining_outlined,
               size: 20,
-              color: ShodashaTheme.teal,
+              color: ShodashaTheme.blue,
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -533,7 +543,7 @@ class _RiderCard extends StatelessWidget {
               child: OutlinedButton(
                 onPressed: onCall,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: ShodashaTheme.teal,
+                  foregroundColor: ShodashaTheme.blue,
                   side: const BorderSide(color: ShodashaTheme.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radius),
@@ -585,7 +595,7 @@ class _DeliveryCodeCard extends StatelessWidget {
       'locked' => ShodashaTheme.danger,
       'used' => ShodashaTheme.success,
       'expired' => ShodashaTheme.muted,
-      _ => ShodashaTheme.teal,
+      _ => ShodashaTheme.blue,
     };
     final headline = switch (state) {
       'expired' => 'Code expired',
@@ -623,7 +633,7 @@ class _DeliveryCodeCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 decoration: BoxDecoration(
-                  color: active ? ShodashaTheme.tealTint : ShodashaTheme.bg,
+                  color: active ? Color(0xFFEFF6FF) : ShodashaTheme.bg,
                   shape: BoxShape.circle,
                 ),
                 child: Icon(icon, size: 18, color: iconColor),
@@ -681,7 +691,7 @@ class _DeliveryCodeCard extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w900,
-                          color: ShodashaTheme.teal,
+                          color: ShodashaTheme.blue,
                           letterSpacing: 6,
                         ),
                       ),
@@ -708,7 +718,7 @@ class _DeliveryCodeCard extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: busy ? null : onReissue,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: ShodashaTheme.teal,
+                  foregroundColor: ShodashaTheme.blue,
                   side: const BorderSide(color: ShodashaTheme.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radius),
@@ -720,7 +730,7 @@ class _DeliveryCodeCard extends StatelessWidget {
                         height: 16,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: ShodashaTheme.teal,
+                          color: ShodashaTheme.blue,
                         ),
                       )
                     : const Icon(Icons.refresh, size: 18),
@@ -910,7 +920,7 @@ class _FlatBanner extends StatelessWidget {
         style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w700,
-          color: isError ? ShodashaTheme.danger : ShodashaTheme.teal,
+          color: isError ? ShodashaTheme.danger : ShodashaTheme.blue,
         ),
         textAlign: TextAlign.center,
       ),
@@ -954,7 +964,7 @@ class _ActionsFor extends StatelessWidget {
                 )
               : null;
           final reschedule = order.canReschedule
-              ? AppButton(
+              ? _BlueGradientButton(
                   label: 'Reschedule',
                   onPressed: busy ? null : onReschedule,
                 )
@@ -982,9 +992,8 @@ class _ActionsFor extends StatelessWidget {
       );
     }
     if (order.showWhatsAppOnly) {
-      return AppButton(
+      return _BlueGradientButton(
         label: ordersStringsHi['whatsappHelp']!,
-        icon: Icons.chat_outlined,
         onPressed: onWhatsApp,
       );
     }
@@ -1062,9 +1071,8 @@ class _ActionsFor extends StatelessWidget {
               ),
             )
           else
-            AppButton(
+            _BlueGradientButton(
               label: ordersStringsHi['rateTitle']!,
-              icon: Icons.star_outline_rounded,
               onPressed: busy ? null : onRate,
             ),
         ],

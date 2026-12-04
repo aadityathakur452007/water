@@ -27,16 +27,15 @@ void main() {
         ),
       );
 
-      // Splash while restore is in flight
+      // Unified sky-water splash while restore is in flight (no second text screen)
+      expect(find.byKey(const ValueKey('auth-splash')), findsOneWidget);
       expect(
         find.text('Pure 20L water delivered to your doorstep'),
-        findsOneWidget,
+        findsNothing,
       );
 
       // Let restoreSession complete and AuthGate switch from splash to login
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
 
       // Login screen mounted
       expect(find.text('Doorstep Water Delivery'), findsOneWidget);

@@ -129,13 +129,13 @@ class _StepButton extends StatelessWidget {
       width: ShodashaTheme.minTarget,
       height: ShodashaTheme.minTarget,
       decoration: BoxDecoration(
-        color: enabled ? ShodashaTheme.tealTint : ShodashaTheme.bg,
+        color: enabled ? Color(0xFFEFF6FF) : ShodashaTheme.bg,
         border: Border.all(color: ShodashaTheme.border),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
       ),
       child: Icon(
         icon,
-        color: enabled ? ShodashaTheme.teal : ShodashaTheme.muted,
+        color: enabled ? ShodashaTheme.blue : ShodashaTheme.muted,
       ),
     );
     return Semantics(

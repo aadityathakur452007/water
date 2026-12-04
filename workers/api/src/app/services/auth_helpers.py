@@ -100,16 +100,17 @@ def normalize_email(raw: str | None) -> str:
 
 
 def validate_password(raw: str | None) -> str:
-    """8–128 chars, at least one letter and one digit; never trim."""
+    """8–128 chars, at least one letter, one digit, and one symbol; never trim."""
     password = raw or ""
     if (
         len(password) < PASSWORD_MIN_CHARS
         or len(password) > PASSWORD_MAX_CHARS
         or not any(ch.isalpha() for ch in password)
         or not any(ch.isdigit() for ch in password)
+        or not any(not ch.isalnum() and not ch.isspace() for ch in password)
     ):
         raise ValidationError(
-            "Password must be 8–128 characters with at least one letter and one number.",
+            "Password must be 8–128 characters with a letter, a number, and a symbol.",
             {"password": "invalid"},
         )
     return password

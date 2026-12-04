@@ -113,7 +113,7 @@ class _StaleBanner extends StatelessWidget {
         ),
         TextButton(
           onPressed: onRetry,
-          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
           child: Text(subStrings['retry']!),
         ),
       ],
@@ -139,8 +139,8 @@ class _DuesStrip extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: ShodashaTheme.tealTint,
-      border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.25)),
+      color: Color(0xFFEFF6FF),
+      border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.25)),
       borderRadius: BorderRadius.circular(ShodashaTheme.radius),
     ),
     child: Row(
@@ -148,7 +148,7 @@ class _DuesStrip extends StatelessWidget {
         const Icon(
           Icons.receipt_long_outlined,
           size: 20,
-          color: ShodashaTheme.teal,
+          color: ShodashaTheme.blue,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -160,7 +160,7 @@ class _DuesStrip extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.tealDeep,
+                  color: ShodashaTheme.blue,
                 ),
               ),
               const SizedBox(height: 2),
@@ -188,8 +188,8 @@ class _DuesStrip extends StatelessWidget {
           OutlinedButton(
             onPressed: busy ? null : onOpenWallet,
             style: OutlinedButton.styleFrom(
-              foregroundColor: ShodashaTheme.tealDeep,
-              side: const BorderSide(color: ShodashaTheme.teal),
+              foregroundColor: ShodashaTheme.blue,
+              side: const BorderSide(color: ShodashaTheme.blue),
             ),
             child: Text(subStrings['wallet']!),
           ),
@@ -219,10 +219,10 @@ class _EmptyState extends StatelessWidget {
           width: 48,
           height: 48,
           decoration: const BoxDecoration(
-            color: ShodashaTheme.tealTint,
+            color: Color(0xFFEFF6FF),
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.event_repeat, color: ShodashaTheme.teal),
+          child: const Icon(Icons.event_repeat, color: ShodashaTheme.blue),
         ),
         const SizedBox(height: 12),
         Text(
@@ -339,14 +339,14 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 2),
             Row(
               children: [
-                const Icon(Icons.schedule, size: 14, color: ShodashaTheme.teal),
+                const Icon(Icons.schedule, size: 14, color: ShodashaTheme.blue),
                 const SizedBox(width: 6),
                 Text(
                   '${subStrings['nextRun']}: $next',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.teal,
+                    color: ShodashaTheme.blue,
                   ),
                 ),
               ],
@@ -358,16 +358,16 @@ class _PlanCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: ShodashaTheme.tealTint,
+                color: Color(0xFFEFF6FF),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                border: Border.all(color: ShodashaTheme.teal),
+                border: Border.all(color: ShodashaTheme.blue),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.pin_rounded, size: 16, color: ShodashaTheme.tealDeep),
+                      const Icon(Icons.pin_rounded, size: 16, color: ShodashaTheme.blue),
                       const SizedBox(width: 6),
                       const Expanded(
                         child: Text(
@@ -375,7 +375,7 @@ class _PlanCard extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: ShodashaTheme.tealDeep,
+                            color: ShodashaTheme.blue,
                           ),
                         ),
                       ),
@@ -392,7 +392,7 @@ class _PlanCard extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: ShodashaTheme.teal,
+                              color: ShodashaTheme.blue,
                             ),
                           ),
                         ),
@@ -406,7 +406,7 @@ class _PlanCard extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.tealDeep,
+                          color: ShodashaTheme.blue,
                           letterSpacing: 4,
                         ),
                       ),
@@ -416,7 +416,7 @@ class _PlanCard extends StatelessWidget {
                         Icon(
                           Icons.delivery_dining_outlined,
                           size: 16,
-                          color: ShodashaTheme.tealDeep,
+                          color: ShodashaTheme.blue,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -424,7 +424,7 @@ class _PlanCard extends StatelessWidget {
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: ShodashaTheme.tealDeep,
+                            color: ShodashaTheme.blue,
                           ),
                         ),
                       ],
@@ -551,7 +551,7 @@ class _PlanCard extends StatelessWidget {
                   TextButton(
                     onPressed: busy ? null : onResume,
                     style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.teal,
+                      foregroundColor: ShodashaTheme.blue,
                     ),
                     child: Text(subStrings['resume']!),
                   )
@@ -559,7 +559,7 @@ class _PlanCard extends StatelessWidget {
                   TextButton(
                     onPressed: busy ? null : onPause,
                     style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.teal,
+                      foregroundColor: ShodashaTheme.blue,
                     ),
                     child: Text(subStrings['pause']!),
                   ),
@@ -567,7 +567,7 @@ class _PlanCard extends StatelessWidget {
                   TextButton(
                     onPressed: busy ? null : onSkip,
                     style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.teal,
+                      foregroundColor: ShodashaTheme.blue,
                     ),
                     child: Text(subStrings['skipToday']!),
                   ),
@@ -634,8 +634,8 @@ class _StatusPill extends StatelessWidget {
       ),
       SubscriptionLifecycle.active => (
         subStrings['active']!,
-        ShodashaTheme.teal,
-        ShodashaTheme.tealTint,
+        ShodashaTheme.blue,
+        Color(0xFFEFF6FF),
       ),
     };
     return Semantics(

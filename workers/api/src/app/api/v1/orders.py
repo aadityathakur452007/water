@@ -116,6 +116,15 @@ async def create_extra_jar_request(
     )
 
 
+@router.get("/orders/stats")
+async def get_order_stats(
+    conn=Depends(get_db_conn),
+    user=Depends(get_current_user),
+):
+    """Lightweight aggregate stats for delivered orders & jars."""
+    return await OrderRepo(conn).delivered_stats(_uid(user))
+
+
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
 async def get_order(order_id: str, conn=Depends(get_db_conn), user=Depends(get_current_user)):
     return await _service(conn).detail(_uid(user), order_id)

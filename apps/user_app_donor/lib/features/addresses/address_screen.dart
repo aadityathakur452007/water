@@ -14,7 +14,7 @@
 // private; a private initializing formal is unusable from other libraries.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
@@ -143,6 +143,11 @@ class _AddressScreenState extends State<AddressScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: ShodashaTheme.surface,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 260),
+        reverseDuration: Duration(milliseconds: 190),
+        curve: Cubic(0.23, 1.0, 0.32, 1.0),
+      ),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
           top: Radius.circular(ShodashaTheme.radiusSheet),
@@ -154,50 +159,162 @@ class _AddressScreenState extends State<AddressScreen> {
       ),
     );
     if (saved == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(addressStrings['saved']!)),
+      _showToast(
+        existing == null ? addressStrings['saved']! : 'Address updated',
       );
     }
   }
 
+  void _showToast(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          elevation: 4,
+          backgroundColor:
+              isError ? const Color(0xFFDC2626) : ShodashaTheme.blue,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          content: Row(
+            children: [
+              Icon(
+                isError
+                    ? Icons.error_outline_rounded
+                    : Icons.check_circle_rounded,
+                size: 18,
+                color: Colors.white,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          )
+              .animate()
+              .fadeIn(duration: const Duration(milliseconds: 200))
+              .slideY(
+                begin: 0.2,
+                end: 0,
+                duration: const Duration(milliseconds: 220),
+                curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+              ),
+        ),
+      );
+  }
+
   Future<void> _confirmDelete(AddressEntry a) async {
-    final ok = await showDialog<bool>(
+    final ok = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: ShodashaTheme.shape,
-        title: Text(addressStrings['deleteConfirmTitle']!),
-        content: Text(addressStrings['deleteConfirmBody']!),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.muted),
-            child: Text(addressStrings['deleteNo']!),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: ShodashaTheme.danger,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(addressStrings['deleteYes']!),
-          ),
-        ],
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.44),
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 240),
+        reverseDuration: Duration(milliseconds: 180),
+        curve: Cubic(0.23, 1.0, 0.32, 1.0),
       ),
+      builder: (ctx) {
+        final bottomPad = MediaQuery.viewPaddingOf(ctx).bottom;
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            20,
+            12,
+            20,
+            bottomPad > 20 ? bottomPad : 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                addressStrings['deleteConfirmTitle']!,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${a.label} · ${addressDetailLine(a)}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: Color(0xFF475569),
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFDC2626),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Text(
+                    addressStrings['deleteYes']!,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFF475569),
+                  ),
+                  child: Text(
+                    addressStrings['deleteNo']!,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
     if (ok == true && mounted) {
       final success = await widget.controller.delete(a.id);
       if (!mounted) return;
       if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(addressStrings['deleted']!)),
-        );
+        _showToast(addressStrings['deleted']!);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.controller.errorMessage ?? addressStrings['server']!,
-            ),
-          ),
+        _showToast(
+          widget.controller.errorMessage ?? addressStrings['server']!,
+          isError: true,
         );
       }
     }
@@ -274,14 +391,14 @@ class _AddressScreenState extends State<AddressScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(AppSpacing.lg),
-                      decoration: BoxDecoration(
-                        color: ShodashaTheme.tealTint,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFE0F2FE),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         Icons.location_on_rounded,
                         size: 40,
-                        color: ShodashaTheme.teal,
+                        color: ShodashaTheme.blue,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -307,6 +424,7 @@ class _AddressScreenState extends State<AddressScreen> {
                     AppButton(
                       label: addressStrings['addFirst']!,
                       kind: AppButtonKind.primary,
+                      skyBlue: true,
                       icon: Icons.add_rounded,
                       onPressed: () => _openForm(),
                     ),
@@ -347,7 +465,7 @@ class _AddressScreenState extends State<AddressScreen> {
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
-                            color: ShodashaTheme.teal,
+                            color: ShodashaTheme.blue,
                           ),
                         ),
                       ],
@@ -360,15 +478,17 @@ class _AddressScreenState extends State<AddressScreen> {
                 return InkWell(
                   onTap: () => c.select(a.id),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: const Cubic(0.23, 1.0, 0.32, 1.0),
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
                       color: selected
-                          ? ShodashaTheme.tealTint.withValues(alpha: 0.35)
+                          ? const Color(0xFFEFF6FF)
                           : ShodashaTheme.surface,
                       border: Border.all(
                         color: selected
-                            ? ShodashaTheme.teal
+                            ? ShodashaTheme.blue
                             : ShodashaTheme.border,
                         width: selected ? 1.5 : 1,
                       ),
@@ -384,25 +504,25 @@ class _AddressScreenState extends State<AddressScreen> {
                               padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
                                 color: selected
-                                    ? ShodashaTheme.teal.withValues(alpha: 0.12)
-                                    : ShodashaTheme.tealTint,
+                                    ? ShodashaTheme.blue.withValues(alpha: 0.14)
+                                    : const Color(0xFFEFF6FF),
                                 borderRadius: BorderRadius.circular(
                                     ShodashaTheme.radiusSm),
                               ),
                               child: Icon(
                                 _iconForTag(a.label, a.type),
                                 size: 18,
-                                color: ShodashaTheme.teal,
+                                color: ShodashaTheme.blue,
                               ),
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Text(
                                 a.label,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
-                                  color: ShodashaTheme.ink,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: Color(0xFF475569),
                                 ),
                               ),
                             ),
@@ -410,7 +530,7 @@ class _AddressScreenState extends State<AddressScreen> {
                               const Icon(
                                 Icons.check_circle_rounded,
                                 size: 20,
-                                color: ShodashaTheme.teal,
+                                color: ShodashaTheme.blue,
                               ),
                             if (a.isDefault)
                               Container(
@@ -420,7 +540,7 @@ class _AddressScreenState extends State<AddressScreen> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: ShodashaTheme.tealTint,
+                                  color: const Color(0xFFE0F2FE),
                                   borderRadius: BorderRadius.circular(
                                     ShodashaTheme.radiusSm,
                                   ),
@@ -430,7 +550,7 @@ class _AddressScreenState extends State<AddressScreen> {
                                   style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: ShodashaTheme.teal,
+                                    color: ShodashaTheme.blue,
                                   ),
                                 ),
                               ),
@@ -441,10 +561,12 @@ class _AddressScreenState extends State<AddressScreen> {
                           addressDetailLine(a),
                           style: const TextStyle(
                             color: ShodashaTheme.ink,
-                            fontSize: 14,
-                            height: 1.3,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            height: 1.32,
                           ),
                         ),
+                        const SizedBox(height: 2),
                         Text(
                           'Pincode: ${a.pincode}',
                           style: const TextStyle(
@@ -483,13 +605,13 @@ class _AddressScreenState extends State<AddressScreen> {
                                 const Icon(
                                   Icons.elevator_outlined,
                                   size: 14,
-                                  color: ShodashaTheme.teal,
+                                  color: ShodashaTheme.blue,
                                 ),
                                 const SizedBox(width: 4),
                                 const Text(
                                   'Lift available in building',
                                   style: TextStyle(
-                                    color: ShodashaTheme.teal,
+                                    color: ShodashaTheme.blue,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -549,12 +671,14 @@ class _AddressScreenState extends State<AddressScreen> {
                   ? AppButton(
                       label: addressStrings['addFirst']!,
                       kind: AppButtonKind.primary,
+                      skyBlue: true,
                       icon: Icons.add_rounded,
                       onPressed: () => _openForm(),
                     )
                   : AppButton(
                       label: 'All 3 address slots used (Home, Work, Other)',
                       kind: AppButtonKind.secondary,
+                      skyBlue: true,
                       onPressed: _notifyMaxReached,
                     ),
             ),

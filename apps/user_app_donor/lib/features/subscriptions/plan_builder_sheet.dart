@@ -493,7 +493,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           onPressed: !_submitting && _qty > 1 ? () => _setQty(-1) : null,
           icon: const Icon(
             Icons.remove_circle_outline,
-            color: ShodashaTheme.teal,
+            color: ShodashaTheme.blue,
           ),
         ),
         Text(
@@ -511,7 +511,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           ),
           tooltip: subStrings['addJar'],
           onPressed: !_submitting && _qty < _maxQty ? () => _setQty(1) : null,
-          icon: const Icon(Icons.add_circle_outline, color: ShodashaTheme.teal),
+          icon: const Icon(Icons.add_circle_outline, color: ShodashaTheme.blue),
         ),
       ],
     ),
@@ -554,13 +554,13 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     width: double.infinity,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
     decoration: BoxDecoration(
-      color: ShodashaTheme.tealTint,
+      color: Color(0xFFEFF6FF),
       borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-      border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.3)),
+      border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.3)),
     ),
     child: Row(
       children: [
-        const Icon(Icons.receipt_long_outlined, size: 18, color: ShodashaTheme.tealDeep),
+        const Icon(Icons.receipt_long_outlined, size: 18, color: ShodashaTheme.blue),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
@@ -568,7 +568,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: ShodashaTheme.tealDeep,
+              color: ShodashaTheme.blue,
             ),
           ),
         ),
@@ -588,15 +588,15 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           materialTapTargetSize: MaterialTapTargetSize.padded,
           label: Text(label),
           selected: selected,
-          selectedColor: ShodashaTheme.tealTint,
-          checkmarkColor: ShodashaTheme.teal,
+          selectedColor: Color(0xFFEFF6FF),
+          checkmarkColor: ShodashaTheme.blue,
           labelStyle: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
             color: onSelected == null
                 ? ShodashaTheme.muted
                 : selected
-                ? ShodashaTheme.tealDeep
+                ? ShodashaTheme.blue
                 : ShodashaTheme.ink,
           ),
           onSelected: onSelected == null ? null : (_) => onSelected(),
@@ -610,7 +610,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       return Container(
         height: ShodashaTheme.minTarget,
         decoration: BoxDecoration(
-          color: ShodashaTheme.tealTint,
+          color: Color(0xFFEFF6FF),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
         ),
       );
@@ -632,7 +632,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               });
               _loadAddresses();
             },
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: Text(subStrings['retry']!),
           ),
         ],
@@ -671,7 +671,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     TextButton(
                       onPressed: _addAddress,
                       style: TextButton.styleFrom(
-                        foregroundColor: ShodashaTheme.tealDeep,
+                        foregroundColor: ShodashaTheme.blue,
                         padding: EdgeInsets.zero,
                         minimumSize: const Size(0, 44),
                         tapTargetSize: MaterialTapTargetSize.padded,
@@ -712,8 +712,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   Widget _estimateCard() => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
-      color: ShodashaTheme.tealTint,
-      border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.25)),
+      color: Color(0xFFEFF6FF),
+      border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.25)),
       borderRadius: BorderRadius.circular(ShodashaTheme.radius),
     ),
     child: Column(
@@ -724,7 +724,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             const Icon(
               Icons.receipt_long_outlined,
               size: 18,
-              color: ShodashaTheme.teal,
+              color: ShodashaTheme.blue,
             ),
             const SizedBox(width: 6),
             Expanded(
@@ -746,7 +746,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             padding: EdgeInsets.only(top: 8),
             child: LinearProgressIndicator(
               minHeight: 2,
-              color: ShodashaTheme.teal,
+              color: ShodashaTheme.blue,
               backgroundColor: ShodashaTheme.surface,
             ),
           )
@@ -758,7 +758,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           ),
           TextButton(
             onPressed: _refreshEstimate,
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: Text(subStrings['retry']!),
           ),
         ] else if (_estimate != null) ...[
@@ -868,11 +868,11 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _agreedToDamage
-            ? ShodashaTheme.tealTint
+            ? Color(0xFFEFF6FF)
             : ShodashaTheme.surface,
         border: Border.all(
           color: _agreedToDamage
-              ? ShodashaTheme.teal
+              ? ShodashaTheme.blue
               : ShodashaTheme.border,
           width: _agreedToDamage ? 1.5 : 1.0,
         ),
@@ -891,7 +891,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               width: 24,
               child: Checkbox(
                 value: _agreedToDamage,
-                activeColor: ShodashaTheme.teal,
+                activeColor: ShodashaTheme.blue,
                 onChanged: _submitting
                     ? null
                     : (val) => setState(() => _agreedToDamage = val ?? false),
@@ -961,7 +961,7 @@ class _SignedOutNote extends StatelessWidget {
           TextButton(
             onPressed: onSignIn,
             style: TextButton.styleFrom(
-              foregroundColor: ShodashaTheme.tealDeep,
+              foregroundColor: ShodashaTheme.blue,
             ),
             child: const Text('Sign in'),
           ),

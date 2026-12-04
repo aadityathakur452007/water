@@ -312,10 +312,10 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.tealTint,
+                      color: Color(0xFFEFF6FF),
                       borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                     ),
-                    child: const Icon(Icons.water_drop_rounded, color: ShodashaTheme.teal, size: 24),
+                    child: const Icon(Icons.water_drop_rounded, color: ShodashaTheme.blue, size: 24),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   const Expanded(
@@ -435,7 +435,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
               ListTile(
                 leading: const Icon(
                   Icons.location_on_outlined,
-                  color: ShodashaTheme.teal,
+                  color: ShodashaTheme.blue,
                 ),
                 title: Text(a.label),
                 subtitle: Text(a.addressLine),
@@ -557,13 +557,36 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     children: [
       for (final tab in DonorTab.values)
         _mounted.contains(tab)
-            ? PrimaryScrollController(
-                controller: _tabScrolls[tab]!,
-                child: _bodyFor(tab),
+            ? AnimatedOpacity(
+                opacity: _tab == tab ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 180),
+                curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                child: PrimaryScrollController(
+                  controller: _tabScrolls[tab]!,
+                  child: _bodyFor(tab),
+                ),
               )
             : const SizedBox.shrink(),
     ],
   );
+
+  Future<void> _openOrderTracking(String orderId) async {
+    final cancelled = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => TrackingScreen(
+          controller: widget.orders,
+          orderId: orderId,
+          onSupport: _openSupport,
+        ),
+      ),
+    );
+    if (cancelled == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ordersStrings['cancelledBanner']!)),
+      );
+      unawaited(widget.orders.load());
+    }
+  }
 
   Widget _bodyFor(DonorTab tab) => switch (tab) {
     DonorTab.home => DonorHomeTab(
@@ -580,6 +603,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       orders: widget.orders,
       onOrderProduct: _orderProduct,
       onOpenOrders: () => _selectTab(DonorTab.orders),
+      onTrackOrder: _openOrderTracking,
     ),
     DonorTab.orders => DonorOrdersScreen(
       controller: widget.orders,

@@ -27,10 +27,12 @@ class AppIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final showBadge = badge != null && badge! > 0;
     final foreground =
-        color ?? (selected ? ShodashaTheme.tealDeep : ShodashaTheme.ink);
+        color ?? (selected ? ShodashaTheme.blue : ShodashaTheme.ink);
     final ground =
         backgroundColor ??
-        (selected ? ShodashaTheme.tealTint : Colors.transparent);
+        (selected
+            ? const Color(0xFFE0F2FE)
+            : Colors.white.withValues(alpha: 0.74));
 
     return Semantics(
       button: true,

@@ -12,6 +12,7 @@
 // (successDark / warning / link / skeleton), a platform-default type scale,
 // the 4/8/12/16/24/32 spacing scale, and reduced-motion-aware durations.
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 /// Design tokens (single source for every screen in this app).
@@ -251,9 +252,9 @@ TextTheme _shodashaTextTheme(TextTheme base) => base.copyWith(
 ThemeData buildShodashaTheme() {
   final base = ThemeData(
     useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(seedColor: ShodashaTheme.teal).copyWith(
-      // WHY: force the locked palette over seed-derived drift.
-      primary: ShodashaTheme.teal,
+    colorScheme: ColorScheme.fromSeed(seedColor: ShodashaTheme.blue).copyWith(
+      // WHY: force the sky-water blue palette over seed-derived drift.
+      primary: ShodashaTheme.blue,
       onPrimary: ShodashaTheme.surface,
       secondary: ShodashaTheme.green,
       onSecondary: ShodashaTheme.surface,
@@ -265,6 +266,12 @@ ThemeData buildShodashaTheme() {
     scaffoldBackgroundColor: ShodashaTheme.bg,
   );
   return base.copyWith(
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      },
+    ),
     textTheme: _shodashaTextTheme(base.textTheme),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: ShodashaTheme.blue,
@@ -295,14 +302,14 @@ ThemeData buildShodashaTheme() {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: ShodashaTheme.surface,
-      indicatorColor: ShodashaTheme.tealTint,
+      indicatorColor: const Color(0xFFEFF6FF),
       height: 64,
       elevation: 0,
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           size: 24,
           color: states.contains(WidgetState.selected)
-              ? ShodashaTheme.tealDeep
+              ? ShodashaTheme.blue
               : ShodashaTheme.muted,
         ),
       ),
@@ -313,7 +320,7 @@ ThemeData buildShodashaTheme() {
               ? FontWeight.w800
               : FontWeight.w500,
           color: states.contains(WidgetState.selected)
-              ? ShodashaTheme.tealDeep
+              ? ShodashaTheme.blue
               : ShodashaTheme.muted,
         ),
       ),
@@ -321,7 +328,7 @@ ThemeData buildShodashaTheme() {
     elevatedButtonTheme: ElevatedButtonThemeData(
       style:
           ElevatedButton.styleFrom(
-            backgroundColor: ShodashaTheme.tealDeep, // brand primary action (money CTAs use AppButton.money or explicit greenDark)
+            backgroundColor: ShodashaTheme.blue,
             foregroundColor: ShodashaTheme.surface,
             disabledBackgroundColor: ShodashaTheme.border,
             disabledForegroundColor: ShodashaTheme.muted,
@@ -344,7 +351,7 @@ ThemeData buildShodashaTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: ShodashaTheme.tealDeep,
+        backgroundColor: ShodashaTheme.blue,
         foregroundColor: ShodashaTheme.surface,
         disabledBackgroundColor: ShodashaTheme.border,
         disabledForegroundColor: ShodashaTheme.muted,
@@ -358,8 +365,8 @@ ThemeData buildShodashaTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: ShodashaTheme.tealDeep,
-        side: const BorderSide(color: ShodashaTheme.tealDark),
+        foregroundColor: ShodashaTheme.blue,
+        side: const BorderSide(color: ShodashaTheme.blue),
         minimumSize: const Size(
           ShodashaTheme.minTarget,
           ShodashaTheme.minTarget,
@@ -391,7 +398,7 @@ ThemeData buildShodashaTheme() {
         fontWeight: FontWeight.w600,
       ),
       floatingLabelStyle: const TextStyle(
-        color: ShodashaTheme.tealDeep,
+        color: ShodashaTheme.blue,
         fontSize: 14,
         fontWeight: FontWeight.w600,
       ),
@@ -409,7 +416,7 @@ ThemeData buildShodashaTheme() {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        borderSide: const BorderSide(color: ShodashaTheme.tealDark, width: 2),
+        borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),

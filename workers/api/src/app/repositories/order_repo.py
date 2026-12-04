@@ -181,6 +181,27 @@ class OrderRepo:
             next_cursor = base64.urlsafe_b64encode(f"{last['created_at']}|{last['id']}".encode()).decode()
         return [_row(r) for r in page], next_cursor
 
+    async def delivered_stats(self, user_id: str) -> dict:
+        """Single indexed aggregate for lifetime delivered orders & jars."""
+        row = (
+            await self._conn.execute(
+                "SELECT COUNT(*) AS total_delivered_orders,"
+                " COALESCE(SUM(refill_qty), 0) AS total_refill_jars,"
+                " COALESCE(SUM(container_qty), 0) AS total_new_jars"
+                " FROM orders WHERE user_id = ? AND state = 'delivered'",
+                (user_id,),
+            )
+        ).fetchone()
+        orders_count = int(row["total_delivered_orders"] or 0) if row else 0
+        refills = int(row["total_refill_jars"] or 0) if row else 0
+        new_jars = int(row["total_new_jars"] or 0) if row else 0
+        return {
+            "total_delivered_orders": orders_count,
+            "total_refill_jars": refills,
+            "total_new_jars": new_jars,
+            "total_delivered_jars": refills + new_jars,
+        }
+
     async def events(self, order_id: str) -> list[dict]:
         rows = (
             await self._conn.execute(

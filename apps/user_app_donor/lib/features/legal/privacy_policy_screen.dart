@@ -159,14 +159,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: ShodashaTheme.tealTint,
+        color: Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.2)),
+        border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.2)),
       ),
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.verified_user_rounded, color: ShodashaTheme.teal, size: 22),
+          Icon(Icons.verified_user_rounded, color: ShodashaTheme.blue, size: 22),
           SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -177,7 +177,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.tealDeep,
+                    color: ShodashaTheme.blue,
                   ),
                 ),
                 SizedBox(height: 2),
@@ -233,7 +233,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: ShodashaTheme.teal),
+          Icon(icon, size: 16, color: ShodashaTheme.blue),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -268,7 +268,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: ShodashaTheme.teal),
+              Icon(icon, size: 18, color: ShodashaTheme.blue),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -358,7 +358,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: ShodashaTheme.tealDeep,
+                color: ShodashaTheme.blue,
               ),
             ),
             const SizedBox(height: AppSpacing.xl),

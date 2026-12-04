@@ -93,14 +93,14 @@ class _PauseSheetState extends State<_PauseSheet> {
         ChoiceChip(
           label: Text(s.$2),
           selected: _scenario == s.$1,
-          selectedColor: ShodashaTheme.tealTint,
+          selectedColor: Color(0xFFEFF6FF),
           labelStyle: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: _scenario == s.$1 ? ShodashaTheme.tealDeep : ShodashaTheme.ink,
+            color: _scenario == s.$1 ? ShodashaTheme.blue : ShodashaTheme.ink,
           ),
           side: BorderSide(
-            color: _scenario == s.$1 ? ShodashaTheme.teal : ShodashaTheme.border,
+            color: _scenario == s.$1 ? ShodashaTheme.blue : ShodashaTheme.border,
           ),
           backgroundColor: ShodashaTheme.surface,
           onSelected: (_) => _applyScenario(s.$1),
@@ -125,16 +125,16 @@ class _PauseSheetState extends State<_PauseSheet> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: ShodashaTheme.tealTint,
+        color: Color(0xFFEFF6FF),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        border: Border.all(color: ShodashaTheme.teal.withValues(alpha: 0.3)),
+        border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.3)),
       ),
       child: Text(
         text,
         style: const TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: ShodashaTheme.tealDeep,
+          color: ShodashaTheme.blue,
           height: 1.35,
         ),
       ),
@@ -480,7 +480,7 @@ class _TopUpDialogState extends State<_TopUpDialog> {
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: ShodashaTheme.teal,
+                  color: ShodashaTheme.blue,
                 ),
               ),
               SizedBox(width: 8),
@@ -527,12 +527,12 @@ class _TopUpDialogState extends State<_TopUpDialog> {
         ),
       TextButton(
         onPressed: _checking ? null : _poll,
-        style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+        style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
         child: Text(subStrings['topupCheck']!),
       ),
       TextButton(
         onPressed: () => Navigator.of(context).pop(false),
-        style: TextButton.styleFrom(foregroundColor: ShodashaTheme.teal),
+        style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
         child: Text(subStrings['topupDone']!),
       ),
     ],

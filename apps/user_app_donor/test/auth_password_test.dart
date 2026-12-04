@@ -33,11 +33,12 @@ void main() {
       expect(isValidUserEmail('you@gmail'), isFalse);
     });
 
-    test('password needs 8–128 chars with a letter and a digit', () {
-      expect(isValidPassword('water123'), isTrue);
-      expect(isValidPassword('allletters'), isFalse);
-      expect(isValidPassword('12345678'), isFalse);
-      expect(isValidPassword('short1'), isFalse);
+    test('password needs 8–128 chars with a letter, a digit, and a symbol', () {
+      expect(isValidPassword('water123!'), isTrue);
+      expect(isValidPassword('water123'), isFalse); // missing symbol
+      expect(isValidPassword('allletters!'), isFalse);
+      expect(isValidPassword('12345678!'), isFalse);
+      expect(isValidPassword('short1!'), isFalse);
     });
   });
 
@@ -53,15 +54,15 @@ void main() {
           name: '  Asha  ',
           email: 'ASHA@Example.com',
           rawPhone: '+91 98765 43210',
-          password: 'water123',
-          confirmPassword: 'water123',
+          password: 'water123!',
+          confirmPassword: 'water123!',
         );
 
         expect(ok, isTrue);
         expect(api.registerName, 'Asha');
         expect(api.registerEmail, 'asha@example.com');
         expect(api.registerPhone, '+919876543210');
-        expect(api.registerPassword, 'water123');
+        expect(api.registerPassword, 'water123!');
         expect(controller.isAuthenticated, isTrue);
         expect(await store.readAccessToken(), 'access-token');
         expect(await store.readRole(), 'user');
@@ -76,8 +77,8 @@ void main() {
         await controller.register(
           name: '',
           rawPhone: '9876543210',
-          password: 'water123',
-          confirmPassword: 'water123',
+          password: 'water123!',
+          confirmPassword: 'water123!',
         ),
         isFalse,
       );
@@ -88,8 +89,8 @@ void main() {
           name: 'Asha',
           email: 'not-an-email',
           rawPhone: '9876543210',
-          password: 'water123',
-          confirmPassword: 'water123',
+          password: 'water123!',
+          confirmPassword: 'water123!',
         ),
         isFalse,
       );
@@ -99,8 +100,8 @@ void main() {
         await controller.register(
           name: 'Asha',
           rawPhone: '5876543210',
-          password: 'water123',
-          confirmPassword: 'water123',
+          password: 'water123!',
+          confirmPassword: 'water123!',
         ),
         isFalse,
       );
@@ -110,8 +111,8 @@ void main() {
         await controller.register(
           name: 'Asha',
           rawPhone: '9876543210',
-          password: 'water123',
-          confirmPassword: 'different1',
+          password: 'water123!',
+          confirmPassword: 'different1!',
         ),
         isFalse,
       );
@@ -131,8 +132,8 @@ void main() {
       final ok = await controller.register(
         name: 'Asha',
         rawPhone: '9876543210',
-        password: 'water123',
-        confirmPassword: 'water123',
+        password: 'water123!',
+        confirmPassword: 'water123!',
       );
 
       expect(ok, isFalse);
