@@ -48,6 +48,21 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   bool _ready = false;
+  bool _precached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precached) return;
+    _precached = true;
+    for (final path in const [
+      'assets/logo.png',
+      'assets/20l.jpg',
+      'assets/delivery_hero.png',
+    ]) {
+      unawaited(precacheImage(AssetImage(path), context));
+    }
+  }
 
   @override
   void initState() {

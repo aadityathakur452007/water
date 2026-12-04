@@ -66,16 +66,16 @@ void main() {
       expect(find.text('Order 20L Water'), findsOneWidget);
       expect(find.text('20L Refill'), findsOneWidget);
       expect(find.text('20L + New Jar'), findsOneWidget);
-      expect(find.text('Exchange empty jar'), findsOneWidget);
-      expect(find.text('Includes ₹150 deposit'), findsOneWidget);
+      expect(find.text('Exchange empty jar · RO + UV purified'), findsOneWidget);
+      expect(find.text('Includes ₹150 deposit · Food-grade'), findsOneWidget);
 
-      // 3. Verify quiet subscription link below
+      // 3. Verify daily water delivery CTA button below
       await tester.scrollUntilVisible(
-        find.text('Want automatic daily water?'),
+        find.text('Set up daily water delivery'),
         200,
       );
-      expect(find.text('Want automatic daily water?'), findsOneWidget);
-      await tester.tap(find.text('Set a plan'));
+      expect(find.text('Set up daily water delivery'), findsOneWidget);
+      await tester.tap(find.text('Set up daily water delivery'));
       await tester.pump();
       expect(subscribeTapped, isTrue);
       expect(instantTapped, isFalse);

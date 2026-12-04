@@ -220,6 +220,7 @@ class _SupportScreenState extends State<SupportScreen> {
         color: ShodashaTheme.tealDeep,
         onRefresh: _controller.load,
         child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
@@ -923,6 +924,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
       canPop: !_sending,
       child: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.only(
             left: 20,
             right: 20,

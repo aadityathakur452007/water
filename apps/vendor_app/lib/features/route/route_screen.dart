@@ -356,6 +356,10 @@ class _RouteScreenState extends State<RouteScreen> {
                     : 'Naye orders (${c.placed.length}) — accept karein'),
               ),
             ),
+            if (c.extraRequests.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _extraRequestsCard(c),
+            ],
             const SizedBox(height: 12),
             // Loading-sheet header row (section-header rhythm): label left,
             // done/total right, facts below. Same controller data, no tint.
@@ -765,6 +769,113 @@ class _RouteScreenState extends State<RouteScreen> {
           ),
         ),
         ),
+      ),
+    );
+  }
+
+  Widget _extraRequestsCard(RouteController c) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.blueTint.withValues(alpha: 0.45),
+        border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.water_drop_outlined, size: 18, color: ShodashaTheme.blue),
+              const SizedBox(width: 6),
+              Text(
+                'Extra jar requests (${c.extraRequests.length})',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final req in c.extraRequests) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: ShodashaTheme.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${req['customer_name'] ?? 'Customer'} · +${req['requested_qty'] ?? 1} jars',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if ((req['note'] ?? '').toString().trim().isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      req['note'].toString(),
+                      style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () async {
+                            final ok = await c.decideExtraRequest(
+                              (req['id'] ?? '').toString(),
+                              false,
+                            );
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok ? 'Request declined' : 'Could not update request',
+                                ),
+                              ),
+                            );
+                          },
+                          child: const Text('Decline'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            final ok = await c.decideExtraRequest(
+                              (req['id'] ?? '').toString(),
+                              true,
+                            );
+                            if (!mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  ok ? 'Extra jars approved for today' : 'Could not approve request',
+                                ),
+                              ),
+                            );
+                          },
+                          child: const Text('Approve'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

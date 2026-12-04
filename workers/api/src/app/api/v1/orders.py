@@ -85,6 +85,37 @@ async def list_orders(
     return await _service(conn).list(_uid(user), limit, cursor)
 
 
+class ExtraJarRequestIn(BaseModel):
+    address_id: str = Field(min_length=1, max_length=128)
+    requested_qty: int = Field(ge=1, le=50)
+    note: str = Field(default="", max_length=300)
+
+
+@router.get("/orders/daily-allowance")
+async def get_daily_allowance(
+    address_id: str | None = Query(default=None),
+    conn=Depends(get_db_conn),
+    user=Depends(get_current_user),
+):
+    from app.repositories.jar_limit_repo import JarLimitRepo
+    return await JarLimitRepo(conn).get_daily_allowance(_uid(user), address_id)
+
+
+@router.post("/orders/extra-requests", status_code=201)
+async def create_extra_jar_request(
+    payload: ExtraJarRequestIn,
+    conn=Depends(get_db_conn),
+    user=Depends(require_active_user),
+):
+    from app.repositories.jar_limit_repo import JarLimitRepo
+    return await JarLimitRepo(conn).create_extra_request(
+        _uid(user),
+        payload.address_id,
+        payload.requested_qty,
+        payload.note,
+    )
+
+
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
 async def get_order(order_id: str, conn=Depends(get_db_conn), user=Depends(get_current_user)):
     return await _service(conn).detail(_uid(user), order_id)

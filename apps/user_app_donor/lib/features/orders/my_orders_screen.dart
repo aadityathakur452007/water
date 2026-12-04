@@ -138,11 +138,11 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
             onRefresh: c.refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.md,
                 AppSpacing.lg,
-                116,
+                MediaQuery.viewPaddingOf(context).bottom + 92,
               ),
               children: [
                 if (c.isOffline)

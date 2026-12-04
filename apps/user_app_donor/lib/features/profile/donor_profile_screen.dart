@@ -176,11 +176,11 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
             onRefresh: _refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 AppSpacing.xl,
                 AppSpacing.xl,
                 AppSpacing.xl,
-                116,
+                MediaQuery.viewPaddingOf(context).bottom + 92,
               ),
               children: [
                 if (loading)
@@ -383,6 +383,17 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                   icon: Icons.logout_rounded,
                   busy: _loggingOut,
                   onPressed: _logout,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                const Center(
+                  child: Text(
+                    'Shodasha · Version 1.0.0 (1)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ShodashaTheme.muted,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xl),
               ],

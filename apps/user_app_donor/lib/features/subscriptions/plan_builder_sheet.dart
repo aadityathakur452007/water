@@ -328,6 +328,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             maxHeight: MediaQuery.sizeOf(context).height * 0.92,
           ),
           child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,

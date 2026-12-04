@@ -266,6 +266,11 @@ ThemeData buildShodashaTheme() {
   );
   return base.copyWith(
     textTheme: _shodashaTextTheme(base.textTheme),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: ShodashaTheme.blue,
+      selectionColor: ShodashaTheme.blue.withValues(alpha: 0.22),
+      selectionHandleColor: ShodashaTheme.blue,
+    ),
     appBarTheme: const AppBarTheme(
       backgroundColor: ShodashaTheme.bg,
       foregroundColor: ShodashaTheme.ink,

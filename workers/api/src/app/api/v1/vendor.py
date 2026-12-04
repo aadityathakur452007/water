@@ -331,3 +331,46 @@ async def assign_stop_rider(stop_id: str, payload: AssignRiderIn, conn=Depends(g
     """Assign a specific stop to a rider (or unassign with null)."""
     return await _svc(conn).assign_rider_to_stop(_uid(user), stop_id, payload.rider_id)
 
+
+class DecideExtraRequestIn(BaseModel):
+    approve: bool
+
+
+class DailyLimitIn(BaseModel):
+    daily_jar_limit: int = Field(ge=1, le=100)
+
+
+@router.get("/vendor/extra-requests")
+async def list_vendor_extra_requests(conn=Depends(get_db_conn), user=Depends(_vendor)):
+    """List pending customer extra-jar requests for this vendor."""
+    from app.repositories.jar_limit_repo import JarLimitRepo
+    return {"data": await JarLimitRepo(conn).list_vendor_requests(_uid(user))}
+
+
+@router.post("/vendor/extra-requests/{request_id}/decide")
+async def decide_vendor_extra_request(
+    request_id: str,
+    payload: DecideExtraRequestIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    """Approve or decline a customer's extra-jar request."""
+    from app.repositories.jar_limit_repo import JarLimitRepo
+    return await JarLimitRepo(conn).decide_request(_uid(user), request_id, payload.approve)
+
+
+@router.patch("/vendor/customers/{customer_id}/daily-limit")
+async def set_customer_daily_limit(
+    customer_id: str,
+    payload: DailyLimitIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    """Raise or adjust an assigned customer's daily jar limit (1..100)."""
+    from app.repositories.jar_limit_repo import JarLimitRepo
+    return await JarLimitRepo(conn).set_daily_limit(
+        customer_id,
+        payload.daily_jar_limit,
+        vendor_id=_uid(user),
+    )
+

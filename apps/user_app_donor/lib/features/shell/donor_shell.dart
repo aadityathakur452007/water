@@ -63,6 +63,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   DonorTab _tab = DonorTab.home;
   int _walletTick = 0;
   final Set<DonorTab> _mounted = {DonorTab.home};
+  final Map<DonorTab, ScrollController> _tabScrolls = {
+    for (final t in DonorTab.values) t: ScrollController(),
+  };
 
   bool _wasOffline = false;
   bool _showRestored = false;
@@ -116,6 +119,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     widget.api.offline.removeListener(_onOffline);
     _restoredTimer?.cancel();
     _autoRefreshTimer?.cancel();
+    for (final c in _tabScrolls.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -166,7 +172,19 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   }
 
   void _selectTab(DonorTab tab) {
-    if (_tab == tab && tab != DonorTab.wallet) return;
+    if (_tab == tab) {
+      final scroll = _tabScrolls[tab];
+      if (scroll != null && scroll.hasClients && scroll.offset > 0) {
+        unawaited(
+          scroll.animateTo(
+            0,
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+          ),
+        );
+      }
+      if (tab != DonorTab.wallet) return;
+    }
     setState(() {
       _tab = tab;
       _mounted.add(tab);
@@ -538,7 +556,12 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     index: _tab.index,
     children: [
       for (final tab in DonorTab.values)
-        _mounted.contains(tab) ? _bodyFor(tab) : const SizedBox.shrink(),
+        _mounted.contains(tab)
+            ? PrimaryScrollController(
+                controller: _tabScrolls[tab]!,
+                child: _bodyFor(tab),
+              )
+            : const SizedBox.shrink(),
     ],
   );
 

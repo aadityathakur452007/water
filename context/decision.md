@@ -35,6 +35,7 @@
 
 | ADR | Date | Decision | Status | Affects |
 |---|---|---|---|---|
+| ADR-249 | 2026-12-03 | UI Elevation Step 7 (Part 1) — Blue-Gradient OTP Card, Arrival Clarity, Deeper Home Gradient & `shadcn_ui` Incoming-Order Toast (`feat/ui-elevation`): installed `shadcn_ui: >=0.40.0 <0.60.0` (`0.59.0` for Flutter `3.44.9`), built `showIncomingOrderToast` (`incoming_order_toast.dart`) with double-bezel `#E0F2FE`→`#FFFFFF` gradient, `ShadBadge`/`ShadButton`, `100ms` tap scale, `×`/swipe dismiss, and 5s progress bar; updated `_ActiveDeliveryCard` to blue glass gradient + `_arrivalSummary(order)` (`Waiting for vendor response` vs `Arriving Today`/`Tomorrow`) and deepened `DonorHomeTab` sky-water gradient (`#93C5FD`→`#BAE6FD`→`#E0F2FE`→`#F8FAFC`) | Accepted (Part 1 implemented 2026-12-03 on `feat/ui-elevation`; Part 2 backend D1 quota & vendor request pending) | `apps/user_app_donor`, `context/{progress-tracker,flow,decision}.md` |
 | ADR-248 | 2026-12-03 | UI Elevation Step 6 — Waterproof Home Redesign (`feat/ui-elevation`): per `redesign-existing-projects`, `apple-design`, `animate`, `animation-vocabulary`, and `emil-design-eng`, extended `#BAE6FD` → `#E0F2FE` → `#F8FAFC` sky-water gradient across the upper Home zone (`DonorTopBar` + Active Delivery/OTP + Hero), removed redundant `ModeSelectionCards` (`Subscribe`/`Instant order`) and Home `_SupportCard`, and rebuilt `FeaturedProductsShowcase` as a 2-column Water Jar Bento (`20L Refill` \| `20L + New Jar`) with 60–30–10 `ShodashaTheme.blue` hierarchy, `tabularFigures` pricing, `60ms` staggered entrance, and asymmetric `100ms`/`220ms` press physics | Accepted (implemented 2026-12-03 on `feat/ui-elevation`) | `apps/user_app_donor`, `context/{progress-tracker,flow,decision}.md` |
 | ADR-247 | 2026-12-03 | UI Elevation Step 5 — All-Tab Homebar Clearance, Crystal-Clear Droplet Glass & Targeted Motion (`feat/ui-elevation`): applied `116dp` bottom `ListView` padding across `Orders`, `Plans`, `Wallet`, and `Profile` (fixing `Sign out` overlap), made `LiquidGlassNavBar` crystal-clear (`sigmaX/Y: 12`, colorless transparent droplet where only icon/label carry `ShodashaTheme.blue`), and applied `find-animation-opportunities` / `improve-animations` gates (`140ms` nav press scale, directional `AnimatedSlide` on action arrows, `220ms` `AnimatedSize` on dynamic OTP/delivery card, and `MediaQuery.disableAnimationsOf` reduced-motion guards) | Accepted (implemented 2026-12-03 on `feat/ui-elevation`) | `apps/user_app_donor`, `context/{progress-tracker,flow,decision}.md` |
 | ADR-246 | 2026-12-03 | UI Elevation Step 4C — Homebar Bottom Clearance & Crystal-Clear Glass Transparency (`feat/ui-elevation`): increased `CustomerHomeScreen` `ListView` bottom padding to `116dp` so `_SupportCard` clears the floating `LiquidGlassNavBar` when scrolled to bottom, and tuned `LiquidGlassNavBar` to `BackdropFilter(sigmaX/Y: 18)` with lower fill opacities (`0.22`/`0.14`/`0.10` bar, `0.56`/`0.10`/`0.18` droplet) for clearer glass refraction | Accepted (implemented 2026-12-03 on `feat/ui-elevation`) | `apps/user_app_donor`, `context/{progress-tracker,flow,decision}.md` |
@@ -3667,4 +3668,19 @@ The user requested an end-to-end load test of the Shodasha water delivery system
 - Confirmed that the split-worker architecture successfully isolates traffic: spikes in customer order browsing do not starve or block vendor delivery routes or admin operations.
 - D1 SQLite single-writer capacity safely supports ~20–25 sequential transactions per second before encountering database lock queuing.
 - All three workers deliver sub-300ms median response times under 100 concurrent virtual users.
+
+---
+
+### ADR-250 — Daily Jar Limit (Subscription + One-Time), Vendor Extra-Jar Approval & 6 `flutter-improve-design` Cross-App Upgrades
+**Date:** 2026-12-03
+**Status:** Accepted
+
+**Context:**
+- Customers could bypass the 10-jar-per-order cap by placing repeated orders in a single day, while hard-blocking them without an escape hatch prevented legitimate bulk/event requests.
+- On the Donor Home screen, the 2-column jar cards had asymmetric `Order` buttons (one filled, one outlined), off-center jar imagery, a text-only subscription link, and 6 cross-app polish gaps identified by `flutter-improve-design`.
+
+**Decision:**
+- Added `daily_jar_limit` (`DEFAULT 10`, range `1..100`, configurable by Vendor/Admin) and `extra_jar_requests` in `036_daily_jar_limits_and_requests.sql` + `JarLimitRepo` using single-query indexed D1 reads, enforced in `OrderService.create()` for non-subscription-cron orders.
+- Surfaced `_DailyAllowanceStrip` + `_ExtraJarRequestSheet` (with `Call vendor` + `Send request`) in `user_app_donor`, and wired Approve/Decline + editable daily limit in `vendor_app`.
+- Centered `assets/20l.jpg` in taller `124dp` sky-tinted frames, unified both `Order` buttons as filled gradient pills, upgraded the subscription CTA to `_SubscriptionCtaButton`, and applied all 6 `flutter-improve-design` upgrades (`viewPaddingOf`, `textSelectionTheme`, `precacheImage`, `onDrag` keyboard dismiss, active-tab scroll-to-top, and profile version row).
 

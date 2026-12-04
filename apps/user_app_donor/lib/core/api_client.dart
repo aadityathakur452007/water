@@ -888,6 +888,36 @@ class ApiClient {
     );
   }
 
+  /// GET /orders/daily-allowance?address_id=... →
+  /// {daily_limit, used_today, remaining, subscription_today, ordered_today, pending_request}.
+  Future<Map<String, dynamic>> dailyAllowance({String? addressId}) async =>
+      (await send(
+            'GET',
+            '/orders/daily-allowance',
+            query: addressId == null || addressId.isEmpty
+                ? null
+                : {'address_id': addressId},
+          ))
+          as Map<String, dynamic>;
+
+  /// POST /orders/extra-requests {address_id, requested_qty, note} →
+  /// {id, status, requested_qty, ...}.
+  Future<Map<String, dynamic>> requestExtraJars({
+    required String addressId,
+    required int requestedQty,
+    String note = '',
+  }) async =>
+      (await send(
+            'POST',
+            '/orders/extra-requests',
+            body: {
+              'address_id': addressId,
+              'requested_qty': requestedQty,
+              'note': note,
+            },
+          ))
+          as Map<String, dynamic>;
+
   /// date → `YYYY-MM-DD` (hold_from/hold_to/skips date format).
   static String dateOnly(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-'

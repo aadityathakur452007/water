@@ -44,6 +44,7 @@ class VendorCustomer {
     this.refillPaise = 2800,
     this.containerPaise = 3000,
     this.hasCustomRate = false,
+    this.dailyLimit = 10,
   });
 
   final String id;
@@ -59,6 +60,7 @@ class VendorCustomer {
   final int refillPaise;
   final int containerPaise;
   final bool hasCustomRate;
+  final int dailyLimit;
 
   int get total => stops.length;
   int get pending => total - done;
@@ -79,6 +81,7 @@ class VendorCustomer {
         refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 2800,
         containerPaise: (j['container_paise'] as num?)?.toInt() ?? 3000,
         hasCustomRate: j['has_custom_rate'] == true,
+        dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
       );
 }
 
@@ -179,6 +182,17 @@ class CustomersController extends ChangeNotifier {
       customerId: customerId,
       refillPaise: refillPaise,
       containerPaise: containerPaise,
+    );
+    await load();
+  }
+
+  Future<void> updateDailyLimit({
+    required String customerId,
+    required int dailyLimit,
+  }) async {
+    await _api.updateCustomerDailyLimit(
+      customerId: customerId,
+      dailyLimit: dailyLimit,
     );
     await load();
   }

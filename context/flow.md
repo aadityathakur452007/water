@@ -12,6 +12,10 @@
 
 ## Overview
 
+- UI Elevation Step 7 (Part 1) — Blue OTP Card, Arrival Clarity & `shadcn_ui` Incoming-Order Toast (`feat/ui-elevation`, 2026-12-03, ADR-249):
+  1. `apps/user_app_donor/lib/shared/ui/incoming_order_toast.dart`: `showIncomingOrderToast` renders a `shadcn_ui`-powered double-bezel gradient toast with `Track order`, `Call vendor`, `×` dismiss, and 5s animated progress bar.
+  2. `apps/user_app_donor/lib/features/home/customer_home_screen.dart`: `_handleOrderTap()` intercepts `Order` when an active order is in flight (`_findActiveOrder()`), `_ActiveDeliveryCard` renders in `#E0F2FE`→`#FFFFFF` + `ShodashaTheme.blue` with `_arrivalSummary(order)`, and Home backdrop uses a deeper 4-stop sky-water gradient.
+
 - UI Elevation Step 6 — Waterproof Home Redesign (`feat/ui-elevation`, 2026-12-03, ADR-248):
   1. `customer_home_screen.dart` & `top_bar.dart`: continuous `#BAE6FD` → `#E0F2FE` → `#F8FAFC` sky-water upper zone spanning `DonorTopBar`, active delivery / Daily OTP card, and hero; removed redundant `ModeSelectionCards` and Home `_SupportCard`, adding quiet `_SubscriptionLink` (`Set a plan ›`).
   2. `featured_products.dart`: 2-column `FeaturedProductsShowcase` (`20L Refill` | `20L + New Jar`) with `60ms` staggered `scale(0.95)+fade+slide` entrance and asymmetric `100ms`/`220ms` press physics.
@@ -2635,3 +2639,9 @@ sequenceDiagram
 
 ### Full workflow check — `security-audit/pentest/e2e_http.py`
 Real `uvicorn` server over TCP, 23 assertions: register → address → quote → COD order → admin assign → vendor triple → customer code → vendor PoD → delivered/paid → admin view → rider onboarding (returns code) → rider login with code → rider route → rider completion → delivered → cancel refused → ledger `dues=0`.
+
+### Daily Jar Allowance & Extra-Jar Request Flow (ADR-250)
+- `DonorHomeTab._loadAllowance()` → `GET /v1/orders/daily-allowance?address_id=...` → `JarLimitRepo.get_daily_allowance` (counts active subscription qty + today's non-cancelled/rejected orders against `users.daily_jar_limit`, default `10`).
+- `OrderService.create()` enforces `used_today + n_total <= daily_limit` for customer-initiated orders (`not idempotency_key.startswith("sub:")`), raising `OverLimitError` (`DAILY_JAR_LIMIT_REACHED`) when exceeded.
+- When `remaining <= 0`, `DonorHomeTab._handleOrderTap()` opens `_ExtraJarRequestSheet` (`Call vendor` → `SupportScreen`, or `Send request` → `POST /v1/orders/extra-requests` → `JarLimitRepo.create_extra_request`).
+- `vendor_app` `RouteController.load()` → `GET /v1/vendor/extra-requests` → Approve/Decline via `POST /v1/vendor/extra-requests/{id}/decide`; Vendor/Admin can also update `users.daily_jar_limit` (`1..100`) via `PATCH /v1/vendor/customers/{id}/daily-limit` or `PATCH /v1/admin/users/{id}/daily-limit`.

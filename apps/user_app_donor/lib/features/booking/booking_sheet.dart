@@ -861,6 +861,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               const SizedBox(height: 8),
               Flexible(
                 child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,

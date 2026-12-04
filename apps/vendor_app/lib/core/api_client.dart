@@ -634,4 +634,43 @@ class ApiClient {
     if (raw is Map) return Map<String, dynamic>.from(raw);
     return {'ok': true};
   }
+
+  // ── Daily jar limits & extra-jar requests ─────────────────────────────
+  Future<List<Map<String, dynamic>>> vendorExtraRequests({
+    String status = 'pending',
+  }) async {
+    final raw = await send(
+      'GET',
+      '/vendor/extra-requests',
+      query: {'status': status},
+    );
+    final list = (raw is Map ? raw['data'] : raw) as List? ?? const [];
+    return list.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<Map<String, dynamic>> decideExtraRequest(
+    String requestId, {
+    required bool approve,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/extra-requests/$requestId/decide',
+      body: {'approve': approve},
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {'ok': true};
+  }
+
+  Future<Map<String, dynamic>> updateCustomerDailyLimit({
+    required String customerId,
+    required int dailyLimit,
+  }) async {
+    final raw = await send(
+      'PATCH',
+      '/vendor/customers/$customerId/daily-limit',
+      body: {'daily_limit': dailyLimit},
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {'ok': true};
+  }
 }

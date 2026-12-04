@@ -163,6 +163,7 @@ class RouteController extends ChangeNotifier {
   int _takeFulls = 0;
   int _expectEmpties = 0;
   int _pendingSync = 0;
+  List<Map<String, dynamic>> _extraRequests = const [];
 
   RouteState get state => _state;
   String? get error => _error;
@@ -171,6 +172,7 @@ class RouteController extends ChangeNotifier {
   int get takeFulls => _takeFulls;
   int get expectEmpties => _expectEmpties;
   int get pendingSync => _pendingSync;
+  List<Map<String, dynamic>> get extraRequests => _extraRequests;
   int get doneCount => _stops.where((s) => s.isDone).length;
 
   set pendingSync(int v) {
@@ -201,6 +203,9 @@ class RouteController extends ChangeNotifier {
       _takeFulls = (loading?['take_fulls'] as num?)?.toInt() ?? 0;
       _expectEmpties = (loading?['expect_empties'] as num?)?.toInt() ?? 0;
       _state = _stops.isEmpty ? RouteState.empty : RouteState.loaded;
+      try {
+        _extraRequests = await _api.vendorExtraRequests(status: 'pending');
+      } catch (_) {}
     } on ApiException catch (e) {
       if (e.isNetwork) {
         _state = RouteState.offline;
@@ -211,6 +216,19 @@ class RouteController extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  Future<bool> decideExtraRequest(String requestId, bool approve) async {
+    try {
+      await _api.decideExtraRequest(requestId, approve: approve);
+      _extraRequests = _extraRequests
+          .where((r) => (r['id'] ?? '').toString() != requestId)
+          .toList();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 015: placed pool count for the Pull button (simple, no geo).

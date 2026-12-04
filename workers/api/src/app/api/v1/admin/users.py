@@ -240,3 +240,22 @@ async def admin_assign_user_vendor(
     }
 
 
+@router.patch("/admin/users/{user_id}/daily-limit")
+async def admin_set_user_daily_limit(
+    user_id: str,
+    payload: dict,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    from app.repositories.jar_limit_repo import JarLimitRepo
+
+    raw_limit = payload.get("daily_limit")
+    if not isinstance(raw_limit, int):
+        raise ValidationError(message="daily_limit must be an integer between 1 and 100.")
+    with WRITE_LOCK:
+        return await JarLimitRepo(conn).set_daily_limit(
+            customer_id=user_id,
+            daily_limit=raw_limit,
+        )
+
+

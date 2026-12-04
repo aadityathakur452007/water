@@ -21,6 +21,7 @@ dependencies:
   table_calendar: ^3.2.1
   shared_preferences: ^2.5.5
   audioplayers: ^6.1.0
+  shadcn_ui: ">=0.40.0 <0.60.0"
 dev_dependencies:
   flutter_test:
     sdk: flutter

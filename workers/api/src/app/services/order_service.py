@@ -244,6 +244,27 @@ class OrderService:
                 message="Maximum 10 jars per order. For larger (tanker) requirements, please contact support.",
                 details={"n": q["n_total"], "max": MAX_JARS_PER_ORDER},
             )
+        if not str(idempotency_key).startswith("sub:"):
+            from app.repositories.jar_limit_repo import JarLimitRepo
+            allowance = await JarLimitRepo(self.orders._conn).get_daily_allowance(
+                user_id,
+                payload.get("address_id"),
+                str(payload.get("window_start") or "")[:10] or None,
+            )
+            if allowance["used_today"] + q["n_total"] > allowance["daily_limit"]:
+                raise OverLimitError(
+                    message=(
+                        f"Daily limit of {allowance['daily_limit']} jars reached "
+                        f"({allowance['used_today']} ordered today). Call or request your vendor for extra jars."
+                    ),
+                    details={
+                        "used_today": allowance["used_today"],
+                        "daily_limit": allowance["daily_limit"],
+                        "remaining": allowance["remaining"],
+                        "requested": q["n_total"],
+                        "reason": "DAILY_JAR_LIMIT_REACHED",
+                    },
+                )
         if payment_mode == "cod" and int(q["total"]) > COD_MAX_PAISE:
             raise CodNotAllowedError(
                 message="Cash on Delivery is available only up to Rs 2,000. "

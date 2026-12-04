@@ -101,7 +101,7 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
                     reduceMotion: reduceMotion,
                     child: _JarColumnCard(
                       title: '20L Refill',
-                      subtitle: 'Exchange empty jar',
+                      subtitle: 'Exchange empty jar · RO + UV purified',
                       price: formatInr(widget.rates!.refillPaise),
                       primary: true,
                       onTap: () => widget.onOrder(refill: 1, container: 0),
@@ -118,8 +118,8 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
                     child: _JarColumnCard(
                       title: '20L + New Jar',
                       subtitle: widget.rates!.depositPaise > 0
-                          ? 'Includes ${formatInr(widget.rates!.depositPaise)} deposit'
-                          : 'Zero jar deposit',
+                          ? 'Includes ${formatInr(widget.rates!.depositPaise)} deposit · Food-grade'
+                          : 'Zero jar deposit · Food-grade 20L',
                       price: formatInr(widget.rates!.containerPaise),
                       primary: false,
                       onTap: () => widget.onOrder(refill: 0, container: 1),
@@ -248,11 +248,11 @@ class _JarColumnCardState extends State<_JarColumnCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Clean sky-tinted jar image frame with subtle press ripple
+                // Clean centered sky-tinted jar image frame with subtle press ripple
                 AnimatedContainer(
                   duration: duration,
                   curve: curve,
-                  height: 104,
+                  height: 124,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
@@ -264,18 +264,23 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                     ),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  padding: const EdgeInsets.all(10),
-                  child: AnimatedScale(
-                    scale: _pressed && !reduceMotion ? 1.05 : 1.0,
-                    duration: duration,
-                    curve: curve,
-                    child: Image.asset(
-                      'assets/20l.jpg',
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const Icon(
-                        Icons.water_drop_rounded,
-                        color: ShodashaTheme.blue,
-                        size: 38,
+                  padding: const EdgeInsets.all(12),
+                  child: Center(
+                    child: AnimatedScale(
+                      scale: _pressed && !reduceMotion ? 1.06 : 1.0,
+                      duration: duration,
+                      curve: curve,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.asset(
+                          'assets/20l.jpg',
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.water_drop_rounded,
+                            color: ShodashaTheme.blue,
+                            size: 40,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -286,23 +291,23 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 16,
+                    fontSize: 16.5,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
                     color: ShodashaTheme.ink,
                     height: 1.2,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   widget.subtitle,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
                     color: ShodashaTheme.muted,
-                    height: 1.3,
+                    height: 1.32,
                   ),
                 ),
                 const Spacer(),
@@ -316,7 +321,7 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                         child: Text(
                           widget.price,
                           style: const TextStyle(
-                            fontSize: 19,
+                            fontSize: 19.5,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.4,
                             color: ShodashaTheme.ink,
@@ -326,30 +331,42 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    AnimatedContainer(
+                    AnimatedScale(
+                      scale: _pressed && !reduceMotion ? 0.94 : 1.0,
                       duration: duration,
                       curve: curve,
-                      height: 34,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: widget.primary || _pressed
-                            ? ShodashaTheme.blue
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: ShodashaTheme.blue,
-                          width: 1.3,
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: curve,
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: _pressed
+                                ? const [Color(0xFF0369A1), Color(0xFF075985)]
+                                : const [Color(0xFF0EA5E9), Color(0xFF0284C7)],
+                          ),
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: ShodashaTheme.blue.withValues(
+                                alpha: _pressed ? 0.14 : 0.28,
+                              ),
+                              blurRadius: _pressed ? 4 : 10,
+                              offset: Offset(0, _pressed ? 1 : 3),
+                            ),
+                          ],
                         ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        'Order',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: widget.primary || _pressed
-                              ? Colors.white
-                              : ShodashaTheme.blue,
+                        alignment: Alignment.center,
+                        child: const Text(
+                          'Order',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),

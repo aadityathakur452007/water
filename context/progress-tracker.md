@@ -4,6 +4,23 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UI ELEVATION STEP 8 — DAILY JAR LIMIT, EXTRA-JAR VENDOR APPROVAL, CENTERED JAR BENTO & 6 `flutter-improve-design` FIXES (2026-12-03, ADR-250):** on `feat/ui-elevation`
+- **1. Backend Per-User/Per-Address Daily Jar Limit & Extra-Jar Request Flow (`036_daily_jar_limits_and_requests.sql`, `jar_limit_repo.py`, `order_service.py`, `orders.py`, `vendor.py`, `admin/users.py`):**
+  - Added `daily_jar_limit` (`DEFAULT 10`, configurable `1..100` by Vendor via `PATCH /vendor/customers/{customer_id}/daily-limit` or Admin via `PATCH /admin/users/{user_id}/daily-limit`) and `extra_jar_requests` table (`pending` / `approved` / `rejected`).
+  - `GET /orders/daily-allowance` computes `used_today` (`subscription + non-cancelled/rejected orders`) and `remaining` with lightweight indexed D1 queries; `POST /orders/extra-requests` lets customers request extra jars instead of hard-blocking; `GET /vendor/extra-requests` & `POST /vendor/extra-requests/{id}/decide` let vendors approve/decline (auto-bumping today's limit on approval).
+- **2. Vendor App Wiring (`apps/vendor_app`):**
+  - Wired `vendorExtraRequests`, `decideExtraRequest`, and `updateCustomerDailyLimit` in `ApiClient`, `RouteController`/`RouteScreen` (pending Extra-Jar Requests card with Approve/Decline), and `CustomersController`/`CustomersScreen` (editable daily jar limit in `_CustomerDetailSheet`).
+- **3. Donor App Home & `flutter-improve-design` Upgrades (`apps/user_app_donor`):**
+  - Centered `assets/20l.jpg` cleanly in taller `124dp` sky-tinted frames in `FeaturedProductsShowcase`, made **both** `Order` buttons consistently filled (`#0EA5E9` → `#0284C7` gradient, white text), added compact `_DailyAllowanceStrip` + `_ExtraJarRequestSheet` (with `Call vendor` + `Send request`), and upgraded `_SubscriptionLink` into `_SubscriptionCtaButton` (`Set up daily water delivery` gradient button with press physics).
+  - Applied all 6 `flutter-improve-design` fixes: dynamic `MediaQuery.viewPaddingOf(context).bottom` across all 5 tabs, `textSelectionTheme` in `core/theme.dart`, `precacheImage` for bundled assets in `main.dart`, `ScrollViewKeyboardDismissBehavior.onDrag` on scrollable forms, active-tab re-tap scroll-to-top in `DonorShell`, and app version (`Shodasha · Version 1.0.0 (1)`) in `DonorProfileScreen`.
+
+**UI ELEVATION STEP 7 (PART 1) — BLUE-GRADIENT OTP CARD, ARRIVAL CLARITY, DEEPER GRADIENT & `shadcn_ui` INCOMING-ORDER TOAST (2026-12-03, ADR-249):** on `feat/ui-elevation`
+- **1. `shadcn_ui` Integration & High-End Incoming-Order Toast (`pubspec.yaml`, `incoming_order_toast.dart`):**
+  - Installed `shadcn_ui` (`0.59.0`, compatible with Flutter `3.44.9`) and built `showIncomingOrderToast` using `ShadTheme`, `ShadBadge.secondary`, `ShadButton`, `ShadButton.outline`, double-bezel `#E0F2FE` → `#FFFFFF` gradient, `100ms` tap-scale feedback, swipe/`×` close, and 5s animated countdown progress bar.
+  - Wired `_handleOrderTap()` in `DonorHomeTab` so tapping `Order` while an order is in flight shows `"Order is already incoming — wait for it"` with `Track order` + `Call vendor` instead of opening a duplicate checkout.
+- **2. Blue-Gradient OTP Card & Deeper Home Gradient (`customer_home_screen.dart`):**
+  - Replaced all green (`tealDeep`/`tealTint`) in `_ActiveDeliveryCard` with `ShodashaTheme.blue` (`#0284C7`) and an `#E0F2FE` → `#FFFFFF` gradient, added `_arrivalSummary(order)` (`Waiting for vendor response · Can arrive today if available, else tomorrow` vs `Arriving Today / Tomorrow · Morning 7 AM – 12 PM`), and deepened the Home sky-water gradient (`#93C5FD` → `#BAE6FD` → `#E0F2FE` → `#F8FAFC`).
+
 **UI ELEVATION STEP 6 — WATERPROOF HOME REDESIGN: DEEP SKY GRADIENT, 2-COLUMN JAR BENTO & ASYMMETRIC MOTION (2026-12-03, ADR-248):** on `feat/ui-elevation`
 - **1. Deep Sky-Water Zone (`customer_home_screen.dart`, `top_bar.dart`):**
   - Moved the `#BAE6FD` → `#E0F2FE` → `#F8FAFC` gradient into `DonorHomeTab`'s root `DecoratedBox` (`stops: [0.0, 0.28, 0.52]`) so `DonorTopBar`, Today's OTP / Active Delivery slot, and the `"Pure water, delivered."` hero share one seamless sky-water upper zone.

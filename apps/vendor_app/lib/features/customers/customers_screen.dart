@@ -346,7 +346,9 @@ class _CustomerDetailSheet extends StatefulWidget {
 class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   late final TextEditingController _refillCtrl;
   late final TextEditingController _containerCtrl;
+  late final TextEditingController _limitCtrl;
   bool _saving = false;
+  bool _savingLimit = false;
   String? _error;
 
   @override
@@ -354,12 +356,14 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     super.initState();
     _refillCtrl = TextEditingController(text: '${widget.customer.refillPaise ~/ 100}');
     _containerCtrl = TextEditingController(text: '${widget.customer.containerPaise ~/ 100}');
+    _limitCtrl = TextEditingController(text: '${widget.customer.dailyLimit}');
   }
 
   @override
   void dispose() {
     _refillCtrl.dispose();
     _containerCtrl.dispose();
+    _limitCtrl.dispose();
     super.dispose();
   }
 
@@ -396,6 +400,45 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       setState(() {
         _saving = false;
         _error = 'Could not update rate';
+      });
+    }
+  }
+
+  Future<void> _saveLimit() async {
+    final limit = int.tryParse(_limitCtrl.text.trim());
+    if (limit == null || limit < 1 || limit > 100) {
+      setState(() => _error = 'Daily limit must be between 1 and 100 jars');
+      return;
+    }
+    setState(() {
+      _savingLimit = true;
+      _error = null;
+    });
+    try {
+      await widget.controller.updateDailyLimit(
+        customerId: widget.customer.id,
+        dailyLimit: limit,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Daily jar limit set to $limit for ${widget.customer.name}',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _savingLimit = false;
+        _error = e.message.isNotEmpty ? e.message : 'Could not update limit';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _savingLimit = false;
+        _error = 'Could not update limit';
       });
     }
   }
@@ -479,6 +522,41 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 kind: AppButtonKind.primary,
                 busy: _saving,
                 onPressed: _saving ? null : _saveRate,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'Daily jar limit (1 – 100)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ShodashaTheme.ink),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _limitCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Max jars / day',
+                        suffixText: 'jars',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  SizedBox(
+                    width: 120,
+                    child: ElevatedButton(
+                      onPressed: _savingLimit ? null : _saveLimit,
+                      child: _savingLimit
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Save limit'),
+                    ),
+                  ),
+                ],
               ),
               if (c.stops.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
