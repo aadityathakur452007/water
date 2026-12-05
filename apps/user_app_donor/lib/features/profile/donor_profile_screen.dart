@@ -302,18 +302,6 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                   onTap: _openAddresses,
                 ),
                 _menuTile(
-                  icon: Icons.account_balance_wallet_outlined,
-                  title: 'Shodasha wallet',
-                  subtitle: 'Deposits, dues and receipts',
-                  onTap: widget.onOpenWallet,
-                ),
-                _menuTile(
-                  icon: Icons.autorenew,
-                  title: 'My subscriptions',
-                  subtitle: 'Plans, skips and dues',
-                  onTap: widget.onOpenSubscriptions,
-                ),
-                _menuTile(
                   icon: Icons.notifications_outlined,
                   title: 'Notifications',
                   subtitle: 'Order and subscription updates',
@@ -321,7 +309,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 const Text(
-                  'Support',
+                  'Help & legal',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -341,16 +329,6 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                   subtitle: 'RO + UV + Ozone · 20L sealed jars',
                   onTap: () => _showQuality(),
                 ),
-                const SizedBox(height: AppSpacing.xl),
-                const Text(
-                  'Legal & Privacy',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.muted,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
                 _menuTile(
                   icon: Icons.shield_outlined,
                   title: 'Privacy Policy & Terms',

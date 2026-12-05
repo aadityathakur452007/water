@@ -3,13 +3,13 @@
 // neither. Cached rows stay visible, marked stale, when a refresh fails.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/utils/date_utils.dart';
 import '../../shared/ui/app_banner.dart';
-import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../../shared/ui/liquid_glass_header.dart';
@@ -403,51 +403,72 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   }
 
   Widget _duesCard(int duesPaise) {
-    return AppCard(
-      borderColor: ShodashaTheme.solarBorder,
-      color: ShodashaTheme.solarTint,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                size: 20,
-                color: ShodashaTheme.warning,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  '${formatInr(duesPaise)} in outstanding dues',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.onSolar,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          const Text(
-            'Clear dues to keep cash on delivery available and avoid holds on '
-            'future jars. Dues from monthly plans and deliveries are reviewed '
-            'and cleared in the Plans tab.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.4,
-              color: ShodashaTheme.onSolar,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppButton(
-            label: 'Review dues in Plans',
-            kind: AppButtonKind.money,
-            height: 48,
-            onPressed: widget.onOpenSubscriptions,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFE0F2FE),
+            Color(0xFFFFFFFF),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: const Color(0xFFBAE6FD),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: ShodashaTheme.blue.withValues(alpha: 0.10),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
         ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const LiquidGlassIcon(
+                  icon: Icons.receipt_long_outlined,
+                  size: 38,
+                  iconSize: 19,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    '${formatInr(duesPaise)} in outstanding dues',
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const Text(
+              'Clear dues to keep cash on delivery available and avoid holds on '
+              'future jars. Dues from monthly plans and deliveries are reviewed '
+              'and cleared in the Plans tab.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                color: ShodashaTheme.muted,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _BlueGlassGradientButton(
+              label: 'Review dues in Plans',
+              onTap: widget.onOpenSubscriptions,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -638,5 +659,107 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
     if (m.toLowerCase() == 'upi') return 'UPI';
     if (m.toLowerCase() == 'cod') return 'Cash';
     return m[0].toUpperCase() + m.substring(1);
+  }
+}
+
+class _BlueGlassGradientButton extends StatefulWidget {
+  const _BlueGlassGradientButton({
+    required this.label,
+    required this.onTap,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_BlueGlassGradientButton> createState() =>
+      _BlueGlassGradientButtonState();
+}
+
+class _BlueGlassGradientButtonState extends State<_BlueGlassGradientButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      enabled: true,
+      label: widget.label,
+      child: ExcludeSemantics(
+        child: Listener(
+          onPointerDown: (_) => setState(() => _pressed = true),
+          onPointerUp: (_) => setState(() => _pressed = false),
+          onPointerCancel: (_) => setState(() => _pressed = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.lightImpact();
+              widget.onTap();
+            },
+            child: AnimatedScale(
+              scale: _pressed && !reduceMotion ? 0.97 : 1.0,
+              duration: Duration(milliseconds: _pressed ? 100 : 180),
+              curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: ShodashaTheme.minTarget,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF0EA5E9),
+                        ShodashaTheme.blue,
+                      ],
+                    ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      width: 1.0,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: ShodashaTheme.blue.withValues(alpha: 0.24),
+                        blurRadius: 14,
+                        offset: const Offset(0, 5),
+                      ),
+                    ],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          widget.label,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                            letterSpacing: 0.1,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 17,
+                          color: Colors.white,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

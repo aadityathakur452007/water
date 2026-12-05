@@ -23,6 +23,7 @@ import '../../core/theme.dart';
 import '../../shared/audio/confirm_sound.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_sheet.dart';
+import '../../shared/ui/app_toast.dart';
 import '../../shared/ui/liquid_glass_header.dart';
 import 'plan_builder_sheet.dart';
 import 'subscription_controller.dart';
@@ -73,15 +74,22 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   String _copy(String keyOrText) => subStrings[keyOrText] ?? keyOrText;
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(
+  void _showMessage(
+    String message, {
+    bool isSuccess = false,
+    bool isError = false,
+  }) {
+    showAppToast(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+      message,
+      isSuccess: isSuccess,
+      isError: isError,
+    );
   }
 
   Future<void> _openBuilder() async {
     if (!widget.api.hasToken) {
-      _showMessage(subStrings['signedOutPlan']!);
+      _showMessage(subStrings['signedOutPlan']!, isError: true);
       return;
     }
     final res = await showPlanBuilderSheet(
@@ -102,6 +110,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           ? subStrings['planStarted']!
           : '${subStrings['planStarted']} First delivery estimate '
                 '${rupeesLabel(total)} — billed as usual.',
+      isSuccess: true,
     );
   }
 
@@ -523,11 +532,23 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  OutlinedButton.icon(
-                    onPressed: c.busy ? null : _openBuilder,
-                    icon: const Icon(Icons.add),
-                    label: Text(subStrings['buildPlan']!),
-                  ),
+                  if (!c.items.any((s) => !s.canceled))
+                    OutlinedButton.icon(
+                      onPressed: c.busy ? null : _openBuilder,
+                      icon: const Icon(Icons.add),
+                      label: Text(subStrings['buildPlan']!),
+                    )
+                  else
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        'You can have 1 active plan at a time. Cancel your current plan to start a new one.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
+                    ),
                 ],
               ],
               ),

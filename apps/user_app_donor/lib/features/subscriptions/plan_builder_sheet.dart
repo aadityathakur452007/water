@@ -1,35 +1,27 @@
-// S6 — Plan builder: server estimate → create (one idempotent submit).
+// S6 — Plan builder: 2-step server estimate -> create (one idempotent submit).
 //
-// Ported from the legacy monthly calculator + activation (031: "Ye
-// Subscription Shuru Karein") without its client money math: the amount shown
-// is `POST /subscriptions/estimate` (water + once-only deposit). The legacy
-// upfront ₹30/jar + ₹150 deposit labels are deliberately not ported — money
-// may only come from a server response (spec §2 money door).
-//
-// Create payload mirrors the legacy checkout: `sku_mix` is the dominant SKU
-// (the calculator builds refill plans), `window` stays empty because the
-// server scheduler owns the delivery window (`SUB_WINDOW_START`) — inventing a
-// client slot would be a fake promise. Billing mode and payment method are
-// explicit: monthly modes require UPI (server-enforced), and prepaid plans are
-// created `pending_payment` until a real top-up intent is confirmed.
-//
-// States.md: addresses/estimate loading (skeleton/bar) → error + retry; submit
-// pending → server error copy or success pop; no amount is ever computed here.
+// Daily monthly-postpaid COD delivery only (no alternate-day rhythm).
+// Uses shadcn_ui alerts/badges, Double-Bezel card hierarchy, and gated
+// ease-out motion (AnimatedSwitcher + AnimatedSize).
 
 import 'dart:async' show unawaited;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
+import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_icon_button.dart';
 import 'subscription_controller.dart';
 
-/// Opens the plan builder; resolves with the server create response (or null).
+const Curve _kEaseOut = Cubic(0.23, 1.0, 0.32, 1.0);
+
+/// Opens the 2-step plan builder; resolves with the server create response (or null).
 Future<Map<String, dynamic>?> showPlanBuilderSheet(
   BuildContext context, {
   required ApiClient api,
@@ -71,20 +63,18 @@ class PlanBuilderSheet extends StatefulWidget {
 }
 
 class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
-  static const int _maxQty = 10; // household cap for one delivery
-
-  int _qty = 1;
-  String _skuMix = 'refill';
-  String _schedule = 'daily';
+  static const int _maxQty = 10;
+  static const String _schedule = 'daily';
   static const String _billing = 'monthly_postpaid';
   static const String _payment = 'cod';
-  bool _agreedToDamage = false;
-  bool _alreadyAcceptedDamage = false;
   static const _damagePrefKey = 'shodasha.damage_agreement_v1';
 
-  /// Regenerated whenever the payload changes so a retry of the same payload
-  /// replays, and a changed payload never hits PAYLOAD_MISMATCH (legacy
-  /// checkout key discipline).
+  int _step = 0; // 0 = Jars & quantity, 1 = Address & confirm
+  int _qty = 1;
+  String _skuMix = 'refill';
+  bool _agreedToDamage = false;
+  bool _alreadyAcceptedDamage = false;
+
   String _idemKey = const Uuid().v4();
 
   List<({String id, String label, String pincode})> _addresses = const [];
@@ -99,6 +89,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
 
   bool _submitting = false;
   String? _error;
+  Map<String, dynamic>? _createdResult;
 
   bool get _signedOut => !widget.api.hasToken;
 
@@ -217,7 +208,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   void _setQty(int delta) {
     final next = _qty + delta;
     if (next < 1 || next > _maxQty) return;
-    HapticFeedback.lightImpact();
+    HapticFeedback.selectionClick();
     setState(() {
       _qty = next;
       _idemKey = const Uuid().v4();
@@ -225,17 +216,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     _refreshEstimate();
   }
 
-  void _setSchedule(String value) {
-    if (value == _schedule) return;
-    setState(() {
-      _schedule = value;
-      _idemKey = const Uuid().v4();
-    });
-    _refreshEstimate();
-  }
-
   void _setSkuMix(String value) {
     if (value == _skuMix) return;
+    HapticFeedback.selectionClick();
     setState(() {
       _skuMix = value;
       _idemKey = const Uuid().v4();
@@ -251,6 +234,15 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     });
   }
 
+  void _goToStep(int next) {
+    if (_submitting || _createdResult != null) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _step = next;
+      _error = null;
+    });
+  }
+
   Future<void> _submit() async {
     final addressId = _addressId;
     if (addressId == null || _submitting || _estimate == null) return;
@@ -263,7 +255,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         addressId: addressId,
         qty: _qty,
         skuMix: _skuMix,
-        window: '', // scheduler-owned window (see file header)
+        window: '',
         scheduleType: _schedule,
         recurrence: '',
         billingMode: _billing,
@@ -276,7 +268,11 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             .then((prefs) => prefs.setBool(_damagePrefKey, true))
             .catchError((_) => false),
       );
-      Navigator.of(context).pop(res);
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _submitting = false;
+        _createdResult = res;
+      });
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -307,134 +303,124 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
     final canSubmit =
         !_signedOut &&
         _addressId != null &&
         !_submitting &&
+        _createdResult == null &&
         _estimate != null &&
         !_estimateLoading &&
         _estimateError == null &&
         _qty > 0 &&
-        _schedule.isNotEmpty &&
         _agreedToDamage;
-    return PopScope(
-      canPop: !_submitting,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.92,
-          ),
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: ShodashaTheme.border,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        subStrings['planEyebrow']!,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.4,
-                          color: ShodashaTheme.muted,
-                        ),
+
+    return ShadTheme(
+      data: ShadThemeData(
+        colorScheme: const ShadBlueColorScheme.light(),
+        brightness: Brightness.light,
+      ),
+      child: PopScope(
+        canPop: !_submitting,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.90,
+            ),
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                bottomPad > 20 ? bottomPad : 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: ShodashaTheme.border,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
-                    AppIconButton(
-                      icon: Icons.close,
-                      tooltip: subStrings['close']!,
-                      color: ShodashaTheme.ink,
-                      onPressed: _submitting
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-                Text(
-                  subStrings['planTitle']!,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
-                    color: ShodashaTheme.ink,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                if (_signedOut)
-                  _SignedOutNote(
-                    onSignIn: widget.onSignIn == null ? null : _signIn,
-                  )
-                else ...[
-                  _qtyCard(),
                   const SizedBox(height: 12),
-                  _skuChips(),
-                  const SizedBox(height: 16),
-                  _eyebrow(subStrings['rhythm']!),
-                  const SizedBox(height: 8),
-                  _scheduleChips(),
-                  const SizedBox(height: 16),
-                  _eyebrow(subStrings['billing']!),
-                  const SizedBox(height: 8),
-                  _billingChips(),
-                  const SizedBox(height: 16),
-                  _eyebrow(subStrings['payment']!),
-                  const SizedBox(height: 8),
-                  _paymentChips(),
-                  const SizedBox(height: 16),
-                  _eyebrow(subStrings['address']!),
-                  const SizedBox(height: 8),
-                  _addressSection(),
-                  const SizedBox(height: 16),
-                  _estimateCard(),
-                  if (_error != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _error!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.danger,
-                      ),
-                    ),
-                  ],
+                  _headerRow(reduceMotion),
                   const SizedBox(height: 12),
-                  _damageAgreementCard(),
-                  const SizedBox(height: 16),
-                  AppButton(
-                    label: subStrings['startPlan']!,
-                    busy: _submitting,
-                    onPressed: canSubmit ? _submit : null,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
                   Text(
-                    _paymentSummary,
-                    textAlign: TextAlign.center,
+                    _createdResult != null
+                        ? 'Plan activated'
+                        : _step == 0
+                        ? subStrings['planTitle']!
+                        : 'Confirm your plan',
                     style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.35,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _createdResult != null
+                        ? 'Your daily water delivery starts from tomorrow morning.'
+                        : _step == 0
+                        ? 'Choose your 20L jar type and daily quantity.'
+                        : 'Check your delivery address and monthly estimate.',
+                    style: const TextStyle(
+                      fontSize: 13,
                       color: ShodashaTheme.muted,
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  if (_signedOut)
+                    _SignedOutNote(
+                      onSignIn: widget.onSignIn == null ? null : _signIn,
+                    )
+                  else
+                    AnimatedSize(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: _kEaseOut,
+                      alignment: Alignment.topCenter,
+                      child: AnimatedSwitcher(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        switchInCurve: _kEaseOut,
+                        switchOutCurve: _kEaseOut,
+                        transitionBuilder: (child, anim) {
+                          if (reduceMotion) return child;
+                          final slide = Tween<Offset>(
+                            begin: Offset(_step == 1 ? 0.05 : -0.05, 0),
+                            end: Offset.zero,
+                          ).animate(anim);
+                          return FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: slide,
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: _createdResult != null
+                            ? _successStep()
+                            : _step == 0
+                            ? _stepOne(reduceMotion)
+                            : _stepTwo(canSubmit, reduceMotion),
+                      ),
+                    ),
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -442,175 +428,349 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     );
   }
 
-  Widget _eyebrow(String text) => Text(
-    text.toUpperCase(),
-    style: const TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 0.4,
-      color: ShodashaTheme.muted,
-    ),
-  );
-
-  Widget _qtyCard() => Container(
-    padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-    decoration: BoxDecoration(
-      color: ShodashaTheme.surface,
-      border: Border.all(color: ShodashaTheme.border),
-      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-    ),
-    child: Row(
+  Widget _headerRow(bool reduceMotion) {
+    if (_createdResult != null) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          AppIconButton(
+            icon: Icons.close_rounded,
+            tooltip: subStrings['close']!,
+            color: ShodashaTheme.ink,
+            onPressed: () => Navigator.of(context).pop(_createdResult),
+          ),
+        ],
+      );
+    }
+    final stepNum = _step + 1;
+    return Row(
       children: [
+        if (_step == 1) ...[
+          AppIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Back',
+            color: ShodashaTheme.ink,
+            onPressed: _submitting ? null : () => _goToStep(0),
+          ),
+          const SizedBox(width: 8),
+        ],
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Text(
-                subStrings['jarsPerDelivery']!,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+              ShadBadge.secondary(
+                child: Text(
+                  'Step $stepNum of 2',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                subStrings['jarSku']!,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: ShodashaTheme.muted,
+              const SizedBox(width: 8),
+              Expanded(child: _progressTrack(stepNum, reduceMotion)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        AppIconButton(
+          icon: Icons.close_rounded,
+          tooltip: subStrings['close']!,
+          color: ShodashaTheme.ink,
+          onPressed: _submitting
+              ? null
+              : () => Navigator.of(context).pop(_createdResult),
+        ),
+      ],
+    );
+  }
+
+  Widget _progressTrack(int stepNum, bool reduceMotion) => Row(
+    children: [
+      Expanded(
+        child: AnimatedContainer(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: _kEaseOut,
+          height: 4,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(2),
+            color: ShodashaTheme.blue,
+          ),
+        ),
+      ),
+      const SizedBox(width: 6),
+      Expanded(
+        child: AnimatedContainer(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: _kEaseOut,
+          height: 4,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(2),
+            color: stepNum >= 2 ? ShodashaTheme.blue : const Color(0xFFE2E8F0),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _stepOne(bool reduceMotion) {
+    final unitPaise = _skuMix == 'container' ? 3000 : 2800;
+    final monthlyApprox = _estimate?.monthlyEstimatePaise ?? (_qty * unitPaise * 30);
+
+    return KeyedSubtree(
+      key: const ValueKey('plan-step-1'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionLabel('Choose jar type'),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _SkuOptionCard(
+                  title: '20L Refill',
+                  price: '₹28 / jar',
+                  selected: _skuMix == 'refill',
+                  reduceMotion: reduceMotion,
+                  onTap: _submitting ? null : () => _setSkuMix('refill'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SkuOptionCard(
+                  title: '20L + New Jar',
+                  price: '₹30 / jar',
+                  selected: _skuMix == 'container',
+                  reduceMotion: reduceMotion,
+                  onTap: _submitting ? null : () => _setSkuMix('container'),
                 ),
               ),
             ],
           ),
-        ),
-        IconButton(
-          constraints: const BoxConstraints(
-            minWidth: ShodashaTheme.minTarget,
-            minHeight: ShodashaTheme.minTarget,
-          ),
-          tooltip: subStrings['removeJar'],
-          onPressed: !_submitting && _qty > 1 ? () => _setQty(-1) : null,
-          icon: const Icon(
-            Icons.remove_circle_outline,
-            color: ShodashaTheme.blue,
-          ),
-        ),
-        Text(
-          '$_qty',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w900,
-            color: ShodashaTheme.ink,
-          ),
-        ),
-        IconButton(
-          constraints: const BoxConstraints(
-            minWidth: ShodashaTheme.minTarget,
-            minHeight: ShodashaTheme.minTarget,
-          ),
-          tooltip: subStrings['addJar'],
-          onPressed: !_submitting && _qty < _maxQty ? () => _setQty(1) : null,
-          icon: const Icon(Icons.add_circle_outline, color: ShodashaTheme.blue),
-        ),
-      ],
-    ),
-  );
-
-  Widget _skuChips() => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      _choiceChip(
-        '20L Refill · ₹28',
-        _skuMix == 'refill',
-        _submitting ? null : () => _setSkuMix('refill'),
-      ),
-      _choiceChip(
-        '20L Jar + Container · ₹30',
-        _skuMix == 'container',
-        _submitting ? null : () => _setSkuMix('container'),
-      ),
-    ],
-  );
-
-  Widget _scheduleChips() => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final entry in const [
-        ('daily', 'daily'),
-        ('alternate', 'alternate'),
-      ])
-        _choiceChip(
-          subStrings[entry.$2]!,
-          _schedule == entry.$1,
-          _submitting ? null : () => _setSchedule(entry.$1),
-        ),
-    ],
-  );
-
-  Widget _billingChips() => Container(
-    width: double.infinity,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-    decoration: BoxDecoration(
-      color: Color(0xFFEFF6FF),
-      borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-      border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.3)),
-    ),
-    child: Row(
-      children: [
-        const Icon(Icons.receipt_long_outlined, size: 18, color: ShodashaTheme.blue),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: ShodashaTheme.blue,
+          const SizedBox(height: 16),
+          _sectionLabel('Jars per delivery'),
+          const SizedBox(height: 8),
+          _DoubleBezelCard(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Daily quantity',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        _skuMix == 'container'
+                            ? '20L water + food-grade container'
+                            : '20L RO + UV refill jar',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: subStrings['removeJar'],
+                  onPressed: !_submitting && _qty > 1 ? () => _setQty(-1) : null,
+                  icon: Icon(
+                    Icons.remove_circle_outline_rounded,
+                    color: _qty > 1 ? ShodashaTheme.blue : ShodashaTheme.border,
+                  ),
+                ),
+                SizedBox(
+                  width: 34,
+                  child: AnimatedSwitcher(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 140),
+                    switchInCurve: _kEaseOut,
+                    switchOutCurve: _kEaseOut,
+                    transitionBuilder: (child, anim) {
+                      if (reduceMotion) return child;
+                      return FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.22),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: Text(
+                      '$_qty',
+                      key: ValueKey(_qty),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: ShodashaTheme.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: subStrings['addJar'],
+                  onPressed:
+                      !_submitting && _qty < _maxQty ? () => _setQty(1) : null,
+                  icon: Icon(
+                    Icons.add_circle_outline_rounded,
+                    color: _qty < _maxQty
+                        ? ShodashaTheme.blue
+                        : ShodashaTheme.border,
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 14),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFBAE6FD)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '~${formatInr(monthlyApprox)} / month · Daily',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.ink,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                ShadBadge.secondary(
+                  child: Text(
+                    '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: ShodashaTheme.blue,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _IslandGradientButton(
+            label: 'Continue',
+            icon: Icons.arrow_forward_rounded,
+            reduceMotion: reduceMotion,
+            onTap: () => _goToStep(1),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepTwo(bool canSubmit, bool reduceMotion) {
+    return KeyedSubtree(
+      key: const ValueKey('plan-step-2'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionLabel('Delivery address'),
+          const SizedBox(height: 8),
+          _addressSection(),
+          const SizedBox(height: 16),
+          _estimateCard(),
+          AnimatedSize(
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: _kEaseOut,
+            child: _error == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _SemanticAlertCard.error(message: _error!),
+                  ),
+          ),
+          if (!_alreadyAcceptedDamage) ...[
+            const SizedBox(height: 12),
+            _damageAgreementCard(),
+          ],
+          const SizedBox(height: 18),
+          _IslandGradientButton(
+            label: subStrings['startPlan']!,
+            icon: Icons.check_rounded,
+            busy: _submitting,
+            enabled: canSubmit,
+            reduceMotion: reduceMotion,
+            onTap: canSubmit ? _submit : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _successStep() {
+    return KeyedSubtree(
+      key: const ValueKey('plan-step-success'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SemanticAlertCard.success(
+            title: 'Monthly delivery plan created',
+            message:
+                '$_qty × ${_skuMix == 'container' ? '20L + New Jar' : '20L Refill'} daily. '
+                'No payment is needed now — dues are collected via cash at month end.',
+          ),
+          const SizedBox(height: 18),
+          AppButton(
+            label: 'Done',
+            skyBlue: true,
+            onPressed: () => Navigator.of(context).pop(_createdResult),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String text) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      color: ShodashaTheme.muted,
     ),
   );
-
-  Widget _paymentChips() => Text(
-    'Monthly dues collected via cash at your doorstep at month end.',
-    style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
-  );
-
-  Widget _choiceChip(String label, bool selected, VoidCallback? onSelected) =>
-      ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: ShodashaTheme.minTarget),
-        child: ChoiceChip(
-          materialTapTargetSize: MaterialTapTargetSize.padded,
-          label: Text(label),
-          selected: selected,
-          selectedColor: Color(0xFFEFF6FF),
-          checkmarkColor: ShodashaTheme.blue,
-          labelStyle: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: onSelected == null
-                ? ShodashaTheme.muted
-                : selected
-                ? ShodashaTheme.blue
-                : ShodashaTheme.ink,
-          ),
-          onSelected: onSelected == null ? null : (_) => onSelected(),
-        ),
-      );
-
-  String get _paymentSummary => subStrings['billPostpaidNote']!;
 
   Widget _addressSection() {
     if (_loadingAddresses) {
       return Container(
         height: ShodashaTheme.minTarget,
         decoration: BoxDecoration(
-          color: Color(0xFFEFF6FF),
+          color: const Color(0xFFEFF6FF),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
         ),
       );
@@ -639,49 +799,102 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       );
     }
     if (_addresses.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.all(12),
+      return DecoratedBox(
         decoration: BoxDecoration(
-          color: ShodashaTheme.solarTint,
-          border: Border.all(color: ShodashaTheme.solarBorder),
-          borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(
-              Icons.info_outline,
-              size: 16,
-              color: ShodashaTheme.solarDark,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    subStrings['noAddress']!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.onSolar,
-                    ),
-                  ),
-                  if (widget.onAddAddress != null)
-                    TextButton(
-                      onPressed: _addAddress,
-                      style: TextButton.styleFrom(
-                        foregroundColor: ShodashaTheme.blue,
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(0, 44),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                      ),
-                      child: const Text('Add address'),
-                    ),
-                ],
-              ),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+          ),
+          border: Border.all(color: const Color(0xFFBAE6FD), width: 1.2),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: ShodashaTheme.blue.withValues(alpha: 0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
           ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                ),
+                child: const Icon(
+                  Icons.location_on_outlined,
+                  size: 18,
+                  color: ShodashaTheme.blue,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'No saved address',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.onAddAddress != null
+                          ? 'Add a delivery address to continue.'
+                          : subStrings['noAddress']!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.onAddAddress != null) ...[
+                const SizedBox(width: 10),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _addAddress,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
+                      ),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Add',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       );
     }
@@ -689,7 +902,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       initialValue: _addressId,
       isExpanded: true,
       decoration: const InputDecoration(
-        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       ),
       items: [
         for (final a in _addresses)
@@ -709,13 +922,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     );
   }
 
-  Widget _estimateCard() => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Color(0xFFEFF6FF),
-      border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.25)),
-      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-    ),
+  Widget _estimateCard() => _DoubleBezelCard(
+    outerTint: const Color(0xFFE0F2FE),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -726,90 +934,68 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               size: 18,
               color: ShodashaTheme.blue,
             ),
-            const SizedBox(width: 6),
-            Expanded(
+            const SizedBox(width: 8),
+            const Expanded(
               child: Text(
-                _billing == 'monthly_prepaid'
-                    ? subStrings['estimatePrepaidTitle']!
-                    : subStrings['estimateTitle']!,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
+                'Monthly estimate',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                   color: ShodashaTheme.ink,
                 ),
+              ),
+            ),
+            Text(
+              '$_qty × ${_skuMix == 'container' ? 'New Jar' : 'Refill'} · Daily',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: ShodashaTheme.blue,
               ),
             ),
           ],
         ),
         if (_estimateLoading)
           const Padding(
-            padding: EdgeInsets.only(top: 8),
+            padding: EdgeInsets.only(top: 10),
             child: LinearProgressIndicator(
               minHeight: 2,
               color: ShodashaTheme.blue,
-              backgroundColor: ShodashaTheme.surface,
+              backgroundColor: Color(0xFFEFF6FF),
             ),
           )
         else if (_estimateError != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            _estimateError!,
-            style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
-          ),
+          const SizedBox(height: 8),
+          _SemanticAlertCard.error(message: _estimateError!),
           TextButton(
             onPressed: _refreshEstimate,
             style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: Text(subStrings['retry']!),
           ),
         ] else if (_estimate != null) ...[
-          const SizedBox(height: 8),
-          if (_billing == 'monthly_prepaid') ...[
-            if (_estimate!.monthlyTopupPaise != null)
-              _estimateRow(
-                subStrings['estimateMonthlyTopup']!,
-                _estimate!.monthlyTopupPaise!,
-              ),
-            if ((_estimate!.depositDuePaise ?? 0) > 0)
-              _estimateRow(
-                subStrings['estimateDepositFirst']!,
-                _estimate!.depositDuePaise!,
-              ),
-            if (_estimate!.monthlyTopupPaise != null) ...[
-              const Divider(height: 14),
-              _totalRow(subStrings['dueToday']!, _estimate!.monthlyTopupPaise!),
-            ],
-          ] else ...[
-            if (_estimate!.waterBillPaise != null)
-              _estimateRow(
-                subStrings['estimateWater']!,
-                _estimate!.waterBillPaise!,
-              ),
-            if (_estimate!.depositDuePaise != null)
-              _estimateRow(
-                subStrings['estimateDeposit']!,
-                _estimate!.depositDuePaise!,
-              ),
-            if (_estimate!.monthlyEstimatePaise != null)
-              _estimateRow(
-                'Monthly estimate (${_schedule == 'alternate' ? '15' : '30'} deliveries)',
-                _estimate!.monthlyEstimatePaise!,
-              ),
-            const Divider(height: 14),
-            _totalRow(
-              'Monthly estimate',
-              _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
+          const SizedBox(height: 10),
+          if (_estimate!.waterBillPaise != null)
+            _estimateRow('Water per delivery', _estimate!.waterBillPaise!),
+          if ((_estimate!.depositDuePaise ?? 0) > 0)
+            _estimateRow(
+              subStrings['estimateDeposit']!,
+              _estimate!.depositDuePaise!,
             ),
-          ],
+          const Divider(height: 16),
+          _totalRow(
+            'Estimated monthly bill (30 days)',
+            _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subStrings['billPostpaidNote']!,
+            style: const TextStyle(
+              fontSize: 11.5,
+              height: 1.35,
+              color: ShodashaTheme.muted,
+            ),
+          ),
         ],
-        const SizedBox(height: 6),
-        Text(
-          _billing == 'monthly_prepaid'
-              ? subStrings['billPrepaidNote']!
-              : _billing == 'monthly_postpaid'
-              ? subStrings['billPostpaidNote']!
-              : subStrings['estimateNote']!,
-          style: const TextStyle(fontSize: 10.5, color: ShodashaTheme.muted),
-        ),
       ],
     ),
   );
@@ -817,21 +1003,24 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   Widget _totalRow(String label, int paise) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Text(
-        label,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: ShodashaTheme.ink,
+      Expanded(
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: ShodashaTheme.ink,
+          ),
         ),
       ),
       Text(
-        rupeesLabel(paise),
+        formatInr(paise),
         style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w900,
+          fontSize: 19,
+          fontWeight: FontWeight.w800,
           letterSpacing: -0.3,
           color: ShodashaTheme.ink,
+          fontFeatures: [FontFeature.tabularFigures()],
         ),
       ),
     ],
@@ -845,85 +1034,433 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+            style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
           ),
         ),
         Text(
-          rupeesLabel(paise),
+          formatInr(paise),
           style: const TextStyle(
-            fontSize: 12,
+            fontSize: 12.5,
             fontWeight: FontWeight.w700,
             color: ShodashaTheme.ink,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
         ),
       ],
     ),
   );
 
-  Widget _damageAgreementCard() {
-    if (_alreadyAcceptedDamage) {
-      return const SizedBox.shrink();
-    }
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _agreedToDamage
-            ? Color(0xFFEFF6FF)
-            : ShodashaTheme.surface,
-        border: Border.all(
-          color: _agreedToDamage
-              ? ShodashaTheme.blue
-              : ShodashaTheme.border,
-          width: _agreedToDamage ? 1.5 : 1.0,
-        ),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+  Widget _damageAgreementCard() => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: _agreedToDamage ? const Color(0xFFEFF6FF) : ShodashaTheme.surface,
+      border: Border.all(
+        color: _agreedToDamage ? ShodashaTheme.blue : ShodashaTheme.border,
+        width: _agreedToDamage ? 1.5 : 1.0,
       ),
-      child: InkWell(
-        onTap: _submitting
-            ? null
-            : () => setState(() => _agreedToDamage = !_agreedToDamage),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+    ),
+    child: InkWell(
+      onTap: _submitting
+          ? null
+          : () => setState(() => _agreedToDamage = !_agreedToDamage),
+      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 24,
+            width: 24,
+            child: Checkbox(
+              value: _agreedToDamage,
+              activeColor: ShodashaTheme.blue,
+              onChanged: _submitting
+                  ? null
+                  : (val) => setState(() => _agreedToDamage = val ?? false),
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'I agree to pay ₹650 if the jar is damaged or lost.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
+                    height: 1.3,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  '20L water jars are reusable assets delivered without advance deposit. You agree to return jars in good condition.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: ShodashaTheme.muted,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _DoubleBezelCard extends StatelessWidget {
+  const _DoubleBezelCard({
+    required this.child,
+    this.outerTint = const Color(0xFFF1F5F9),
+  });
+
+  final Widget child;
+  final Color outerTint;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        color: outerTint.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.9),
+          width: 1,
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: [
+            BoxShadow(
+              color: ShodashaTheme.blue.withValues(alpha: 0.06),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _SkuOptionCard extends StatelessWidget {
+  const _SkuOptionCard({
+    required this.title,
+    required this.price,
+    required this.selected,
+    required this.reduceMotion,
+    required this.onTap,
+  });
+
+  final String title;
+  final String price;
+  final bool selected;
+  final bool reduceMotion;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        curve: _kEaseOut,
+        constraints: const BoxConstraints(minHeight: 72),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFEFF6FF) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? ShodashaTheme.blue : ShodashaTheme.border,
+            width: selected ? 1.5 : 1.0,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? ShodashaTheme.blue : ShodashaTheme.ink,
+                    ),
+                  ),
+                ),
+                if (selected)
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    size: 16,
+                    color: ShodashaTheme.blue,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              price,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: ShodashaTheme.muted,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SemanticAlertCard extends StatelessWidget {
+  const _SemanticAlertCard._({
+    required this.isError,
+    required this.message,
+    this.title,
+  });
+
+  factory _SemanticAlertCard.error({required String message}) =>
+      _SemanticAlertCard._(isError: true, message: message);
+
+  factory _SemanticAlertCard.success({
+    required String title,
+    required String message,
+  }) => _SemanticAlertCard._(isError: false, title: title, message: message);
+
+  final bool isError;
+  final String? title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final gradientColors = isError
+        ? const [Color(0xFFFEF2F2), Color(0xFFFFFFFF)]
+        : const [Color(0xFFE0F2FE), Color(0xFFFFFFFF)];
+    final borderColor =
+        isError ? const Color(0xFFFECACA) : const Color(0xFFBAE6FD);
+    final iconBg =
+        isError ? const Color(0xFFFEE2E2) : ShodashaTheme.greenTint;
+    final iconColor =
+        isError ? ShodashaTheme.danger : ShodashaTheme.greenDark;
+    final titleColor = isError ? ShodashaTheme.danger : ShodashaTheme.ink;
+    final bodyColor = isError ? ShodashaTheme.danger : ShodashaTheme.muted;
+    final icon = isError
+        ? Icons.error_outline_rounded
+        : Icons.check_circle_rounded;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradientColors,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 1.2),
+        boxShadow: [
+          BoxShadow(
+            color: (isError ? ShodashaTheme.danger : ShodashaTheme.blue)
+                .withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              height: 24,
-              width: 24,
-              child: Checkbox(
-                value: _agreedToDamage,
-                activeColor: ShodashaTheme.blue,
-                onChanged: _submitting
-                    ? null
-                    : (val) => setState(() => _agreedToDamage = val ?? false),
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: iconBg,
+                borderRadius: BorderRadius.circular(10),
               ),
+              child: Icon(icon, size: 18, color: iconColor),
             ),
-            const SizedBox(width: 10),
-            const Expanded(
+            const SizedBox(width: 12),
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (title != null) ...[
+                    Text(
+                      title!,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: titleColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                  ],
                   Text(
-                    'I agree to pay ₹650 if the jar is damaged or lost.',
+                    message,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
-                      height: 1.3,
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    '20L water jars are reusable assets delivered without advance deposit. You agree to return jars in good condition.',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: ShodashaTheme.muted,
-                      height: 1.35,
+                      height: 1.4,
+                      fontWeight:
+                          title == null ? FontWeight.w600 : FontWeight.w400,
+                      color: bodyColor,
                     ),
                   ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IslandGradientButton extends StatefulWidget {
+  const _IslandGradientButton({
+    required this.label,
+    required this.icon,
+    required this.reduceMotion,
+    required this.onTap,
+    this.busy = false,
+    this.enabled = true,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool reduceMotion;
+  final VoidCallback? onTap;
+  final bool busy;
+  final bool enabled;
+
+  @override
+  State<_IslandGradientButton> createState() => _IslandGradientButtonState();
+}
+
+class _IslandGradientButtonState extends State<_IslandGradientButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final interactive = widget.enabled && !widget.busy && widget.onTap != null;
+    return Semantics(
+      button: true,
+      enabled: interactive,
+      label: widget.label,
+      child: ExcludeSemantics(
+        child: Listener(
+          onPointerDown: interactive
+              ? (_) => setState(() => _pressed = true)
+              : null,
+          onPointerUp: interactive
+              ? (_) => setState(() => _pressed = false)
+              : null,
+          onPointerCancel: interactive
+              ? (_) => setState(() => _pressed = false)
+              : null,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: interactive
+                ? () {
+                    HapticFeedback.lightImpact();
+                    widget.onTap!();
+                  }
+                : null,
+            child: AnimatedScale(
+              scale: _pressed && !widget.reduceMotion ? 0.97 : 1.0,
+              duration: Duration(milliseconds: _pressed ? 100 : 180),
+              curve: _kEaseOut,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    gradient: interactive
+                        ? const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
+                          )
+                        : null,
+                    color: interactive ? null : ShodashaTheme.border,
+                    boxShadow: interactive
+                        ? [
+                            BoxShadow(
+                              color: ShodashaTheme.blue.withValues(alpha: 0.24),
+                              blurRadius: 14,
+                              offset: const Offset(0, 5),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 8, 8, 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Center(
+                            child: widget.busy
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    widget.label,
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: interactive
+                                          ? Colors.white
+                                          : ShodashaTheme.muted,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: interactive
+                                ? Colors.white.withValues(alpha: 0.18)
+                                : Colors.white.withValues(alpha: 0.5),
+                          ),
+                          child: Icon(
+                            widget.icon,
+                            size: 18,
+                            color: interactive
+                                ? Colors.white
+                                : ShodashaTheme.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

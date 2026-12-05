@@ -129,6 +129,14 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 out["first_cycle_estimate"] = await self.estimate_first_cycle(
                     user_id, qty, payload.get("sku_mix"), schedule)
                 return out
+        active_row = (await self._conn.execute(
+            "SELECT COUNT(*) AS n FROM subscriptions WHERE user_id=? AND status != 'canceled'",
+            (user_id,),
+        )).fetchone()
+        if active_row is not None and int(active_row["n"] or 0) >= 1:
+            raise SubValidationError(
+                message="You already have an active plan. Cancel it before starting a new one.",
+                details={"active_plans": int(active_row["n"]), "max": 1})
         next_run = _parse_day(payload.get("next_run")) or self._default_next_run()
         await _ensure_billing_mode(self._conn)
         sub = {

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/features/wallet/donor_wallet_screen.dart';
-import 'package:shodasha_donor/shared/ui/app_button.dart';
 
 class _StubWalletApi extends ApiClient {
   _StubWalletApi({
@@ -77,9 +76,8 @@ void main() {
     expect(find.text('Deposit paid'), findsOneWidget);
     expect(find.text('Jars with you'), findsNothing);
 
-    // Outstanding dues card renders unsloped copy and AppButton with Plans context
-    expect(find.text('Review dues in Plans'), findsOneWidget);
-    final buttonFinder = find.widgetWithText(AppButton, 'Review dues in Plans');
+    // Outstanding dues card renders unsloped copy and blue-gradient liquid-glass CTA
+    final buttonFinder = find.text('Review dues in Plans');
     expect(buttonFinder, findsOneWidget);
 
     await tester.tap(buttonFinder);

@@ -57,7 +57,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
-      expect(find.textContaining('collected via cash at your doorstep at month end'), findsWidgets);
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Cash on Delivery at month end'), findsWidgets);
 
       await tester.ensureVisible(find.byType(Checkbox));
       await tester.tap(find.byType(Checkbox));
@@ -65,6 +68,11 @@ void main() {
 
       await tester.ensureVisible(find.text(subStrings['startPlan']!));
       await tester.tap(find.text(subStrings['startPlan']!));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Monthly delivery plan created'), findsOneWidget);
+      expect(find.text('Step 2 of 2'), findsNothing);
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
       expect(api.createCalls, 1);

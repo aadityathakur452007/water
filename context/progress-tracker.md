@@ -4,6 +4,39 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UI ELEVATION STEP 24 — APP-WIDE BLUE-GRADIENT TOASTS, BANNERS & ZERO BLACK/GREEN MESSAGES (2026-12-05, ADR-266):** on `feat/ui-elevation`
+- **1. Shared `showAppToast()` & Theme `snackBarTheme` (`shared/ui/app_toast.dart`, `core/theme.dart`):**
+  - Replaced `ThemeData.snackBarTheme` (`ShodashaTheme.ink` black) with `ShodashaTheme.blue` floating rounded `SnackBar`s so no screen ever shows a black toast.
+  - Added `showAppToast()` (`#0EA5E9` → `ShodashaTheme.blue` liquid-glass gradient with white specular border & icon; crimson gradient on error) and wired it into `subscription_screen.dart` and `address_screen.dart`.
+- **2. Success Banner & Online Strip (`shared/ui/app_banner.dart`, `features/shell/donor_shell.dart`):**
+  - Converted `AppBannerTone.success` (`greenSoft` / `successDark`) and `_RestoredStrip` (`greenTint` / `successDark`) to sky-water blue (`#E0F2FE` / `#EFF6FF` / `ShodashaTheme.blue`).
+
+**UI ELEVATION STEP 23 — MAX 1 PLAN CAP, GREEN SUCCESS TOAST & SIMPLIFIED PROFILE (2026-12-05, ADR-265):** on `feat/ui-elevation`
+- **1. Max 1 Active Plan Per User (`workers/api/src/app/services/subscription_service.py`, `features/subscriptions/subscription_screen.dart`):**
+  - Enforced `status != 'canceled'` count `< 1` in `SubscriptionService.create()` (`422` validation error `"You already have an active plan. Cancel it before starting a new one."`) and hid the `Build a delivery plan` button in `SubscriptionScreen` when a non-canceled plan exists.
+- **2. Green Success SnackBar (`features/subscriptions/subscription_screen.dart`):**
+  - Replaced the black default `SnackBar` on plan creation/success with a floating semantic green toast (`ShodashaTheme.greenDark` + `Icons.check_circle_rounded`) and semantic crimson (`ShodashaTheme.danger` + `Icons.error_outline_rounded`) for errors per `ui-checklist`.
+- **3. Simplified Profile (`features/profile/donor_profile_screen.dart`):**
+  - Per `ui-checklist` & `DESIGN-PSYCHOLOGY.md`, removed tab-duplicate tiles (`Shodasha wallet`, `My subscriptions`), merged `Support` + `Legal & Privacy` into `Help & legal`, and kept the non-editable initials `CircleAvatar`.
+
+- **4. Alert & Empty-Address `unslop` Polish (`features/subscriptions/plan_builder_sheet.dart`):**
+  - Replaced `ShadAlert` double-padded success box and yellow `solarTint` empty-address card with compact `#E0F2FE` → `#FFFFFF` blue-gradient liquid-glass cards (`14×12dp` padding, `32–34dp` icon badge, tight `12dp` icon-to-text gap, `14–14.5sp` titles / `13sp` body, and inline `Add` pill CTA).
+
+**UI ELEVATION STEP 22 — 2-STEP `shadcn_ui` PLAN BUILDER STEPPER (2026-12-05, ADR-264):** on `feat/ui-elevation`
+- **1. 2-Step `PlanBuilderSheet` Redesign (`features/subscriptions/plan_builder_sheet.dart`):**
+  - Applied `unslop`, `high-end-visual-design`, `animate`, and `find-animation-opportunities`: divided the crowded single-scroll form into a 2-step `shadcn_ui` flow (`Step 1 of 2`: jar type + animated daily quantity stepper + live monthly preview; `Step 2 of 2`: delivery address + Double-Bezel monthly estimate card + damage agreement).
+  - Removed `DELIVERY RHYTHM` (`Daily` / `Alternate days`) so plans are daily monthly-postpaid COD only, and eliminated 4× repeated month-end COD paragraphs.
+  - Added `ShadBadge.secondary` step pill, animated 2-segment progress track, `_DoubleBezelCard` nesting, `_IslandGradientButton` (trailing circular icon badge), classic semantic `ShadAlert` error (`#FEF2F2`/`#DC2626`) & success (`#F0FDF4`/`#15803D`) cards (hiding the `Step 2 of 2` badge and progress bar once created), and gated `--ease-out` (`Cubic(0.23, 1.0, 0.32, 1.0)`) `AnimatedSwitcher` + `AnimatedSize` transitions (`MediaQuery.disableAnimationsOf` guarded).
+  - Updated `damage_agreement_test.dart` and `subscription_billing_test.dart`; verified with `flutter analyze` (0 issues), `flutter test` (134/134 passing), and live emulator deploy (`emulator-5554`).
+
+**UI ELEVATION STEP 21 — WALLET DUES LIQUID-GLASS CARD & `agent-desktop` LOCAL/GLOBAL SETUP (2026-12-05, ADR-263):** on `feat/ui-elevation`
+- **1. `agent-desktop` Local & Global Setup (`package.json`, `.agents/skills/`, `C:\Users\Hp\.agents\skills/`):**
+  - Installed `agent-desktop@1.4.0` locally in root `package.json` (`devDependencies`), verified global `agent-desktop` (`status` / `permissions`: `accessibility: granted`), and extracted `agent-desktop` & `agent-desktop-windows` `SKILL.md` into both project-local `.agents/skills/` and global `C:\Users\Hp\.agents\skills/`.
+- **2. Wallet Dues Liquid-Glass Card & Teal/Toast Audit (`features/wallet/donor_wallet_screen.dart`):**
+  - Audited `apps/user_app_donor/lib/` for any remaining `teal*` tokens or hidden teal toasts/messages (0 active `teal*` tokens found; `address_screen.dart` floating toasts already use `ShodashaTheme.blue`).
+  - Converted `_duesCard(int duesPaise)` from amber `solarTint` + green `AppButtonKind.money` (`Review dues in Plans`) to a sky-water `#E0F2FE` → `#FFFFFF` liquid-glass card with `LiquidGlassIcon` and a `_BlueGlassGradientButton` (`#0EA5E9` → `ShodashaTheme.blue`, `48dp` min target, `HitTestBehavior.opaque`, `AnimatedScale` press physics + haptic feedback, guarded by `MediaQuery.disableAnimationsOf`).
+  - Updated `test/donor_wallet_screen_test.dart` and verified with `flutter analyze` (0 issues) and `flutter test` (134/134 passing).
+
 **UI ELEVATION STEP 20 — WELCOME SCREEN HOUSEHOLD PROMISE RHYTHM & CITY-AGNOSTIC BRANDING (2026-12-05, ADR-262):** on `feat/ui-elevation`
 - **1. City-Agnostic Brand & Human-Connected Middle Rhythm (`features/auth/login_screen.dart`):**
   - Removed `"Bhopal"` from the Welcome eyebrow (`Shodasha` only).

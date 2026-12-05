@@ -12,6 +12,22 @@
 
 ## Overview
 
+- UI Elevation Step 24 — App-Wide Blue-Gradient Toasts & Banners (`feat/ui-elevation`, 2026-12-05, ADR-266):
+  1. `shared/ui/app_toast.dart:showAppToast()`: shared floating `#0EA5E9` → `ShodashaTheme.blue` gradient toast (crimson on error), wired into `subscription_screen.dart` and `address_screen.dart`.
+  2. `core/theme.dart` (`snackBarTheme`), `shared/ui/app_banner.dart` (`AppBannerTone.success`), `donor_shell.dart` (`_RestoredStrip`): converted all remaining black/green success banners and default snackbars to sky-water blue.
+
+- UI Elevation Step 23 — Max 1 Plan Cap, Green Success Toast & Simplified Profile (`feat/ui-elevation`, 2026-12-05, ADR-265):
+  1. `workers/api/src/app/services/subscription_service.py:SubscriptionService.create()` + `subscription_screen.dart`: enforces max 1 non-canceled plan per user (`422` backend guard + hides `Build a delivery plan` CTA when an active/paused plan exists).
+  2. `subscription_screen.dart:_showMessage()`: renders floating `ShodashaTheme.greenDark` success and `ShodashaTheme.danger` error toasts with icons.
+  3. `donor_profile_screen.dart`: simplified to `Account` (`Saved addresses`, `Notifications`) + `Help & legal` (`Help & support`, `Water quality`, `Privacy Policy & Terms`) with read-only initials `CircleAvatar`.
+
+- UI Elevation Step 22 — 2-Step `shadcn_ui` Plan Builder Stepper (`feat/ui-elevation`, 2026-12-05, ADR-264):
+  1. `features/subscriptions/plan_builder_sheet.dart`: 2-step `PlanBuilderSheet` (`Step 1`: `_SkuOptionCard` + `_DoubleBezelCard` quantity stepper + `ShadBadge.secondary` + `_IslandGradientButton`; `Step 2`: address picker + `_DoubleBezelCard` monthly estimate + damage agreement + classic `ShadAlert` error/success cards); removed `DELIVERY RHYTHM` (`_schedule = 'daily'`) and repeated COD paragraphs; gated `--ease-out` `AnimatedSwitcher` / `AnimatedSize` transitions.
+
+- UI Elevation Step 21 — Wallet Dues Liquid-Glass Card & `agent-desktop` Setup (`feat/ui-elevation`, 2026-12-05, ADR-263):
+  1. `features/wallet/donor_wallet_screen.dart`: `_duesCard(int duesPaise)` renders a `#E0F2FE` → `#FFFFFF` liquid-glass card with `LiquidGlassIcon` and `_BlueGlassGradientButton` (`#0EA5E9` → `ShodashaTheme.blue`, `48dp` min target, `HitTestBehavior.opaque`, press-scale + haptic) for `"Review dues in Plans"`.
+  2. `package.json`, `.agents/skills/{agent-desktop,agent-desktop-windows}/SKILL.md`, `C:\Users\Hp\.agents\skills/{agent-desktop,agent-desktop-windows}/SKILL.md`: `agent-desktop@1.4.0` configured locally and globally.
+
 - UI Elevation Step 20 — Welcome Screen Household Promise Rhythm & City-Agnostic Branding (`feat/ui-elevation`, 2026-12-05, ADR-262):
   1. `features/auth/login_screen.dart`: `ConstrainedBox(minHeight)` + `Column(mainAxisAlignment: MainAxisAlignment.spaceBetween)`, `Shodasha` eyebrow (removed `"Bhopal"`), and 3-line `_WelcomePromiseRow` rhythm (`Morning doorstep delivery`, `RO + UV purified`, `Zero jar deposit`) directly under the headline with no repeated paragraph.
 

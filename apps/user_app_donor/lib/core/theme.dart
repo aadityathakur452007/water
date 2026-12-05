@@ -427,10 +427,16 @@ ThemeData buildShodashaTheme() {
         borderSide: const BorderSide(color: ShodashaTheme.danger, width: 2),
       ),
     ),
-    snackBarTheme: const SnackBarThemeData(
-      backgroundColor: ShodashaTheme.ink,
-      contentTextStyle: TextStyle(color: ShodashaTheme.bg),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: ShodashaTheme.blue,
+      contentTextStyle: const TextStyle(
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+      ),
       behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+      ),
     ),
     dividerTheme: const DividerThemeData(color: ShodashaTheme.border),
   );

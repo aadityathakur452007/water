@@ -138,7 +138,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 'Officer: Data Protection & Grievance Cell\n'
                 'Entity: Shodasha Mineral Waters Pvt. Ltd.\n'
                 'Location: Bhopal, Madhya Pradesh, India - 462001\n'
-                'Email: support@shodashawater.com\n\n'
+                'Email: shodashacontact@gmail.com\n\n'
                 'Acknowledgment: Within 48 hours.\n'
                 'Resolution: Within 30 days under Indian IT & DPDP rules.',
           ),
@@ -354,7 +354,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             const Text(
               'To proceed, please submit an erasure request to our Grievance Cell '
-              'at support@shodashawater.com with your registered phone number.',
+              'at shodashacontact@gmail.com with your registered phone number.',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

@@ -701,7 +701,11 @@ class _RestoredStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: ShodashaTheme.greenTint,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Color(0xFFE0F2FE), Color(0xFFEFF6FF)],
+        ),
+      ),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.sm,
@@ -711,7 +715,7 @@ class _RestoredStrip extends StatelessWidget {
           Icon(
             Icons.check_circle_outline,
             size: 18,
-            color: ShodashaTheme.successDark,
+            color: ShodashaTheme.blue,
           ),
           SizedBox(width: AppSpacing.sm),
           Text(
@@ -719,7 +723,7 @@ class _RestoredStrip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.successDark,
+              color: ShodashaTheme.blue,
             ),
           ),
         ],

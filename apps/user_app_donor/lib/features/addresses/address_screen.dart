@@ -15,11 +15,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_toast.dart';
 import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/section_header.dart';
 import 'selected_address_store.dart';
@@ -169,48 +169,7 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   void _showToast(String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          elevation: 4,
-          backgroundColor:
-              isError ? const Color(0xFFDC2626) : ShodashaTheme.blue,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          content: Row(
-            children: [
-              Icon(
-                isError
-                    ? Icons.error_outline_rounded
-                    : Icons.check_circle_rounded,
-                size: 18,
-                color: Colors.white,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          )
-              .animate()
-              .fadeIn(duration: const Duration(milliseconds: 200))
-              .slideY(
-                begin: 0.2,
-                end: 0,
-                duration: const Duration(milliseconds: 220),
-                curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-              ),
-        ),
-      );
+    showAppToast(context, message, isError: isError, isSuccess: !isError);
   }
 
   Future<void> _confirmDelete(AddressEntry a) async {

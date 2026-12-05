@@ -67,9 +67,9 @@ class AppBanner extends StatelessWidget {
         Icons.history,
       ),
       AppBannerTone.success => (
-        ShodashaTheme.greenSoft,
-        ShodashaTheme.successDark,
-        ShodashaTheme.greenBorder,
+        const Color(0xFFE0F2FE),
+        ShodashaTheme.blue,
+        const Color(0xFFBAE6FD),
         Icons.check_circle_outline,
       ),
     };

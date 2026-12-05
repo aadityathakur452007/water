@@ -35,7 +35,12 @@ void main() {
         await tester.tap(find.text('open'));
         await tester.pumpAndSettle();
 
-        // 1. Verify ₹650 damage agreement text exists
+        // 1. Step 1 shows Monthly bill · Cash on delivery badge; tap Continue to reach Step 2
+        expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+        await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+
+        // 2. Verify ₹650 damage agreement text exists on Step 2
         expect(
           find.text('I agree to pay ₹650 if the jar is damaged or lost.'),
           findsOneWidget,
@@ -44,9 +49,6 @@ void main() {
           find.textContaining('20L water jars are reusable assets delivered without advance deposit'),
           findsOneWidget,
         );
-
-        // 2. Verify Monthly bill · Cash on delivery badge is shown
-        expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
 
         // 3. Before checking the box, submit button should not trigger create
         await tester.ensureVisible(find.text(subStrings['startPlan']!));
