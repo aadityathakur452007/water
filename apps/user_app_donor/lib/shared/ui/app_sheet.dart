@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
+import 'app_button.dart';
 import 'app_icon_button.dart';
 
 /// Consistent sheet body: drag handle, title row, scrollable content,
@@ -150,6 +151,56 @@ Future<T?> showAppSheet<T>({
         maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.9,
       ),
       child: builder(sheetContext),
+    ),
+  );
+}
+
+/// Compact two-action confirmation sheet replacing legacy AlertDialogs.
+Future<bool?> showConfirmSheet({
+  required BuildContext context,
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = 'Cancel',
+  bool destructive = false,
+}) {
+  return showAppSheet<bool>(
+    context: context,
+    builder: (ctx) => AppSheet(
+      title: title,
+      onClose: () => Navigator.of(ctx).pop(false),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            message,
+            style: const TextStyle(
+              fontSize: 14,
+              height: 1.45,
+              color: ShodashaTheme.muted,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            label: confirmLabel,
+            kind: destructive
+                ? AppButtonKind.danger
+                : AppButtonKind.primary,
+            skyBlue: !destructive,
+            onPressed: () => Navigator.of(ctx).pop(true),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, ShodashaTheme.minTarget),
+              foregroundColor: ShodashaTheme.muted,
+            ),
+            child: Text(cancelLabel),
+          ),
+        ],
+      ),
     ),
   );
 }

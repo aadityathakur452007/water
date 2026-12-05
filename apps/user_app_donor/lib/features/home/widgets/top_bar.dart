@@ -2,11 +2,10 @@
 // Option A Sky-Water Seamless Header: sky-blue to #F8FAFC page-ground fade,
 // clear frosted water-bubble notification button, and frosted address capsule.
 
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
+import '../../../shared/ui/liquid_glass_header.dart';
 
 class DonorTopBar extends StatelessWidget {
   const DonorTopBar({
@@ -58,24 +57,19 @@ class DonorTopBar extends StatelessWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        AppSpacing.md,
-      ),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  width: 32,
-                  height: 32,
-                  padding: const EdgeInsets.all(3),
+                  width: 36,
+                  height: 36,
+                  padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    borderRadius: BorderRadius.circular(10),
+                    color: Colors.white.withValues(alpha: 0.88),
+                    borderRadius: BorderRadius.circular(11),
                     border: Border.all(
                       color: Colors.white,
                       width: 1,
@@ -98,28 +92,29 @@ class DonorTopBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: 12),
                 const Expanded(
                   child: Text(
                     'Shodasha',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.4,
+                      fontSize: 26,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
                       color: ShodashaTheme.ink,
                     ),
                   ),
                 ),
-                _WaterBubbleIconButton(
+                WaterBubbleIconButton(
                   icon: Icons.notifications_outlined,
                   tooltip: 'Notifications',
                   onPressed: onNotifications,
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: 16),
             _AddressGlassCapsule(
               hasAddress: hasAddress,
               addressTag: trimmedLabel,
@@ -133,107 +128,6 @@ class DonorTopBar extends StatelessWidget {
             ),
           ],
         ),
-    );
-  }
-}
-
-class _WaterBubbleIconButton extends StatefulWidget {
-  const _WaterBubbleIconButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-
-  @override
-  State<_WaterBubbleIconButton> createState() => _WaterBubbleIconButtonState();
-}
-
-class _WaterBubbleIconButtonState extends State<_WaterBubbleIconButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: widget.tooltip,
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTap: widget.onPressed,
-        child: AnimatedScale(
-          scale: _pressed ? 0.92 : 1.0,
-          duration: const Duration(milliseconds: 160),
-          curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-          child: ClipOval(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                width: ShodashaTheme.minTarget,
-                height: ShodashaTheme.minTarget,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: _pressed ? 0.65 : 0.45),
-                      Colors.white.withValues(alpha: 0.14),
-                      const Color(0xFF38BDF8).withValues(
-                        alpha: _pressed ? 0.28 : 0.18,
-                      ),
-                    ],
-                    stops: const [0.0, 0.5, 1.0],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.88),
-                    width: 1.3,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.14),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Positioned(
-                      top: 3.5,
-                      left: 11,
-                      right: 11,
-                      child: Container(
-                        height: 1.8,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(2),
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.white.withValues(alpha: 0.0),
-                              Colors.white.withValues(alpha: 0.98),
-                              Colors.white.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Icon(
-                      widget.icon,
-                      color: ShodashaTheme.ink,
-                      size: 22,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

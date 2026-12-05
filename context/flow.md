@@ -12,6 +12,37 @@
 
 ## Overview
 
+- UI Elevation Step 20 — Welcome Screen Household Promise Rhythm & City-Agnostic Branding (`feat/ui-elevation`, 2026-12-05, ADR-262):
+  1. `features/auth/login_screen.dart`: `ConstrainedBox(minHeight)` + `Column(mainAxisAlignment: MainAxisAlignment.spaceBetween)`, `Shodasha` eyebrow (removed `"Bhopal"`), and 3-line `_WelcomePromiseRow` rhythm (`Morning doorstep delivery`, `RO + UV purified`, `Zero jar deposit`) directly under the headline with no repeated paragraph.
+
+- UI Elevation Step 19 — `/unslop` Full-Viewport Welcome Screen & Editorial Hierarchy (`feat/ui-elevation`, 2026-12-05, ADR-261):
+  1. `features/auth/login_screen.dart`: `LayoutBuilder` + `ConstrainedBox(minHeight)` + `IntrinsicHeight` around `SingleChildScrollView`; `_buildWelcomeView()` uses `Expanded` + `Spacer()` to anchor `Login` / `Create an Account` / `Terms & Privacy Policy` in the bottom thumb zone below left-aligned `Shodasha · Bhopal` + `28sp w700` headline + `15sp` copy.
+
+- UI Elevation Step 18 — `/unslop` Heading Breathing Room & 24dp Page Edges (`feat/ui-elevation`, 2026-12-05, ADR-260):
+  1. `liquid_glass_header.dart:SkyWaterPageHeader` & `top_bar.dart:DonorTopBar`: `26sp w700` titles with `fromLTRB(24, 20, 24, 24)` / `fromLTRB(24, 20, 24, 20)` breathing room; `section_header.dart` `28dp`/`12dp` rhythm.
+  2. Aligned `24dp` horizontal page edges across all 10 non-home screens/states.
+
+- UI Elevation Step 17 — Liquid-Glass `WaterBubbleIconButton` & `DonorTopBar` Scale Parity (`feat/ui-elevation`, 2026-12-05, ADR-259):
+  1. `shared/ui/liquid_glass_header.dart:WaterBubbleIconButton`: shared frosted water-droplet glass button used for `SkyWaterPageHeader` back/refresh buttons across Orders, Subscriptions, Wallet, Profile, Notifications, Support, Addresses, Tracking, Payment History, and Bill.
+  2. `features/home/widgets/top_bar.dart:DonorTopBar`: aligned `"Shodasha"` (`24sp w700`) and `20dp` horizontal padding with `SkyWaterPageHeader` and uses `WaterBubbleIconButton` for Notifications.
+
+- UI Elevation Step 16 — Unified Page Headers, Section Headers & Loading-to-Loaded Stability (`feat/ui-elevation`, 2026-12-05, ADR-258):
+  1. `shared/ui/liquid_glass_header.dart:SkyWaterPageHeader` (`24sp w700`, `20dp` horizontal padding, pinned above `Expanded` body) & `section_header.dart:SectionHeader` (`17sp w700` sentence case, `24dp`/`10dp` rhythm).
+  2. Rolled out across `my_orders_screen.dart`, `subscription_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, `notifications_screen.dart`, `support_screen.dart`, `address_screen.dart`, `tracking_screen.dart`, `payment_history_screen.dart`, and `bill_screen.dart`.
+
+- UI Elevation Step 15 (Phase 3) — Sheet Consistency & Targeted Motion (`feat/ui-elevation`, 2026-12-04, ADR-257):
+  1. `shared/ui/app_sheet.dart:showConfirmSheet`: reusable bottom-sheet confirmation replacing `AlertDialog`s in `donor_profile_screen.dart`, `edit_profile_sheet.dart`, `booking_sheet.dart`, and `subscription_screen.dart` (`_skipToday` + `cancelDone` `showAppSheet`).
+  2. `return_sheet.dart`, `customer_home_screen.dart`, `rating_sheet.dart`, `address_form_sheet.dart`: `140ms` `AnimatedSwitcher` on steppers, `180ms` `AnimatedScale` + haptic on rating stars, and `AnimatedSize` (`220ms`/`180ms`) on `_DailyAllowanceStrip` & pincode check with `MediaQuery.disableAnimationsOf` guards.
+
+- UI Elevation Step 14 (Phase 2) — Forms, Keyboards, Autofill & Formatting (`feat/ui-elevation`, 2026-12-04, ADR-256):
+  1. `core/money.dart` & `core/utils/date_utils.dart`: Indian comma grouping in `formatInr()` + `formatDayOrDate()` / `formatDateTimeWithDay()`, wired into `notifications_screen.dart` & `payment_history_screen.dart`; `tabularFigures` on `quote_confirm.dart` & `return_sheet.dart`.
+  2. `login_screen.dart`, `address_form_sheet.dart`, `edit_profile_sheet.dart`, `support_screen.dart`, `return_sheet.dart`: `autocorrect: false`, `digitsOnly`/name formatters, `TextInputAction.done` submit on landmark, `AutofillGroup(onDisposeAction: AutofillContextAction.cancel)`, and `TextInput.finishAutofillContext()`.
+
+- UI Elevation Step 13 (Phase 1) — Foundation, Token Hygiene, Scrollbars & Hit Targets (`feat/ui-elevation`, 2026-12-04, ADR-255):
+  1. `main.dart`: `ErrorWidget.builder` friendly fallback + clamped `MediaQuery.textScaler` (`0.85..1.35`).
+  2. `app_banner.dart`, `status_pill.dart`, `app_constants.dart`: migrated remaining `teal*` tokens to `ShodashaTheme.blue` / `blueTint` / `link`.
+  3. `top_bar.dart`, `featured_products.dart`, `address_form_sheet.dart`: added `HitTestBehavior.opaque` on clickable `GestureDetector`s; added `Scrollbar` to Home, Subscriptions, Wallet, Profile, and Notifications (`+ viewPaddingOf` bottom clearance).
+
 - UI Elevation Step 12 — App-Wide Sky-Water Blue, Liquid Glass, Apple Motion & Bouncing Scroll (`feat/ui-elevation`, 2026-12-04, ADR-254):
   1. `core/theme.dart` & `main.dart`: `ShodashaTheme.blue` `ThemeData` defaults, `CupertinoPageTransitionsBuilder`, and global `_AppleBouncingScrollBehavior` (`BouncingScrollPhysics`).
   2. `shared/ui/liquid_glass_header.dart`, `app_button.dart`, `app_icon_button.dart`, `app_card.dart`, `app_state_view.dart`: `SkyWaterBackdrop`, `LiquidGlassIcon`, pointer-down `AnimatedScale` press physics, frosted `AppIconButton`, and `Ticker`-driven shimmer/fade-scale `AppStateView`.

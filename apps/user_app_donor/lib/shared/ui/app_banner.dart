@@ -61,9 +61,9 @@ class AppBanner extends StatelessWidget {
         Icons.cloud_off,
       ),
       AppBannerTone.stale => (
-        ShodashaTheme.tealTint,
-        ShodashaTheme.tealDeep,
-        ShodashaTheme.tealDark.withValues(alpha: 0.25),
+        ShodashaTheme.blueTint,
+        ShodashaTheme.link,
+        ShodashaTheme.blue.withValues(alpha: 0.25),
         Icons.history,
       ),
       AppBannerTone.success => (

@@ -30,6 +30,7 @@ import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_sheet.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/status_pill.dart';
 import '../../core/utils/date_utils.dart';
 import 'bill_screen.dart';
@@ -402,99 +403,56 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.paddingOf(context).top;
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leadingWidth: 56,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back_rounded, color: ShodashaTheme.ink),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Track order',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.3,
-                color: ShodashaTheme.ink,
-              ),
-            ),
-            Text(
-              '#$_shortOrderRef',
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF475569),
-              ),
-            ),
-          ],
-        ),
-      ),
       body: Stack(
         children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 250 + topPad,
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF93C5FD),
-                    Color(0xFFBAE6FD),
-                    Color(0xFFE0F2FE),
-                    Color(0xFFF8FAFC),
-                  ],
-                  stops: [0.0, 0.35, 0.72, 1.0],
-                ),
-              ),
-            ),
-          ),
+          const SkyWaterBackdrop(height: 250),
           SafeArea(
-            child: ListenableBuilder(
-          listenable: widget.controller,
-          builder: (context, _) {
-            final order = widget.controller.findById(widget.orderId);
-            // Detail missing: spinner while the list is still loading,
-            // otherwise message + retry instead of a bare line. Refresh
-            // re-reads the order.
-            if (order == null) {
-              if (_detailLoading ||
-                  widget.controller.status == OrdersListStatus.loading) {
-                // Phase 9 §9.1: tracker-shaped skeleton (was a bare
-                // spinner) — same blueTint rhythm as the orders list.
-                return const _TrackingSkeleton();
-              }
-              return AppStateView.error(
-                isNetwork: widget.controller.detailOffline,
-                title: widget.controller.detailOffline
-                    ? null
-                    : 'Could not load this order',
-                message: widget.controller.detailServerError
-                    ? 'Server problem — try again in a moment.'
-                    : null,
-                onRetry: _retryDetail,
-              );
-            }
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.md,
-                AppSpacing.lg,
-                AppSpacing.xxl,
-              ),
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'Track order',
+                  subtitle: '#$_shortOrderRef',
+                  showBack: true,
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.controller,
+                    builder: (context, _) {
+                      final order = widget.controller.findById(widget.orderId);
+                      if (order == null) {
+                        if (_detailLoading ||
+                            widget.controller.status ==
+                                OrdersListStatus.loading) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 24),
+                            child: _TrackingSkeleton(),
+                          );
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.error(
+                            isNetwork: widget.controller.detailOffline,
+                            title: widget.controller.detailOffline
+                                ? null
+                                : 'Could not load this order',
+                            message: widget.controller.detailServerError
+                                ? 'Server problem — try again in a moment.'
+                                : null,
+                            onRetry: _retryDetail,
+                          ),
+                        );
+                      }
+                      return Scrollbar(
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            0,
+                            24,
+                            MediaQuery.viewPaddingOf(context).bottom + 24,
+                          ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -574,10 +532,14 @@ class _TrackingScreenState extends State<TrackingScreen>
                   ),
                 ],
               ),
-            );
-          },
-        ),
-      ),
+            ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

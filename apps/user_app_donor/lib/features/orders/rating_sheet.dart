@@ -10,6 +10,7 @@
 // failure (rate-once copy), already rated.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
@@ -125,12 +126,23 @@ class _RatingSheetState extends State<RatingSheet> {
                     tooltip: '$i / 5',
                     onPressed: alreadyRated
                         ? null
-                        : () => setState(() => _stars = i),
-                    icon: Icon(
-                      i <= _stars ? Icons.star : Icons.star_border,
-                      color: i <= _stars
-                          ? ShodashaTheme.solarDark
-                          : ShodashaTheme.muted,
+                        : () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _stars = i);
+                          },
+                    icon: AnimatedScale(
+                      scale: !MediaQuery.disableAnimationsOf(context) &&
+                              i == _stars
+                          ? 1.15
+                          : 1.0,
+                      duration: const Duration(milliseconds: 180),
+                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                      child: Icon(
+                        i <= _stars ? Icons.star : Icons.star_border,
+                        color: i <= _stars
+                            ? ShodashaTheme.solarDark
+                            : ShodashaTheme.muted,
+                      ),
                     ),
                   ),
               ],

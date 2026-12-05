@@ -27,6 +27,7 @@ import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_icon_button.dart';
 import '../../shared/ui/liquid_glass_header.dart';
+import '../../shared/ui/section_header.dart';
 import 'support_controller.dart';
 
 String _supportDate(DateTime value) {
@@ -196,72 +197,57 @@ class _SupportScreenState extends State<SupportScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leadingWidth: 56,
-        leading: AppIconButton(
-          icon: Icons.arrow_back_rounded,
-          tooltip: 'Back',
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Help & support',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: ShodashaTheme.ink,
-            letterSpacing: -0.2,
-          ),
-        ),
-      ),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
           SafeArea(
             bottom: false,
-            child: RefreshIndicator(
-              color: ShodashaTheme.blue,
-              onRefresh: _controller.load,
-              child: ListView(
-                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  AppSpacing.xxl,
+            child: Column(
+              children: [
+                const SkyWaterPageHeader(
+                  title: 'Help & support',
+                  showBack: true,
                 ),
-                children: [
-                  _HelplineCard(
-                    phone: AppConstants.kSupportPhone,
-                    onWhatsApp: _openWhatsApp,
-                    onCall: _openCall,
-                  ),
-                  const _SectionLabel('Complaints'),
-                  _ComplaintEntryCard(onNewComplaint: _openComplaintForm),
-                  const SizedBox(height: AppSpacing.xl),
-                  const Text(
-                    'Your complaints',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) =>
-                        _ComplaintsSection(controller: _controller),
-                  ),
-                  const _SectionLabel('Common questions'),
+                Expanded(
+                  child: RefreshIndicator(
+                    color: ShodashaTheme.blue,
+                    onRefresh: _controller.load,
+                    child: Scrollbar(
+                      child: ListView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          0,
+                          24,
+                          MediaQuery.viewPaddingOf(context).bottom + 24,
+                        ),
+                        children: [
+                          _HelplineCard(
+                            phone: AppConstants.kSupportPhone,
+                            onWhatsApp: _openWhatsApp,
+                            onCall: _openCall,
+                          ),
+                          const SectionHeader(title: 'Complaints'),
+                          _ComplaintEntryCard(
+                            onNewComplaint: _openComplaintForm,
+                          ),
+                          const SectionHeader(title: 'Your complaints'),
+                          ListenableBuilder(
+                            listenable: _controller,
+                            builder: (context, _) =>
+                                _ComplaintsSection(controller: _controller),
+                          ),
+                          const SectionHeader(title: 'Common questions'),
                   for (final faq in _faqs)
                     _Faq(question: faq.question, answer: faq.answer),
                 ],
-              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -376,27 +362,6 @@ class _HelplineCard extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 10),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
-          color: ShodashaTheme.muted,
-        ),
       ),
     );
   }
@@ -1055,6 +1020,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                 key: const Key('complaint-order'),
                 controller: _orderCtrl,
                 enabled: !_sending,
+                autocorrect: false,
                 textInputAction: TextInputAction.next,
                 style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
                 onChanged: (_) => setState(() => _touched = true),

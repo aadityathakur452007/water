@@ -213,6 +213,7 @@ class _ConfirmSheet extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
                         color: ShodashaTheme.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                   if (r.addressLabel.isNotEmpty) ...[

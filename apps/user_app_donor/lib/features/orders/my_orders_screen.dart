@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/section_header.dart';
 import 'bill_screen.dart';
 import 'order_card.dart';
@@ -105,84 +106,74 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.paddingOf(context).top;
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       body: Stack(
         children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 290 + topPad,
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0xFF93C5FD),
-                    Color(0xFFBAE6FD),
-                    Color(0xFFE0F2FE),
-                    Color(0xFFF8FAFC),
-                  ],
-                  stops: [0.0, 0.32, 0.70, 1.0],
-                ),
-              ),
-            ),
-          ),
-          ListenableBuilder(
-            listenable: widget.controller,
-            builder: (context, _) {
-              final c = widget.controller;
-              if (c.status == OrdersListStatus.loading && c.totalCount == 0) {
-                return ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    topPad + 16,
-                    AppSpacing.lg,
-                    AppSpacing.lg,
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'My orders',
+                  trailing: WaterBubbleIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh orders',
+                    onPressed: widget.controller.load,
                   ),
-                  children: [
-                    _HeaderBar(onRefresh: c.load),
-                    const SizedBox(height: 16),
-                    AppStateView.loading(
-                      lines: 4,
-                      message: 'Loading your orders',
-                    ),
-                  ],
-                );
-              }
-              if (c.status == OrdersListStatus.error && c.totalCount == 0) {
-                return AppStateView.error(
-                  isNetwork: c.isOffline,
-                  title: c.isOffline ? null : 'Could not load orders',
-                  message: c.errorMessage,
-                  onRetry: c.load,
-                );
-              }
-              final all = c.allOrders;
-              final active = all.where(_isActive).toList();
-              final closed = all.where((o) => !_isActive(o)).toList();
-              final stats = _resolveStats(c);
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.controller,
+                    builder: (context, _) {
+                      final c = widget.controller;
+                      if (c.status == OrdersListStatus.loading &&
+                          c.totalCount == 0) {
+                        return ListView(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          children: [
+                            AppStateView.loading(
+                              lines: 4,
+                              message: 'Loading your orders',
+                            ),
+                          ],
+                        );
+                      }
+                      if (c.status == OrdersListStatus.error &&
+                          c.totalCount == 0) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.error(
+                            isNetwork: c.isOffline,
+                            title: c.isOffline
+                                ? null
+                                : 'Could not load orders',
+                            message: c.errorMessage,
+                            onRetry: c.load,
+                          ),
+                        );
+                      }
+                      final all = c.allOrders;
+                      final active = all.where(_isActive).toList();
+                      final closed = all.where((o) => !_isActive(o)).toList();
+                      final stats = _resolveStats(c);
 
-              return RefreshIndicator(
-                color: ShodashaTheme.blue,
-                onRefresh: c.refresh,
-                child: Scrollbar(
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      topPad + 10,
-                      AppSpacing.lg,
-                      MediaQuery.viewPaddingOf(context).bottom + 92,
-                    ),
-                    children: [
-                      _HeaderBar(onRefresh: c.load),
-                      const SizedBox(height: 12),
-                      _DeliveredSummaryCard(stats: stats),
-                      const SizedBox(height: 14),
+                      return RefreshIndicator(
+                        color: ShodashaTheme.blue,
+                        onRefresh: c.refresh,
+                        child: Scrollbar(
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              24,
+                              0,
+                              24,
+                              MediaQuery.viewPaddingOf(context).bottom + 92,
+                            ),
+                            children: [
+                              _DeliveredSummaryCard(stats: stats),
+                              const SizedBox(height: 16),
                       if (c.isOffline)
                         AppBanner.offline(
                           message:
@@ -246,7 +237,11 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                   ),
                 ),
               );
-            },
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -266,46 +261,6 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
     OrderState.rejected,
     OrderState.failed,
   }.contains(o.state);
-}
-
-class _HeaderBar extends StatelessWidget {
-  const _HeaderBar({required this.onRefresh});
-
-  final VoidCallback onRefresh;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Text(
-          'My orders',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 22,
-            color: ShodashaTheme.ink,
-            letterSpacing: -0.4,
-          ),
-        ),
-        const Spacer(),
-        Container(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.72),
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
-          ),
-          child: IconButton(
-            tooltip: 'Refresh orders',
-            onPressed: onRefresh,
-            icon: const Icon(
-              Icons.refresh_rounded,
-              color: ShodashaTheme.ink,
-              size: 20,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _DeliveredSummaryCard extends StatelessWidget {

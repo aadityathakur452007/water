@@ -31,7 +31,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Bill · #B4890211'), findsOneWidget);
+      expect(find.text('Bill'), findsOneWidget);
+      expect(find.text('#B4890211'), findsOneWidget);
       expect(find.text('2 × 20L Refill'), findsOneWidget);
       expect(find.text('Water'), findsNothing);
       expect(find.text('Bill frozen at delivery'), findsOneWidget);

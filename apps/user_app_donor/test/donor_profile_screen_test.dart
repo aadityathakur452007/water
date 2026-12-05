@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
-import 'package:shodasha_donor/core/theme.dart';
 import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/auth/auth_controller.dart';
 import 'package:shodasha_donor/features/profile/donor_profile_screen.dart';
 import 'package:shodasha_donor/features/profile/profile_controller.dart';
+import 'package:shodasha_donor/shared/ui/liquid_glass_header.dart';
 
 class _FakeProfileApi extends ApiClient {
   _FakeProfileApi() : super(accessToken: 'test-token');
@@ -103,10 +103,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Verify AppBar uses transparent background over SkyWaterBackdrop and ShodashaTheme.ink
-    final appBar = tester.widget<AppBar>(find.byType(AppBar));
-    expect(appBar.backgroundColor, Colors.transparent);
-    expect(appBar.foregroundColor, ShodashaTheme.ink);
+    // 1. Verify unified SkyWaterPageHeader over SkyWaterBackdrop
+    expect(find.byType(SkyWaterBackdrop), findsOneWidget);
+    final header = tester.widget<SkyWaterPageHeader>(
+      find.byType(SkyWaterPageHeader),
+    );
+    expect(header.title, 'Profile');
 
     // 2. Verify identity card info
     expect(find.text('Aditya Thakur'), findsOneWidget);

@@ -52,9 +52,9 @@ class StatusPill extends StatelessWidget {
         ShodashaTheme.solarDark.withValues(alpha: 0.35),
       ),
       StatusPillTone.brand => (
-        ShodashaTheme.tealTint,
-        ShodashaTheme.tealDeep,
-        ShodashaTheme.teal.withValues(alpha: 0.25),
+        ShodashaTheme.blueTint,
+        ShodashaTheme.link,
+        ShodashaTheme.blue.withValues(alpha: 0.25),
       ),
     };
 

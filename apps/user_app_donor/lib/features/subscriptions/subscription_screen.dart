@@ -22,7 +22,7 @@ import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../shared/audio/confirm_sound.dart';
 import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_icon_button.dart';
+import '../../shared/ui/app_sheet.dart';
 import '../../shared/ui/liquid_glass_header.dart';
 import 'plan_builder_sheet.dart';
 import 'subscription_controller.dart';
@@ -187,24 +187,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 
   Future<void> _skipToday(SubscriptionEntry sub) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showConfirmSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: ShodashaTheme.shape,
-        title: Text(subStrings['skipConfirmTitle']!),
-        content: Text(subStrings['skipConfirmBody']!),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.muted),
-            child: Text(subStrings['skipKeep']!),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(subStrings['skipConfirm']!),
-          ),
-        ],
-      ),
+      title: subStrings['skipConfirmTitle']!,
+      message: subStrings['skipConfirmBody']!,
+      confirmLabel: subStrings['skipConfirm']!,
+      cancelLabel: subStrings['skipKeep']!,
     );
     if (confirmed != true || !mounted) return;
     final error = await _controller.skipToday(sub.id);
@@ -386,24 +374,29 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final postedDues = (outcome['unpaid_dues_posted_paise'] as num?)?.toInt() ?? 0;
     final effectiveDues = totalDues > 0 ? totalDues : postedDues;
     final jars = (outcome['jars_to_return'] as num?)?.toInt();
-    await showDialog<void>(
+    await showAppSheet<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: ShodashaTheme.shape,
-        title: Text(subStrings['cancelDone']!),
-        content: Column(
+      builder: (ctx) => AppSheet(
+        title: subStrings['cancelDone']!,
+        onClose: () => Navigator.of(ctx).pop(),
+        footer: AppButton(
+          label: subStrings['ok']!,
+          skyBlue: true,
+          onPressed: () => Navigator.of(ctx).pop(),
+        ),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               message.isNotEmpty ? message : subStrings['cancelDoneBody']!,
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(fontSize: 13.5, height: 1.4),
             ),
             if (effectiveDues > 0) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: ShodashaTheme.solarTint,
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
@@ -430,7 +423,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               ),
             ],
             if (jars != null && jars > 0) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Text(
                 'Empty jars to return: $jars',
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -438,13 +431,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ],
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-            child: Text(subStrings['ok']!),
-          ),
-        ],
       ),
     );
   }
@@ -453,60 +439,52 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        title: Text(
-          subStrings['title']!,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: ShodashaTheme.ink,
-            letterSpacing: -0.2,
-          ),
-        ),
-        actions: [
-          ListenableBuilder(
-            listenable: _controller,
-            builder: (context, _) => AppIconButton(
-              icon: Icons.refresh_rounded,
-              tooltip: subStrings['refresh']!,
-              onPressed: _controller.busy ? null : _controller.load,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-      ),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
           SafeArea(
             bottom: false,
-            child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          final c = _controller;
-          if (c.status == SubStatus.loading && c.items.isEmpty) {
-            return const _SubsSkeleton();
-          }
-          if (c.status == SubStatus.error && c.items.isEmpty) {
-            return _ErrorState(
-              message: c.errorMessage ?? subStrings['loadFailed']!,
-              onRetry: c.load,
-            );
-          }
-          return RefreshIndicator(
-            onRefresh: c.load,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                16,
-                8,
-                16,
-                MediaQuery.viewPaddingOf(context).bottom + 92,
-              ),
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: subStrings['title']!,
+                  trailing: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) => WaterBubbleIconButton(
+                      icon: Icons.refresh_rounded,
+                      tooltip: subStrings['refresh']!,
+                      onPressed: _controller.busy ? null : _controller.load,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) {
+                      final c = _controller;
+                      if (c.status == SubStatus.loading && c.items.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 24),
+                          child: _SubsSkeleton(),
+                        );
+                      }
+                      if (c.status == SubStatus.error && c.items.isEmpty) {
+                        return _ErrorState(
+                          message: c.errorMessage ?? subStrings['loadFailed']!,
+                          onRetry: c.load,
+                        );
+                      }
+                      return RefreshIndicator(
+                        onRefresh: c.load,
+                        child: Scrollbar(
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              24,
+                              0,
+                              24,
+                              MediaQuery.viewPaddingOf(context).bottom + 92,
+                            ),
               children: [
                 if (c.busy)
                   const Padding(
@@ -552,9 +530,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   ),
                 ],
               ],
+              ),
             ),
           );
-        },
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ],

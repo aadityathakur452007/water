@@ -25,6 +25,45 @@ import 'features/shell/donor_shell.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return Material(
+      color: ShodashaTheme.bg,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.water_drop_outlined,
+                size: 40,
+                color: ShodashaTheme.blue,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'Something went wrong here',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              const Text(
+                'Please go back or reopen the screen to try again.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ShodashaTheme.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  };
   runApp(const ShodashaDonorApp());
 }
 
@@ -142,6 +181,15 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
       navigatorKey: _navigatorKey,
       theme: buildShodashaTheme(),
       scrollBehavior: const _AppleBouncingScrollBehavior(),
+      builder: (context, child) {
+        final clamped = MediaQuery.textScalerOf(context).scale(1.0).clamp(0.85, 1.35);
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(clamped),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: AuthGate(
         controller: _auth,
         home: DonorShell(

@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 
-/// Section title with an optional trailing action and the shared 24dp gap.
+/// Section title with an optional trailing action and consistent 28dp/12dp rhythm.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
     required this.title,
     this.trailing,
     this.padding = const EdgeInsets.only(
-      top: AppSpacing.xl,
-      bottom: AppSpacing.sm,
+      top: 28,
+      bottom: 12,
     ),
   });
 
@@ -27,7 +27,16 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 17,
+                  height: 1.25,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
             ),
           ),
           ?trailing,

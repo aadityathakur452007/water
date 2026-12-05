@@ -14,6 +14,7 @@ import '../../core/utils/date_utils.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 
 /// One receipt row from GET /v1/payments/me. Field names mirror the server
 /// (payment_repo.list_user_payments) — no rupee doubles, integer paise only.
@@ -135,16 +136,10 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     }
   }
 
-  /// Legacy date format ported verbatim (no intl dependency).
   String _formatDate(String? iso) {
     if (iso == null || iso.isEmpty) return '';
     try {
-      final dt = DateTime.parse(iso).toLocal();
-      const months = kShortMonths;
-      final hour = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-      final ampm = dt.hour >= 12 ? 'PM' : 'AM';
-      final min = dt.minute.toString().padLeft(2, '0');
-      return '${dt.day} ${months[dt.month - 1]} ${dt.year}, $hour:$min $ampm';
+      return formatDateTimeWithDay(DateTime.parse(iso).toLocal());
     } catch (_) {
       return iso;
     }
@@ -153,22 +148,24 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        shape: const Border(bottom: BorderSide(color: ShodashaTheme.border)),
-        title: const Text(
-          'Payments & deposits',
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: ShodashaTheme.ink,
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                const SkyWaterPageHeader(
+                  title: 'Payments & deposits',
+                  showBack: true,
+                ),
+                Expanded(child: _buildBody()),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
-      body: _buildBody(),
     );
   }
 
@@ -181,7 +178,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   Widget _buildBody() {
     if (_loading && _payments.isEmpty) {
       return ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         children: [
           AppStateView.loading(lines: 4, message: 'Loading your receipts'),
         ],
@@ -199,9 +196,15 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
     return RefreshIndicator(
       color: ShodashaTheme.blue,
       onRefresh: _fetch,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Scrollbar(
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            0,
+            24,
+            MediaQuery.viewPaddingOf(context).bottom + 24,
+          ),
         children: [
           if (_error != null) ...[
             AppBanner.stale(message: _error!, onRetry: _fetch),
@@ -219,6 +222,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
           // the newest page. Say so instead of faking a "load more" (P2-8).
           if (_isCapped) const _CapNote(),
         ],
+        ),
       ),
     );
   }

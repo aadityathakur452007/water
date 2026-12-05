@@ -26,6 +26,7 @@ import '../../core/utils/date_utils.dart';
 import '../../shared/audio/confirm_sound.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_icon_button.dart';
+import '../../shared/ui/app_sheet.dart';
 import '../addresses/address_screen.dart';
 import 'booking_controller.dart';
 import 'checkout_service.dart';
@@ -803,27 +804,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   Future<void> _confirmLeaveWhilePaying() async {
     if (_confirmingLeave || !mounted) return;
     _confirmingLeave = true;
-    final leave = await showDialog<bool>(
+    final leave = await showConfirmSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: ShodashaTheme.shape,
-        title: const Text('Payment still processing'),
-        content: const Text(
+      title: 'Payment still processing',
+      message:
           'Your payment may still go through. If you leave now, check '
           'Orders before paying again.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Stay'),
-          ),
-          TextButton(
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.danger),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Leave'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Leave',
+      cancelLabel: 'Stay',
+      destructive: true,
     );
     _confirmingLeave = false;
     if (leave != true || !mounted) return;

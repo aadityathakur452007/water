@@ -14,11 +14,14 @@
 // private; a private initializing formal is unusable from other libraries.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../core/api_client.dart';
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/liquid_glass_header.dart';
+import '../../shared/ui/section_header.dart';
 import 'selected_address_store.dart';
 
 part 'address_controller.dart';
@@ -74,7 +77,7 @@ const Map<String, String> addressStrings = {
   'saved': 'Address saved successfully',
   'deleted': 'Address deleted',
   'retry': 'Retry',
-  'savedHeader': 'SAVED DELIVERY ADDRESSES',
+  'savedHeader': 'Saved delivery addresses',
   'savedCount': 'of 3 saved',
   'maxReached':
       'You can save up to 3 delivery addresses (Home, Work, Other). Edit or delete an address to change.',
@@ -335,26 +338,28 @@ class _AddressScreenState extends State<AddressScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          addressStrings['title']!,
-          style: const TextStyle(
-            color: ShodashaTheme.ink,
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-          ),
-        ),
-        elevation: 0,
-        backgroundColor: ShodashaTheme.surface,
-        iconTheme: const IconThemeData(color: ShodashaTheme.ink),
-      ),
-      body: ListenableBuilder(
-        listenable: c,
-        builder: (context, _) {
-          if (c.status == AddrStatus.loading && c.items.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (c.status == AddrStatus.error && c.items.isEmpty) {
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: addressStrings['title']!,
+                  showBack: true,
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: c,
+                    builder: (context, _) {
+                      if (c.status == AddrStatus.loading && c.items.isEmpty) {
+                        return const Center(
+                          child: CircularProgressIndicator(),
+                        );
+                      }
+                      if (c.status == AddrStatus.error && c.items.isEmpty) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.xl),
@@ -435,43 +440,31 @@ class _AddressScreenState extends State<AddressScreen> {
           }
           return RefreshIndicator(
             onRefresh: c.load,
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                AppSpacing.xl,
-              ),
-              itemCount: c.items.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-              itemBuilder: (context, i) {
-                if (i == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          addressStrings['savedHeader']!,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: ShodashaTheme.muted,
-                            letterSpacing: 0.8,
-                          ),
+            child: Scrollbar(
+              child: ListView.separated(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  MediaQuery.viewPaddingOf(context).bottom + 24,
+                ),
+                itemCount: c.items.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    return SectionHeader(
+                      title: addressStrings['savedHeader']!,
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      trailing: Text(
+                        '${c.items.length} ${addressStrings['savedCount']!}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: ShodashaTheme.blue,
                         ),
-                        Text(
-                          '${c.items.length} ${addressStrings['savedCount']!}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: ShodashaTheme.blue,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }
+                      ),
+                    );
+                  }
                 final a = c.items[i - 1];
                 final selected = c.selectedId == a.id ||
                     (c.selectedId == null && c.resolve()?.id == a.id);
@@ -650,9 +643,16 @@ class _AddressScreenState extends State<AddressScreen> {
                   ),
                 );
               },
+              ),
             ),
           );
-        },
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: c,

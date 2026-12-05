@@ -20,8 +20,15 @@ void main() {
         MaterialApp(home: DonorLoginScreen(controller: controller)),
       );
 
-      expect(find.text('Doorstep Water Delivery'), findsOneWidget);
-      expect(find.textContaining('Pure 20L RO + UV water jars'), findsOneWidget);
+      expect(find.text('Shodasha'), findsOneWidget);
+      expect(find.textContaining('Bhopal'), findsNothing);
+      expect(find.text('Morning doorstep delivery'), findsOneWidget);
+      expect(find.text('RO + UV purified'), findsOneWidget);
+      expect(find.text('Zero jar deposit'), findsOneWidget);
+      expect(
+        find.text('Pure 20L water, delivered to your doorstep'),
+        findsOneWidget,
+      );
       expect(find.text('Login'), findsOneWidget);
       expect(find.text('Create an Account'), findsOneWidget);
       expect(find.textContaining('Terms & Privacy Policy'), findsOneWidget);
@@ -220,8 +227,11 @@ void main() {
       MaterialApp(home: DonorLoginScreen(controller: controller)),
     );
 
-    expect(find.text('Doorstep Water Delivery'), findsOneWidget);
-    expect(find.textContaining('Pure 20L RO + UV water jars'), findsOneWidget);
+    expect(
+      find.text('Pure 20L water, delivered to your doorstep'),
+      findsOneWidget,
+    );
+    expect(find.text('Morning doorstep delivery'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
   });
 }

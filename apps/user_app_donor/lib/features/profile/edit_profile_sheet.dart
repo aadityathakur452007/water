@@ -10,6 +10,7 @@
 // its message is shown verbatim.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
@@ -56,30 +57,13 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   Future<void> _requestClose() async {
     if (_saving) return;
     if (_dirty) {
-      final discard = await showDialog<bool>(
+      final discard = await showConfirmSheet(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Discard changes?'),
-          content: const Text('Your unsaved profile changes will be lost.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(48, ShodashaTheme.minTarget),
-              ),
-              child: const Text('Keep editing'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              style: FilledButton.styleFrom(
-                backgroundColor: ShodashaTheme.danger,
-                foregroundColor: ShodashaTheme.surface,
-                minimumSize: const Size(48, ShodashaTheme.minTarget),
-              ),
-              child: const Text('Discard'),
-            ),
-          ],
-        ),
+        title: 'Discard changes?',
+        message: 'Your unsaved profile changes will be lost.',
+        confirmLabel: 'Discard',
+        cancelLabel: 'Keep editing',
+        destructive: true,
       );
       if (discard != true || !mounted) return;
     }
@@ -162,11 +146,24 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               key: const Key('profile-name'),
               controller: _nameCtrl,
               enabled: !_saving,
+              maxLength: 50,
+              autocorrect: false,
               textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.name],
+              inputFormatters: [
+                FilteringTextInputFormatter.deny(RegExp('[0-9]')),
+                FilteringTextInputFormatter.deny(RegExp(r'^\s')),
+                FilteringTextInputFormatter.deny(
+                  RegExp(r'\s\s'),
+                  replacementString: ' ',
+                ),
+              ],
               style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
               decoration: const InputDecoration(
                 labelText: 'Your name',
                 helperText: 'Name for delivery orders',
+                counterText: '',
                 prefixIcon: Icon(Icons.person_outline),
               ),
             ),
@@ -188,6 +185,8 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               key: const Key('profile-email'),
               controller: _emailCtrl,
               enabled: !_saving,
+              autocorrect: false,
+              autofillHints: const [AutofillHints.email],
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) {

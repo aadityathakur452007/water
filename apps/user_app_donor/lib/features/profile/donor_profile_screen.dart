@@ -95,33 +95,15 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
 
   Future<void> _logout() async {
     if (_loggingOut) return;
-    final ok = await showDialog<bool>(
+    final ok = await showConfirmSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text(
+      title: 'Log out?',
+      message:
           'You will need your mobile number and password to sign in again. '
           'Your orders and deposit stay safe on the server.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, ShodashaTheme.minTarget),
-            ),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(
-              backgroundColor: ShodashaTheme.danger,
-              foregroundColor: ShodashaTheme.surface,
-              minimumSize: const Size(48, ShodashaTheme.minTarget),
-            ),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Log out',
+      cancelLabel: 'Cancel',
+      destructive: true,
     );
     if (ok != true || !mounted) return;
     setState(() => _loggingOut = true);
@@ -132,63 +114,55 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: ShodashaTheme.ink,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        automaticallyImplyLeading: false,
-        title: const Text(
-          'Profile',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-            color: ShodashaTheme.ink,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh profile',
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh_rounded, color: ShodashaTheme.ink),
-          ),
-        ],
-      ),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
           SafeArea(
             bottom: false,
-            child: ListenableBuilder(
-        listenable: Listenable.merge([
-          widget.controller,
-          widget.addressController,
-        ]),
-        builder: (context, _) {
-          final user = widget.controller.user;
-          final name = _text(user, 'name');
-          final phone = _text(user, 'phone');
-          final email = _text(user, 'email');
-          final addresses = widget.addressController.items.length;
-          final initials = _initials(name.isEmpty ? 'Shodasha' : name);
-          final loading =
-              user == null &&
-              (widget.controller.status == ProfileStatus.initial ||
-                  widget.controller.status == ProfileStatus.loading);
-          final loadFailed =
-              user == null && widget.controller.status == ProfileStatus.error;
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'Profile',
+                  trailing: WaterBubbleIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh profile',
+                    onPressed: _refresh,
+                  ),
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: Listenable.merge([
+                      widget.controller,
+                      widget.addressController,
+                    ]),
+                    builder: (context, _) {
+                      final user = widget.controller.user;
+                      final name = _text(user, 'name');
+                      final phone = _text(user, 'phone');
+                      final email = _text(user, 'email');
+                      final addresses = widget.addressController.items.length;
+                      final initials =
+                          _initials(name.isEmpty ? 'Shodasha' : name);
+                      final loading =
+                          user == null &&
+                          (widget.controller.status == ProfileStatus.initial ||
+                              widget.controller.status ==
+                                  ProfileStatus.loading);
+                      final loadFailed =
+                          user == null &&
+                          widget.controller.status == ProfileStatus.error;
 
-          return RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.xl,
-                AppSpacing.xl,
-                MediaQuery.viewPaddingOf(context).bottom + 92,
-              ),
+                      return RefreshIndicator(
+                        onRefresh: _refresh,
+                        child: Scrollbar(
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              24,
+                              0,
+                              24,
+                              MediaQuery.viewPaddingOf(context).bottom + 92,
+                            ),
               children: [
                 if (loading)
                   const _ProfileSkeleton()
@@ -404,9 +378,13 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
               ],
+              ),
             ),
           );
-        },
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ],

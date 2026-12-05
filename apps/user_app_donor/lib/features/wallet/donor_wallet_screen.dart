@@ -11,7 +11,6 @@ import '../../core/utils/date_utils.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
-import '../../shared/ui/app_icon_button.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/section_header.dart';
@@ -126,70 +125,66 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        automaticallyImplyLeading: false,
-        title: const Text(
-          'Wallet',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 18,
-            color: ShodashaTheme.ink,
-            letterSpacing: -0.2,
-          ),
-        ),
-        actions: [
-          AppIconButton(
-            icon: Icons.refresh_rounded,
-            tooltip: 'Refresh wallet',
-            onPressed: _controller.isRefreshing ? null : _load,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-      ),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
           SafeArea(
             bottom: false,
-            child: ListenableBuilder(
-        listenable: _controller,
-        builder: (context, _) {
-          final c = _controller;
-          final ledger = c.ledger;
-          if (c.status == WalletStatus.loading && ledger == null) {
-            return ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
               children: [
-                AppStateView.loading(
-                  lines: 4,
-                  message: 'Loading your jar ledger',
+                SkyWaterPageHeader(
+                  title: 'Wallet',
+                  trailing: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) => WaterBubbleIconButton(
+                      icon: Icons.refresh_rounded,
+                      tooltip: 'Refresh wallet',
+                      onPressed: _controller.isRefreshing ? null : _load,
+                    ),
+                  ),
                 ),
-              ],
-            );
-          }
-          if (c.status == WalletStatus.error && ledger == null) {
-            return AppStateView.error(
-              isNetwork: c.isOffline,
-              title: c.isOffline ? null : 'Could not load your wallet',
-              message: c.errorMessage,
-              onRetry: _load,
-            );
-          }
-          return RefreshIndicator(
-            color: ShodashaTheme.blue,
-            onRefresh: _load,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.md,
-                AppSpacing.lg,
-                MediaQuery.viewPaddingOf(context).bottom + 92,
-              ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) {
+                      final c = _controller;
+                      final ledger = c.ledger;
+                      if (c.status == WalletStatus.loading && ledger == null) {
+                        return ListView(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          children: [
+                            AppStateView.loading(
+                              lines: 4,
+                              message: 'Loading your jar ledger',
+                            ),
+                          ],
+                        );
+                      }
+                      if (c.status == WalletStatus.error && ledger == null) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.error(
+                            isNetwork: c.isOffline,
+                            title: c.isOffline
+                                ? null
+                                : 'Could not load your wallet',
+                            message: c.errorMessage,
+                            onRetry: _load,
+                          ),
+                        );
+                      }
+                      return RefreshIndicator(
+                        color: ShodashaTheme.blue,
+                        onRefresh: _load,
+                        child: Scrollbar(
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              24,
+                              0,
+                              24,
+                              MediaQuery.viewPaddingOf(context).bottom + 92,
+                            ),
               children: [
                 if (c.isOffline)
                   AppBanner.offline(
@@ -271,9 +266,13 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     ..._payments.map(_paymentTile),
                 ],
               ],
+              ),
             ),
           );
-        },
+                    },
+                  ),
+                ),
+              ],
             ),
           ),
         ],

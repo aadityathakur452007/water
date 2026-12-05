@@ -8,6 +8,7 @@ import '../../core/api_client.dart' show kSupportPhone;
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
+import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/status_pill.dart';
 import 'orders_controller.dart';
 
@@ -45,38 +46,29 @@ class BillScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final o = order;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        shape: const Border(bottom: BorderSide(color: ShodashaTheme.border)),
-        leadingWidth: 56,
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back_rounded, color: ShodashaTheme.ink),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          'Bill · #$_orderRef',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-            color: ShodashaTheme.ink,
-          ),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.md,
-            AppSpacing.lg,
-            AppSpacing.xxl,
-          ),
-          child: Column(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'Bill',
+                  subtitle: '#$_orderRef',
+                  showBack: true,
+                ),
+                Expanded(
+                  child: Scrollbar(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        24,
+                        0,
+                        24,
+                        MediaQuery.viewPaddingOf(context).bottom + 24,
+                      ),
+                      child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (o.refundPending) ...[
@@ -215,6 +207,12 @@ class BillScreen extends StatelessWidget {
             ],
           ),
         ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -38,7 +38,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Login screen mounted
-      expect(find.text('Doorstep Water Delivery'), findsOneWidget);
+      expect(
+        find.text('Pure 20L water, delivered to your doorstep'),
+        findsOneWidget,
+      );
       expect(find.text('Login'), findsOneWidget);
 
       // Must NOT show false negative restore failure notice

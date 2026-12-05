@@ -8,8 +8,8 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 
 class AppColors {
-  static const Color primary = ShodashaTheme.teal;
-  static const Color primaryDark = ShodashaTheme.tealDeep;
+  static const Color primary = ShodashaTheme.blue;
+  static const Color primaryDark = ShodashaTheme.link;
   static const Color accent = ShodashaTheme.solar;
   static const Color accentDark = ShodashaTheme.solarDark;
   static const Color accentHover = ShodashaTheme.solarHover;

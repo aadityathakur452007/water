@@ -242,12 +242,13 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                     _loadAllowance(),
                   ]);
                 },
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.viewPaddingOf(context).bottom + 104,
-                  ),
-                  children: [
+                child: Scrollbar(
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.only(
+                      bottom: MediaQuery.viewPaddingOf(context).bottom + 104,
+                    ),
+                    children: [
                     if (widget.orders != null)
                       AnimatedSize(
                         duration: MediaQuery.disableAnimationsOf(context)
@@ -377,18 +378,27 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                         onOrder: _handleOrderTap,
                       ),
                     ),
-                    if (_shouldShowAllowance) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.lg,
-                        ),
-                        child: _DailyAllowanceStrip(
-                          allowance: _allowance!,
-                          onRequestExtra: _openExtraJarSheet,
-                        ),
+                    AnimatedSize(
+                      duration: Duration(
+                        milliseconds:
+                            MediaQuery.disableAnimationsOf(context) ? 0 : 220,
                       ),
-                    ],
+                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                      child: _shouldShowAllowance
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                AppSpacing.lg,
+                                AppSpacing.md,
+                                AppSpacing.lg,
+                                0,
+                              ),
+                              child: _DailyAllowanceStrip(
+                                allowance: _allowance!,
+                                onRequestExtra: _openExtraJarSheet,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                     const SizedBox(height: AppSpacing.md),
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -397,6 +407,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                       child: _SubscriptionCtaButton(onTap: widget.onSubscribe),
                     ),
                   ],
+                  ),
                 ),
               ),
             ),
@@ -750,12 +761,30 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
                   onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
                   icon: const Icon(Icons.remove_circle_outline),
                 ),
-                Text(
-                  '$_qty',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                AnimatedSwitcher(
+                  duration: Duration(
+                    milliseconds:
+                        MediaQuery.disableAnimationsOf(context) ? 0 : 140,
+                  ),
+                  switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.15),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  ),
+                  child: Text(
+                    '$_qty',
+                    key: ValueKey(_qty),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
                 IconButton(

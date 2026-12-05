@@ -175,6 +175,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     final selected = _selectedTag == tag;
     return Expanded(
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () {
           setState(() => _selectedTag = tag);
         },
@@ -292,12 +293,11 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
               // Deliver To Tag Selector
               const Text(
-                'DELIVER TO',
+                'Deliver to',
                 style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                  color: ShodashaTheme.muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.ink,
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -315,6 +315,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                 const SizedBox(height: AppSpacing.sm),
                 TextField(
                   controller: _customLabel,
+                  autocorrect: false,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
                   style: const TextStyle(fontSize: 15),
                   decoration: InputDecoration(
                     labelText: 'Custom Label (e.g. Parents, Gym)',
@@ -334,6 +337,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               TextField(
                 controller: _house,
                 focusNode: _houseFocus,
+                autocorrect: false,
                 textInputAction: TextInputAction.next,
                 style: const TextStyle(fontSize: 15),
                 decoration: InputDecoration(
@@ -357,6 +361,8 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               TextField(
                 controller: _street,
                 focusNode: _streetFocus,
+                autocorrect: false,
+                textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 style: const TextStyle(fontSize: 15),
                 decoration: InputDecoration(
@@ -388,6 +394,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                       keyboardType: TextInputType.number,
                       textInputAction: TextInputAction.next,
                       maxLength: 6,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       style: const TextStyle(fontSize: 15),
                       decoration: InputDecoration(
                         labelText: addressStrings['pincode'],
@@ -414,7 +421,11 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     flex: 6,
                     child: TextField(
                       controller: _landmark,
-                      textInputAction: TextInputAction.next,
+                      autocorrect: false,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) {
+                        if (!_busy) _save();
+                      },
                       style: const TextStyle(fontSize: 15),
                       decoration: InputDecoration(
                         labelText: addressStrings['landmark'],
@@ -432,49 +443,59 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               ),
 
               // Serviceability feedback
-              if (_serviceState == _ServiceCheck.checking)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 4),
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+              AnimatedSize(
+                duration: Duration(
+                  milliseconds:
+                      MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+                ),
+                curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                alignment: Alignment.centerLeft,
+                child: switch (_serviceState) {
+                  _ServiceCheck.checking => Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            addressStrings['serviceChecking']!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        addressStrings['serviceChecking']!,
+                    ),
+                  _ServiceCheck.serviceable => Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      child: Text(
+                        addressStrings['serviceYes']!,
                         style: const TextStyle(
-                            fontSize: 12, color: ShodashaTheme.muted),
+                          fontSize: 12,
+                          color: ShodashaTheme.blue,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ],
-                  ),
-                ),
-              if (_serviceState == _ServiceCheck.serviceable)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 4),
-                  child: Text(
-                    addressStrings['serviceYes']!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ShodashaTheme.blue,
-                      fontWeight: FontWeight.w700,
                     ),
-                  ),
-                ),
-              if (_serviceState == _ServiceCheck.notServiceable)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 4),
-                  child: Text(
-                    addressStrings['serviceNo']!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ShodashaTheme.danger,
-                      fontWeight: FontWeight.w600,
+                  _ServiceCheck.notServiceable => Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      child: Text(
+                        addressStrings['serviceNo']!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: ShodashaTheme.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                  _ => const SizedBox.shrink(),
+                },
+              ),
 
               const SizedBox(height: AppSpacing.sm),
 

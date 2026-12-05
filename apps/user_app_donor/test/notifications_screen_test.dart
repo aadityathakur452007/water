@@ -4,6 +4,7 @@ import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/core/theme.dart';
 import 'package:shodasha_donor/features/home/notifications_screen.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
+import 'package:shodasha_donor/shared/ui/liquid_glass_header.dart';
 
 void main() {
   testWidgets(
@@ -21,9 +22,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final appBar = tester.widget<AppBar>(find.byType(AppBar));
-      expect(appBar.backgroundColor, Colors.transparent);
-      expect(appBar.elevation, 0);
+      expect(find.byType(SkyWaterBackdrop), findsOneWidget);
+      expect(find.byType(SkyWaterPageHeader), findsOneWidget);
 
       final title = tester.widget<Text>(find.text('Notifications'));
       expect(title.style?.color, ShodashaTheme.ink);

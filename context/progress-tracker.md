@@ -4,6 +4,73 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UI ELEVATION STEP 20 — WELCOME SCREEN HOUSEHOLD PROMISE RHYTHM & CITY-AGNOSTIC BRANDING (2026-12-05, ADR-262):** on `feat/ui-elevation`
+- **1. City-Agnostic Brand & Human-Connected Middle Rhythm (`features/auth/login_screen.dart`):**
+  - Removed `"Bhopal"` from the Welcome eyebrow (`Shodasha` only).
+  - Replaced `IntrinsicHeight`/`Spacer()` with `ConstrainedBox(minHeight)` + `Column(mainAxisAlignment: MainAxisAlignment.spaceBetween)` so 600dp–900dp viewports never overflow while taller phones anchor CTAs at the bottom.
+  - Added the quiet, borderless 3-line `_WelcomePromiseRow` rhythm (`Morning doorstep delivery`, `RO + UV purified`, `Zero jar deposit`) directly below the headline (removed the redundant body paragraph so zero copy is repeated) and added `12dp` bottom clearance above the gesture bar.
+  - Verified with `flutter analyze` (0 issues), `flutter test` (134/134 passing), and rebuilt/installed debug APK onto `Pixel_10a` (`emulator-5554`).
+
+**UI ELEVATION STEP 19 — `/unslop` FULL-VIEWPORT WELCOME SCREEN & EDITORIAL HIERARCHY (2026-12-05, ADR-261):** on `feat/ui-elevation`
+- **1. Full-Viewport Welcome Layout (`features/auth/login_screen.dart`):**
+  - Wrapped `DonorLoginScreen`'s `SingleChildScrollView` in `LayoutBuilder` + `ConstrainedBox(minHeight)` + `IntrinsicHeight`, and rebuilt `_buildWelcomeView()` with `Expanded` + `Spacer()` so the Welcome screen fills 100% of the viewport without a dead bottom void while still scrolling cleanly on small viewports or when the keyboard opens in `_buildFormView()`.
+  - Replaced the centered template stack with left-aligned editorial hierarchy (`24dp` horizontal padding): `Shodasha · Bhopal` eyebrow (`13sp w600`, `ShodashaTheme.blue`), `Pure 20L water, delivered to your doorstep` (`28sp w700`, `-0.6` tracking), and `15sp` body copy, with `Login` + `Create an Account` + `Terms & Privacy Policy` anchored in the bottom thumb zone.
+- **2. Verification & Emulator Deploy:**
+  - Updated `auth_gate_test.dart` and `login_screen_test.dart` for the new headline; verified with `flutter analyze` (0 issues), `flutter test` (134/134 passing), and rebuilt/installed debug APK onto `Pixel_10a` (`emulator-5554`).
+
+**UI ELEVATION STEP 18 — `/unslop` HEADING BREATHING ROOM & 24dp PAGE EDGES (2026-12-05, ADR-260):** on `feat/ui-elevation`
+- **1. Header Breathing Room (`liquid_glass_header.dart`, `top_bar.dart`, `section_header.dart`):**
+  - Expanded `SkyWaterPageHeader` padding from `fromLTRB(20, 12, 20, 16)` to `fromLTRB(24, 20, 24, 24)` (`26sp w700`, `-0.5` tracking, `4dp` subtitle gap), and matched `DonorTopBar` (`fromLTRB(24, 20, 24, 20)`, `26sp w700` `"Shodasha"`, `16dp` gap above `_AddressGlassCapsule`).
+  - Expanded `SectionHeader` rhythm to `28dp` top / `12dp` bottom padding.
+- **2. 24dp Page-Edge Alignment:**
+  - Aligned horizontal `ListView` / `SingleChildScrollView` / skeleton / error paddings to `24dp` across `my_orders_screen.dart`, `subscription_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, `notifications_screen.dart`, `support_screen.dart`, `address_screen.dart`, `tracking_screen.dart`, `payment_history_screen.dart`, and `bill_screen.dart`.
+  - Verified with `flutter analyze` (0 issues), `flutter test` (134/134 passing), and rebuilt/installed debug APK onto `Pixel_10a` (`emulator-5554`).
+
+**UI ELEVATION STEP 17 — LIQUID-GLASS `WaterBubbleIconButton` & `DonorTopBar` SCALE PARITY (2026-12-05, ADR-259):** on `feat/ui-elevation`
+- **1. Shared `WaterBubbleIconButton` (`shared/ui/liquid_glass_header.dart`):**
+  - Promoted Home's frosted water-droplet glass button (`ClipOval` + `BackdropFilter(sigmaX/Y: 16)` + sky-water gradient + top specular highlight + `AnimatedScale(0.92)`) to `WaterBubbleIconButton`.
+  - Wired `WaterBubbleIconButton` into `SkyWaterPageHeader` (`showBack` back button) and the refresh actions across `DonorTopBar`, `DonorOrdersScreen`, `SubscriptionScreen`, `DonorWalletScreen`, `DonorProfileScreen`, and `DonorNotificationsScreen`.
+- **2. Home `DonorTopBar` Alignment (`features/home/widgets/top_bar.dart`):**
+  - Aligned `"Shodasha"` title (`24sp w700`, `-0.4` tracking), `36dp` logo tile, `12dp` capsule spacing, and `EdgeInsets.fromLTRB(20, 12, 20, 16)` header padding to match `SkyWaterPageHeader` across all 5 tabs.
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (134/134 passing), and rebuilt/installed debug APK onto `Pixel_10a` (`emulator-5554`).
+
+**UI ELEVATION STEP 16 — UNIFIED PAGE HEADERS, SECTION HEADERS & LOADING-TO-LOADED STABILITY (2026-12-05, ADR-258):** on `feat/ui-elevation`
+- **1. Shared `SkyWaterPageHeader` & `SectionHeader` (`shared/ui/liquid_glass_header.dart`, `section_header.dart`):**
+  - Created `SkyWaterPageHeader` (`24sp w700`, `-0.4` tracking, `EdgeInsets.fromLTRB(20, 12, 20, 16)`, optional `subtitle`, `showBack`, and `trailing` `AppIconButton`), pinned above `Expanded(ListenableBuilder)` so titles never shrink, jump, or vanish between `loading`, `error`, `empty`, and `loaded` states.
+  - Standardized `SectionHeader` to `17sp w700` sentence case (`-0.2` tracking) with `24dp` top / `10dp` bottom rhythm.
+- **2. Cross-Screen Rollout (`my_orders_screen.dart`, `subscription_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, `notifications_screen.dart`, `support_screen.dart`, `address_screen.dart`, `tracking_screen.dart`, `payment_history_screen.dart`, `bill_screen.dart`):**
+  - Replaced inconsistent `17–18px` `AppBar` titles, Orders' shifting `_HeaderBar`, Support's `_SectionLabel` / raw `15px` heading, and Addresses' uppercase `SAVED DELIVERY ADDRESSES` with `SkyWaterBackdrop` + `SkyWaterPageHeader` + `SectionHeader` + consistent `20dp` horizontal padding.
+  - Updated `bill_rating_test.dart`, `donor_profile_screen_test.dart`, and `notifications_screen_test.dart`; verified with `flutter analyze` (0 issues) and `flutter test` (134/134 passing).
+
+**UI ELEVATION STEP 15 (PHASE 3) — SHEET CONSISTENCY & TARGETED MOTION (2026-12-04, ADR-257):** on `feat/ui-elevation`
+- **1. Compact Confirmation Sheets (`shared/ui/app_sheet.dart`, `donor_profile_screen.dart`, `edit_profile_sheet.dart`, `booking_sheet.dart`, `subscription_screen.dart`):**
+  - Added reusable `showConfirmSheet()` helper in `app_sheet.dart` (`AppButton` primary/danger + quiet `TextButton` cancel) and replaced legacy `AlertDialog`s in `_logout`, `_requestClose` (discard changes), `_confirmLeaveWhilePaying`, `_skipToday`, and `cancelDone` (`showAppSheet`).
+- **2. Gated Micro-Interactions (`return_sheet.dart`, `customer_home_screen.dart`, `rating_sheet.dart`, `address_form_sheet.dart`):**
+  - Added `140ms` `AnimatedSwitcher` (`FadeTransition` + subtle Y `SlideTransition`) to quantity steppers in `return_sheet.dart` and `_ExtraJarRequestSheet`.
+  - Added `180ms` `AnimatedScale` (`1.15`) + `HapticFeedback.selectionClick()` on star selection in `rating_sheet.dart`.
+  - Added `220ms` `AnimatedSize` around `_DailyAllowanceStrip` in `customer_home_screen.dart` and `180ms` `AnimatedSize` around pincode serviceability feedback in `address_form_sheet.dart`, all guarded by `MediaQuery.disableAnimationsOf`.
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (134/134 passing).
+
+**UI ELEVATION STEP 14 (PHASE 2) — FORMS, KEYBOARDS, AUTOFILL & FORMATTING (2026-12-04, ADR-256):** on `feat/ui-elevation`
+- **1. Zero-Dependency Formatting (`core/money.dart`, `core/utils/date_utils.dart`):**
+  - Added Indian comma grouping (`₹12,000`) to `formatInr()`, `Today`/`Yesterday`/`d MMM yyyy` helpers (`formatDayOrDate`, `formatDateTimeWithDay`) in `date_utils.dart`, and wired them into `notifications_screen.dart` and `payment_history_screen.dart`.
+  - Added `FontFeature.tabularFigures()` to `quote_confirm.dart` amount total and `return_sheet.dart` quantity counter.
+- **2. Form Ergonomics, Keyboards & Autofill (`login_screen.dart`, `address_form_sheet.dart`, `edit_profile_sheet.dart`, `support_screen.dart`, `return_sheet.dart`):**
+  - Hardened `login_screen.dart` (`_name` formatters/maxLength/autocorrect, `AutofillContextAction.cancel`, `TextInput.finishAutofillContext()` on auth success).
+  - Updated `address_form_sheet.dart` (`Deliver to` sentence case, `digitsOnly` on pincode, `TextInputAction.done` + submit on landmark, `autocorrect: false`).
+  - Hardened `edit_profile_sheet.dart` (`_nameCtrl` formatters/`TextInputAction.next`, `_emailCtrl` `AutofillHints.email`/`autocorrect: false`), `support_screen.dart` (`_orderCtrl` `autocorrect: false`), and `return_sheet.dart` (`_upi` `autocorrect: false`).
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (134/134 passing). Next: awaiting user approval for Phase 3 (Sheet Consistency & Targeted Motion).
+
+**UI ELEVATION STEP 13 (PHASE 1) — FOUNDATION, TOKEN HYGIENE, SCROLLBARS & HIT TARGETS (2026-12-04, ADR-255):** on `feat/ui-elevation`
+- **1. Global Safety & Accessibility (`main.dart`):**
+  - Added friendly `ErrorWidget.builder` fallback (no raw crash screen) and clamped `MediaQuery` `textScaler` (`0.85..1.35`) in `MaterialApp.builder`.
+- **2. Remaining `teal*` Token Hygiene (`app_banner.dart`, `status_pill.dart`, `app_constants.dart`):**
+  - Migrated `AppBannerTone.stale`, `StatusPillTone.brand`, and `AppColors.primary` / `primaryDark` from `ShodashaTheme.teal*` to `ShodashaTheme.blue*` / `ShodashaTheme.link`.
+- **3. Hit-Target & Scrollbar Completeness:**
+  - Added `behavior: HitTestBehavior.opaque` to `GestureDetector`s in `top_bar.dart`, `featured_products.dart`, and `address_form_sheet.dart`.
+  - Wrapped primary vertical `ListView`s in `Scrollbar` across `customer_home_screen.dart`, `subscription_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, and `notifications_screen.dart` (plus `MediaQuery.viewPaddingOf(context).bottom` clearance on `notifications_screen.dart`).
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (134/134 passing). Next: awaiting user approval for Phase 2 (Forms, Keyboards & Formatting).
+
 **UI ELEVATION STEP 12 — APP-WIDE SKY-WATER BLUE, LIQUID GLASS ICONS, APPLE MOTION & BOUNCING SCROLL (2026-12-04, ADR-254):** on `feat/ui-elevation`
 - **1. Global Theme, Transitions & Bouncing Scroll (`core/theme.dart`, `main.dart`):**
   - Migrated `buildShodashaTheme()` `colorScheme`, `navigationBarTheme`, `elevatedButtonTheme`, `filledButtonTheme`, `outlinedButtonTheme`, and `inputDecorationTheme` from `teal*` to `ShodashaTheme.blue` (`#0284C7`) / `#EFF6FF`, and configured `CupertinoPageTransitionsBuilder` for Android & iOS.

@@ -211,6 +211,7 @@ class _JarColumnCardState extends State<_JarColumnCard> {
       button: true,
       label: '${widget.title}, ${widget.price}. ${widget.subtitle}',
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTapDown: (_) => setState(() => _pressed = true),
         onTapCancel: () => setState(() => _pressed = false),
         onTapUp: (_) => setState(() => _pressed = false),

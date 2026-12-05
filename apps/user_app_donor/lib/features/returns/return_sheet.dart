@@ -178,12 +178,33 @@ class _ReturnSheetState extends State<ReturnSheet> {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Text(
-                          '$_qty',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: ShodashaTheme.ink,
+                        child: AnimatedSwitcher(
+                          duration: Duration(
+                            milliseconds:
+                                MediaQuery.disableAnimationsOf(context)
+                                    ? 0
+                                    : 140,
+                          ),
+                          switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.15),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          ),
+                          child: Text(
+                            '$_qty',
+                            key: ValueKey(_qty),
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
                           ),
                         ),
                       ),
@@ -236,6 +257,7 @@ class _ReturnSheetState extends State<ReturnSheet> {
                     TextField(
                       controller: _upi,
                       enabled: !_controller.busy,
+                      autocorrect: false,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.done,
                       onChanged: (_) => setState(() {}),
