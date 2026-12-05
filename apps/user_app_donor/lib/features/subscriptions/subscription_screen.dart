@@ -76,20 +76,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   void _showMessage(
     String message, {
-    bool isSuccess = false,
-    bool isError = false,
+    AppToastTone tone = AppToastTone.info,
   }) {
-    showAppToast(
-      context,
-      message,
-      isSuccess: isSuccess,
-      isError: isError,
-    );
+    showAppToast(context, message, tone: tone);
   }
 
   Future<void> _openBuilder() async {
     if (!widget.api.hasToken) {
-      _showMessage(subStrings['signedOutPlan']!, isError: true);
+      _showMessage(subStrings['signedOutPlan']!, tone: AppToastTone.error);
       return;
     }
     final res = await showPlanBuilderSheet(
@@ -110,7 +104,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           ? subStrings['planStarted']!
           : '${subStrings['planStarted']} First delivery estimate '
                 '${rupeesLabel(total)} — billed as usual.',
-      isSuccess: true,
+      tone: AppToastTone.success,
     );
   }
 
@@ -120,7 +114,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final res = await _controller.topUp(subId);
     if (!mounted || res == null) return;
     if (res.containsKey('error')) {
-      _showMessage(res['error'].toString());
+      _showMessage(res['error'].toString(), tone: AppToastTone.error);
       return;
     }
     final link = (res['link'] ?? '').toString();
@@ -128,7 +122,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final charge = res['charge'];
     final amount = charge is Map ? (charge['amount'] as num?)?.toInt() : null;
     if (link.isEmpty) {
-      _showMessage(subStrings['topupFailed']!);
+      _showMessage(subStrings['topupFailed']!, tone: AppToastTone.error);
       return;
     }
     var launched = false;
@@ -157,6 +151,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (!mounted) return;
     _showMessage(
       _copy(active == true ? 'topupConfirmed' : 'planStartedPrepaid'),
+      tone: active == true ? AppToastTone.success : AppToastTone.info,
     );
   }
 
@@ -177,7 +172,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (parts.length != 2) return;
     final error = await _controller.pause(sub.id, parts[0], parts[1]);
     if (!mounted) return;
-    _showMessage(_copy(error ?? 'saved'));
+    _showMessage(
+      _copy(error ?? 'saved'),
+      tone: error == null ? AppToastTone.success : AppToastTone.error,
+    );
   }
 
   Future<void> _resumeSheet(SubscriptionEntry sub) async {
@@ -192,7 +190,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (picked == null || !mounted) return;
     final error = await _controller.resume(sub.id, ApiClient.dateOnly(picked));
     if (!mounted) return;
-    _showMessage(_copy(error ?? 'saved'));
+    _showMessage(
+      _copy(error ?? 'saved'),
+      tone: error == null ? AppToastTone.success : AppToastTone.error,
+    );
   }
 
   Future<void> _skipToday(SubscriptionEntry sub) async {
@@ -227,7 +228,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       );
       return;
     }
-    _showMessage(_copy(error ?? 'saved'));
+    _showMessage(
+      _copy(error ?? 'saved'),
+      tone: error == null ? AppToastTone.success : AppToastTone.error,
+    );
   }
 
   /// Full dues → one idempotent UPI intent. The returned deep link is opened in
@@ -238,7 +242,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final res = await _controller.payDues();
     if (!mounted || res == null) return;
     if (res.containsKey('error')) {
-      _showMessage(res['error'].toString());
+      _showMessage(res['error'].toString(), tone: AppToastTone.error);
       return;
     }
     final ref = (res['provider_ref'] ?? '').toString();
@@ -371,11 +375,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     );
     if (!mounted) return;
     if (outcome == null) {
-      _showMessage(subStrings['loadFailed']!);
+      _showMessage(subStrings['loadFailed']!, tone: AppToastTone.error);
       return;
     }
     if (outcome.containsKey('error')) {
-      _showMessage(outcome['error'].toString());
+      _showMessage(outcome['error'].toString(), tone: AppToastTone.error);
       return;
     }
     final message = (outcome['message'] ?? '').toString();

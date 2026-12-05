@@ -12,6 +12,11 @@
 
 ## Overview
 
+- UI Elevation Step 25 — Explicit State Machines, `AppToastTone` & Shared `AppGradientButton` (`feat/ui-elevation`, 2026-12-05, ADR-267):
+  1. `shared/ui/app_gradient_button.dart:AppGradientButton`: shared liquid-glass blue-gradient button (`_ButtonVisualState { idle, pressed, busy, disabled }`) used by `donor_wallet_screen.dart` and `plan_builder_sheet.dart`.
+  2. `shared/ui/app_toast.dart:AppToastTone`: `{ info, success, error }` enum replacing overlapping booleans across `subscription_screen.dart` and `address_screen.dart`.
+  3. `plan_builder_sheet.dart`: explicit `_PlanBuilderPhase`, `_AsyncListState` (with shimmer skeleton), `_EstimateState`, and `_PlanSku` enums.
+
 - UI Elevation Step 24 — App-Wide Blue-Gradient Toasts & Banners (`feat/ui-elevation`, 2026-12-05, ADR-266):
   1. `shared/ui/app_toast.dart:showAppToast()`: shared floating `#0EA5E9` → `ShodashaTheme.blue` gradient toast (crimson on error), wired into `subscription_screen.dart` and `address_screen.dart`.
   2. `core/theme.dart` (`snackBarTheme`), `shared/ui/app_banner.dart` (`AppBannerTone.success`), `donor_shell.dart` (`_RestoredStrip`): converted all remaining black/green success banners and default snackbars to sky-water blue.

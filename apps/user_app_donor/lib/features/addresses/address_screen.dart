@@ -169,7 +169,11 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   void _showToast(String message, {bool isError = false}) {
-    showAppToast(context, message, isError: isError, isSuccess: !isError);
+    showAppToast(
+      context,
+      message,
+      tone: isError ? AppToastTone.error : AppToastTone.success,
+    );
   }
 
   Future<void> _confirmDelete(AddressEntry a) async {

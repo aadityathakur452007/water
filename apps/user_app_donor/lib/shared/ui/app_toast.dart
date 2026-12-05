@@ -2,21 +2,24 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 
+enum AppToastTone { info, success, error }
+
 /// Shows a floating blue-gradient liquid-glass toast (or crimson on error).
 void showAppToast(
   BuildContext context,
   String message, {
-  bool isError = false,
-  bool isSuccess = false,
+  AppToastTone tone = AppToastTone.info,
 }) {
-  final colors = isError
-      ? const [Color(0xFFEF4444), ShodashaTheme.danger]
-      : const [Color(0xFF0EA5E9), ShodashaTheme.blue];
-  final icon = isError
-      ? Icons.error_outline_rounded
-      : isSuccess
-      ? Icons.check_circle_rounded
-      : Icons.info_outline_rounded;
+  final colors = switch (tone) {
+    AppToastTone.error => const [Color(0xFFEF4444), ShodashaTheme.danger],
+    AppToastTone.success ||
+    AppToastTone.info => const [Color(0xFF0EA5E9), ShodashaTheme.blue],
+  };
+  final icon = switch (tone) {
+    AppToastTone.error => Icons.error_outline_rounded,
+    AppToastTone.success => Icons.check_circle_rounded,
+    AppToastTone.info => Icons.info_outline_rounded,
+  };
 
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -40,8 +43,11 @@ void showAppToast(
             ),
             boxShadow: [
               BoxShadow(
-                color: (isError ? ShodashaTheme.danger : ShodashaTheme.blue)
-                    .withValues(alpha: 0.25),
+                color:
+                    (tone == AppToastTone.error
+                            ? ShodashaTheme.danger
+                            : ShodashaTheme.blue)
+                        .withValues(alpha: 0.25),
                 blurRadius: 16,
                 offset: const Offset(0, 6),
               ),

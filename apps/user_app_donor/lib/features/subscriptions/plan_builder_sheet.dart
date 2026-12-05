@@ -1,8 +1,8 @@
 // S6 — Plan builder: 2-step server estimate -> create (one idempotent submit).
 //
-// Daily monthly-postpaid COD delivery only (no alternate-day rhythm).
-// Uses shadcn_ui alerts/badges, Double-Bezel card hierarchy, and gated
-// ease-out motion (AnimatedSwitcher + AnimatedSize).
+// Explicit enum-driven state machines (_PlanBuilderPhase, _AsyncListState,
+// _EstimateState, _PlanSku) with shared AppGradientButton and gated
+// ease-out motion.
 
 import 'dart:async' show unawaited;
 
@@ -16,10 +16,36 @@ import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_gradient_button.dart';
 import '../../shared/ui/app_icon_button.dart';
 import 'subscription_controller.dart';
 
 const Curve _kEaseOut = Cubic(0.23, 1.0, 0.32, 1.0);
+
+enum _PlanBuilderPhase { signedOut, selectJars, confirmPlan, submitting, success }
+
+enum _AsyncListState { loading, error, empty, ready }
+
+enum _EstimateState { loading, error, ready }
+
+enum _PlanSku {
+  refill('refill', '20L Refill', '₹28 / jar', 'Refill', 2800),
+  container('container', '20L + New Jar', '₹30 / jar', 'New Jar', 3000);
+
+  const _PlanSku(
+    this.apiValue,
+    this.title,
+    this.priceLabel,
+    this.shortLabel,
+    this.unitPaise,
+  );
+
+  final String apiValue;
+  final String title;
+  final String priceLabel;
+  final String shortLabel;
+  final int unitPaise;
+}
 
 /// Opens the 2-step plan builder; resolves with the server create response (or null).
 Future<Map<String, dynamic>?> showPlanBuilderSheet(
@@ -69,29 +95,39 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   static const String _payment = 'cod';
   static const _damagePrefKey = 'shodasha.damage_agreement_v1';
 
-  int _step = 0; // 0 = Jars & quantity, 1 = Address & confirm
+  late _PlanBuilderPhase _phase;
+  _PlanSku _sku = _PlanSku.refill;
   int _qty = 1;
-  String _skuMix = 'refill';
   bool _agreedToDamage = false;
   bool _alreadyAcceptedDamage = false;
 
   String _idemKey = const Uuid().v4();
 
+  _AsyncListState _addressState = _AsyncListState.loading;
   List<({String id, String label, String pincode})> _addresses = const [];
   String? _addressId;
-  bool _loadingAddresses = true;
   String? _addressError;
 
+  _EstimateState _estimateState = _EstimateState.loading;
   SubscriptionEstimate? _estimate;
-  bool _estimateLoading = false;
   String? _estimateError;
   int _estimateSeq = 0;
 
-  bool _submitting = false;
   String? _error;
   Map<String, dynamic>? _createdResult;
 
-  bool get _signedOut => !widget.api.hasToken;
+  @override
+  void initState() {
+    super.initState();
+    _phase = widget.api.hasToken
+        ? _PlanBuilderPhase.selectJars
+        : _PlanBuilderPhase.signedOut;
+    _loadDamageAcceptance();
+    if (_phase != _PlanBuilderPhase.signedOut) {
+      _loadAddresses();
+      _refreshEstimate();
+    }
+  }
 
   void _signIn() {
     Navigator.of(context).pop();
@@ -101,16 +137,6 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   void _addAddress() {
     Navigator.of(context).pop();
     widget.onAddAddress?.call();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _loadDamageAcceptance();
-    if (!_signedOut) {
-      _loadAddresses();
-      _refreshEstimate();
-    }
   }
 
   Future<void> _loadDamageAcceptance() async {
@@ -126,6 +152,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   }
 
   Future<void> _loadAddresses() async {
+    setState(() {
+      _addressState = _AsyncListState.loading;
+      _addressError = null;
+    });
     try {
       final raw = await widget.api.listAddresses();
       if (!mounted) return;
@@ -143,13 +173,14 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       setState(() {
         _addresses = parsed;
         _addressId = parsed.isEmpty ? null : parsed.first.id;
-        _loadingAddresses = false;
-        _addressError = null;
+        _addressState = parsed.isEmpty
+            ? _AsyncListState.empty
+            : _AsyncListState.ready;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _loadingAddresses = false;
+        _addressState = _AsyncListState.error;
         _addressError = e.isOffline
             ? subStrings['offline']
             : e.isServerError
@@ -159,36 +190,36 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _loadingAddresses = false;
+        _addressState = _AsyncListState.error;
         _addressError = subStrings['loadFailed'];
       });
     }
   }
 
   Future<void> _refreshEstimate() async {
-    if (_signedOut) return;
+    if (_phase == _PlanBuilderPhase.signedOut) return;
     final seq = ++_estimateSeq;
     setState(() {
-      _estimateLoading = true;
+      _estimateState = _EstimateState.loading;
       _estimateError = null;
     });
     try {
       final raw = await widget.api.subscriptionEstimate(
         qty: _qty,
-        skuMix: _skuMix,
+        skuMix: _sku.apiValue,
         scheduleType: _schedule,
       );
       final estimate = SubscriptionEstimate.fromApi(raw);
       if (!mounted || seq != _estimateSeq) return;
       setState(() {
         _estimate = estimate;
-        _estimateLoading = false;
+        _estimateState = _EstimateState.ready;
       });
     } on ApiException catch (e) {
       if (!mounted || seq != _estimateSeq) return;
       setState(() {
         _estimate = null;
-        _estimateLoading = false;
+        _estimateState = _EstimateState.error;
         _estimateError = e.isOffline
             ? subStrings['offline']
             : e.isServerError
@@ -199,7 +230,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       if (!mounted || seq != _estimateSeq) return;
       setState(() {
         _estimate = null;
-        _estimateLoading = false;
+        _estimateState = _EstimateState.error;
         _estimateError = subStrings['estimateFailed'];
       });
     }
@@ -216,11 +247,11 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     _refreshEstimate();
   }
 
-  void _setSkuMix(String value) {
-    if (value == _skuMix) return;
+  void _setSku(_PlanSku next) {
+    if (next == _sku) return;
     HapticFeedback.selectionClick();
     setState(() {
-      _skuMix = value;
+      _sku = next;
       _idemKey = const Uuid().v4();
     });
     _refreshEstimate();
@@ -234,27 +265,35 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     });
   }
 
-  void _goToStep(int next) {
-    if (_submitting || _createdResult != null) return;
+  void _goToPhase(_PlanBuilderPhase next) {
+    if (_phase == _PlanBuilderPhase.submitting ||
+        _phase == _PlanBuilderPhase.success) {
+      return;
+    }
     HapticFeedback.selectionClick();
     setState(() {
-      _step = next;
+      _phase = next;
       _error = null;
     });
   }
 
   Future<void> _submit() async {
     final addressId = _addressId;
-    if (addressId == null || _submitting || _estimate == null) return;
+    if (addressId == null ||
+        _phase != _PlanBuilderPhase.confirmPlan ||
+        _estimateState != _EstimateState.ready ||
+        _estimate == null) {
+      return;
+    }
     setState(() {
-      _submitting = true;
+      _phase = _PlanBuilderPhase.submitting;
       _error = null;
     });
     try {
       final res = await widget.api.createSubscription(
         addressId: addressId,
         qty: _qty,
-        skuMix: _skuMix,
+        skuMix: _sku.apiValue,
         window: '',
         scheduleType: _schedule,
         recurrence: '',
@@ -270,13 +309,13 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       );
       HapticFeedback.mediumImpact();
       setState(() {
-        _submitting = false;
         _createdResult = res;
+        _phase = _PlanBuilderPhase.success;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
-        _submitting = false;
+        _phase = _PlanBuilderPhase.confirmPlan;
         if (e.code == 'PAYLOAD_MISMATCH') {
           _idemKey = const Uuid().v4();
           _error = subStrings['payloadMismatch'];
@@ -295,27 +334,46 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _submitting = false;
+        _phase = _PlanBuilderPhase.confirmPlan;
         _error = subStrings['createFailed'];
       });
     }
   }
+
+  bool get _canSubmit =>
+      _phase == _PlanBuilderPhase.confirmPlan &&
+      _addressState == _AsyncListState.ready &&
+      _addressId != null &&
+      _estimateState == _EstimateState.ready &&
+      _estimate != null &&
+      _qty > 0 &&
+      _agreedToDamage;
 
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
-    final canSubmit =
-        !_signedOut &&
-        _addressId != null &&
-        !_submitting &&
-        _createdResult == null &&
-        _estimate != null &&
-        !_estimateLoading &&
-        _estimateError == null &&
-        _qty > 0 &&
-        _agreedToDamage;
+    final isSubmitting = _phase == _PlanBuilderPhase.submitting;
+
+    final (title, subtitle) = switch (_phase) {
+      _PlanBuilderPhase.signedOut => (
+        subStrings['planTitle']!,
+        'Sign in to start a daily delivery plan.',
+      ),
+      _PlanBuilderPhase.selectJars => (
+        subStrings['planTitle']!,
+        'Choose your 20L jar type and daily quantity.',
+      ),
+      _PlanBuilderPhase.confirmPlan || _PlanBuilderPhase.submitting => (
+        'Confirm your plan',
+        'Check your delivery address and monthly estimate.',
+      ),
+      _PlanBuilderPhase.success => (
+        'Plan activated',
+        'Your daily water delivery starts from tomorrow morning.',
+      ),
+    };
 
     return ShadTheme(
       data: ShadThemeData(
@@ -323,7 +381,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         brightness: Brightness.light,
       ),
       child: PopScope(
-        canPop: !_submitting,
+        canPop: !isSubmitting,
         child: Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
           child: ConstrainedBox(
@@ -356,11 +414,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                   _headerRow(reduceMotion),
                   const SizedBox(height: 12),
                   Text(
-                    _createdResult != null
-                        ? 'Plan activated'
-                        : _step == 0
-                        ? subStrings['planTitle']!
-                        : 'Confirm your plan',
+                    title,
                     style: const TextStyle(
                       fontSize: 21,
                       fontWeight: FontWeight.w700,
@@ -370,55 +424,52 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _createdResult != null
-                        ? 'Your daily water delivery starts from tomorrow morning.'
-                        : _step == 0
-                        ? 'Choose your 20L jar type and daily quantity.'
-                        : 'Check your delivery address and monthly estimate.',
+                    subtitle,
                     style: const TextStyle(
                       fontSize: 13,
                       color: ShodashaTheme.muted,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  if (_signedOut)
-                    _SignedOutNote(
-                      onSignIn: widget.onSignIn == null ? null : _signIn,
-                    )
-                  else
-                    AnimatedSize(
+                  AnimatedSize(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: _kEaseOut,
+                    alignment: Alignment.topCenter,
+                    child: AnimatedSwitcher(
                       duration: reduceMotion
                           ? Duration.zero
                           : const Duration(milliseconds: 220),
-                      curve: _kEaseOut,
-                      alignment: Alignment.topCenter,
-                      child: AnimatedSwitcher(
-                        duration: reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 220),
-                        switchInCurve: _kEaseOut,
-                        switchOutCurve: _kEaseOut,
-                        transitionBuilder: (child, anim) {
-                          if (reduceMotion) return child;
-                          final slide = Tween<Offset>(
-                            begin: Offset(_step == 1 ? 0.05 : -0.05, 0),
-                            end: Offset.zero,
-                          ).animate(anim);
-                          return FadeTransition(
-                            opacity: anim,
-                            child: SlideTransition(
-                              position: slide,
-                              child: child,
-                            ),
-                          );
-                        },
-                        child: _createdResult != null
-                            ? _successStep()
-                            : _step == 0
-                            ? _stepOne(reduceMotion)
-                            : _stepTwo(canSubmit, reduceMotion),
-                      ),
+                      switchInCurve: _kEaseOut,
+                      switchOutCurve: _kEaseOut,
+                      transitionBuilder: (child, anim) {
+                        if (reduceMotion) return child;
+                        final forward =
+                            _phase != _PlanBuilderPhase.selectJars;
+                        final slide = Tween<Offset>(
+                          begin: Offset(forward ? 0.05 : -0.05, 0),
+                          end: Offset.zero,
+                        ).animate(anim);
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: slide,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: switch (_phase) {
+                        _PlanBuilderPhase.signedOut => _SignedOutNote(
+                          onSignIn: widget.onSignIn == null ? null : _signIn,
+                        ),
+                        _PlanBuilderPhase.selectJars => _stepOne(reduceMotion),
+                        _PlanBuilderPhase.confirmPlan ||
+                        _PlanBuilderPhase.submitting => _stepTwo(reduceMotion),
+                        _PlanBuilderPhase.success => _successStep(),
+                      },
                     ),
+                  ),
                 ],
               ),
             ),
@@ -429,7 +480,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   }
 
   Widget _headerRow(bool reduceMotion) {
-    if (_createdResult != null) {
+    final isSubmitting = _phase == _PlanBuilderPhase.submitting;
+    if (_phase == _PlanBuilderPhase.success ||
+        _phase == _PlanBuilderPhase.signedOut) {
       return Row(
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
@@ -442,15 +495,18 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         ],
       );
     }
-    final stepNum = _step + 1;
+
+    final stepNum = _phase == _PlanBuilderPhase.selectJars ? 1 : 2;
     return Row(
       children: [
-        if (_step == 1) ...[
+        if (stepNum == 2) ...[
           AppIconButton(
             icon: Icons.arrow_back_rounded,
             tooltip: 'Back',
             color: ShodashaTheme.ink,
-            onPressed: _submitting ? null : () => _goToStep(0),
+            onPressed: isSubmitting
+                ? null
+                : () => _goToPhase(_PlanBuilderPhase.selectJars),
           ),
           const SizedBox(width: 8),
         ],
@@ -476,7 +532,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           icon: Icons.close_rounded,
           tooltip: subStrings['close']!,
           color: ShodashaTheme.ink,
-          onPressed: _submitting
+          onPressed: isSubmitting
               ? null
               : () => Navigator.of(context).pop(_createdResult),
         ),
@@ -517,8 +573,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   );
 
   Widget _stepOne(bool reduceMotion) {
-    final unitPaise = _skuMix == 'container' ? 3000 : 2800;
-    final monthlyApprox = _estimate?.monthlyEstimatePaise ?? (_qty * unitPaise * 30);
+    final monthlyApprox =
+        _estimate?.monthlyEstimatePaise ?? (_qty * _sku.unitPaise * 30);
 
     return KeyedSubtree(
       key: const ValueKey('plan-step-1'),
@@ -529,25 +585,18 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(
-                child: _SkuOptionCard(
-                  title: '20L Refill',
-                  price: '₹28 / jar',
-                  selected: _skuMix == 'refill',
-                  reduceMotion: reduceMotion,
-                  onTap: _submitting ? null : () => _setSkuMix('refill'),
+              for (var i = 0; i < _PlanSku.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: _SkuOptionCard(
+                    title: _PlanSku.values[i].title,
+                    price: _PlanSku.values[i].priceLabel,
+                    selected: _sku == _PlanSku.values[i],
+                    reduceMotion: reduceMotion,
+                    onTap: () => _setSku(_PlanSku.values[i]),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _SkuOptionCard(
-                  title: '20L + New Jar',
-                  price: '₹30 / jar',
-                  selected: _skuMix == 'container',
-                  reduceMotion: reduceMotion,
-                  onTap: _submitting ? null : () => _setSkuMix('container'),
-                ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 16),
@@ -570,7 +619,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _skuMix == 'container'
+                        _sku == _PlanSku.container
                             ? '20L water + food-grade container'
                             : '20L RO + UV refill jar',
                         style: const TextStyle(
@@ -587,7 +636,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     minHeight: ShodashaTheme.minTarget,
                   ),
                   tooltip: subStrings['removeJar'],
-                  onPressed: !_submitting && _qty > 1 ? () => _setQty(-1) : null,
+                  onPressed: _qty > 1 ? () => _setQty(-1) : null,
                   icon: Icon(
                     Icons.remove_circle_outline_rounded,
                     color: _qty > 1 ? ShodashaTheme.blue : ShodashaTheme.border,
@@ -633,8 +682,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     minHeight: ShodashaTheme.minTarget,
                   ),
                   tooltip: subStrings['addJar'],
-                  onPressed:
-                      !_submitting && _qty < _maxQty ? () => _setQty(1) : null,
+                  onPressed: _qty < _maxQty ? () => _setQty(1) : null,
                   icon: Icon(
                     Icons.add_circle_outline_rounded,
                     color: _qty < _maxQty
@@ -657,13 +705,21 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    '~${formatInr(monthlyApprox)} / month · Daily',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                  child: AnimatedOpacity(
+                    opacity: _estimateState == _EstimateState.loading
+                        ? 0.55
+                        : 1.0,
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 140),
+                    child: Text(
+                      '~${formatInr(monthlyApprox)} / month · Daily',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),
@@ -681,18 +737,18 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             ),
           ),
           const SizedBox(height: 18),
-          _IslandGradientButton(
+          AppGradientButton(
             label: 'Continue',
             icon: Icons.arrow_forward_rounded,
-            reduceMotion: reduceMotion,
-            onTap: () => _goToStep(1),
+            onTap: () => _goToPhase(_PlanBuilderPhase.confirmPlan),
           ),
         ],
       ),
     );
   }
 
-  Widget _stepTwo(bool canSubmit, bool reduceMotion) {
+  Widget _stepTwo(bool reduceMotion) {
+    final isSubmitting = _phase == _PlanBuilderPhase.submitting;
     return KeyedSubtree(
       key: const ValueKey('plan-step-2'),
       child: Column(
@@ -700,7 +756,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         children: [
           _sectionLabel('Delivery address'),
           const SizedBox(height: 8),
-          _addressSection(),
+          _addressSection(reduceMotion, isSubmitting),
           const SizedBox(height: 16),
           _estimateCard(),
           AnimatedSize(
@@ -717,16 +773,15 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           ),
           if (!_alreadyAcceptedDamage) ...[
             const SizedBox(height: 12),
-            _damageAgreementCard(),
+            _damageAgreementCard(isSubmitting),
           ],
           const SizedBox(height: 18),
-          _IslandGradientButton(
+          AppGradientButton(
             label: subStrings['startPlan']!,
             icon: Icons.check_rounded,
-            busy: _submitting,
-            enabled: canSubmit,
-            reduceMotion: reduceMotion,
-            onTap: canSubmit ? _submit : null,
+            busy: isSubmitting,
+            enabled: _canSubmit,
+            onTap: _canSubmit ? _submit : null,
           ),
         ],
       ),
@@ -742,7 +797,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           _SemanticAlertCard.success(
             title: 'Monthly delivery plan created',
             message:
-                '$_qty × ${_skuMix == 'container' ? '20L + New Jar' : '20L Refill'} daily. '
+                '$_qty × ${_sku.title} daily. '
                 'No payment is needed now — dues are collected via cash at month end.',
           ),
           const SizedBox(height: 18),
@@ -765,41 +820,25 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     ),
   );
 
-  Widget _addressSection() {
-    if (_loadingAddresses) {
-      return Container(
-        height: ShodashaTheme.minTarget,
-        decoration: BoxDecoration(
-          color: const Color(0xFFEFF6FF),
-          borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        ),
-      );
-    }
-    if (_addressError != null) {
-      return Row(
+  Widget _addressSection(bool reduceMotion, bool isSubmitting) {
+    return switch (_addressState) {
+      _AsyncListState.loading => _addressSkeleton(reduceMotion),
+      _AsyncListState.error => Row(
         children: [
           Expanded(
             child: Text(
-              _addressError!,
-              style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              _addressError ?? subStrings['loadFailed']!,
+              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
             ),
           ),
           TextButton(
-            onPressed: () {
-              setState(() {
-                _loadingAddresses = true;
-                _addressError = null;
-              });
-              _loadAddresses();
-            },
+            onPressed: _loadAddresses,
             style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: Text(subStrings['retry']!),
           ),
         ],
-      );
-    }
-    if (_addresses.isEmpty) {
-      return DecoratedBox(
+      ),
+      _AsyncListState.empty => DecoratedBox(
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
@@ -896,30 +935,44 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             ],
           ),
         ),
-      );
-    }
-    return DropdownButtonFormField<String>(
-      initialValue: _addressId,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       ),
-      items: [
-        for (final a in _addresses)
-          DropdownMenuItem(
-            value: a.id,
-            child: Text(
-              a.pincode.isEmpty ? a.label : '${a.label} • ${a.pincode}',
-              overflow: TextOverflow.ellipsis,
+      _AsyncListState.ready => DropdownButtonFormField<String>(
+        initialValue: _addressId,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        ),
+        items: [
+          for (final a in _addresses)
+            DropdownMenuItem(
+              value: a.id,
+              child: Text(
+                a.pincode.isEmpty ? a.label : '${a.label} • ${a.pincode}',
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          ),
-      ],
-      onChanged: _submitting
-          ? null
-          : (v) {
-              if (v != null) _setAddress(v);
-            },
+        ],
+        onChanged: isSubmitting
+            ? null
+            : (v) {
+                if (v != null) _setAddress(v);
+              },
+      ),
+    };
+  }
+
+  Widget _addressSkeleton(bool reduceMotion) {
+    final box = Container(
+      height: ShodashaTheme.minTarget,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE0F2FE),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
     );
+    if (reduceMotion) return box;
+    return box
+        .animate(onPlay: (c) => c.repeat())
+        .shimmer(duration: 1200.ms, color: Colors.white.withValues(alpha: 0.7));
   }
 
   Widget _estimateCard() => _DoubleBezelCard(
@@ -946,7 +999,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               ),
             ),
             Text(
-              '$_qty × ${_skuMix == 'container' ? 'New Jar' : 'Refill'} · Daily',
+              '$_qty × ${_sku.shortLabel} · Daily',
               style: const TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
@@ -955,47 +1008,53 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             ),
           ],
         ),
-        if (_estimateLoading)
-          const Padding(
-            padding: EdgeInsets.only(top: 10),
-            child: LinearProgressIndicator(
-              minHeight: 2,
-              color: ShodashaTheme.blue,
-              backgroundColor: Color(0xFFEFF6FF),
+        ...switch (_estimateState) {
+          _EstimateState.loading => const [
+            Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: LinearProgressIndicator(
+                minHeight: 2,
+                color: ShodashaTheme.blue,
+                backgroundColor: Color(0xFFEFF6FF),
+              ),
             ),
-          )
-        else if (_estimateError != null) ...[
-          const SizedBox(height: 8),
-          _SemanticAlertCard.error(message: _estimateError!),
-          TextButton(
-            onPressed: _refreshEstimate,
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-            child: Text(subStrings['retry']!),
-          ),
-        ] else if (_estimate != null) ...[
-          const SizedBox(height: 10),
-          if (_estimate!.waterBillPaise != null)
-            _estimateRow('Water per delivery', _estimate!.waterBillPaise!),
-          if ((_estimate!.depositDuePaise ?? 0) > 0)
-            _estimateRow(
-              subStrings['estimateDeposit']!,
-              _estimate!.depositDuePaise!,
+          ],
+          _EstimateState.error => [
+            const SizedBox(height: 8),
+            _SemanticAlertCard.error(
+              message: _estimateError ?? subStrings['estimateFailed']!,
             ),
-          const Divider(height: 16),
-          _totalRow(
-            'Estimated monthly bill (30 days)',
-            _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subStrings['billPostpaidNote']!,
-            style: const TextStyle(
-              fontSize: 11.5,
-              height: 1.35,
-              color: ShodashaTheme.muted,
+            TextButton(
+              onPressed: _refreshEstimate,
+              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+              child: Text(subStrings['retry']!),
             ),
-          ),
-        ],
+          ],
+          _EstimateState.ready => [
+            const SizedBox(height: 10),
+            if (_estimate?.waterBillPaise != null)
+              _estimateRow('Water per delivery', _estimate!.waterBillPaise!),
+            if ((_estimate?.depositDuePaise ?? 0) > 0)
+              _estimateRow(
+                subStrings['estimateDeposit']!,
+                _estimate!.depositDuePaise!,
+              ),
+            const Divider(height: 16),
+            _totalRow(
+              'Estimated monthly bill (30 days)',
+              _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subStrings['billPostpaidNote']!,
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.35,
+                color: ShodashaTheme.muted,
+              ),
+            ),
+          ],
+        },
       ],
     ),
   );
@@ -1050,7 +1109,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     ),
   );
 
-  Widget _damageAgreementCard() => Container(
+  Widget _damageAgreementCard(bool isSubmitting) => Container(
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
       color: _agreedToDamage ? const Color(0xFFEFF6FF) : ShodashaTheme.surface,
@@ -1061,7 +1120,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       borderRadius: BorderRadius.circular(ShodashaTheme.radius),
     ),
     child: InkWell(
-      onTap: _submitting
+      onTap: isSubmitting
           ? null
           : () => setState(() => _agreedToDamage = !_agreedToDamage),
       borderRadius: BorderRadius.circular(ShodashaTheme.radius),
@@ -1074,7 +1133,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             child: Checkbox(
               value: _agreedToDamage,
               activeColor: ShodashaTheme.blue,
-              onChanged: _submitting
+              onChanged: isSubmitting
                   ? null
                   : (val) => setState(() => _agreedToDamage = val ?? false),
             ),
@@ -1327,140 +1386,6 @@ class _SemanticAlertCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _IslandGradientButton extends StatefulWidget {
-  const _IslandGradientButton({
-    required this.label,
-    required this.icon,
-    required this.reduceMotion,
-    required this.onTap,
-    this.busy = false,
-    this.enabled = true,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool reduceMotion;
-  final VoidCallback? onTap;
-  final bool busy;
-  final bool enabled;
-
-  @override
-  State<_IslandGradientButton> createState() => _IslandGradientButtonState();
-}
-
-class _IslandGradientButtonState extends State<_IslandGradientButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final interactive = widget.enabled && !widget.busy && widget.onTap != null;
-    return Semantics(
-      button: true,
-      enabled: interactive,
-      label: widget.label,
-      child: ExcludeSemantics(
-        child: Listener(
-          onPointerDown: interactive
-              ? (_) => setState(() => _pressed = true)
-              : null,
-          onPointerUp: interactive
-              ? (_) => setState(() => _pressed = false)
-              : null,
-          onPointerCancel: interactive
-              ? (_) => setState(() => _pressed = false)
-              : null,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: interactive
-                ? () {
-                    HapticFeedback.lightImpact();
-                    widget.onTap!();
-                  }
-                : null,
-            child: AnimatedScale(
-              scale: _pressed && !widget.reduceMotion ? 0.97 : 1.0,
-              duration: Duration(milliseconds: _pressed ? 100 : 180),
-              curve: _kEaseOut,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    gradient: interactive
-                        ? const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
-                          )
-                        : null,
-                    color: interactive ? null : ShodashaTheme.border,
-                    boxShadow: interactive
-                        ? [
-                            BoxShadow(
-                              color: ShodashaTheme.blue.withValues(alpha: 0.24),
-                              blurRadius: 14,
-                              offset: const Offset(0, 5),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(22, 8, 8, 8),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Center(
-                            child: widget.busy
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : Text(
-                                    widget.label,
-                                    style: TextStyle(
-                                      fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: interactive
-                                          ? Colors.white
-                                          : ShodashaTheme.muted,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: interactive
-                                ? Colors.white.withValues(alpha: 0.18)
-                                : Colors.white.withValues(alpha: 0.5),
-                          ),
-                          child: Icon(
-                            widget.icon,
-                            size: 18,
-                            color: interactive
-                                ? Colors.white
-                                : ShodashaTheme.muted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
         ),
       ),
     );

@@ -4,6 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UI ELEVATION STEP 25 — EXPLICIT STATE MACHINES, `AppToastTone` & SHARED `AppGradientButton` (2026-12-05, ADR-267):** on `feat/ui-elevation`
+- **1. Shared `AppGradientButton` (`shared/ui/app_gradient_button.dart`):**
+  - Unified duplicate liquid-glass gradient button press/busy/disabled state machines from `donor_wallet_screen.dart` and `plan_builder_sheet.dart` into `AppGradientButton` (`enum _ButtonVisualState { idle, pressed, busy, disabled }`, `pill: true|false`).
+- **2. Mutually-Exclusive `AppToastTone` (`shared/ui/app_toast.dart`, `subscription_screen.dart`, `address_screen.dart`):**
+  - Replaced overlapping `bool isError` / `bool isSuccess` flags in `showAppToast()` with `enum AppToastTone { info, success, error }` and wired explicit tones across all `SubscriptionScreen` actions.
+- **3. Explicit `PlanBuilderSheet` State Machines (`features/subscriptions/plan_builder_sheet.dart`):**
+  - Replaced 5 overlapping flags with `enum _PlanBuilderPhase { signedOut, selectJars, confirmPlan, submitting, success }`, `enum _AsyncListState { loading, error, empty, ready }` (with shimmer address skeleton), `enum _EstimateState { loading, error, ready }`, and `enum _PlanSku`.
+
 **UI ELEVATION STEP 24 — APP-WIDE BLUE-GRADIENT TOASTS, BANNERS & ZERO BLACK/GREEN MESSAGES (2026-12-05, ADR-266):** on `feat/ui-elevation`
 - **1. Shared `showAppToast()` & Theme `snackBarTheme` (`shared/ui/app_toast.dart`, `core/theme.dart`):**
   - Replaced `ThemeData.snackBarTheme` (`ShodashaTheme.ink` black) with `ShodashaTheme.blue` floating rounded `SnackBar`s so no screen ever shows a black toast.
