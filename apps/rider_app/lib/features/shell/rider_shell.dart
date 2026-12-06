@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
-import '../../shared/ui/app_toast.dart';
-import '../../shared/ui/liquid_glass_nav_bar.dart';
 import '../delivery/delivery_screen.dart';
 import '../shift/shift_screen.dart';
 

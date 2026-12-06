@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/features/subscriptions/subscription_controller.dart';
 import 'package:shodasha_donor/features/subscriptions/subscription_screen.dart';
-import 'package:shodasha_donor/shared/ui/app_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 class _EmptySubsApi extends ApiClient {
   _EmptySubsApi() : super(accessToken: 'test-token');

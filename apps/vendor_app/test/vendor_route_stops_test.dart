@@ -9,8 +9,7 @@ import 'package:vendor_app/features/route/route_controller.dart';
 import 'package:vendor_app/features/route/route_screen.dart';
 import 'package:vendor_app/features/stops/stop_detail_screen.dart';
 import 'package:vendor_app/features/stops/stops_controller.dart';
-import 'package:vendor_app/shared/ui/app_button.dart';
-import 'package:vendor_app/shared/ui/app_gradient_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 MockClient _mockClient() => MockClient((req) async {
       final p = req.url.path;

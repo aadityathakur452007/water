@@ -8,10 +8,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
-import '../../core/money.dart';
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_icon_button.dart';
+import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'returns_controller.dart';
 
 /// One address chosen by the host app (id + human label for the sheet).

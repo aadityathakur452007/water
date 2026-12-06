@@ -6,6 +6,9 @@
 // (Ctor param `api` must stay public-named for main.dart wiring.)
 
 import 'package:flutter/foundation.dart';
+import 'package:shodasha_core/shodasha_core.dart' hide ApiException;
+
+export 'package:shodasha_core/shodasha_core.dart' show SessionStore;
 
 import '../../core/api_client.dart';
 import 'vendor_strings.dart';
@@ -47,25 +50,6 @@ class AuthSession {
   final bool newDeviceAlert;
 
   bool get isExpired => DateTime.now().isAfter(expiresAt);
-}
-
-abstract class SessionStore {
-  Future<void> saveSession({
-    required String accessToken,
-    required String refreshToken,
-    required String expiresAtIso,
-    required String role,
-  });
-  Future<String?> readAccessToken();
-  Future<String?> readRefreshToken();
-  Future<String?> readExpiryIso();
-  Future<String?> readRole();
-  Future<void> clear();
-
-  /// Phase 5 §5.1: login instant for the 30-day cap banner. Defaults keep
-  /// older fakes compiling; real stores persist it.
-  Future<void> saveStartedAtIso(String iso) async {}
-  Future<String?> readStartedAtIso() async => null;
 }
 
 class InMemorySessionStore implements SessionStore {

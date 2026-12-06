@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 import 'core/api_client.dart';
-import 'core/theme.dart';
 import 'features/auth/login_screen.dart';
 import 'features/shell/rider_shell.dart';
 
@@ -50,17 +50,6 @@ void main() async {
   runApp(RiderApp(api: api));
 }
 
-class _AppleBouncingScrollBehavior extends MaterialScrollBehavior {
-  const _AppleBouncingScrollBehavior();
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) {
-    return const BouncingScrollPhysics(
-      parent: AlwaysScrollableScrollPhysics(),
-    );
-  }
-}
-
 class RiderApp extends StatefulWidget {
   const RiderApp({super.key, required this.api});
 
@@ -102,7 +91,7 @@ class _RiderAppState extends State<RiderApp> {
       title: 'Shodasha Rider',
       debugShowCheckedModeBanner: false,
       theme: buildShodashaTheme(),
-      scrollBehavior: const _AppleBouncingScrollBehavior(),
+      scrollBehavior: const AppleBouncingScrollBehavior(),
       builder: (context, child) {
         final mq = MediaQuery.of(context);
         final clamped = mq.textScaler.clamp(

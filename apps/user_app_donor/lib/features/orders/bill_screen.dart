@@ -5,10 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone;
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_card.dart';
-import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/status_pill.dart';
 import 'orders_controller.dart';
 

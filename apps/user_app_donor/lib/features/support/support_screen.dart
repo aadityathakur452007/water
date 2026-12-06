@@ -21,13 +21,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/constants/app_constants.dart';
-import '../../core/theme.dart';
-import '../../core/utils/date_utils.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 import '../../shared/ui/app_banner.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_icon_button.dart';
-import '../../shared/ui/liquid_glass_header.dart';
-import '../../shared/ui/section_header.dart';
 import 'support_controller.dart';
 
 String _supportDate(DateTime value) {

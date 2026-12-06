@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
-import 'package:shodasha_donor/core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/booking/booking_controller.dart';
 import 'package:shodasha_donor/features/home/customer_home_screen.dart';

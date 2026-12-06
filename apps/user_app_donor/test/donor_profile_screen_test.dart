@@ -5,7 +5,7 @@ import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/auth/auth_controller.dart';
 import 'package:shodasha_donor/features/profile/donor_profile_screen.dart';
 import 'package:shodasha_donor/features/profile/profile_controller.dart';
-import 'package:shodasha_donor/shared/ui/liquid_glass_header.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 class _FakeProfileApi extends ApiClient {
   _FakeProfileApi() : super(accessToken: 'test-token');

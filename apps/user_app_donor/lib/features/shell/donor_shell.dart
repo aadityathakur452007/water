@@ -11,9 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/liquid_glass_nav_bar.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../booking/booking_controller.dart';

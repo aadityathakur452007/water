@@ -5,12 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
-import '../../core/money.dart';
-import '../../core/theme.dart';
+import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_gradient_button.dart';
-import '../../shared/ui/app_sheet.dart';
 import '../sync/sync_controller.dart';
 import 'stops_controller.dart';
 

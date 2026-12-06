@@ -4,8 +4,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../../../core/theme.dart';
-import '../../../shared/ui/liquid_glass_header.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 class DonorTopBar extends StatelessWidget {
   const DonorTopBar({

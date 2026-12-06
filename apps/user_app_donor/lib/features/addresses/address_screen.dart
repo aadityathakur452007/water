@@ -17,11 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_toast.dart';
-import '../../shared/ui/liquid_glass_header.dart';
-import '../../shared/ui/section_header.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'selected_address_store.dart';
 
 part 'address_controller.dart';

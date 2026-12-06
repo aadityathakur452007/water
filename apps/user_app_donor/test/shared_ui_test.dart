@@ -1,15 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/constants/app_constants.dart';
-import 'package:shodasha_donor/core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_donor/shared/ui/app_banner.dart';
-import 'package:shodasha_donor/shared/ui/app_button.dart';
 import 'package:shodasha_donor/shared/ui/app_card.dart';
-import 'package:shodasha_donor/shared/ui/app_icon_button.dart';
-import 'package:shodasha_donor/shared/ui/app_sheet.dart';
 import 'package:shodasha_donor/shared/ui/app_state_view.dart';
 import 'package:shodasha_donor/shared/ui/app_text_field.dart';
-import 'package:shodasha_donor/shared/ui/section_header.dart';
 import 'package:shodasha_donor/shared/ui/status_pill.dart';
 
 Widget _host(Widget child) => MaterialApp(
@@ -255,13 +251,13 @@ void main() {
     expect(ShodashaTheme.ink, const Color(0xFF0F172A));
     expect(ShodashaTheme.muted, const Color(0xFF64748B));
     expect(ShodashaTheme.border, const Color(0xFFE2E8F0));
-    expect(ShodashaTheme.teal, const Color(0xFF0D9488));
-    expect(ShodashaTheme.tealDark, const Color(0xFF0F766E));
-    expect(ShodashaTheme.tealDeep, const Color(0xFF115E59));
+    expect(ShodashaTheme.teal, ShodashaTheme.blue);
+    expect(ShodashaTheme.tealDark, ShodashaTheme.blueDark);
+    expect(ShodashaTheme.tealDeep, ShodashaTheme.blueDeep);
     expect(ShodashaTheme.green, const Color(0xFF16A34A));
     expect(ShodashaTheme.greenDark, const Color(0xFF15803D));
     expect(ShodashaTheme.solar, const Color(0xFFFACC15));
-    expect(ShodashaTheme.danger, const Color(0xFFB91C1C));
+    expect(ShodashaTheme.danger, const Color(0xFFDC2626));
     expect(ShodashaTheme.successDark, const Color(0xFF047857));
     expect(ShodashaTheme.warning, const Color(0xFFB45309));
     expect(ShodashaTheme.link, const Color(0xFF0369A1));

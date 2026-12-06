@@ -164,15 +164,15 @@ async def test_skip_cutoff_late_flag():
 async def test_process_due_generates_and_autoresumes_idempotently():
     c = _conn()
     svc = SubscriptionService(AsyncSqliteConn(c))
-    due = await _sub(c, next_run="2026-09-29")
-    paused = await _sub(c, next_run="2026-10-01")
-    await svc.pause("u1", paused["id"], "2026-09-20", "2026-09-25")  # hold_to < today
-    held = await _sub(c, next_run="2026-09-29")
-    await svc.pause("u1", held["id"], "2026-09-29", "2026-10-05")  # still held
+    due = await _sub(c, user="u1", address_id="a1", next_run="2026-09-29")
+    paused = await _sub(c, user="u2", address_id="a2", next_run="2026-10-01")
+    await svc.pause("u2", paused["id"], "2026-09-20", "2026-09-25")  # hold_to < today
+    held = await _sub(c, user="u3", address_id="a3", next_run="2026-09-29")
+    await svc.pause("u3", held["id"], "2026-09-29", "2026-10-05")  # still held
     out1 = await svc.process_due("2026-09-29")
     assert {g["sub_id"] for g in out1["generated"]} == {due["id"]}
     assert {r["sub_id"] for r in out1["resumed"]} == {paused["id"]}
-    assert (await svc.get_owned("u1", paused["id"]))["status"] == "active"
+    assert (await svc.get_owned("u2", paused["id"]))["status"] == "active"
     # The scheduler advances only after the order exists (Phase 1A).
     assert await svc.advance_due(due["id"], "2026-09-29", "2026-09-29") is True
     out2 = await svc.process_due("2026-09-29")  # idempotent replay

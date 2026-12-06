@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shodasha_donor/core/api_client.dart';
-import 'package:shodasha_donor/core/auth_impls.dart';
+import 'package:shodasha_donor/features/auth/auth_api_impl.dart';
 
 http.Response _json(Object body, [int status = 200]) => http.Response(
   jsonEncode(body),

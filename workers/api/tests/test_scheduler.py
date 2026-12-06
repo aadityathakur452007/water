@@ -170,8 +170,8 @@ async def test_due_advance_failure_replays_same_order(monkeypatch):
 
 async def test_due_limit_60_drains_100_subs_over_three_ticks():
     c = _conn()
-    for _ in range(100):
-        await _sub(c, next_run=DAY, qty=1)
+    for i in range(100):
+        await _sub(c, user=f"u{i}", address_id=f"a{i}", next_run=DAY, qty=1)
     conn = AsyncSqliteConn(c)
 
     first = await run_due_subscriptions(conn, DAY)

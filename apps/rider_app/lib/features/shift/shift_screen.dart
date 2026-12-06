@@ -1,12 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_gradient_button.dart';
-import '../../shared/ui/app_sheet.dart';
-import '../../shared/ui/rider_liquid_glass.dart';
-import '../../shared/ui/section_header.dart';
 
 enum DutyToggleState { idle, updating }
 
@@ -38,7 +33,7 @@ class ShiftScreen extends StatelessWidget {
         confirmLabel: 'Go Off Duty',
         cancelLabel: 'Stay On Duty',
       );
-      if (!ok) return;
+      if (ok != true) return;
     }
     await onToggleDuty();
   }
@@ -52,7 +47,7 @@ class ShiftScreen extends StatelessWidget {
       cancelLabel: 'Stay',
       destructive: true,
     );
-    if (!ok) return;
+    if (ok != true) return;
     await api.logout();
     onLogout();
   }

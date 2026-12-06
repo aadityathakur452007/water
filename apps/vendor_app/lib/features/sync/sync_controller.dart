@@ -10,9 +10,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
 
 import '../../core/api_client.dart';
-import '../stops/stops_controller.dart';
 
 @immutable
 class QueuedTriple {

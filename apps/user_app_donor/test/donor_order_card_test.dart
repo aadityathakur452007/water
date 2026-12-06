@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/features/orders/order_card.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
-import 'package:shodasha_donor/shared/ui/app_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 void main() {
   testWidgets('donor card maps a live order and exposes Track live order', (

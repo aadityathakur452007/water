@@ -1,7 +1,7 @@
 // Triple payload + money display rules (pure logic, no plugins).
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vendor_app/core/money.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 import 'package:vendor_app/features/stops/stops_controller.dart';
 
 void main() {

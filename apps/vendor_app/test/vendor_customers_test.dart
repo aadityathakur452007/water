@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:vendor_app/core/phone_validator.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 import 'package:vendor_app/features/customers/customers_controller.dart';
 
 void main() {

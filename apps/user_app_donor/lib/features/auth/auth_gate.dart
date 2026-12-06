@@ -9,7 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'auth_controller.dart';
 import 'login_screen.dart';
 

@@ -31,7 +31,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
-import '../../core/money.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 
 part 'order_models.dart';
 part 'orders_repositories.dart';

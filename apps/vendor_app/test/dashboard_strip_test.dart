@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vendor_app/core/api_client.dart';
-import 'package:vendor_app/core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:vendor_app/features/customers/customers_controller.dart';
 import 'package:vendor_app/features/earnings/earnings_controller.dart';
 import 'package:vendor_app/features/route/route_controller.dart';

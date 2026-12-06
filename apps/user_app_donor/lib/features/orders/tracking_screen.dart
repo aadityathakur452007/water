@@ -25,14 +25,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_card.dart';
-import '../../shared/ui/app_sheet.dart';
 import '../../shared/ui/app_state_view.dart';
-import '../../shared/ui/liquid_glass_header.dart';
 import '../../shared/ui/status_pill.dart';
-import '../../core/utils/date_utils.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 import 'bill_screen.dart';
 import 'orders_controller.dart';
 import 'rating_sheet.dart';

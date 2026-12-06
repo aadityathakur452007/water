@@ -12,8 +12,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'orders_controller.dart';
 
 /// Shows the rating sheet for [order] (auto or manual entry point).

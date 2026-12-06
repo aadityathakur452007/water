@@ -10,8 +10,7 @@
 // headers stay static), then wrap each row in [CascadeItem] with its index.
 
 import 'package:flutter/material.dart';
-
-import 'theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 /// Each item starts 8% of the run after the previous one; every item is a
 /// crisp easeOut fade + rise settling within 360ms.

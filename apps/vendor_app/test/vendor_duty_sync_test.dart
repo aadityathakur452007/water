@@ -5,13 +5,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:vendor_app/core/api_client.dart';
-import 'package:vendor_app/core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:vendor_app/features/duty/duty_controller.dart';
 import 'package:vendor_app/features/duty/duty_screen.dart';
 import 'package:vendor_app/features/sync/sync_controller.dart';
 import 'package:vendor_app/features/sync/sync_screen.dart';
-import 'package:vendor_app/shared/ui/app_button.dart';
-import 'package:vendor_app/shared/ui/app_gradient_button.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -10,10 +10,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
-import 'core/auth_impls.dart';
+import 'features/auth/auth_api_impl.dart';
 import 'core/payment_config.dart';
-import 'core/session_store.dart';
-import 'core/theme.dart';
+import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'features/addresses/address_screen.dart';
 import 'features/addresses/selected_address_store.dart';
 import 'features/auth/auth_controller.dart';

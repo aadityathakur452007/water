@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api_client.dart';
-import '../../../core/theme.dart';
-import '../../../shared/ui/app_button.dart';
-import '../../../shared/ui/app_gradient_button.dart';
-import '../../../shared/ui/app_sheet.dart';
-import '../../../shared/ui/rider_liquid_glass.dart';
 
 part 'handover_mode.dart';
 

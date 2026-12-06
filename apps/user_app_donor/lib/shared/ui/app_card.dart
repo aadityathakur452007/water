@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 /// Elevated/Flat card: 16 radius, 1px border, 2dp subtle drop shadow, 16dp padding.
 /// Includes subtle Apple press scale when [onTap] is provided.

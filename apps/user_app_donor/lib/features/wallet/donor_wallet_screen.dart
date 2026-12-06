@@ -5,15 +5,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
-import '../../core/money.dart';
-import '../../core/theme.dart';
-import '../../core/utils/date_utils.dart';
+import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
-import '../../shared/ui/app_gradient_button.dart';
 import '../../shared/ui/app_state_view.dart';
-import '../../shared/ui/liquid_glass_header.dart';
-import '../../shared/ui/section_header.dart';
 import '../returns/return_sheet.dart' show ReturnAddressPicker, ReturnSheet;
 import 'payment_history_screen.dart';
 import 'wallet_controller.dart';

@@ -16,18 +16,12 @@ from __future__ import annotations
 
 import sqlite3
 
+from app.core.time_utils import ist_today_iso as ist_today
 from app.db_d1 import AsyncSqliteConn, D1Conn
 
 Conn = D1Conn | AsyncSqliteConn
 
 IST_OFFSET_MINUTES = 330  # business days are IST (UTC+5:30), not UTC
-
-
-def ist_today() -> str:
-    """Current business date in IST (YYYY-MM-DD)."""
-    import datetime as _dt
-
-    return (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(minutes=IST_OFFSET_MINUTES)).date().isoformat()
 
 
 def _page(rows: list[sqlite3.Row], limit: int) -> tuple[list[dict], str]:

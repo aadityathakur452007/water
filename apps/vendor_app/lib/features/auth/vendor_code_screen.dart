@@ -8,11 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone;
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_gradient_button.dart';
-import '../../shared/ui/app_sheet.dart';
-import '../../shared/ui/vendor_liquid_glass.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'auth_controller.dart';
 import 'vendor_strings.dart';
 

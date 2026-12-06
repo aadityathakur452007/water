@@ -2,7 +2,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'auth_controller.dart';
 import 'vendor_code_screen.dart';
 

@@ -4,7 +4,9 @@
 // ignore_for_file: prefer_initializing_formals
 
 import 'package:flutter/foundation.dart';
-import 'package:uuid/uuid.dart';
+import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+
+export 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
 
 import '../../core/api_client.dart';
 import '../../core/vendor_locale.dart';
@@ -48,8 +50,6 @@ Map<String, dynamic> buildTripleBody({
   if (changePaise != null) body['change_given'] = changePaise;
   return body;
 }
-
-String newIdempotencyKey() => const Uuid().v4();
 
 /// Phase 5 §5.5: order-pipeline state → Hindi what-it-means label. Unknown
 /// states map to '' (callers hide the row — raw `order_state` never shows).

@@ -8,13 +8,10 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart';
-import '../../core/money.dart';
-import '../../core/theme.dart';
-import '../../core/utils/date_utils.dart';
+import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
-import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_state_view.dart';
-import '../../shared/ui/liquid_glass_header.dart';
 
 /// One receipt row from GET /v1/payments/me. Field names mirror the server
 /// (payment_repo.list_user_payments) — no rupee doubles, integer paise only.

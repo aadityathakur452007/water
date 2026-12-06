@@ -17,7 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
-import '../../core/money.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 
 // ── Contract gates (integer paise) ──────────────────────────────────────
 /// COD cap Rs 2,000 → paise (contract tunable §8).

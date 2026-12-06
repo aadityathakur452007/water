@@ -12,6 +12,13 @@
 
 ## Overview
 
+- Codebase Untangling, Shared Packages & Boundary Cleanup (`feat/ui-elevation`, 2026-12-06, ADR-278):
+  1. `packages/shodasha_core` -> imported by `apps/{user_app_donor,vendor_app,rider_app}` and `packages/shodasha_ui`: owns `SessionStore`, `SecureSessionStore`, `loadOrCreateDeviceId`, `newIdempotencyKey`, `ApiException`, `HttpTransport`, `formatInr`, `rupees`, `depositDueRs`, `capChargeRs`, `formatDayOrDate`, `formatDateTimeWithDay`, `validateIndianMobile`, and `ShodashaSupport`.
+  2. `packages/shodasha_ui` -> imported by `apps/{user_app_donor,vendor_app,rider_app}`: owns `ShodashaTheme`, `AppSpacing`, `AppMotion`, `AppleBouncingScrollBehavior`, `buildFriendlyErrorWidget`, `AppButton`, `AppGradientButton`, `AppIconButton`, `AppSheet`/`showAppSheet`/`showConfirmSheet`, `showAppToast`/`AppToastTone`, `SkyWaterBackdrop`, `LiquidGlassPageHeader`, `BubbleIconButton`, `LiquidGlassIcon`, `LiquidGlassCard`, `ShimmerSkeleton`, `BottomPadding`, `SectionHeader`, and `LiquidGlassNavBar`.
+  3. `apps/{user_app_donor,vendor_app}/lib/features/auth/auth_api_impl.dart`: moved `ApiBackedAuthApi` out of `core/` into `features/auth/` (`core/` no longer imports `features/`); `vendor_app` `sync_controller.dart` no longer imports `stops_controller.dart`.
+  4. Split `customer_home_screen.dart` -> `widgets/{home_allowance_widgets,home_delivery_cards}.dart`, `plan_builder_sheet.dart` -> `widgets/plan_builder_cards.dart`, and `route_screen.dart` -> `widgets/route_widgets.dart`.
+  5. `workers/api`: `admin_read_repo.py` (`ist_today`) and `rider_service.py` (`_today`) delegate to `app.core.time_utils.ist_today_iso`.
+
 - Rider App UI Elevation — Sky-Water Liquid Glass, `RiderShell`, `ShiftScreen` & State Machines (`feat/ui-elevation`, 2026-12-06, ADR-277):
   1. `apps/rider_app/lib/core/theme.dart` & `main.dart`: Sky-Water Blue palette (`#0EA5E9` / `#0284C7`), `AppMotion.easeOut` (`Cubic(0.23, 1.0, 0.32, 1.0)`), `CupertinoPageTransitionsBuilder`, `_AppleBouncingScrollBehavior`, `ErrorWidget.builder`, clamped `textScaler` (`0.85..1.35`), and `RiderShell` home.
   2. `apps/rider_app/lib/shared/ui/`: `rider_liquid_glass.dart`, `section_header.dart`, `app_gradient_button.dart`, `app_toast.dart` (`AppToastTone`), `app_sheet.dart`, `liquid_glass_nav_bar.dart` (`74dp` Apple liquid-circle bar), and `app_button.dart`.

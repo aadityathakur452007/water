@@ -5,16 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 
-class ApiException implements Exception {
-  ApiException(this.message, {this.statusCode, this.retryAfterSeconds});
-  final String message;
-  final int? statusCode;
-  final int? retryAfterSeconds;
-
-  @override
-  String toString() => message;
-}
+export 'package:shodasha_core/shodasha_core.dart' show ApiException;
 
 class ApiClient {
   ApiClient({
@@ -322,7 +315,12 @@ class ApiClient {
     if (ra != null) {
       retryAfter = int.tryParse(ra.trim());
     }
-    throw ApiException(message, statusCode: res.statusCode, retryAfterSeconds: retryAfter);
+    throw ApiException(
+      code: 'HTTP_${res.statusCode}',
+      message: message,
+      statusCode: res.statusCode,
+      retryAfterSeconds: retryAfter,
+    );
   }
 }
 

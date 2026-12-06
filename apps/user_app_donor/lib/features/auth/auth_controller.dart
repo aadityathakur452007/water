@@ -16,8 +16,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shodasha_core/shodasha_core.dart' hide ApiException;
 
 import '../../core/api_client.dart';
+
+export 'package:shodasha_core/shodasha_core.dart' show SessionStore;
 
 // English copy for v1 (ADR-120). Keys stay stable so a future Hinglish l10n
 // pass can supply the same map without touching the screens.
@@ -146,24 +149,8 @@ class AuthSession {
   bool get isExpired => DateTime.now().isAfter(expiresAt);
 }
 
-/// Persistence seam for the session (implemented with flutter_secure_storage
-/// via `lib/core/session_store.dart`; [InMemorySessionStore] for tests).
-abstract class SessionStore {
-  Future<void> saveSession({
-    required String accessToken,
-    required String refreshToken,
-    required String expiresAtIso,
-    required String role,
-  });
-  Future<String?> readAccessToken();
-  Future<String?> readRefreshToken();
-  Future<String?> readExpiryIso();
-  Future<String?> readRole();
-  Future<void> clear();
-}
-
 /// Non-persistent fallback (tests). Never ship as the real store.
-class InMemorySessionStore implements SessionStore {
+class InMemorySessionStore extends SessionStore {
   String? _access;
   String? _refresh;
   String? _expiryIso;

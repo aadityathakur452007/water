@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
-import 'package:shodasha_donor/core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_donor/features/home/notifications_screen.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
-import 'package:shodasha_donor/shared/ui/liquid_glass_header.dart';
 
 void main() {
   testWidgets(

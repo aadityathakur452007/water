@@ -4,8 +4,7 @@
 
 import 'package:flutter/material.dart';
 
-import '../../core/theme.dart';
-import '../../shared/ui/app_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});

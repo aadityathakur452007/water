@@ -13,8 +13,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shodasha_core/shodasha_core.dart';
 
 import 'constants/app_constants.dart';
+
+export 'package:shodasha_core/shodasha_core.dart' show ApiException;
 
 /// One place for the base URL (contract base; override at build time).
 const String kApiBaseUrl = String.fromEnvironment(
@@ -24,35 +27,6 @@ const String kApiBaseUrl = String.fromEnvironment(
 
 /// Support number for never-dead-end paths (screens show it on 4xx walls).
 const String kSupportPhone = AppConstants.kSupportPhone;
-
-/// Thrown for every non-2xx / network failure.
-class ApiException implements Exception {
-  ApiException({
-    required this.code,
-    required this.message,
-    required this.statusCode,
-    this.retryAfterSeconds,
-    this.details,
-  });
-
-  /// Contract §5 error code (VALIDATION, STALE_QUOTE, OVER_LIMIT,
-  /// HOLD_BLOCKED, IDEMPOTENT_REPLAY, RATE_LIMITED, UNAUTH, NETWORK…).
-  final String code;
-  final String message;
-  final int statusCode;
-  final int? retryAfterSeconds;
-  final Map<String, dynamic>? details;
-
-  /// True only for socket/timeout failures. 5xx is a server problem, not
-  /// offline — showing the offline banner for it is a lie (034 §8.2).
-  bool get isOffline => code == 'NETWORK';
-
-  /// Transport worked; the server failed. Never render this as offline.
-  bool get isServerError => statusCode >= 500;
-
-  @override
-  String toString() => 'ApiException($code, $statusCode, $message)';
-}
 
 /// Thin typed client. One method per request; controllers own parsing.
 class ApiClient {

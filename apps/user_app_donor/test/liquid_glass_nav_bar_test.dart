@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shodasha_donor/shared/ui/liquid_glass_nav_bar.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 void main() {
   testWidgets('LiquidGlassNavBar renders items and animates tab changes', (tester) async {

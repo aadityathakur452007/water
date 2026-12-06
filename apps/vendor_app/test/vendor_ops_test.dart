@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:vendor_app/core/api_client.dart';
-import 'package:vendor_app/core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:vendor_app/core/vendor_locale.dart';
 import 'package:vendor_app/features/customers/customers_controller.dart';
 import 'package:vendor_app/features/customers/customers_screen.dart';
@@ -14,7 +14,6 @@ import 'package:vendor_app/features/inventory/inventory_screen.dart';
 import 'package:vendor_app/features/route/route_controller.dart';
 import 'package:vendor_app/features/support/support_controller.dart';
 import 'package:vendor_app/features/support/support_screen.dart';
-import 'package:vendor_app/shared/ui/app_button.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

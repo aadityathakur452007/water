@@ -7,7 +7,7 @@ import 'package:rider_app/features/delivery/widgets/pod_sheet.dart';
 import 'package:rider_app/features/shell/rider_shell.dart';
 import 'package:rider_app/features/shift/shift_screen.dart';
 import 'package:rider_app/main.dart';
-import 'package:rider_app/shared/ui/app_gradient_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 class _MockRiderApi extends ApiClient {
   _MockRiderApi({this.authed = false});

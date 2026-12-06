@@ -6,9 +6,9 @@
 import 'package:flutter/material.dart';
 
 import 'core/api_client.dart';
-import 'core/auth_impls.dart';
-import 'core/session_store.dart';
-import 'core/theme.dart';
+import 'features/auth/auth_api_impl.dart';
+import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'core/vendor_locale.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_gate.dart';

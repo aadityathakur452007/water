@@ -8,6 +8,7 @@ from typing import Any
 
 from app.adapters.firebase import UnauthError
 from app.core.errors import NotFoundError, ValidationError
+from app.core.time_utils import ist_today_iso as _today
 from app.services.vendor_service import VendorService
 
 
@@ -23,13 +24,6 @@ def mask_phone(phone: str | None) -> str:
     if len(digits) >= 6:
         return f"{digits[:2]}***{digits[-2:]}"
     return "***"
-
-
-def _today() -> str:
-    # IST day bucket (UTC + 5:30)
-    utc = _dt.datetime.now(_dt.timezone.utc)
-    ist = utc + _dt.timedelta(hours=5, minutes=30)
-    return ist.date().isoformat()
 
 
 class RiderService:

@@ -6,34 +6,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shodasha_core/shodasha_core.dart';
+
+export 'package:shodasha_core/shodasha_core.dart' show ApiException;
 
 const String kApiBaseUrl = String.fromEnvironment(
   'SHODASHA_API_BASE',
   defaultValue: 'http://localhost:8787/v1',
 );
 
-const String kSupportPhone = '+91 93021 90067';
-
-class ApiException implements Exception {
-  ApiException({
-    required this.code,
-    required this.message,
-    required this.statusCode,
-    this.retryAfterSeconds,
-    this.details,
-  });
-
-  final String code;
-  final String message;
-  final int statusCode;
-  final int? retryAfterSeconds;
-  final Map<String, dynamic>? details;
-
-  bool get isNetwork => code == 'NETWORK' || statusCode >= 500;
-
-  @override
-  String toString() => 'ApiException($code, $statusCode, $message)';
-}
+const String kSupportPhone = ShodashaSupport.phone;
 
 class ApiClient {
   ApiClient({

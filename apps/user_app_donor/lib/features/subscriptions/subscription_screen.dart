@@ -19,12 +19,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/audio/confirm_sound.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_sheet.dart';
-import '../../shared/ui/app_toast.dart';
-import '../../shared/ui/liquid_glass_header.dart';
 import 'plan_builder_sheet.dart';
 import 'subscription_controller.dart';
 

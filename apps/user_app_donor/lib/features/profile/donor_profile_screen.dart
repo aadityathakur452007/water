@@ -5,13 +5,10 @@
 
 import 'package:flutter/material.dart';
 
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
-import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_card.dart';
-import '../../shared/ui/app_sheet.dart';
 import '../../shared/ui/app_state_view.dart';
-import '../../shared/ui/liquid_glass_header.dart';
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../legal/privacy_policy_screen.dart';

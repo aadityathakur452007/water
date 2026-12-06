@@ -6,12 +6,9 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
-import '../../shared/ui/app_button.dart';
 import '../../shared/ui/app_state_view.dart';
-import '../../shared/ui/liquid_glass_header.dart';
-import '../../shared/ui/section_header.dart';
 import 'bill_screen.dart';
 import 'order_card.dart';
 import 'orders_controller.dart';

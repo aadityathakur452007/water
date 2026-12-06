@@ -4,7 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 /// Press wrapper: scale 0.97 on pointer-down (transform only, 150ms).
 class PressScale extends StatefulWidget {

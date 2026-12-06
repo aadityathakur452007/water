@@ -4,6 +4,20 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**CODEBASE UNTANGLING, SHARED PACKAGES (`shodasha_core` / `shodasha_ui`) & BOUNDARY CLEANUP (2026-12-06, ADR-278):** on `feat/ui-elevation` (`packages/shodasha_core`, `packages/shodasha_ui`, `apps/{user_app_donor,vendor_app,rider_app}`, `workers/api`)
+- **1. Local Shared Dart Packages (`packages/shodasha_core`, `packages/shodasha_ui`):**
+  - Extracted `packages/shodasha_core` (`SessionStore`/`SecureSessionStore`/`loadOrCreateDeviceId`/`newIdempotencyKey`, `ApiException`, `HttpTransport`, `formatInr`/`rupees`/`depositDueRs`/`capChargeRs`, `date_utils`, `validateIndianMobile`, `ShodashaSupport`) and `packages/shodasha_ui` (`ShodashaTheme` with WCAG AA `warning: #B45309`, `AppSpacing`, `AppMotion`, `AppleBouncingScrollBehavior`, `buildFriendlyErrorWidget`, `AppButton`, `AppGradientButton`, `AppIconButton`, `AppSheet`/`showAppSheet`/`showConfirmSheet`, `showAppToast`/`AppToastTone`, `SkyWaterBackdrop`, `LiquidGlassPageHeader`, `BubbleIconButton`, `LiquidGlassIcon`, `LiquidGlassCard`, `ShimmerSkeleton`, `BottomPadding`, `SectionHeader`, `LiquidGlassNavBar`).
+  - Deleted 30+ duplicated `shared/ui/` and `core/` files across `user_app_donor`, `vendor_app`, and `rider_app`.
+- **2. Dependency Bloat, Dead Code & Boundary Untangling:**
+  - Removed unused `geolocator` and `geocoding` from `apps/user_app_donor/pubspec.yaml` and deleted dead `features/home/widgets/mode_selection_cards.dart` (432 lines).
+  - Eliminated `core -> features/auth` leaks by moving `core/auth_impls.dart` into `features/auth/auth_api_impl.dart` in both `user_app_donor` and `vendor_app`.
+  - Broke the `vendor_app` `stops <-> sync` coupling by removing the unused `stops_controller.dart` import from `sync_controller.dart` and sourcing `newIdempotencyKey()` from `shodasha_core`.
+  - Split top Flutter God files (`customer_home_screen.dart`, `plan_builder_sheet.dart`, `route_screen.dart`) into focused widget `part` modules (`home_allowance_widgets.dart`, `home_delivery_cards.dart`, `plan_builder_cards.dart`, `route_widgets.dart`).
+- **3. `workers/api` Deduplication & Test Alignment:**
+  - Unified duplicate IST date helpers (`admin_read_repo.ist_today`, `rider_service._today`) onto `app.core.time_utils.ist_today_iso`.
+  - Updated `tests/test_aftermath.py` and `tests/test_scheduler.py` multi-subscription fixtures to use distinct users per subscription (matching ADR-265's 1-active-plan-per-user rule).
+  - Verified: `shodasha_core` (`flutter analyze` 0), `shodasha_ui` (`flutter analyze` 0), `rider_app` (`flutter analyze` 0, `flutter test` 9/9), `vendor_app` (`flutter analyze` 0, `flutter test` 98/98), `user_app_donor` (`flutter analyze` 0, `flutter test` 134/134), and `workers/api` (`pytest` 571 passed, 1 skipped).
+
 **RIDER APP UI ELEVATION — SKY-WATER LIQUID GLASS, `RiderShell`, `ShiftScreen` & STATE MACHINES (2026-12-06, ADR-277):** on `feat/ui-elevation` (`apps/rider_app` only; `user_app_donor` & `vendor_app` untouched)
 - **1. Sky-Water Blue Theme & Liquid-Glass Primitives (`apps/rider_app/lib/core/theme.dart`, `main.dart`, `shared/ui/`):**
   - Migrated `ShodashaTheme` from teal (`#0D9488`) to Sky-Water Blue (`#0EA5E9` -> `#0284C7`, `#93C5FD` -> `#BAE6FD` -> `#E0F2FE` -> `#F8FAFC` backdrop, `#0369A1`/`#075985` accents), `AppMotion.easeOut` (`Cubic(0.23, 1.0, 0.32, 1.0)`), `CupertinoPageTransitionsBuilder`, `_AppleBouncingScrollBehavior`, `ErrorWidget.builder`, and `0.85..1.35` `textScaler` clamp.

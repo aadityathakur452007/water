@@ -26,7 +26,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
-import '../../core/money.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 
 /// Screen copy (English; keys match the legacy controller contract).
 const Map<String, String> subStrings = {

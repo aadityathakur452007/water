@@ -21,12 +21,9 @@ import 'package:table_calendar/table_calendar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
-import '../../core/utils/date_utils.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 import '../../shared/audio/confirm_sound.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_icon_button.dart';
-import '../../shared/ui/app_sheet.dart';
 import '../addresses/address_screen.dart';
 import 'booking_controller.dart';
 import 'checkout_service.dart';

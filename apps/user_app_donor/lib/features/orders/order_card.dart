@@ -7,10 +7,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/money.dart';
-import '../../core/theme.dart';
-import '../../core/utils/date_utils.dart';
-import '../../shared/ui/app_button.dart';
+import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/status_pill.dart';
 import 'orders_controller.dart';
 

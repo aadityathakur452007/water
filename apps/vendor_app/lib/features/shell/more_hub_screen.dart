@@ -1,11 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api_client.dart' show kSupportPhone;
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
-import '../../shared/ui/app_sheet.dart';
-import '../../shared/ui/section_header.dart';
-import '../../shared/ui/vendor_liquid_glass.dart';
 
 class MoreHubScreen extends StatefulWidget {
   const MoreHubScreen({

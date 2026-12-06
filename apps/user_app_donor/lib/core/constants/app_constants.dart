@@ -4,8 +4,7 @@
 // imported donor screens keep compiling without a second colour system.
 // `error` deliberately maps to the darker accessible danger token.
 import 'package:flutter/material.dart';
-
-import '../theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 class AppColors {
   static const Color primary = ShodashaTheme.blue;

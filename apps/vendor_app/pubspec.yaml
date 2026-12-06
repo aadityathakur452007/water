@@ -37,6 +37,10 @@ dependencies:
   url_launcher: ^6.3.2
   geolocator: ^14.1.1
   shared_preferences: ^2.5.5
+  shodasha_core:
+    path: ../../packages/shodasha_core
+  shodasha_ui:
+    path: ../../packages/shodasha_ui
 
 dev_dependencies:
   flutter_test:

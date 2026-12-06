@@ -6,13 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone, ApiClient;
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_sheet.dart';
-import '../../shared/ui/app_toast.dart';
-import '../../shared/ui/section_header.dart';
-import '../../shared/ui/vendor_liquid_glass.dart';
 import '../auth/auth_controller.dart';
 
 enum _ProfileLoadState { loading, error, ready }

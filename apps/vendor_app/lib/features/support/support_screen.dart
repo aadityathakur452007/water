@@ -4,12 +4,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/cascade.dart';
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
-import '../../shared/ui/app_button.dart';
-import '../../shared/ui/app_toast.dart';
-import '../../shared/ui/section_header.dart';
-import '../../shared/ui/vendor_liquid_glass.dart';
 import 'support_controller.dart';
 
 enum _SupportMode { dispute, quality }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme.dart';
-import 'app_button.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 enum _StateKind { loading, empty, error, stale, content }
 

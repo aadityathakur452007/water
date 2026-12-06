@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
-import '../../core/theme.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 /// Modal bottom sheet shown when a customer taps Order while an active
 /// delivery is already incoming. No auto-dismiss timer — stays open until
