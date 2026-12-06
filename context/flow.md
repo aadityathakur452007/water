@@ -12,6 +12,12 @@
 
 ## Overview
 
+- Rider App UI Elevation — Sky-Water Liquid Glass, `RiderShell`, `ShiftScreen` & State Machines (`feat/ui-elevation`, 2026-12-06, ADR-277):
+  1. `apps/rider_app/lib/core/theme.dart` & `main.dart`: Sky-Water Blue palette (`#0EA5E9` / `#0284C7`), `AppMotion.easeOut` (`Cubic(0.23, 1.0, 0.32, 1.0)`), `CupertinoPageTransitionsBuilder`, `_AppleBouncingScrollBehavior`, `ErrorWidget.builder`, clamped `textScaler` (`0.85..1.35`), and `RiderShell` home.
+  2. `apps/rider_app/lib/shared/ui/`: `rider_liquid_glass.dart`, `section_header.dart`, `app_gradient_button.dart`, `app_toast.dart` (`AppToastTone`), `app_sheet.dart`, `liquid_glass_nav_bar.dart` (`74dp` Apple liquid-circle bar), and `app_button.dart`.
+  3. `apps/rider_app/lib/features/auth/login_screen.dart`: `_AuthViewState { welcome, form, submitting, rateLocked }`, full-viewport hero + 3 promise rows + `AppGradientButton` + `showAppSheet` help.
+  4. `apps/rider_app/lib/features/shell/rider_shell.dart` -> `DeliveryScreen` (`RouteLoadState`) & `ShiftScreen` (`DutyToggleState`, `showConfirmSheet` for off-duty/logout) -> `PodSheet` (`_PodSheetMode { handover, cancel }`, `_PodSubmitState`, `AppSheet`, `showAppToast`).
+
 - Vendor Welcome Hero Proportion & Balanced Layout (`feat/ui-elevation`, 2026-12-06, ADR-276):
   1. `apps/vendor_app/lib/features/auth/vendor_code_screen.dart:_buildWelcomeView()`: renders an enlarged, shadowless, borderless `Image.asset('assets/logo.png')` (`36%` viewport height, `200–290dp`) at the top (matching `user_app_donor`), headline + 3 promise rows in the middle, and `Login` + `Need help? Contact Admin` anchored at the bottom.
 

@@ -13,26 +13,38 @@ class _FilterTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+        curve: AppMotion.easeOut,
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: active ? ShodashaTheme.tealTint : Colors.transparent,
-          borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+          color: active
+              ? ShodashaTheme.blueTint
+              : Colors.white.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: active ? ShodashaTheme.teal : ShodashaTheme.border,
+            color: active ? ShodashaTheme.blue : ShodashaTheme.border,
             width: active ? 1.5 : 1,
           ),
         ),
         child: Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 13,
-            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-            color: active ? ShodashaTheme.tealDark : ShodashaTheme.muted,
+            fontSize: 13.5,
+            fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+            color: active ? ShodashaTheme.blueDark : ShodashaTheme.muted,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ),
@@ -56,22 +68,23 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: fg),
-          const SizedBox(width: 4),
+          Icon(icon, size: 13.5, color: fg),
+          const SizedBox(width: 5),
           Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 11.5,
               fontWeight: FontWeight.w700,
               color: fg,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

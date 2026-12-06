@@ -4,6 +4,18 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**RIDER APP UI ELEVATION — SKY-WATER LIQUID GLASS, `RiderShell`, `ShiftScreen` & STATE MACHINES (2026-12-06, ADR-277):** on `feat/ui-elevation` (`apps/rider_app` only; `user_app_donor` & `vendor_app` untouched)
+- **1. Sky-Water Blue Theme & Liquid-Glass Primitives (`apps/rider_app/lib/core/theme.dart`, `main.dart`, `shared/ui/`):**
+  - Migrated `ShodashaTheme` from teal (`#0D9488`) to Sky-Water Blue (`#0EA5E9` -> `#0284C7`, `#93C5FD` -> `#BAE6FD` -> `#E0F2FE` -> `#F8FAFC` backdrop, `#0369A1`/`#075985` accents), `AppMotion.easeOut` (`Cubic(0.23, 1.0, 0.32, 1.0)`), `CupertinoPageTransitionsBuilder`, `_AppleBouncingScrollBehavior`, `ErrorWidget.builder`, and `0.85..1.35` `textScaler` clamp.
+  - Added `rider_liquid_glass.dart` (`SkyWaterBackdrop`, `RiderPageHeader`, `SkyBubbleIconButton`, `LiquidGlassIcon`, `LiquidGlassCard`, `ShimmerSkeleton`, `BottomPadding`), `section_header.dart`, `app_gradient_button.dart` (`_ButtonVisualState`), `app_toast.dart` (`showAppToast` + `AppToastTone { info, success, error }`), `app_sheet.dart` (`AppSheet`, `showAppSheet`, `showConfirmSheet`), and `liquid_glass_nav_bar.dart` (`74dp` capsule with Apple liquid-circle active indicator, no glint arc).
+- **2. Unified Welcome & Login Flow (`apps/rider_app/lib/features/auth/login_screen.dart`):**
+  - Rebuilt `LoginScreen` with explicit `enum _AuthViewState { welcome, form, submitting, rateLocked }`, full-viewport `SkyWaterBackdrop`, shadowless/borderless `assets/logo.png` (`36%` height, `200–290dp`), left-aligned title + 3-line promise rhythm, `AppGradientButton("Login")` + quiet `Need your sign-in code?` link -> `showAppSheet` support, and `TextInput.finishAutofillContext()`.
+- **3. 2-Tab `RiderShell`, `ShiftScreen`, `DeliveryScreen` & `PodSheet` (`features/shell/rider_shell.dart`, `features/shift/shift_screen.dart`, `features/delivery/{delivery_screen,widgets/pod_sheet}.dart`):**
+  - Added `RiderShell` (`Route` + `Shift` tabs, shared 45s route polling & lifecycle refresh) and `ShiftScreen` (on/off duty toggle with `showConfirmSheet`, today's progress stats with `tabularFigures`, and `Log Out` via `showConfirmSheet`).
+  - Pruned `DeliveryScreen` stop cards to compact `Navigate`/`Call` `SkyBubbleIconButton`s + 1 primary `AppGradientButton("Mark Delivered")`, added `RouteLoadState` / `_DeliveryFilter`, `ShimmerSkeleton`, `Scrollbar`, `BottomPadding(116dp)`, and clean English copy.
+  - Wrapped `PodSheet` in `AppSheet` with `_PodSheetMode { handover, cancel }` & `_PodSubmitState { idle, submitting }`, moved `Cancel stop instead` inside `PodSheet`, removed `autofocus: true`, added `140ms` `AnimatedSwitcher` on empty-jar stepper, `AnimatedSize` on error banner, and `showAppToast`.
+  - Updated `test/rider_app_test.dart`; verified with `flutter analyze` (0 issues) and `flutter test` (9/9 passing).
+
 **VENDOR WELCOME HERO PROPORTION & BALANCED LAYOUT (2026-12-06, ADR-276):** on `feat/ui-elevation` (`apps/vendor_app` only)
 - **1. Full-Width Top Hero & Centered Middle Copy (`apps/vendor_app/lib/features/auth/vendor_code_screen.dart`):**
   - Replaced the small `84x84` top-left logo box with a shadowless, borderless full-width `Image.asset('assets/logo.png')` (`(minHeight * 0.36).clamp(200.0, 290.0)`, `fit: BoxFit.contain`) across the top area (matching `user_app_donor`), balanced the headline + 3 promise lines in the middle, and kept `Login` + `Need help? Contact Admin` anchored at the bottom.

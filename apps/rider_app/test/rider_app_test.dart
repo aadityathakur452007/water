@@ -4,8 +4,10 @@ import 'package:rider_app/core/api_client.dart';
 import 'package:rider_app/features/auth/login_screen.dart';
 import 'package:rider_app/features/delivery/delivery_screen.dart';
 import 'package:rider_app/features/delivery/widgets/pod_sheet.dart';
+import 'package:rider_app/features/shell/rider_shell.dart';
+import 'package:rider_app/features/shift/shift_screen.dart';
 import 'package:rider_app/main.dart';
-import 'package:rider_app/shared/ui/app_button.dart';
+import 'package:rider_app/shared/ui/app_gradient_button.dart';
 
 class _MockRiderApi extends ApiClient {
   _MockRiderApi({this.authed = false});
@@ -87,14 +89,15 @@ void main() {
     expect(find.text('Start Delivery Shift'), findsOneWidget);
   });
 
-  testWidgets('authenticated boot mounts DeliveryScreen with today stops and lift badge', (tester) async {
+  testWidgets('authenticated boot mounts RiderShell & DeliveryScreen with today stops and lift badge', (tester) async {
     final api = _MockRiderApi(authed: true);
 
     await tester.pumpWidget(RiderApp(api: api));
     await tester.pumpAndSettle();
 
+    expect(find.byType(RiderShell), findsOneWidget);
     expect(find.byType(DeliveryScreen), findsOneWidget);
-    expect(find.text('Ramesh Rider'), findsOneWidget);
+    expect(find.text('Ramesh Rider · On duty'), findsOneWidget);
     expect(find.text('Ram Sharma'), findsOneWidget);
     expect(find.text('+919876543210'), findsOneWidget);
     expect(find.text('Flat 402, Royal Palms, MP Nagar'), findsOneWidget);
@@ -102,8 +105,14 @@ void main() {
     expect(find.text('Lift Available'), findsOneWidget);
     expect(find.text('Collect ₹140 Cash'), findsOneWidget);
 
-    // Verify Mark Delivered button is rendered
-    expect(find.widgetWithText(AppButton, 'Mark Delivered (Enter OTP)'), findsOneWidget);
+    // Verify single primary Mark Delivered CTA is rendered
+    expect(find.widgetWithText(AppGradientButton, 'Mark Delivered'), findsOneWidget);
+
+    // Switch to Shift tab via LiquidGlassNavBar
+    await tester.tap(find.text('Shift'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShiftScreen), findsOneWidget);
+    expect(find.text('Shift & account'), findsOneWidget);
   });
 
   testWidgets('tapping Mark Delivered opens PodSheet with user name, phone, address, cane count, and OTP input', (tester) async {
@@ -113,7 +122,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Tap mark delivered button
-    await tester.tap(find.widgetWithText(AppButton, 'Mark Delivered (Enter OTP)'));
+    await tester.tap(find.widgetWithText(AppGradientButton, 'Mark Delivered'));
     await tester.pumpAndSettle();
 
     expect(find.byType(PodSheet), findsOneWidget);
@@ -129,6 +138,7 @@ void main() {
 
     expect(find.text('Empty Canes Collected'), findsOneWidget);
     expect(find.descendant(of: podFinder, matching: find.text('Collect ₹140 Cash')), findsOneWidget);
-    expect(find.text('Verify OTP & Mark Delivered'), findsOneWidget);
+    expect(find.text('Verify & Complete'), findsOneWidget);
+    expect(find.text('Cancel stop instead'), findsOneWidget);
   });
 }
