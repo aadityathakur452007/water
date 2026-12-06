@@ -10,9 +10,24 @@ import '../../core/phone_validator.dart';
 import '../../core/theme.dart';
 import '../../core/vendor_locale.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_gradient_button.dart';
+import '../../shared/ui/app_sheet.dart';
+import '../../shared/ui/app_toast.dart';
+import '../../shared/ui/vendor_liquid_glass.dart';
 import 'customers_controller.dart';
 
 part 'add_customer_sheet.dart';
+
+/// Opens the Add Customer bottom sheet from any screen (e.g. Home or Customers).
+Future<bool?> showAddCustomerSheet(
+  BuildContext context,
+  CustomersController controller,
+) {
+  return showAppSheet<bool>(
+    context: context,
+    builder: (_) => _AddCustomerSheet(controller: controller),
+  );
+}
 
 class CustomersScreen extends StatefulWidget {
   const CustomersScreen({super.key, required this.controller});
@@ -25,6 +40,7 @@ class CustomersScreen extends StatefulWidget {
 
 class _CustomersScreenState extends State<CustomersScreen> {
   final _search = TextEditingController();
+  final _scrollCtrl = ScrollController();
 
   @override
   void initState() {
@@ -45,34 +61,24 @@ class _CustomersScreenState extends State<CustomersScreen> {
   void dispose() {
     widget.controller.removeListener(_onChange);
     _search.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _openAddCustomer() async {
-    final added = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ShodashaTheme.radiusSheet)),
-      ),
-      builder: (_) => _AddCustomerSheet(controller: widget.controller),
-    );
+    final added = await showAddCustomerSheet(context, widget.controller);
     if (added == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(vtr('ग्राहक जुड़ गया', 'Customer added'))),
+      showAppToast(
+        context,
+        vtr('ग्राहक जुड़ गया', 'Customer added'),
+        tone: AppToastTone.success,
       );
     }
   }
 
   void _openDetail(VendorCustomer c) {
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ShodashaTheme.radiusSheet)),
-      ),
       builder: (_) => _CustomerDetailSheet(
         customer: c,
         controller: widget.controller,
@@ -84,37 +90,41 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(vtr('ग्राहक', 'Customers')),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.sm),
-            child: TextButton.icon(
-              onPressed: _openAddCustomer,
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.tealDeep),
-              icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
-              label: Text(
-                vtr('जोड़ें', 'Add'),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
+      backgroundColor: ShodashaTheme.bg,
+      body: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
-            child: TextField(
-              controller: _search,
-              onChanged: c.setQuery,
-              decoration: InputDecoration(
-                labelText: vtr('नाम या फ़ोन से खोजें', 'Search name or phone'),
-                prefixIcon: const Icon(Icons.search, size: 20),
-              ),
+          const EmeraldGlassBackdrop(height: 220),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                VendorPageHeader(
+                  title: vtr('ग्राहक', 'Customers'),
+                  showBack: true,
+                  trailing: EmeraldBubbleIconButton(
+                    icon: Icons.person_add_alt_1_outlined,
+                    tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
+                    onPressed: _openAddCustomer,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                  child: TextField(
+                    controller: _search,
+                    autocorrect: false,
+                    onChanged: c.setQuery,
+                    decoration: InputDecoration(
+                      labelText:
+                          vtr('नाम या फ़ोन से खोजें', 'Search name or phone'),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    ),
+                  ),
+                ),
+                Expanded(child: _body(c)),
+              ],
             ),
           ),
-          Expanded(child: _body(c)),
         ],
       ),
     );
@@ -124,26 +134,26 @@ class _CustomersScreenState extends State<CustomersScreen> {
     switch (c.state) {
       case CustomersState.loading:
         return ListView.separated(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
           itemCount: 4,
-          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-          itemBuilder: (_, _) => Container(
-            height: 80,
-            decoration: BoxDecoration(
-              color: ShodashaTheme.surface,
-              border: Border.all(color: ShodashaTheme.border),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-          ),
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (_, _) => const ShimmerSkeleton(height: 84),
         );
       case CustomersState.offline:
       case CustomersState.error:
         return Center(
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
+            padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const LiquidGlassIcon(
+                  icon: Icons.cloud_off_rounded,
+                  size: 60,
+                  iconSize: 28,
+                  color: ShodashaTheme.muted,
+                ),
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   c.error ?? vtr('लोड नहीं हुआ', 'Could not load customers'),
                   textAlign: TextAlign.center,
@@ -162,13 +172,22 @@ class _CustomersScreenState extends State<CustomersScreen> {
       case CustomersState.empty:
         return Center(
           child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
+            padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                const LiquidGlassIcon(
+                  icon: Icons.people_outline_rounded,
+                  size: 60,
+                  iconSize: 28,
+                ),
+                const SizedBox(height: AppSpacing.md),
                 Text(
                   vtr('अभी कोई ग्राहक नहीं है', 'No customers yet'),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
@@ -177,14 +196,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     'Add your existing register customers and custom jar rates here',
                   ),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: ShodashaTheme.muted,
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
+                const SizedBox(height: AppSpacing.lg),
+                AppGradientButton(
                   label: vtr('ग्राहक जोड़ें', 'Add customer'),
-                  kind: AppButtonKind.primary,
-                  expand: false,
-                  onPressed: _openAddCustomer,
+                  icon: Icons.person_add_alt_1_outlined,
+                  onTap: _openAddCustomer,
                 ),
               ],
             ),
@@ -201,128 +222,183 @@ class _CustomersScreenState extends State<CustomersScreen> {
           );
         }
         return RefreshIndicator(
+          color: ShodashaTheme.emerald,
           onRefresh: c.load,
-          child: CascadeScope(
-            itemCount: items.length,
-            child: ListView.separated(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 96),
-              itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-              itemBuilder: (context, i) {
-                final v = items[i];
-                final refillRupees = v.refillPaise ~/ 100;
-                final duesRupees = v.duesPaise ~/ 100;
-                final initial = v.name.trim().isNotEmpty ? v.name.trim()[0].toUpperCase() : 'C';
-                return CascadeItem(
-                  index: i,
-                  child: InkWell(
-                    onTap: () => _openDetail(v),
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                    child: Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
+          child: PrimaryScrollController(
+            controller: _scrollCtrl,
+            child: Scrollbar(
+              controller: _scrollCtrl,
+              child: CascadeScope(
+                itemCount: items.length,
+                child: ListView.separated(
+                  controller: _scrollCtrl,
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    4,
+                    24,
+                    BottomPadding.of(context, minimum: 28),
+                  ),
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, i) {
+                    final v = items[i];
+                    final refillRupees = v.refillPaise ~/ 100;
+                    final duesRupees = v.duesPaise ~/ 100;
+                    final initial = v.name.trim().isNotEmpty
+                        ? v.name.trim()[0].toUpperCase()
+                        : 'C';
+                    return CascadeItem(
+                      index: i,
+                      child: Material(
                         color: ShodashaTheme.surface,
-                        border: Border.all(color: ShodashaTheme.border),
-                        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: ShodashaTheme.minTarget,
-                            height: ShodashaTheme.minTarget,
-                            alignment: Alignment.center,
-                            decoration: const BoxDecoration(
-                              color: ShodashaTheme.bg,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              initial,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
-                                color: ShodashaTheme.ink,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                        shape: RoundedRectangleBorder(
+                          side: const BorderSide(color: ShodashaTheme.border),
+                          borderRadius:
+                              BorderRadius.circular(ShodashaTheme.radius),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _openDetail(v),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        v.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 15,
-                                          color: ShodashaTheme.ink,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: v.hasCustomRate ? ShodashaTheme.blueTint : ShodashaTheme.bg,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        '₹$refillRupees/jar',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: v.hasCustomRate ? ShodashaTheme.tealDeep : ShodashaTheme.muted,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (v.phone != null && v.phone!.isNotEmpty)
-                                  Text(
-                                    v.phone!,
-                                    style: const TextStyle(color: ShodashaTheme.muted, fontSize: 12),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  decoration: const BoxDecoration(
+                                    color: ShodashaTheme.emeraldTint,
+                                    shape: BoxShape.circle,
                                   ),
-                                const SizedBox(height: 4),
-                                Wrap(
-                                  spacing: 10,
-                                  children: [
-                                    Text(
-                                      '${v.held} jars held',
-                                      style: const TextStyle(color: ShodashaTheme.muted, fontSize: 12),
+                                  child: Text(
+                                    initial,
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      color: ShodashaTheme.emeraldDark,
                                     ),
-                                    if (duesRupees > 0)
-                                      Text(
-                                        '₹$duesRupees due',
-                                        style: const TextStyle(
-                                          color: ShodashaTheme.warning,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              v.name,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 15,
+                                                color: ShodashaTheme.ink,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: v.hasCustomRate
+                                                  ? ShodashaTheme.emeraldTint
+                                                  : ShodashaTheme.bg,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              '₹$refillRupees/jar',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                                color: v.hasCustomRate
+                                                    ? ShodashaTheme.emeraldDark
+                                                    : ShodashaTheme.muted,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (v.phone != null &&
+                                          v.phone!.isNotEmpty)
+                                        Text(
+                                          v.phone!,
+                                          style: const TextStyle(
+                                            color: ShodashaTheme.muted,
+                                            fontSize: 12.5,
+                                            fontFeatures: [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
+                                      const SizedBox(height: 4),
+                                      Wrap(
+                                        spacing: 10,
+                                        children: [
+                                          Text(
+                                            '${v.held} jars held',
+                                            style: const TextStyle(
+                                              color: ShodashaTheme.muted,
+                                              fontSize: 12,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          ),
+                                          if (duesRupees > 0)
+                                            Text(
+                                              '₹$duesRupees due',
+                                              style: const TextStyle(
+                                                color: ShodashaTheme.warning,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 12,
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                          if (v.total > 0)
+                                            Text(
+                                              '${v.done}/${v.total} today',
+                                              style: const TextStyle(
+                                                color: ShodashaTheme.muted,
+                                                fontSize: 12,
+                                                fontFeatures: [
+                                                  FontFeature.tabularFigures(),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                    if (v.total > 0)
-                                      Text(
-                                        '${v.done}/${v.total} today',
-                                        style: const TextStyle(color: ShodashaTheme.muted, fontSize: 12),
-                                      ),
-                                  ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: ShodashaTheme.muted,
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.chevron_right, color: ShodashaTheme.muted),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         );
@@ -354,8 +430,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   @override
   void initState() {
     super.initState();
-    _refillCtrl = TextEditingController(text: '${widget.customer.refillPaise ~/ 100}');
-    _containerCtrl = TextEditingController(text: '${widget.customer.containerPaise ~/ 100}');
+    _refillCtrl = TextEditingController(
+      text: '${widget.customer.refillPaise ~/ 100}',
+    );
+    _containerCtrl = TextEditingController(
+      text: '${widget.customer.containerPaise ~/ 100}',
+    );
     _limitCtrl = TextEditingController(text: '${widget.customer.dailyLimit}');
   }
 
@@ -370,7 +450,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   Future<void> _saveRate() async {
     final refill = int.tryParse(_refillCtrl.text.trim());
     final container = int.tryParse(_containerCtrl.text.trim());
-    if (refill == null || refill < 20 || refill > 100 || container == null || container < 20 || container > 100) {
+    if (refill == null ||
+        refill < 20 ||
+        refill > 100 ||
+        container == null ||
+        container < 20 ||
+        container > 100) {
       setState(() => _error = 'Rates must be between ₹20 and ₹100');
       return;
     }
@@ -386,8 +471,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Updated rate for ${widget.customer.name}')),
+      showAppToast(
+        context,
+        'Updated rate for ${widget.customer.name}',
+        tone: AppToastTone.success,
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -421,12 +508,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Daily jar limit set to $limit for ${widget.customer.name}',
-          ),
-        ),
+      showAppToast(
+        context,
+        'Daily jar limit set to $limit for ${widget.customer.name}',
+        tone: AppToastTone.success,
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -446,146 +531,233 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   @override
   Widget build(BuildContext context) {
     final c = widget.customer;
-    final bottom = MediaQuery.of(context).viewInsets.bottom;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.lg + bottom),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                c.name,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18, color: ShodashaTheme.ink),
+    return AppSheet(
+      title: c.name,
+      onClose: () => Navigator.of(context).pop(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (c.phone != null && c.phone!.isNotEmpty) ...[
+            Text(
+              c.phone!,
+              style: const TextStyle(
+                color: ShodashaTheme.muted,
+                fontSize: 14,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
-              if (c.phone != null && c.phone!.isNotEmpty)
-                Text(c.phone!, style: const TextStyle(color: ShodashaTheme.muted, fontSize: 13)),
-              const SizedBox(height: AppSpacing.sm),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.blueTint,
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              border: Border.all(
+                color: ShodashaTheme.blue.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Empty jars held',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${c.held}',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                  ],
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    const Text(
+                      'Outstanding dues',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '₹${c.duesPaise ~/ 100}',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: c.duesPaise > 0
+                            ? ShodashaTheme.warning
+                            : ShodashaTheme.blue,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          const Text(
+            'Custom jar rates (₹20 – ₹100)',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _refillCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: '20L Refill (₹)',
+                    prefixText: '₹ ',
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: TextField(
+                  controller: _containerCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'With container (₹)',
+                    prefixText: '₹ ',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _error!,
+              style: const TextStyle(
+                color: ShodashaTheme.danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          AppGradientButton(
+            label: 'Save rates',
+            icon: Icons.check_rounded,
+            busy: _saving,
+            enabled: !_saving,
+            onTap: _saveRate,
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          const Text(
+            'Daily jar limit (1 – 100)',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  controller: _limitCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Max jars per day',
+                    suffixText: 'jars',
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                flex: 2,
+                child: AppButton(
+                  label: 'Update',
+                  kind: AppButtonKind.secondary,
+                  busy: _savingLimit,
+                  onPressed: _savingLimit ? null : _saveLimit,
+                ),
+              ),
+            ],
+          ),
+          if (c.stops.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xl),
+            const Text(
+              "Today's stops",
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            for (final s in c.stops)
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.md),
+                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: ShodashaTheme.bg,
-                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                   border: Border.all(color: ShodashaTheme.border),
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('Jars held: ${c.held}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    Expanded(
+                      child: Text(
+                        'Stop ${s.seq}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
                     Text(
-                      'Dues: ₹${c.duesPaise ~/ 100}',
-                      style: TextStyle(
+                      s.status,
+                      style: const TextStyle(
+                        color: ShodashaTheme.muted,
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: c.duesPaise > 0 ? ShodashaTheme.warning : ShodashaTheme.ink,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              const Text(
-                'Custom jar rate (₹20 – ₹100)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ShodashaTheme.ink),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _refillCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(labelText: '20L Refill (₹)', prefixText: '₹ '),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: TextField(
-                      controller: _containerCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(labelText: 'Container (₹)', prefixText: '₹ '),
-                    ),
-                  ),
-                ],
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(_error!, style: const TextStyle(color: ShodashaTheme.danger, fontSize: 12)),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              AppButton(
-                label: 'Save rate',
-                kind: AppButtonKind.primary,
-                busy: _saving,
-                onPressed: _saving ? null : _saveRate,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Text(
-                'Daily jar limit (1 – 100)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ShodashaTheme.ink),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _limitCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(
-                        labelText: 'Max jars / day',
-                        suffixText: 'jars',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  SizedBox(
-                    width: 120,
-                    child: ElevatedButton(
-                      onPressed: _savingLimit ? null : _saveLimit,
-                      child: _savingLimit
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Save limit'),
-                    ),
-                  ),
-                ],
-              ),
-              if (c.stops.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                const Text(
-                  "Today's stops",
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ShodashaTheme.ink),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                for (final s in c.stops)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: ShodashaTheme.border),
-                      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text('Stop ${s.seq}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        ),
-                        Text(s.status, style: const TextStyle(color: ShodashaTheme.muted, fontSize: 12)),
-                      ],
-                    ),
-                  ),
-              ],
-            ],
-          ),
-        ),
+          ],
+        ],
       ),
     );
   }

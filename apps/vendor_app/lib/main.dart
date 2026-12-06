@@ -23,7 +23,29 @@ import 'features/sync/sync_controller.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  ErrorWidget.builder = (FlutterErrorDetails details) => const Material(
+        color: ShodashaTheme.bg,
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(AppSpacing.xl),
+            child: Text(
+              'Something went wrong displaying this section. Please pull to refresh.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: ShodashaTheme.muted, fontSize: 14),
+            ),
+          ),
+        ),
+      );
   runApp(const VendorApp());
+}
+
+class _AppleBouncingScrollBehavior extends ScrollBehavior {
+  const _AppleBouncingScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
+  }
 }
 
 class VendorApp extends StatefulWidget {
@@ -59,6 +81,12 @@ class _VendorAppState extends State<VendorApp> {
     if (mounted) setState(() {});
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    precacheImage(const AssetImage('assets/logo.png'), context);
+  }
+
   Future<void> _boot() async {
     await VendorLocaleController.instance.init();
     _deviceId = await loadOrCreateDeviceId();
@@ -72,17 +100,9 @@ class _VendorAppState extends State<VendorApp> {
     _liveApi = ApiClient(
       deviceId: _deviceId,
       accessTokenGetter: () => _auth.session?.accessToken,
-      // Phase 5 §5.1: expired access renews silently once (no mid-shift
-      // bounce); capped/revoked sessions land on login with the honest
-      // copy. tryRefresh never calls authed endpoints itself, and the
-      // refresh POST opts out of the hook — so this cannot loop.
       tryRefresh: () => _auth.refreshSession(),
-      // 401/403 (revoked/suspended/expired): wipe locally, back to login.
-      // forceLogout never calls the server, so this cannot loop.
       onUnauthorized: () => _auth.expireSession(),
     );
-    // Logout (manual or forced) also drops the offline outbox: a shared
-    // device must never leak prior stops/cash into the next vendor's sync.
     _auth.onLogoutCleanup = () => _sync.clearAll();
     final liveApi = _liveApi;
     _duty = DutyController(api: liveApi);
@@ -111,34 +131,45 @@ class _VendorAppState extends State<VendorApp> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready) {
-      return MaterialApp(
-        theme: buildShodashaTheme(),
-        home: const Scaffold(
-            body: Center(child: CircularProgressIndicator())),
-      );
-    }
     return MaterialApp(
-      title: 'Shodasha Vendor',
+      title: 'Shodasha Partner',
       debugShowCheckedModeBanner: false,
       theme: buildShodashaTheme(),
-      home: AuthGate(
-        controller: _auth,
-        home: VendorShell(
-          auth: _auth,
-          duty: _duty,
-          route: _route,
-          stops: _stops,
-          sync: _sync,
-          earnings: _earnings,
-          support: _support,
-          customers: _customers,
-          meLoader: () => _liveApi.me(),
-          profileLoader: () => _liveApi.vendorProfile(),
-          profileSaver: (fields) => _liveApi.saveVendorProfile(fields),
-          api: _liveApi,
-        ),
-      ),
+      scrollBehavior: const _AppleBouncingScrollBehavior(),
+      builder: (context, child) {
+        final mq = MediaQuery.of(context);
+        final clampedScaler = mq.textScaler.clamp(
+          minScaleFactor: 0.85,
+          maxScaleFactor: 1.35,
+        );
+        return MediaQuery(
+          data: mq.copyWith(textScaler: clampedScaler),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: !_ready
+          ? const Scaffold(
+              body: Center(
+                child: CircularProgressIndicator(color: ShodashaTheme.emerald),
+              ),
+            )
+          : AuthGate(
+              controller: _auth,
+              home: VendorShell(
+                auth: _auth,
+                duty: _duty,
+                route: _route,
+                stops: _stops,
+                sync: _sync,
+                earnings: _earnings,
+                support: _support,
+                customers: _customers,
+                meLoader: () => _liveApi.me(),
+                profileLoader: () => _liveApi.vendorProfile(),
+                profileSaver: (fields) => _liveApi.saveVendorProfile(fields),
+                api: _liveApi,
+              ),
+            ),
     );
   }
 }

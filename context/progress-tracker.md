@@ -4,6 +4,83 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**VENDOR WELCOME HERO PROPORTION & BALANCED LAYOUT (2026-12-06, ADR-276):** on `feat/ui-elevation` (`apps/vendor_app` only)
+- **1. Full-Width Top Hero & Centered Middle Copy (`apps/vendor_app/lib/features/auth/vendor_code_screen.dart`):**
+  - Replaced the small `84x84` top-left logo box with a shadowless, borderless full-width `Image.asset('assets/logo.png')` (`(minHeight * 0.36).clamp(200.0, 290.0)`, `fit: BoxFit.contain`) across the top area (matching `user_app_donor`), balanced the headline + 3 promise lines in the middle, and kept `Login` + `Need help? Contact Admin` anchored at the bottom.
+
+**VENDOR HANDOVER: ONE-TIME-ONLY CASH, NO LOCATION PROMPT & CLEAR POD ERRORS (2026-12-05, ADR-275):** on `feat/ui-elevation` (`apps/vendor_app` + `workers/api`)
+- **1. One-Time-Only Cash Collection (`workers/api/src/app/services/vendor/routes.py`, `apps/vendor_app/lib/features/stops/{stop_detail_screen,handover_sheet}.dart`):**
+  - Exposed `is_subscription` on `today_route` and `get_stop` (`":sub:" in order_idempotency_key`).
+  - Hid `Cash Collected (₹)` and `Collect cash` on subscription deliveries (`Monthly plan · No cash at door`, `cashPaise = 0`), keeping door cash collection exclusively for one-time COD deliveries.
+- **2. Removed Blocking Location Prompt on Delivery Completion (`handover_sheet.dart`):**
+  - Replaced `Geolocator.requestPermission()` + `getCurrentPosition()` in `_submitHandover()` with silent `checkPermission()` + `getLastKnownPosition()` (only if already granted), eliminating the unexpected location permission popup and GPS hang.
+- **3. Immediate Loading & Clear Wrong-OTP Error Feedback (`handover_sheet.dart`, `stops_controller.dart`):**
+  - Added local `_submitting` state in `_HandoverSheetState` with `try/catch/finally` so tapping `Complete Delivery` immediately shows `Completing…` and surfaces errors in `_errorMessage`.
+  - Mapped `404` on `POST /vendor/stops/{id}/pod` in `StopsController.completePod()` to `'Wrong delivery OTP. Please check with customer and try again.'`.
+
+**VENDOR DAILY-ONLY SUBSCRIPTION & CUSTOMER ACCOUNT SYNC ON SIGNUP (2026-12-05, ADR-274):** on `feat/ui-elevation` (`apps/vendor_app` + `workers/api`)
+- **1. Daily Deliveries Only in `_AddCustomerSheet` (`apps/vendor_app/lib/features/customers/add_customer_sheet.dart`):**
+  - Removed the `Alternate days` `ChoiceChip` when starting a monthly COD subscription during vendor customer onboarding, leaving `Daily delivery` (`_schedule = 'daily'`) + quantity stepper.
+- **2. Vendor-Added Customer Sync on Signup (`workers/api/src/app/repositories/user_repo.py`, `services/auth_service.py`):**
+  - Updated `AuthService.user_register()` to check `find_for_login_by_phone(phone_n)` and, when a `role == 'user'` row was pre-created by a vendor (`password_hash` empty/null), claim that row via `UserRepo.claim_precreated_user()` instead of failing with `AccountExistsError`.
+  - Preserves `id`, `assigned_vendor_id`, `addresses`, `vendor_customer_rates`, `subscriptions`, and `ledger_events` so the customer sees their vendor-assigned rates, address, plan, and khata immediately upon creating their account.
+  - Verified with `flutter analyze` (0 issues), `flutter test` (98/98 passing), and `pytest tests/test_vendor_customer_rates.py tests/test_auth.py` (33/33 passing).
+
+**VENDOR HOME ADD CUSTOMER, OPAQUE `/unslop` SHEETS & BUBBLE LIQUID-GLASS HOMEBAR (2026-12-05, ADR-273):** on `feat/ui-elevation` (`apps/vendor_app` only)
+- **1. Home Add Customer (`features/route/route_screen.dart`, `features/customers/customers_screen.dart`):**
+  - Exported `showAddCustomerSheet(context, controller)` and added a frosted `Add customer` (`Icons.person_add_alt_1_outlined`) button in `RouteScreen`'s `VendorPageHeader` so vendors can onboard paper-register customers directly from Home.
+- **2. Opaque `/unslop` Customer Sheets (`features/customers/add_customer_sheet.dart`, `customers_screen.dart`):**
+  - Wrapped `_AddCustomerSheet` in `AppSheet` (fixing the transparent sheet defect caused by `showAppSheet(backgroundColor: Colors.transparent)`), added `16–20dp` section rhythm, `tabularFigures`, and `AppGradientButton`.
+  - Redesigned `_CustomerDetailSheet` with `/unslop` spacing (`20dp` section gaps, stacked `Empty jars held` / `Outstanding dues` metrics, `3:2` `Daily jar limit` row so text never overlaps, and `AppGradientButton`).
+- **3. Larger Bubble Liquid-Glass Homebar (`shared/ui/liquid_glass_nav_bar.dart`):**
+  - Increased bar height (`74dp`, `38dp` capsule radius), added `user_app_donor`'s top specular glint arc inside the crystal-clear droplet (`32dp` radius), `1.08` active icon scale (`25dp`), and smooth `Color.lerp` water-fill transition.
+  - Verified with `flutter analyze` (0 issues), `flutter test` (98/98 passing), and deployed updated APK on `emulator-5554`.
+
+**VENDOR SKY-WATER BLUE PALETTE ALIGNMENT (2026-12-05, ADR-272):** on `feat/ui-elevation` (`apps/vendor_app` only)
+- **1. Sky-Water Blue Brand Palette (`apps/vendor_app/lib/core/theme.dart`):**
+  - Switched `vendor_app` from emerald/mint green to the Sky-Water Blue gradient (`#0EA5E9` -> `#0284C7` buttons & toasts, `#93C5FD` -> `#BAE6FD` -> `#E0F2FE` -> `#F8FAFC` backdrop, `#0369A1`/`#075985` accents), matching `user_app_donor`.
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (98/98 passing), and rebuilt/installed debug APK on `emulator-5554` connected to `https://water-ops.adityathakur452007.workers.dev/v1`.
+
+**VENDOR MOTION & CRAFT POLISH (`find-animation-opportunities` / `improve-animations` / `animate` / `impeccable`) (2026-12-05, ADR-271):** on `feat/ui-elevation` (`apps/vendor_app` only)
+- **1. `CascadeScope` Curve & Budget (`apps/vendor_app/lib/core/cascade.dart`):**
+  - Tightened `CascadeScope` duration from `600ms` (`Curves.easeOut`) to `360ms` with `AppMotion.easeOut` (`Cubic(0.23, 1.0, 0.32, 1.0)`) and `0.08` stagger step (`clamp(0.0, 0.5)`).
+- **2. Gated `AnimatedSize`, `AnimatedSwitcher` & Press Physics (`route_screen.dart`, `handover_sheet.dart`, `earnings_screen.dart`):**
+  - Wrapped `_extraRequestsBanner` (`route_screen.dart`), conditional `Damage reason` dropdown (`handover_sheet.dart`), and inline `_errorMessage` banner (`handover_sheet.dart`) in `AnimatedSize` (`180–200ms`, `AppMotion.easeOut`).
+  - Added `_PressableStopCard` (`AnimatedScale(0.985)`, `100ms` down / `180ms` up + `HapticFeedback.selectionClick()`) on `RouteScreen` stop cards, and `160ms` `AnimatedSwitcher` on `Today's summary` delivered jars and `EarningsScreen` commission figures — all guarded by `MediaQuery.disableAnimationsOf`.
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (98/98 passing).
+
+**VENDOR UI ELEVATION MILESTONE 3 (COMPLETE) — `EarningsScreen`, `SupportScreen`, `MoreHubScreen`, `DutyScreen` (+ SOS), `SyncScreen`, `CustomersScreen`, `RidersScreen` & `ProfileScreen` (2026-12-05, ADR-270):** on `feat/ui-elevation` (`apps/vendor_app` only)
+- **1. `EarningsScreen` & `SupportScreen` (`features/earnings/earnings_screen.dart`, `features/support/support_screen.dart`):**
+  - Added `EmeraldGlassBackdrop` + pinned `VendorPageHeader` (`24dp` edges) + `ShimmerSkeleton` + `LiquidGlassCard` commission/custody/verify cards + `SectionHeader` + `Scrollbar` + `116dp` bottom clearance + `tabularFigures`.
+  - Refactored `SupportScreen` to explicit `enum _SupportMode { dispute, quality }` and wired `showAppToast`.
+- **2. `MoreHubScreen` & `DutyScreen` (`features/shell/more_hub_screen.dart`, `features/duty/duty_screen.dart`, `vendor_shell.dart`):**
+  - Pruned redundant `Stock` (`InventoryScreen`) from `MoreHubScreen`, replaced logout `AlertDialog` with `showConfirmSheet`, and added `EmeraldGlassBackdrop`, `VendorPageHeader`, `SectionHeader`, `Scrollbar`, and `116dp` bottom clearance.
+  - Elevated `DutyScreen` with `EmeraldGlassBackdrop`, `VendorPageHeader`, `ShimmerSkeleton`, `showConfirmSheet` for off-duty confirmation, and moved the rarely-used `Report Stockout (SOS)` flow (`showAppSheet`) into `DutyScreen`.
+- **3. `SyncScreen`, `CustomersScreen`, `RidersScreen` & `ProfileScreen`:**
+  - Elevated all 4 screens with `EmeraldGlassBackdrop`, pinned `VendorPageHeader(showBack: true)`, `ShimmerSkeleton`, `Scrollbar`, `BottomPadding`, `showAppSheet`/`showConfirmSheet` (zero `AlertDialog`s remaining), `showAppToast`, `tabularFigures`, and explicit `_RidersLoadState` / `_ProfileLoadState` enums.
+  - Updated 7 test files for the pruned/elevated UI; verified with `flutter analyze` (0 issues) and `flutter test` (98/98 passing).
+
+**VENDOR UI ELEVATION MILESTONE 2 — `RouteScreen`, `PlacedSheet`, `StopDetailScreen` & `HandoverSheet` (2026-12-05, ADR-269):** on `feat/ui-elevation` (`apps/vendor_app` only)
+- **1. `RouteScreen` & `PlacedSheet` (`features/route/route_screen.dart`, `placed_sheet.dart`):**
+  - Pruned redundant AppBar actions (`Search`, `Sync baaki` chip, `Stockout SOS`), duplicate `Loading sheet` card, and inline `_moneyRow()` / `_ledgerRows()` from `Today's summary`.
+  - Added `EmeraldGlassBackdrop` + pinned `VendorPageHeader("Today's route")` + `ShimmerSkeleton` loading + `LiquidGlassCard(tinted: true)` `Today's summary` (showing today's delivered jars / container breakdown, `Collect ₹X`, and one `AppGradientButton` CTA), compact `_extraRequestsBanner` -> `_ExtraRequestsSheet` (`showAppSheet`), clean 3-line `_stopCard` with `tabularFigures`, `Scrollbar`, and `116dp` bottom clearance.
+  - Upgraded `_PlacedSheet` to `AppSheet` + `showAppToast`.
+- **2. `StopDetailScreen` & `HandoverSheet` (`features/stops/stop_detail_screen.dart`, `handover_sheet.dart`):**
+  - Added `EmeraldGlassBackdrop` + pinned `VendorPageHeader` (`showBack: true`) + `ShimmerSkeleton` + `Scrollbar` + `AppGradientButton` primary handover CTA + `showAppToast`.
+  - Replaced `AlertDialog`s in `_showFailSheet` (RTO) and `_issueCancelOtp` with `showAppSheet` (`AppSheet`).
+  - Upgraded `HandoverSheet` to explicit `enum _HandoverStep { bottlesAndCash, customerOtp }` with gated `AnimatedSwitcher` (`AppMotion.easeOut`), `140ms` stepper count transitions, `tabularFigures`, and `AppGradientButton`.
+  - Updated 6 test files for the pruned/elevated UI; verified with `flutter analyze` (0 issues) and `flutter test` (98/98 passing). Next: Milestone 3 (`EarningsScreen`, `SupportScreen`, `MoreHubScreen`, and sub-screens).
+
+**VENDOR UI ELEVATION MILESTONE 1 — EMERALD LIQUID-GLASS DESIGN SYSTEM, `VendorShell` & `VendorCodeScreen` (2026-12-05, ADR-268):** on `feat/ui-elevation` (`apps/vendor_app` only)
+- **1. Emerald/Mint Theme & Foundations (`apps/vendor_app/lib/core/theme.dart`, `main.dart`):**
+  - Replaced `ink`/`teal` defaults with calibrated Emerald (`#059669` / `#10B981`) + Mint (`#A7F3D0` / `#D1FAE5` / `#ECFDF5`) on `#F8FAFC` / `#0F172A` slate neutrals, `AppMotion.easeOut` (`Cubic(0.23, 1.0, 0.32, 1.0)`), `CupertinoPageTransitionsBuilder`, `_AppleBouncingScrollBehavior`, `ErrorWidget.builder`, and clamped `textScaler` (`0.85..1.35`).
+- **2. Shared Liquid-Glass Primitives (`apps/vendor_app/lib/shared/ui/`):**
+  - Created `vendor_liquid_glass.dart` (`EmeraldGlassBackdrop`, `VendorPageHeader`, `EmeraldBubbleIconButton`, `LiquidGlassIcon`, `LiquidGlassCard`, `ShimmerSkeleton`, `BottomPadding`), `section_header.dart`, `liquid_glass_nav_bar.dart` (crystal-clear `BackdropFilter` droplet bar with emerald bottom-up fill), `app_gradient_button.dart` (`_ButtonVisualState`), `app_toast.dart` (`AppToastTone`), and `app_sheet.dart` (`showAppSheet` / `showConfirmSheet`); updated `app_button.dart` with emerald intent + `0.97` press scale.
+- **3. `VendorShell` & `VendorCodeScreen` (`features/shell/vendor_shell.dart`, `features/auth/vendor_code_screen.dart`):**
+  - Wired `extendBody: true` + `LiquidGlassNavBar` (with pending-sync badge) + `AnimatedOpacity` tab transitions + emerald `_OffDutyRouteLock`.
+  - Upgraded `VendorCodeScreen` with explicit `enum _AuthViewState { welcome, form, submitting, rateLocked }`, full-viewport `EmeraldGlassBackdrop` editorial layout, 3-line promise rhythm, `AppGradientButton`, and `showAppSheet` admin support sheet.
+  - Verified with `flutter analyze` (0 issues) and `flutter test` (98/98 passing). Next: Milestone 2 (`RouteScreen`, `PlacedSheet`, `StopDetailScreen`, `HandoverSheet`).
+
 **UI ELEVATION STEP 25 — EXPLICIT STATE MACHINES, `AppToastTone` & SHARED `AppGradientButton` (2026-12-05, ADR-267):** on `feat/ui-elevation`
 - **1. Shared `AppGradientButton` (`shared/ui/app_gradient_button.dart`):**
   - Unified duplicate liquid-glass gradient button press/busy/disabled state machines from `donor_wallet_screen.dart` and `plan_builder_sheet.dart` into `AppGradientButton` (`enum _ButtonVisualState { idle, pressed, busy, disabled }`, `pill: true|false`).

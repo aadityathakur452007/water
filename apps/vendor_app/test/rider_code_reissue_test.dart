@@ -94,13 +94,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(posts, ['/v1/vendor/riders/r1/code']);
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Rider sign-in code'), findsOneWidget);
     expect(_codeText(_rotatedCode), findsOneWidget);
 
-    // The dialog is dismissible and the list is still there afterwards.
+    // The sheet is dismissible and the list is still there afterwards.
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Rider sign-in code'), findsNothing);
     expect(find.text('Ravi Kumar'), findsOneWidget);
   });
 

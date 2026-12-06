@@ -70,17 +70,16 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
 
-    expect(find.textContaining('40 fulls lein'), findsOneWidget);
+    expect(find.text("Today's route"), findsOneWidget);
+    expect(find.text("Today's summary"), findsOneWidget);
+    expect(find.textContaining('0 of 3 jars delivered today'), findsOneWidget);
     expect(find.text('Sharma Ji'), findsOneWidget);
     expect(find.text('Verma Ji'), findsOneWidget);
-    // 015: payment badges — mode + collect/paid hint, amounts via rupees().
     expect(find.textContaining('Rs 86'), findsWidgets);
-    expect(find.textContaining('Rs 150'), findsWidgets);
+    expect(find.text('UPI · Paid'), findsOneWidget);
     expect(find.textContaining('COD'), findsWidgets);
     expect(find.textContaining('UPI'), findsWidgets);
-    expect(find.textContaining('Collect'), findsWidgets); // 016 strip + badge
+    expect(find.textContaining('Collect'), findsWidgets);
     expect(find.textContaining('Paid'), findsOneWidget);
-    // 016 dashboard strip renders above the cards.
-    expect(find.text("Today's summary"), findsOneWidget);
   });
 }

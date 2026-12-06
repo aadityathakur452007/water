@@ -221,12 +221,12 @@ class AuthService(AuthStaffMixin):
         password: str | None, device_id: str, device: dict | None = None,
         ip: str = "unknown",
     ) -> dict:
-        """Create a customer account from name + optional email + phone + password.
+        """Create or claim a customer account from name + optional email + phone + password.
 
-        Create-only: an existing phone gets 409 ACCOUNT_EXISTS and never a
-        session. There is no OTP migration or account-claim path. The password
-        is hashed after the conflict check so a rejected request does not burn
-        100k PBKDF2 iterations.
+        If the phone already has a passworded account, returns 409 ACCOUNT_EXISTS.
+        If the phone was pre-created by a vendor (no password_hash yet), claims
+        that row and preserves its assigned_vendor_id, addresses, rates,
+        subscriptions, and ledger.
         """
         clean_name = (name or "").strip()
         if not clean_name or len(clean_name) > 100:
@@ -238,17 +238,28 @@ class AuthService(AuthStaffMixin):
         phone_n = normalize_phone(phone or "")
         await self._limit_check(f"register:phone:{phone_n}", *REGISTER_PHONE_LIMIT)
         await self._limit_check(f"register:ip:{ip or 'unknown'}", *REGISTER_IP_LIMIT)
-        existing = await self._users.find_by_phone(phone_n)
+        existing = await self._users.find_for_login_by_phone(phone_n)
         if existing is not None:
             if existing.get("role") != "user":
                 raise RoleReservedError(
                     "This number belongs to a staff account. Contact support.",
                     {"phone": mask_phone(phone_n)},
                 )
-            raise AccountExistsError(
-                "This number already has an account. Sign in instead.",
-                {"phone": mask_phone(phone_n)},
+            if (existing.get("password_hash") or "").strip():
+                raise AccountExistsError(
+                    "This number already has an account. Sign in instead.",
+                    {"phone": mask_phone(phone_n)},
+                )
+            password_hash = await hash_password(clean_password)
+            user = await self._users.claim_precreated_user(
+                user_id=existing["id"],
+                name=clean_name,
+                email=clean_email,
+                password_hash=password_hash,
             )
+            out = await self._issue_session(user, device_id, device)
+            out["verified"] = False
+            return out
         password_hash = await hash_password(clean_password)
         try:
             user = await self._users.create_register_user(

@@ -37,8 +37,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Doorstep Handover (1/2)'), findsOneWidget);
-    expect(find.text('Step 1: Bottles'), findsOneWidget);
+    expect(find.text('Doorstep handover (1/2)'), findsOneWidget);
+    expect(find.text('Step 1 of 2 · Bottles'), findsOneWidget);
     expect(find.text('Next: Customer OTP'), findsOneWidget);
 
     // Tap next to go to Step 2
@@ -46,7 +46,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Customer OTP (2/2)'), findsOneWidget);
-    expect(find.text('Step 2: Verify'), findsOneWidget);
+    expect(find.text('Step 2 of 2 · Verify'), findsOneWidget);
     expect(find.text('Customer Delivery OTP'), findsOneWidget);
     expect(find.text('Back'), findsOneWidget);
   });
@@ -68,7 +68,7 @@ void main() {
     );
 
     expect(find.text('Customer OTP (2/2)'), findsOneWidget);
-    expect(find.text('Step 2: Verify'), findsOneWidget);
+    expect(find.text('Step 2 of 2 · Verify'), findsOneWidget);
     expect(find.text('Customer Delivery OTP'), findsOneWidget);
     // When triple is already done, Peechhe is not shown
     expect(find.text('Peechhe'), findsNothing);

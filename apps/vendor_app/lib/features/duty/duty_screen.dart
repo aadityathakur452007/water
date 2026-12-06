@@ -1,23 +1,35 @@
-// Duty screen: big on/off switch + capacity/custody meters.
+// Duty screen: emerald glass on/off switch, capacity meters, and rarely-used Stockout SOS.
 
 import 'package:flutter/material.dart';
 
+import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/vendor_locale.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_sheet.dart';
+import '../../shared/ui/app_toast.dart';
+import '../../shared/ui/section_header.dart';
+import '../../shared/ui/vendor_liquid_glass.dart';
 import 'duty_controller.dart';
 
 class DutyScreen extends StatefulWidget {
-  const DutyScreen({super.key, required this.controller});
+  const DutyScreen({
+    super.key,
+    required this.controller,
+    this.api,
+  });
 
   final DutyController controller;
+  final ApiClient? api;
 
   @override
   State<DutyScreen> createState() => _DutyScreenState();
 }
 
 class _DutyScreenState extends State<DutyScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -32,37 +44,135 @@ class _DutyScreenState extends State<DutyScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_onChange);
+    _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _stockoutPrompt() async {
+    final api = widget.api;
+    if (api == null) return;
+    final reasonCtrl = TextEditingController();
+    final ok = await showAppSheet<bool>(
+      context: context,
+      builder: (ctx) => AppSheet(
+        title: 'Report Stockout (SOS)',
+        onClose: () => Navigator.of(ctx).pop(false),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'If your vehicle has run out of water stock, remaining pending stops will be repooled so another partner can deliver them.',
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: ShodashaTheme.inkSecondary,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Reason',
+                hintText: 'e.g. Stock finished, vehicle breakdown',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: 'Report Stockout',
+              kind: AppButtonKind.danger,
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && mounted) {
+      try {
+        final res = await api.reportStockout(reason: reasonCtrl.text.trim());
+        final repooled = res['repooled_stops'] ?? 0;
+        if (mounted) {
+          showAppToast(
+            context,
+            'Stockout reported. $repooled stops repooled.',
+            tone: AppToastTone.info,
+          );
+          widget.controller.load();
+        }
+      } catch (e) {
+        if (mounted) {
+          showAppToast(
+            context,
+            'Report failed: $e',
+            tone: AppToastTone.error,
+          );
+        }
+      }
+    }
+    reasonCtrl.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      appBar: AppBar(title: Text(vtr('ड्यूटी', 'Duty'))),
-      body: _body(c),
+      backgroundColor: ShodashaTheme.bg,
+      body: Stack(
+        children: [
+          const EmeraldGlassBackdrop(height: 220),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                VendorPageHeader(
+                  title: vtr('ड्यूटी', 'Duty'),
+                  showBack: true,
+                ),
+                Expanded(child: _body(c)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _body(DutyController c) {
     if (c.state == DutyState.loading) {
-      return const Center(child: CircularProgressIndicator());
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
+        children: const [ShimmerSkeleton(height: 170, radius: 22)],
+      );
     }
     if (c.state == DutyState.error) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.error_outline,
-                  size: 48, color: ShodashaTheme.danger),
+              const LiquidGlassIcon(
+                icon: Icons.error_outline_rounded,
+                size: 60,
+                iconSize: 28,
+                color: ShodashaTheme.danger,
+              ),
               const SizedBox(height: AppSpacing.md),
-              Text(c.error ?? 'Kuch galat hua',
-                  textAlign: TextAlign.center),
+              Text(
+                c.error ?? 'Could not load duty status',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: ShodashaTheme.inkSecondary),
+              ),
               const SizedBox(height: AppSpacing.lg),
               AppButton(
-                label: 'Dobara try karein',
+                label: 'Try again',
                 kind: AppButtonKind.primary,
                 expand: false,
                 onPressed: () => c.load(),
@@ -72,94 +182,132 @@ class _DutyScreenState extends State<DutyScreen> {
         ),
       );
     }
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      children: [
-        Card(
-          shape: ShodashaTheme.shape,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        c.onDuty ? vtr('ड्यूटी पर', 'On Duty') : vtr('छुट्टी', 'Off Duty'),
-                        style: const TextStyle(
-                            fontSize: 18, fontWeight: FontWeight.w700),
+
+    return PrimaryScrollController(
+      controller: _scrollCtrl,
+      child: Scrollbar(
+        controller: _scrollCtrl,
+        child: ListView(
+          controller: _scrollCtrl,
+          padding: EdgeInsets.fromLTRB(
+            24,
+            4,
+            24,
+            BottomPadding.of(context, minimum: 28),
+          ),
+          children: [
+            LiquidGlassCard(
+              tinted: c.onDuty,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          c.onDuty
+                              ? vtr('ड्यूटी पर', 'On Duty')
+                              : vtr('छुट्टी', 'Off Duty'),
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                      ),
+                      Switch(
+                        value: c.onDuty,
+                        activeTrackColor: ShodashaTheme.emerald,
+                        onChanged: (v) async {
+                          if (!v && c.onDuty) {
+                            final ok = await showConfirmSheet(
+                              context: context,
+                              title: 'Turn off duty?',
+                              message:
+                                  'Remaining pending stops for today will be paused and repooled. Are you sure?',
+                              confirmLabel: 'Yes, turn off',
+                              cancelLabel: 'Keep on duty',
+                              destructive: true,
+                            );
+                            if (ok != true || !mounted) return;
+                          }
+                          await c.setDuty(v);
+                        },
+                      ),
+                    ],
+                  ),
+                  if (c.since != null)
+                    Text(
+                      'Since: ${c.since}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: ShodashaTheme.muted,
                       ),
                     ),
-                    Switch(
-                      value: c.onDuty,
-                      activeTrackColor: ShodashaTheme.blue,
-                      // S16: going off-duty mid-route is destructive — confirm.
-                      onChanged: (v) async {
-                        if (!v && c.onDuty) {
-                          final ok = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              shape: ShodashaTheme.shape,
-                              title: const Text('Duty off karein?'),
-                              content: const Text(
-                                  'Baki stops aaj ke liye ruk jayenge. Pakka off karna hai?'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () =>
-                                      Navigator.of(ctx).pop(false),
-                                  child: const Text('Rehne dein'),
-                                ),
-                                AppButton(
-                                  label: 'Haan, off karein',
-                                  kind: AppButtonKind.danger,
-                                  expand: false,
-                                  onPressed: () =>
-                                      Navigator.of(ctx).pop(true),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (ok != true || !context.mounted) return;
-                        }
-                        await c.setDuty(v);
-                      },
+                  if (!c.onDuty && c.lastRepooled > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: Text(
+                        '${c.lastRepooled} stops returned to pool for dispatch',
+                        style: const TextStyle(
+                          color: ShodashaTheme.warning,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
                     ),
-                  ],
-                ),
-                if (c.since != null)
-                  Text('Since: ${c.since}',
-                      style:
-                          const TextStyle(color: ShodashaTheme.muted)),
-                // Phase 5 §5.3: repool honesty after duty-off.
-                if (!c.onDuty && c.lastRepooled > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.sm),
-                    child: Text(
-                      '${c.lastRepooled} stops wapas pool mein — dispatch dobara assign karega',
-                      style: const TextStyle(
-                          color: ShodashaTheme.muted,
-                          fontWeight: FontWeight.w600),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Stops: ${c.stopsToday}/${c.maxStops} · Jars: ${c.jarsAllocated}/${c.maxJars}',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: ShodashaTheme.ink,
                     ),
                   ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                    'Stops: ${c.stopsToday}/${c.maxStops} • Jars: ${c.jarsAllocated}/${c.maxJars}'),
-                const SizedBox(height: AppSpacing.sm),
-                LinearProgressIndicator(
-                  value: c.maxStops == 0
-                      ? 0
-                      : (c.stopsToday / c.maxStops).clamp(0.0, 1.0),
-                  backgroundColor: ShodashaTheme.border,
-                  color: ShodashaTheme.blue,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(vtr('हाथ में: ${rupees(c.cashInHand)}', 'In hand: ${rupees(c.cashInHand)}')),
-              ],
+                  const SizedBox(height: AppSpacing.sm),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      minHeight: 7,
+                      value: c.maxStops == 0
+                          ? 0
+                          : (c.stopsToday / c.maxStops).clamp(0.0, 1.0),
+                      backgroundColor: ShodashaTheme.border,
+                      color: ShodashaTheme.emerald,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    vtr(
+                      'हाथ में: ${rupees(c.cashInHand)}',
+                      'Cash in hand: ${rupees(c.cashInHand)}',
+                    ),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: ShodashaTheme.emeraldDark,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
+            if (widget.api != null) ...[
+              const SectionHeader(title: 'Emergency'),
+              AppButton(
+                label: 'Report Stockout (SOS)',
+                kind: AppButtonKind.danger,
+                icon: Icons.warning_amber_rounded,
+                onPressed: _stockoutPrompt,
+              ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 }

@@ -137,7 +137,7 @@ void main() {
     // Verify AppButtons on ProfileScreen
     expect(find.byType(AppButton), findsWidgets);
     expect(find.text('Save'), findsOneWidget);
-    expect(find.text('Nayi Chutti Request Karein'), findsOneWidget);
+    expect(find.text('Request planned leave'), findsOneWidget);
     expect(find.text('WhatsApp help ($kSupportPhone)'), findsOneWidget);
     expect(find.text('Logout'), findsOneWidget);
 

@@ -211,6 +211,32 @@ class UserRepo:
             assert result is not None
             return result
 
+    async def claim_precreated_user(
+        self,
+        *,
+        user_id: str,
+        name: str,
+        email: str = "",
+        password_hash: str,
+    ) -> dict:
+        """Activate a vendor-onboarded customer row without losing its vendor links.
+
+        Preserves ``id``, ``assigned_vendor_id``, ``addresses``, custom rates,
+        ``subscriptions``, and ``ledger_events`` when the customer creates their
+        own app account.
+        """
+        with WRITE_LOCK:
+            await self._conn.execute(
+                "UPDATE users SET name = ?,"
+                " email = CASE WHEN ? <> '' THEN ? ELSE COALESCE(email, '') END,"
+                " password_hash = ?, password_updated_at = ? WHERE id = ?",
+                (name, email, email, password_hash, _now(), user_id),
+            )
+            self._conn.commit()
+            result = await self.find_by_id(user_id)
+            assert result is not None
+            return result
+
     async def set_name_if_blank(self, user_id: str, name: str) -> dict | None:
         """Update name iff currently blank (never overwrite a set name)."""
         with WRITE_LOCK:

@@ -1,5 +1,5 @@
-// Stop detail: ledger snapshot (read-only server values) + qty due +
-// entry points to triple and PoD sheets.
+// Stop detail: emerald liquid-glass snapshot + explicit action hierarchy +
+// bottom-sheet RTO & Rider Cancel OTP flows.
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,8 +8,12 @@ import '../../core/api_client.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/vendor_locale.dart';
-import '../sync/sync_controller.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_gradient_button.dart';
+import '../../shared/ui/app_sheet.dart';
+import '../../shared/ui/app_toast.dart';
+import '../../shared/ui/vendor_liquid_glass.dart';
+import '../sync/sync_controller.dart';
 import 'handover_sheet.dart';
 import 'stops_controller.dart';
 
@@ -30,8 +34,6 @@ class StopDetailScreen extends StatefulWidget {
   final String stopId;
   final String stopLabel;
   final int? jarsHeld;
-
-  /// Offline outbox (F2 cash ride + offline triple queue).
   final SyncController? outbox;
   final VoidCallback? onCompleted;
 
@@ -40,6 +42,8 @@ class StopDetailScreen extends StatefulWidget {
 }
 
 class _StopDetailScreenState extends State<StopDetailScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -53,8 +57,13 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     if (notice != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(notice)));
+        final isError = notice.toLowerCase().contains('fail') ||
+            notice.toLowerCase().contains('error');
+        showAppToast(
+          context,
+          notice,
+          tone: isError ? AppToastTone.error : AppToastTone.success,
+        );
         widget.controller.clearNotice();
       });
     }
@@ -64,6 +73,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_onChange);
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
@@ -72,19 +82,24 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     await launchUrl(uri);
   }
 
-  Future<void> _navigate({required String address, double? lat, double? lng}) async {
+  Future<void> _navigate({
+    required String address,
+    double? lat,
+    double? lng,
+  }) async {
     final Uri uri;
     if (lat != null && lng != null) {
-      uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng');
+      uri = Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
+      );
     } else {
       uri = Uri.parse(
-          'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(address)}');
+        'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(address)}',
+      );
     }
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  /// Phase 5 S5.5: call button only for real 10-digit numbers — short or
-  /// placeholder strings never render a dead link.
   bool _hasCallablePhone(String phone) {
     final digits = phone.replaceAll(RegExp(r'\D'), '');
     final local =
@@ -92,15 +107,11 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     return RegExp(r'^[6-9]\d{9}$').hasMatch(local);
   }
 
-  /// F2 cash post; offline queues triple+cash into the outbox (sync replays
-  /// the triple as a no-op then posts cash — server dedupes both). Posts the
-  /// live remainder (partial orders) so the server OVERPAY guard never trips.
   Future<void> _postCash(StopsController c, int amountPaise) async {
     final orderId = (c.stop?['order_id'] ?? '') as String;
     final due = orderId.isNotEmpty ? await c.amountDue(orderId) : null;
     final amount = (due != null && due > 0) ? due : amountPaise;
-    final ok = await c.postCash(
-        stopId: widget.stopId, amountPaise: amount);
+    final ok = await c.postCash(stopId: widget.stopId, amountPaise: amount);
     if (!ok && c.lastWasNetwork && widget.outbox != null) {
       final triple = c.stop?['triple'];
       if (triple is Map<String, dynamic>) {
@@ -113,71 +124,124 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     }
   }
 
-  void _showFailDialog(BuildContext context, StopsController c) {
+  Future<void> _showFailSheet(BuildContext context, StopsController c) async {
     String selectedReason = 'DOOR_LOCKED';
     final noteCtrl = TextEditingController();
-    showDialog<void>(
+    final reasons = [
+      ('DOOR_LOCKED', vtr('घर बंद है', 'Door locked')),
+      ('CUSTOMER_UNREACHABLE', vtr('फोन नहीं उठाया', 'Customer unreachable')),
+      ('CUSTOMER_REFUSED', vtr('ग्राहक ने मना किया', 'Customer refused')),
+      ('INCORRECT_ADDRESS', vtr('पता नहीं मिला', 'Incorrect address')),
+      (
+        'RESCHEDULE_REQUESTED',
+        vtr('बाद में डिलीवरी चाहिए', 'Reschedule requested'),
+      ),
+    ];
+
+    final confirmed = await showAppSheet<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          title: Text(vtr('डिलीवरी समस्या (RTO)', 'Delivery Issue (RTO)')),
-          content: Column(
+        builder: (ctx, setSheetState) => AppSheet(
+          title: vtr('डिलीवरी समस्या (RTO)', 'Delivery issue (RTO)'),
+          onClose: () => Navigator.of(ctx).pop(false),
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Agar delivery kisi wajah se nahi ho paayi, toh yahan select karein:',
-                style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                'Select why this delivery could not be completed:',
+                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-              initialValue: selectedReason,
-              decoration: const InputDecoration(labelText: 'Wajah (Reason)'),
-                items: [
-                  DropdownMenuItem(value: 'DOOR_LOCKED', child: Text(vtr('घर बंद है', 'Door Locked'))),
-                  DropdownMenuItem(value: 'CUSTOMER_UNREACHABLE', child: Text(vtr('फोन नहीं उठाया', 'Customer Unreachable'))),
-                  DropdownMenuItem(value: 'CUSTOMER_REFUSED', child: Text(vtr('ग्राहक ने मना किया', 'Customer Refused'))),
-                  DropdownMenuItem(value: 'INCORRECT_ADDRESS', child: Text(vtr('पता नहीं मिला', 'Incorrect Address'))),
-                  DropdownMenuItem(value: 'RESCHEDULE_REQUESTED', child: Text(vtr('बाद में डिलीवरी चाहिए', 'Reschedule Requested'))),
-                ],
-                onChanged: (v) => setDlgState(() => selectedReason = v ?? 'DOOR_LOCKED'),
-              ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.md),
+              for (final r in reasons)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: selectedReason == r.$1
+                        ? ShodashaTheme.dangerTint
+                        : ShodashaTheme.bg,
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(
+                        color: selectedReason == r.$1
+                            ? ShodashaTheme.danger.withValues(alpha: 0.45)
+                            : ShodashaTheme.border,
+                      ),
+                      borderRadius:
+                          BorderRadius.circular(ShodashaTheme.radiusSm),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () =>
+                          setSheetState(() => selectedReason = r.$1),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                r.$2,
+                                style: TextStyle(
+                                  fontWeight: selectedReason == r.$1
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: selectedReason == r.$1
+                                      ? ShodashaTheme.danger
+                                      : ShodashaTheme.ink,
+                                ),
+                              ),
+                            ),
+                            if (selectedReason == r.$1)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 18,
+                                color: ShodashaTheme.danger,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: AppSpacing.xs),
               TextField(
                 controller: noteCtrl,
                 maxLines: 2,
                 decoration: const InputDecoration(
-                  labelText: 'Note (Optional)',
-                  hintText: 'e.g. 3 baar call kiya, gate band',
+                  labelText: 'Note (optional)',
+                  hintText: 'e.g. Called 3 times, gate locked',
                 ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              AppButton(
+                label: vtr('RTO दर्ज करें', 'Mark RTO'),
+                kind: AppButtonKind.danger,
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            AppButton(
-              label: vtr('RTO दर्ज करें', 'Mark RTO'),
-              kind: AppButtonKind.danger,
-              expand: false,
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                final ok = await c.failStop(
-                  stopId: widget.stopId,
-                  reasonCode: selectedReason,
-                  note: noteCtrl.text.trim(),
-                );
-                if (ok && context.mounted) {
-                  await c.load(widget.stopId);
-                }
-              },
-            ),
-          ],
         ),
       ),
     );
+
+    if (confirmed == true && context.mounted) {
+      final ok = await c.failStop(
+        stopId: widget.stopId,
+        reasonCode: selectedReason,
+        note: noteCtrl.text.trim(),
+      );
+      if (ok && context.mounted) {
+        await c.load(widget.stopId);
+      }
+    }
+    noteCtrl.dispose();
   }
 
   Future<void> _issueCancelOtp(BuildContext context, StopsController c) async {
@@ -185,35 +249,39 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
       final res = await c.issueCancelOtp(widget.stopId);
       final otp = res['cancel_otp']?.toString() ?? '';
       if (!context.mounted) return;
-      showDialog<void>(
+      await showAppSheet<void>(
         context: context,
-        builder: (dctx) => AlertDialog(
-          title: Row(
-            children: [
-              const Icon(Icons.security_rounded, color: ShodashaTheme.blue),
-              const SizedBox(width: AppSpacing.xs),
-              Text(vtr('राइडर कैंसिलेशन OTP', 'Rider Cancellation OTP')),
-            ],
-          ),
-          content: Column(
+        builder: (ctx) => AppSheet(
+          title: vtr('राइडर कैंसिलेशन OTP', 'Rider cancellation OTP'),
+          onClose: () => Navigator.of(ctx).pop(),
+          child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
                 vtr(
                   'राइडर को यह 4-अंकीय OTP दें। राइडर इस OTP को अपने ऐप में दर्ज करके ही ऑर्डर रद्द कर सकेगा।',
-                  'Share this 4-digit OTP with the rider. The rider must enter this code in their app to cancel this delivery.',
+                  'Share this 4-digit OTP with the rider. They must enter it in their app to cancel this delivery.',
                 ),
-                style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: ShodashaTheme.inkSecondary,
+                ),
               ),
               const SizedBox(height: AppSpacing.lg),
               Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 28,
+                    vertical: 14,
+                  ),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.blueTint,
+                    color: ShodashaTheme.emeraldTint,
                     borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                    border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.3)),
+                    border: Border.all(
+                      color: ShodashaTheme.emerald.withValues(alpha: 0.35),
+                    ),
                   ),
                   child: SelectableText(
                     otp,
@@ -221,7 +289,8 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       fontSize: 32,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 8,
-                      color: ShodashaTheme.blue,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: ShodashaTheme.emeraldDark,
                     ),
                   ),
                 ),
@@ -230,28 +299,30 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
               Center(
                 child: Text(
                   vtr('यह OTP 10 मिनट के लिए मान्य है', 'Valid for 10 minutes'),
-                  style: const TextStyle(fontSize: 11, color: ShodashaTheme.muted),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: ShodashaTheme.muted,
+                  ),
                 ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              AppGradientButton(
+                label: vtr('समझ गया', 'Done'),
+                icon: Icons.check_rounded,
+                onTap: () => Navigator.of(ctx).pop(),
               ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dctx).pop(),
-              child: Text(vtr('समझ गया (Done)', 'Done')),
-            ),
-          ],
         ),
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e is ApiException ? e.message : e.toString().replaceFirst('Exception: ', ''),
-            ),
-            backgroundColor: ShodashaTheme.danger,
-          ),
+        showAppToast(
+          context,
+          e is ApiException
+              ? e.message
+              : e.toString().replaceFirst('Exception: ', ''),
+          tone: AppToastTone.error,
         );
       }
     }
@@ -261,33 +332,38 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.stopLabel)),
-      body: _body(c),
+      backgroundColor: ShodashaTheme.bg,
+      body: Stack(
+        children: [
+          const EmeraldGlassBackdrop(height: 220),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                VendorPageHeader(
+                  title: widget.stopLabel,
+                  showBack: true,
+                ),
+                Expanded(child: _body(c)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _body(StopsController c) {
     if (c.state == StopDetailState.loading) {
-      // Skeleton-ish boxes (same blueTint rhythm as route) — no new deps.
       return ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            height: 96,
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-          ),
-          Container(
-            height: 76,
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-          ),
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
+        children: const [
+          ShimmerSkeleton(height: 140, radius: 22),
+          SizedBox(height: 12),
+          ShimmerSkeleton(height: 82),
+          SizedBox(height: 16),
+          ShimmerSkeleton(height: 52),
         ],
       );
     }
@@ -299,14 +375,21 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.cloud_off_outlined,
-                  size: 48, color: ShodashaTheme.muted),
+              const LiquidGlassIcon(
+                icon: Icons.cloud_off_rounded,
+                size: 60,
+                iconSize: 28,
+                color: ShodashaTheme.muted,
+              ),
               const SizedBox(height: 12),
-              Text(c.error ?? 'Stop load nahi hua',
-                  textAlign: TextAlign.center),
+              Text(
+                c.error ?? vtr('स्टॉप लोड नहीं हुआ', 'Could not load stop'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: ShodashaTheme.inkSecondary),
+              ),
               const SizedBox(height: 16),
               AppButton(
-                label: 'Dobara try karein',
+                label: vtr('फिर से कोशिश करें', 'Try again'),
                 kind: AppButtonKind.primary,
                 expand: false,
                 onPressed: () => c.load(widget.stopId),
@@ -316,6 +399,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
         ),
       );
     }
+
     final s = c.stop ?? {};
     final name =
         (s['customer_name'] ?? s['customer_id'] ?? 'Customer') as String;
@@ -329,7 +413,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final cashDue = totalPaise;
     final paymentMode = (s['payment_mode'] ?? 'cod') as String;
     final paymentStatus = (s['payment_status'] ?? 'unpaid') as String;
-    // Phase 5 §5.2: same predicates as the route list (copied, not shared).
+    final isSubscription = (s['is_subscription'] as bool?) ?? false;
     final isPaid =
         paymentStatus == 'paid_upi' || paymentStatus == 'paid_cash';
     final isPartial = paymentStatus == 'partial_dues';
@@ -343,16 +427,19 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     }
 
     final remainingPaise = remaining();
-    // Phase 5 §5.5: required-action gating — PoD needs a saved triple;
-    // a finished stop shows the done note, never action buttons.
     final tripleMap = s['triple'] is Map ? (s['triple'] as Map) : const {};
-    final podMap = tripleMap['pod'] is Map ? (tripleMap['pod'] as Map) : const {};
-    final cashCollectedPaise = ((podMap['cash'] ?? tripleMap['cash'] ?? s['cash_collected']) as num?)?.toInt() ?? 0;
+    final podMap =
+        tripleMap['pod'] is Map ? (tripleMap['pod'] as Map) : const {};
+    final cashCollectedPaise =
+        ((podMap['cash'] ?? tripleMap['cash'] ?? s['cash_collected']) as num?)
+                ?.toInt() ??
+            0;
     final riderName = (s['rider_name'] ?? '').toString();
     final tripleDone = s['triple'] is Map;
     final stopDone = (s['status'] ?? '') == 'done';
     final stopFailed = (s['status'] ?? '') == 'failed';
-    final isCancelled = (s['order_state'] ?? '') == 'cancelled' || (s['status'] ?? '') == 'cancelled';
+    final isCancelled = (s['order_state'] ?? '') == 'cancelled' ||
+        (s['status'] ?? '') == 'cancelled';
     final orderLabel = orderStateLabelHi((s['order_state'] ?? '') as String);
     final held = (s['held'] as num?)?.toInt();
     final deposit = (s['deposit_balance'] as num?)?.toInt();
@@ -368,296 +455,416 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
             .where((e) => e.isNotEmpty && e != '0')
             .join(' • ')
         : '';
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Card(
-          shape: ShodashaTheme.shape,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name,
+
+    return PrimaryScrollController(
+      controller: _scrollCtrl,
+      child: Scrollbar(
+        controller: _scrollCtrl,
+        child: ListView(
+          controller: _scrollCtrl,
+          padding: EdgeInsets.fromLTRB(
+            24,
+            4,
+            24,
+            BottomPadding.of(context, minimum: 28),
+          ),
+          children: [
+            LiquidGlassCard(
+              tinted: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.w700)),
-                // 015: payment badge — mode + paid/collect state (prominent,
-                // amount only when server sent a total; never "Rs 0").
-                // Phase 5 §5.2: partial shows the remainder; a sent UPI
-                // link asks for verification, never cash.
-                Text(
-                  stopDone && cashCollectedPaise > 0
-                      ? (riderName.isNotEmpty
-                          ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
-                          : 'Rider collected ${rupees(cashCollectedPaise)}')
-                      : isPaid
-                          ? (totalPaise > 0
-                              ? '${paymentMode.toUpperCase()} • Paid ${rupees(totalPaise)}'
-                              : '${paymentMode.toUpperCase()} • Paid')
-                          : isLinkSent
-                              ? '${paymentMode.toUpperCase()} • UPI link bheja, verify karein'
-                              : isPartial
-                                  ? '${paymentMode.toUpperCase()} • Collect ${rupees(remainingPaise)} (baaki)'
-                                  : (totalPaise > 0
-                                      ? '${paymentMode.toUpperCase()} • Collect ${rupees(totalPaise)}'
-                                      : paymentMode.toUpperCase()),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    stopDone && cashCollectedPaise > 0
+                        ? (riderName.isNotEmpty
+                            ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
+                            : 'Rider collected ${rupees(cashCollectedPaise)}')
+                        : isPaid
+                            ? (totalPaise > 0
+                                ? '${paymentMode.toUpperCase()} · Paid ${rupees(totalPaise)}'
+                                : '${paymentMode.toUpperCase()} · Paid')
+                            : isSubscription
+                                ? 'Monthly plan · Billed at month-end'
+                                : isLinkSent
+                                ? '${paymentMode.toUpperCase()} · UPI link sent, verify'
+                                : isPartial
+                                    ? '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)} remaining'
+                                    : (totalPaise > 0
+                                        ? '${paymentMode.toUpperCase()} · Collect ${rupees(totalPaise)}'
+                                        : paymentMode.toUpperCase()),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
                       color: (stopDone && cashCollectedPaise > 0)
                           ? ShodashaTheme.success
-                          : ShodashaTheme.blue,
+                          : ShodashaTheme.emeraldDark,
                       fontWeight: FontWeight.w700,
-                      fontSize: 13),
-                ),
-                if (address.isNotEmpty)
-                  Text(address,
-                      maxLines: 3, overflow: TextOverflow.ellipsis),
-                if (windowStart.isNotEmpty)
-                  Text('Window: $windowStart',
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (items.isNotEmpty)
-                  Text(items,
-                      maxLines: 2, overflow: TextOverflow.ellipsis),
-                if (instructions.isNotEmpty)
-                  Text('Note: $instructions',
-                      maxLines: 3, overflow: TextOverflow.ellipsis),
-                // Phase 5 §5.5: pipeline state as a Hindi what-it-means
-                // line (unknown states hide — raw text never shows).
-                if (orderLabel.isNotEmpty)
-                  Text(orderLabel,
+                      fontSize: 13.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  if (address.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      address,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        height: 1.4,
+                        color: ShodashaTheme.inkSecondary,
+                      ),
+                    ),
+                  ],
+                  if (windowStart.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Window: $windowStart',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ],
+                  if (items.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      items,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: ShodashaTheme.muted)),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    if (_hasCallablePhone(phone))
-                      TextButton.icon(
-                        onPressed: () => _call(phone),
-                        icon: const Icon(Icons.call),
-                        label: const Text('Call customer'),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: ShodashaTheme.ink,
                       ),
-                    if (address.isNotEmpty)
-                      TextButton.icon(
-                        onPressed: () => _navigate(
-                          address: address,
-                          lat: (s['lat'] as num?)?.toDouble(),
-                          lng: (s['lng'] as num?)?.toDouble(),
+                    ),
+                  ],
+                  if (instructions.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Note: $instructions',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ],
+                  if (orderLabel.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      orderLabel,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ],
+                  if (_hasCallablePhone(phone) || address.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (_hasCallablePhone(phone))
+                          TextButton.icon(
+                            onPressed: () => _call(phone),
+                            icon: const Icon(Icons.call_rounded, size: 18),
+                            label: const Text('Call customer'),
+                          ),
+                        if (address.isNotEmpty)
+                          TextButton.icon(
+                            onPressed: () => _navigate(
+                              address: address,
+                              lat: (s['lat'] as num?)?.toDouble(),
+                              lng: (s['lng'] as num?)?.toDouble(),
+                            ),
+                            icon: const Icon(
+                              Icons.navigation_outlined,
+                              size: 18,
+                            ),
+                            label: const Text('Navigate'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: ShodashaTheme.surface,
+                border: Border.all(color: ShodashaTheme.border),
+                borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.receipt_long_outlined,
+                    size: 18,
+                    color: ShodashaTheme.emeraldDark,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$fullsExp jars to deliver · $emptiesExp empties expected · ${rupees(cashDue)}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.ink,
+                          ),
                         ),
-                        icon: const Icon(Icons.navigation_outlined),
-                        label: const Text('Navigate'),
+                        if ((held != null && held > 0) ||
+                            (deposit != null && deposit > 0) ||
+                            (dues != null && dues > 0))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              'Ledger: ${[
+                                if (held != null && held > 0) '$held held',
+                                if (deposit != null && deposit > 0)
+                                  '${rupees(deposit)} deposit',
+                                if (dues != null && dues > 0)
+                                  '${rupees(dues)} due',
+                              ].join(' · ')}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: ShodashaTheme.muted,
+                                fontSize: 12.5,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            if (isCancelled)
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.dangerTint,
+                  border: Border.all(
+                    color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                  ),
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.cancel_outlined,
+                      color: ShodashaTheme.danger,
+                      size: 26,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            vtr(
+                              'ऑर्डर रद्द हो चुका है (Order Cancelled)',
+                              'Order Cancelled',
+                            ),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.danger,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            vtr(
+                              'यह ऑर्डर रद्द कर दिया गया है। कोई डिलीवरी या पेमेंट की आवश्यकता नहीं है।',
+                              'This order has been cancelled. No delivery or payment required.',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: ShodashaTheme.inkSecondary,
+                            ),
+                          ),
+                        ],
                       ),
+                    ),
                   ],
                 ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        // Ledger fact rows (bordered icon-lead shape): server-read-only
-        // values, same texts, hairline border instead of a filled card.
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            border: Border.all(color: ShodashaTheme.border),
-            borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Icon(
-                Icons.receipt_long_outlined,
-                size: 18,
-                color: ShodashaTheme.blue,
               ),
-              const SizedBox(width: 8),
-              Expanded(
+            if (stopDone)
+              Row(
+                children: [
+                  const Icon(
+                    Icons.check_circle_rounded,
+                    color: ShodashaTheme.success,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    vtr('डिलीवरी पूरी हुई', 'Delivery completed'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.success,
+                    ),
+                  ),
+                ],
+              ),
+            if (stopFailed)
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.dangerTint,
+                  border: Border.all(
+                    color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                  ),
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                        '$fullsExp jars dene • $emptiesExp khaali expected • ${rupees(cashDue)}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style:
-                            const TextStyle(fontWeight: FontWeight.w600)),
-                    // Ledger: only non-zero server values render — null and
-                    // 0 never show as "-" or "Rs 0" (honest, no confusion).
-                    if ((held != null && held > 0) ||
-                        (deposit != null && deposit > 0) ||
-                        (dues != null && dues > 0))
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Ledger: ${[
-                            if (held != null && held > 0) '$held held',
-                            if (deposit != null && deposit > 0)
-                              '${rupees(deposit)} deposit',
-                            if (dues != null && dues > 0)
-                              '${rupees(dues)} baaki',
-                          ].join(' • ')}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              const TextStyle(color: ShodashaTheme.muted),
-                        ),
+                      vtr(
+                        'डिलीवरी असफल (घर बंद / मना किया)',
+                        'Delivery Failed (Door Locked / Refused)',
                       ),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.danger,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'Reason: ${s['failure_reason'] ?? 'Not delivered'}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: ShodashaTheme.danger,
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        // Phase 5 §5.5: required-action ordering — Triple → PoD → Cash,
-        // gated by state with "pehle X karein" hints instead of
-        // all-rendered. A finished stop shows the done note only.
-        if (isCancelled)
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: ShodashaTheme.danger.withValues(alpha: 0.08),
-              border: Border.all(color: ShodashaTheme.danger.withValues(alpha: 0.3)),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.cancel_outlined, color: ShodashaTheme.danger, size: 28),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        vtr('ऑर्डर रद्द हो चुका है (Order Cancelled)', 'Order Cancelled'),
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: ShodashaTheme.danger, fontSize: 14),
+            if (!stopDone && !stopFailed && !isCancelled && returnId.isNotEmpty)
+              _PickupCard(
+                controller: c,
+                stopId: widget.stopId,
+                returnId: returnId,
+                emptiesExp: emptiesExp,
+              ),
+            if (!stopDone &&
+                !stopFailed &&
+                !isCancelled &&
+                returnId.isEmpty) ...[
+              AppGradientButton(
+                label: tripleDone
+                    ? vtr('OTP दर्ज करें (PoD)', 'Enter Customer OTP')
+                    : vtr(
+                        'डिलीवरी हैंडओवर (जार + OTP)',
+                        'Delivery Handover (Bottles + OTP)',
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        vtr('यह ऑर्डर रद्द कर दिया गया है। कोई डिलीवरी या पेमेंट की आवश्यकता नहीं है।',
-                            'This order has been cancelled. No delivery or payment required.'),
-                        style: const TextStyle(fontSize: 12, color: ShodashaTheme.ink),
-                      ),
-                    ],
+                icon: Icons.verified_outlined,
+                enabled: !c.submitting && !holdBlocked,
+                onTap: () => showAppSheet<void>(
+                  context: context,
+                  builder: (_) => HandoverSheet(
+                    controller: c,
+                    stopId: widget.stopId,
+                    fullsExp: fullsExp,
+                    emptiesExp: emptiesExp,
+                    jarsHeld: widget.jarsHeld ?? held,
+                    outbox: widget.outbox,
+                    collectPaise: remainingPaise,
+                    paymentMode: paymentMode,
+                    isSubscription: isSubscription,
+                    tripleAlreadyDone: tripleDone,
+                    onCompleted: widget.onCompleted,
                   ),
                 ),
-              ],
-            ),
-          ),
-        if (stopDone)
-          Text(vtr('डिलीवरी पूरी हुई', 'Delivery completed'),
-              style: TextStyle(fontWeight: FontWeight.w600)),
-        if (stopFailed)
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: ShodashaTheme.danger.withValues(alpha: 0.08),
-              border: Border.all(color: ShodashaTheme.danger.withValues(alpha: 0.3)),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  vtr('डिलीवरी असफल (घर बंद / मना किया)', 'Delivery Failed (Door Locked / Refused)'),
-                  style: const TextStyle(fontWeight: FontWeight.w700, color: ShodashaTheme.danger),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Wajah: ${s['failure_reason'] ?? 'Not delivered'}',
-                  style: const TextStyle(fontSize: 13, color: ShodashaTheme.danger),
-                ),
-              ],
-            ),
-          ),
-        // F8: pickup stops act on the return, not the triple/PoD flow.
-        if (!stopDone && !stopFailed && !isCancelled && returnId.isNotEmpty)
-          _PickupCard(
-            controller: c,
-            stopId: widget.stopId,
-            returnId: returnId,
-            emptiesExp: emptiesExp,
-          ),
-        if (!stopDone && !stopFailed && !isCancelled && returnId.isEmpty) ...[
-          AppButton(
-            label: tripleDone
-                ? vtr('OTP दर्ज करें (PoD)', 'Enter Customer OTP')
-                : vtr('डिलीवरी हैंडओवर (जार + OTP)', 'Delivery Handover (Bottles + OTP)'),
-            kind: AppButtonKind.primary,
-            icon: Icons.verified_outlined,
-            onPressed: c.submitting || holdBlocked
-                ? null
-                : () => showModalBottomSheet<void>(
-                      context: context,
-                      isScrollControlled: true,
-                      builder: (_) => HandoverSheet(
-                        controller: c,
-                        stopId: widget.stopId,
-                        fullsExp: fullsExp,
-                        emptiesExp: emptiesExp,
-                        jarsHeld: widget.jarsHeld ?? held,
-                        outbox: widget.outbox,
-                        collectPaise: remainingPaise,
-                        paymentMode: paymentMode,
-                        tripleAlreadyDone: tripleDone,
-                        onCompleted: widget.onCompleted,
-                      ),
-                    ),
-          ),
-          if (tripleDone)
-            const Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text(
-                'Bottles record ho chuki hain — Delivery complete karne ke liye OTP darj karein',
-                style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
               ),
-            ),
-        ],
-        // F2: one-tap cash post (COD delivery stops only, remainder due).
-        // Paid/link-sent hide this; partial posts the remainder (the
-        // server OVERPAY guard still enforces races).
-        if (!stopDone &&
-            !stopFailed &&
-            !isCancelled &&
-            returnId.isEmpty &&
-            paymentMode != 'upi' &&
-            !isLinkSent &&
-            remainingPaise > 0) ...[
-          const SizedBox(height: AppSpacing.sm),
-          AppButton(
-            label: 'Cash jama karein (${rupees(remainingPaise)})',
-            kind: AppButtonKind.money,
-            icon: Icons.payments_outlined,
-            onPressed: c.submitting
-                ? null
-                : () => _postCash(c, remainingPaise),
-          ),
-        ],
-        if (!stopDone && !stopFailed && !isCancelled && isLinkSent)
-          const Text('UPI link bheja — cash na lein, payment verify karein',
-              style: TextStyle(color: ShodashaTheme.muted)),
-        if (!stopDone && !stopFailed && !isCancelled) ...[
-          const SizedBox(height: AppSpacing.md),
-          AppButton(
-            label: vtr('राइडर कैंसिलेशन OTP जारी करें', 'Issue Rider Cancellation OTP'),
-            kind: AppButtonKind.secondary,
-            icon: Icons.vpn_key_outlined,
-            onPressed: c.submitting ? null : () => _issueCancelOtp(context, c),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          AppButton(
-            label: vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
-            kind: AppButtonKind.danger,
-            icon: Icons.report_problem_outlined,
-            onPressed: c.submitting ? null : () => _showFailDialog(context, c),
-          ),
-        ],
-      ],
+              if (tripleDone)
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
+                  child: Text(
+                    'Bottles recorded — enter customer OTP to complete delivery.',
+                    style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                  ),
+                ),
+            ],
+            if (!stopDone &&
+                !stopFailed &&
+                !isCancelled &&
+                returnId.isEmpty &&
+                !isSubscription &&
+                paymentMode != 'upi' &&
+                !isLinkSent &&
+                remainingPaise > 0) ...[
+              const SizedBox(height: AppSpacing.sm),
+              AppButton(
+                label: 'Collect cash (${rupees(remainingPaise)})',
+                kind: AppButtonKind.money,
+                icon: Icons.payments_outlined,
+                onPressed: c.submitting
+                    ? null
+                    : () => _postCash(c, remainingPaise),
+              ),
+            ],
+            if (!stopDone && !stopFailed && !isCancelled && isLinkSent)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'UPI link sent — do not collect cash; verify payment status.',
+                  style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+                ),
+              ),
+            if (!stopDone && !stopFailed && !isCancelled) ...[
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: vtr(
+                  'राइडर कैंसिलेशन OTP जारी करें',
+                  'Issue Rider Cancellation OTP',
+                ),
+                kind: AppButtonKind.secondary,
+                icon: Icons.vpn_key_outlined,
+                onPressed:
+                    c.submitting ? null : () => _issueCancelOtp(context, c),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppButton(
+                label: vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
+                kind: AppButtonKind.danger,
+                icon: Icons.report_problem_outlined,
+                onPressed:
+                    c.submitting ? null : () => _showFailSheet(context, c),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
-
-/// F8: empty-jar pickup card — steppers for collected/caps + one-tap post.

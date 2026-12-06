@@ -1,12 +1,14 @@
-import 'package:flutter/scheduler.dart';
-// Earnings screen: shift summary + flagged-hold note.
+// Earnings screen: emerald liquid-glass commission & custody summary.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../core/vendor_locale.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/section_header.dart';
+import '../../shared/ui/vendor_liquid_glass.dart';
 import 'earnings_controller.dart';
 
 class EarningsScreen extends StatefulWidget {
@@ -19,6 +21,8 @@ class EarningsScreen extends StatefulWidget {
 }
 
 class _EarningsScreenState extends State<EarningsScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -41,6 +45,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_onChange);
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
@@ -48,28 +53,65 @@ class _EarningsScreenState extends State<EarningsScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      appBar: AppBar(title: Text(vtr('कमाई', 'Earnings'))),
-      body: _body(c),
+      backgroundColor: ShodashaTheme.bg,
+      body: Stack(
+        children: [
+          const EmeraldGlassBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                VendorPageHeader(
+                  title: vtr('कमाई', 'Earnings'),
+                  trailing: EmeraldBubbleIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh',
+                    onPressed: () => c.load(),
+                  ),
+                ),
+                Expanded(child: _body(c)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _body(EarningsController c) {
     if (c.state == EarningsState.loading) {
-      return const Center(child: CircularProgressIndicator());
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 116),
+        children: const [
+          ShimmerSkeleton(height: 132, radius: 22),
+          SizedBox(height: 14),
+          ShimmerSkeleton(height: 164, radius: 22),
+        ],
+      );
     }
-    if (c.state == EarningsState.error ||
-        c.state == EarningsState.offline) {
+    if (c.state == EarningsState.error || c.state == EarningsState.offline) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 116),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(c.error ?? 'Load nahi hua',
-                  textAlign: TextAlign.center),
+              const LiquidGlassIcon(
+                icon: Icons.cloud_off_rounded,
+                size: 60,
+                iconSize: 28,
+                color: ShodashaTheme.muted,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                c.error ?? 'Could not load earnings',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: ShodashaTheme.inkSecondary),
+              ),
               const SizedBox(height: AppSpacing.lg),
               AppButton(
-                label: 'Dobara try karein',
+                label: 'Try again',
                 kind: AppButtonKind.primary,
                 expand: false,
                 onPressed: () => c.load(),
@@ -79,193 +121,269 @@ class _EarningsScreenState extends State<EarningsScreen> {
         ),
       );
     }
+
     return RefreshIndicator(
+      color: ShodashaTheme.emerald,
       onRefresh: () => c.load(),
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          // Section-header row: label left, live stop count right.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: PrimaryScrollController(
+        controller: _scrollCtrl,
+        child: Scrollbar(
+          controller: _scrollCtrl,
+          child: ListView(
+            controller: _scrollCtrl,
+            padding: EdgeInsets.fromLTRB(
+              24,
+              4,
+              24,
+              BottomPadding.of(context, minimum: 116),
+            ),
             children: [
-              const Text(
-                'Aaj ki kamai',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              SectionHeader(
+                topPadding: 4,
+                title: "Today's earnings",
+                trailing: Text(
+                  '${c.stopsDone} stops',
+                  style: const TextStyle(
+                    color: ShodashaTheme.muted,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
               ),
-              Text(
-                '${c.stopsDone} stops',
-                style: const TextStyle(
-                    color: ShodashaTheme.muted, fontSize: 12),
+              LiquidGlassCard(
+                tinted: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Your commission',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                        ),
+                        const LiquidGlassIcon(
+                          icon: Icons.account_balance_wallet_outlined,
+                          size: 36,
+                          iconSize: 18,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 160),
+                      switchInCurve: AppMotion.easeOut,
+                      switchOutCurve: AppMotion.easeOut,
+                      child: Align(
+                        key: ValueKey(
+                          c.earnedPayout > 0
+                              ? rupees(c.earnedPayout)
+                              : (c.stopsDone > 0
+                                  ? 'Settlement pending'
+                                  : rupees(0)),
+                        ),
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          c.earnedPayout > 0
+                              ? rupees(c.earnedPayout)
+                              : (c.stopsDone > 0
+                                  ? 'Settlement pending'
+                                  : rupees(0)),
+                          style: const TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.5,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.emeraldDark,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      c.stopsDone > 0 && c.earnedPayout == 0
+                          ? '${c.stopsDone} stops completed · Settled at end of day'
+                          : '${c.stopsDone} stops completed today',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              LiquidGlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Agency cash (in hand)',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 15,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: ShodashaTheme.amberTint,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Custody',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.warning,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      rupees(c.inHand),
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      vtr(
+                        'ऑर्डर और डिपॉज़िट का कैश एजेंसी या एडमिन को जमा करें।',
+                        'Cash collected from orders & deposits must be submitted to Agency/Admin.',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    const Divider(height: 1),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Cash collections',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          rupees(c.cashTotal),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'UPI collections (direct)',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          rupees(c.upiTotal),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.emeraldDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (c.flaggedStops > 0) ...[
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: ShodashaTheme.dangerTint,
+                    border: Border.all(
+                      color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                    ),
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        c.flaggedHold > 0
+                            ? '${c.flaggedStops} stops under review · ${rupees(c.flaggedHold)} on hold'
+                            : '${c.flaggedStops} stops under review',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: ShodashaTheme.danger,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      const Text(
+                        'Payout settles automatically after admin verification.',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: ShodashaTheme.inkSecondary,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (c.note != null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  c.note!,
+                  style: const TextStyle(color: ShodashaTheme.muted),
+                ),
+              ],
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          // Card 1: Vendor Earned Commission
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint,
-              border: Border.all(color: ShodashaTheme.blue),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Aapki Kamai (Commission)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          color: ShodashaTheme.ink,
-                        ),
-                      ),
-                    ),
-                    const Icon(Icons.account_balance_wallet_outlined, color: ShodashaTheme.blue),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  c.earnedPayout > 0
-                      ? rupees(c.earnedPayout)
-                      : (c.stopsDone > 0 ? 'Settlement Pending' : rupees(0)),
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.blue,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  c.stopsDone > 0 && c.earnedPayout == 0
-                      ? '${c.stopsDone} stops complete • Hisaab din ke ant me hoga'
-                      : '${c.stopsDone} stops complete hue',
-                  style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          // Card 2: Agency Cash Custody (In-Hand Cash)
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: ShodashaTheme.bg,
-              border: Border.all(color: ShodashaTheme.border),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Agency Cash (In-Hand)',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          color: ShodashaTheme.ink,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: ShodashaTheme.amberTint,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Text(
-                        'Custody',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.warning,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  rupees(c.inHand),
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  vtr('ऑर्डर और डिपॉज़िट का कैश एजेंसी या एडमिन को जमा करें।', 'Cash collected from orders & deposit must be submitted to Agency/Admin.'),
-                  style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                const Divider(height: 1, color: ShodashaTheme.border),
-                const SizedBox(height: AppSpacing.sm),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text('Cash Collections:', style: TextStyle(fontSize: 12, color: ShodashaTheme.muted)),
-                    ),
-                    Text(rupees(c.cashTotal), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text('UPI Collections (Direct Bank):', style: TextStyle(fontSize: 12, color: ShodashaTheme.muted)),
-                    ),
-                    Text(rupees(c.upiTotal), style: const TextStyle(fontWeight: FontWeight.w600, color: ShodashaTheme.blue)),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          if (c.flaggedStops > 0) ...[
-            const SizedBox(height: AppSpacing.md),
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              decoration: BoxDecoration(
-                border: Border.all(color: ShodashaTheme.border),
-                borderRadius:
-                    BorderRadius.circular(ShodashaTheme.radius),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    c.flaggedHold > 0
-                        ? '${c.flaggedStops} stops review me — ${rupees(c.flaggedHold)} hold par'
-                        : '${c.flaggedStops} stops review me',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: ShodashaTheme.danger),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  const Text(
-                    'Sirf jankari — payout admin clear ke baad, yahan se action nahi.',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: ShodashaTheme.muted, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          if (c.note != null) ...[
-            const SizedBox(height: AppSpacing.md),
-            Text(c.note!,
-                style: const TextStyle(color: ShodashaTheme.muted)),
-          ],
-        ],
+        ),
       ),
     );
   }

@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
 import '../../core/vendor_locale.dart';
-import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_gradient_button.dart';
+import '../../shared/ui/vendor_liquid_glass.dart';
 import 'sync_controller.dart';
-
 
 String _formatQueuedTime(String iso) {
   final dt = DateTime.tryParse(iso);
@@ -33,6 +33,8 @@ class SyncScreen extends StatefulWidget {
 }
 
 class _SyncScreenState extends State<SyncScreen> {
+  final ScrollController _scrollCtrl = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -47,6 +49,7 @@ class _SyncScreenState extends State<SyncScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_onChange);
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
@@ -54,121 +57,207 @@ class _SyncScreenState extends State<SyncScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      appBar: AppBar(title: Text(vtr('सिंक स्थिति', 'Sync Log'))),
-      body: _body(c),
+      backgroundColor: ShodashaTheme.bg,
+      body: Stack(
+        children: [
+          const EmeraldGlassBackdrop(height: 220),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                VendorPageHeader(
+                  title: vtr('सिंक स्थिति', 'Sync Log'),
+                  showBack: true,
+                ),
+                Expanded(child: _body(c)),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _body(SyncController c) {
-    // S12: loading is its own branch — never "Sab synced" while reading.
     if (!c.loaded) {
-      return const Center(child: CircularProgressIndicator());
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
+        children: const [
+          ShimmerSkeleton(height: 54),
+          SizedBox(height: 12),
+          ShimmerSkeleton(height: 76),
+        ],
+      );
     }
     if (c.queue.isEmpty && c.rejected.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(AppSpacing.xl),
-          child: Text(
-            'Sab synced — koi pending entry nahi',
-            textAlign: TextAlign.center,
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const LiquidGlassIcon(
+                icon: Icons.cloud_done_outlined,
+                size: 60,
+                iconSize: 28,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                vtr('सब सिंक हो चुका है', 'All caught up — nothing pending'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
+            ],
           ),
         ),
       );
     }
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      children: [
-        if (c.result != null) ...[
-          Card(
-            shape: ShodashaTheme.shape,
-            color: ShodashaTheme.blueTint,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    switch (c.tone) {
-                      SyncResultTone.networkError => Icons.cloud_off_outlined,
-                      SyncResultTone.serverError => Icons.error_outline,
-                      SyncResultTone.success || SyncResultTone.none =>
-                        Icons.check_circle_outline,
-                    },
-                    size: 20,
-                    color: switch (c.tone) {
-                      SyncResultTone.networkError => ShodashaTheme.muted,
-                      SyncResultTone.serverError => ShodashaTheme.danger,
-                      SyncResultTone.success || SyncResultTone.none =>
-                        ShodashaTheme.blue,
-                    },
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(c.result!,
+
+    return PrimaryScrollController(
+      controller: _scrollCtrl,
+      child: Scrollbar(
+        controller: _scrollCtrl,
+        child: ListView(
+          controller: _scrollCtrl,
+          padding: EdgeInsets.fromLTRB(
+            24,
+            4,
+            24,
+            BottomPadding.of(context, minimum: 28),
+          ),
+          children: [
+            if (c.result != null) ...[
+              LiquidGlassCard(
+                tinted: c.tone != SyncResultTone.serverError,
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      switch (c.tone) {
+                        SyncResultTone.networkError => Icons.cloud_off_outlined,
+                        SyncResultTone.serverError => Icons.error_outline,
+                        SyncResultTone.success ||
+                        SyncResultTone.none =>
+                          Icons.check_circle_outline,
+                      },
+                      size: 20,
+                      color: switch (c.tone) {
+                        SyncResultTone.networkError => ShodashaTheme.muted,
+                        SyncResultTone.serverError => ShodashaTheme.danger,
+                        SyncResultTone.success ||
+                        SyncResultTone.none =>
+                          ShodashaTheme.emeraldDark,
+                      },
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        c.result!,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style:
-                            const TextStyle(fontWeight: FontWeight.w600)),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            AppGradientButton(
+              label: c.syncing
+                  ? 'Syncing…'
+                  : 'Sync now (${c.queue.length})',
+              icon: Icons.sync_rounded,
+              busy: c.syncing,
+              enabled: !c.syncing && c.queue.isNotEmpty,
+              onTap: () => c.syncNow(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            for (final q in c.queue)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: ShodashaTheme.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                    side: const BorderSide(color: ShodashaTheme.border),
                   ),
-                ],
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    minTileHeight: ShodashaTheme.minTarget,
+                    leading: const Icon(
+                      Icons.pending_outlined,
+                      color: ShodashaTheme.emeraldDark,
+                    ),
+                    title: Text(
+                      'Stop ${q.stopId}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      '${q.triple['fulls_given'] ?? 0} delivered · ${q.triple['empties_back'] ?? 0} returned · ${_formatQueuedTime(q.queuedAtIso)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        AppButton(
-          label: c.syncing
-              ? 'Sync ho raha…'
-              : 'Abhi sync karein (${c.queue.length})',
-          kind: AppButtonKind.primary,
-          icon: Icons.sync,
-          busy: c.syncing,
-          onPressed: (c.syncing || c.queue.isEmpty) ? null : () => c.syncNow(),
+            for (final r in c.rejected)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Material(
+                  color: ShodashaTheme.dangerTint,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                    side: BorderSide(
+                      color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    minTileHeight: ShodashaTheme.minTarget,
+                    leading: const Icon(
+                      Icons.error_outline,
+                      color: ShodashaTheme.danger,
+                    ),
+                    title: Text(
+                      'Rejected: ${r['stop_id'] ?? ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      r['cash_warning'] != null
+                          ? '${r['code'] ?? ''} — ${r['message'] ?? ''}\n${r['cash_warning']}'
+                          : '${r['code'] ?? ''} — ${r['message'] ?? ''}',
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing: TextButton(
+                      onPressed: () =>
+                          c.discardRejected((r['stop_id'] ?? '') as String),
+                      child: const Text('Dismiss'),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.md),
-        for (final q in c.queue)
-          Card(
-            shape: ShodashaTheme.shape,
-            child: ListTile(
-              minTileHeight: ShodashaTheme.minTarget,
-              leading: const Icon(Icons.pending_outlined,
-                  color: ShodashaTheme.blue),
-              title: Text('Stop ${q.stopId}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: Text(
-                  '${q.triple['fulls_given'] ?? 0} diye • ${q.triple['empties_back'] ?? 0} wapas • ${_formatQueuedTime(q.queuedAtIso)}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis),
-            ),
-          ),
-        for (final r in c.rejected)
-          Card(
-            shape: ShodashaTheme.shape,
-            child: ListTile(
-              minTileHeight: ShodashaTheme.minTarget,
-              leading: const Icon(Icons.error_outline,
-                  color: ShodashaTheme.danger),
-              title: Text('Rejected: ${r['stop_id'] ?? ''}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(
-                  r['cash_warning'] != null
-                      ? '${r['code'] ?? ''} — ${r['message'] ?? ''}\n${r['cash_warning']}'
-                      : '${r['code'] ?? ''} — ${r['message'] ?? ''}',
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis),
-              // Phase 5 §5.5: stuck rejects (STALE_STOP) get a discard
-              // path — the server already holds truth, the local replay
-              // is what gets dropped.
-              trailing: TextButton(
-                onPressed: () =>
-                    c.discardRejected((r['stop_id'] ?? '') as String),
-                child: const Text('Hatayein'),
-              ),
-            ),
-          ),
-      ],
+      ),
     );
   }
 }

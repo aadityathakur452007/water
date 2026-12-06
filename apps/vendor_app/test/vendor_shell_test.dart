@@ -98,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(MoreHubScreen), findsOneWidget);
     expect(find.text(vtr('ग्राहक', 'Customers')), findsOneWidget);
-    expect(find.text(vtr('स्टॉक', 'Stock')), findsOneWidget);
+    expect(find.text(vtr('डिलीवरी राइडर', 'Delivery Riders')), findsOneWidget);
     expect(find.text(vtr('सिंक स्थिति', 'Sync Log')), findsOneWidget);
     expect(find.text(vtr('प्रोफ़ाइल', 'Profile')), findsOneWidget);
 

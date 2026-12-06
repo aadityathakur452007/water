@@ -11,9 +11,11 @@
 
 import 'package:flutter/material.dart';
 
-/// Each item starts 12% of the run after the previous one; every item is a
-/// 250ms-equivalent easeOut fade + rise and all finish together.
-const double _kStep = 0.12;
+import 'theme.dart';
+
+/// Each item starts 8% of the run after the previous one; every item is a
+/// crisp easeOut fade + rise settling within 360ms.
+const double _kStep = 0.08;
 
 /// Provides one entrance controller to descendant [CascadeItem]s.
 class CascadeScope extends StatefulWidget {
@@ -44,7 +46,7 @@ class CascadeScopeState extends State<CascadeScope>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 360),
     );
   }
 
@@ -63,10 +65,10 @@ class CascadeScopeState extends State<CascadeScope>
   }
 
   Animation<double> forIndex(int i) {
-    final begin = (i * _kStep).clamp(0.0, 0.8);
+    final begin = (i * _kStep).clamp(0.0, 0.5);
     return CurvedAnimation(
       parent: _controller,
-      curve: Interval(begin, 1.0, curve: Curves.easeOut),
+      curve: Interval(begin, 1.0, curve: AppMotion.easeOut),
     );
   }
 

@@ -172,7 +172,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump();
 
-      final retryFinder = find.widgetWithText(AppButton, 'Dobara try karein');
+      final retryFinder = find.widgetWithText(AppButton, 'Try again');
       expect(retryFinder, findsOneWidget);
       final button = tester.widget<AppButton>(retryFinder);
       expect(button.kind, AppButtonKind.primary);
@@ -209,7 +209,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump();
 
-      expect(find.text('Aapki Kamai (Commission)'), findsOneWidget);
+      expect(find.text('Your commission'), findsOneWidget);
       expect(find.text('Custody'), findsOneWidget);
       expect(find.text('Rs 240'), findsOneWidget);
 

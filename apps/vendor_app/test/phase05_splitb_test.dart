@@ -180,11 +180,11 @@ void main() {
       // Cards below the fold build lazily — scroll through the list first.
       await tester.drag(find.byType(ListView).first, const Offset(0, -1200));
       await tester.pumpAndSettle();
-      expect(find.text('COD • Collect Rs 206'), findsOneWidget);
-      expect(find.text('COD • Collect Rs 196 (baaki)'), findsOneWidget);
-      expect(find.text('UPI • UPI link bheja, verify karein'), findsOneWidget);
-      expect(find.text('COD • Paid'), findsOneWidget);
-      expect(find.text('UPI • Paid'), findsOneWidget);
+      expect(find.text('2 jars · COD Rs 206'), findsOneWidget);
+      expect(find.text('COD · Collect Rs 196'), findsOneWidget);
+      expect(find.text('UPI · UPI link sent'), findsOneWidget);
+      expect(find.text('COD · Paid'), findsOneWidget);
+      expect(find.text('UPI · Paid'), findsOneWidget);
       controller.dispose();
     });
 
@@ -220,9 +220,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(Switch));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Haan, off karein'));
+      await tester.tap(find.text('Yes, turn off'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('2 stops wapas pool mein'), findsOneWidget);
+      expect(find.textContaining('2 stops returned to pool'), findsOneWidget);
       controller.dispose();
     });
   });

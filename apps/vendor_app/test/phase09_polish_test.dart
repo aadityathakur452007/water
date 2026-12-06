@@ -67,13 +67,13 @@ void main() {
       // Scroll the row into view first: lazy lists skip offstage children.
       await tester.scrollUntilVisible(find.text('Sharma'), 200);
       await tester.pump();
-      expect(find.byIcon(Icons.check_circle), findsNothing);
+      expect(find.byIcon(Icons.check_rounded), findsNothing);
 
       status = 'done';
       await c.load();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byIcon(Icons.check_rounded), findsOneWidget);
       // No transition ever plays: every settled fade sits at exactly 1.
       final fades =
           tester.widgetList<FadeTransition>(find.byType(FadeTransition));

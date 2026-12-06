@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
 
-/// Vendor button intents — ink for logistics CTAs, success for money-received actions.
+/// Vendor button intents — emerald for primary & money, hairline for secondary, crimson for danger.
 enum AppButtonKind { primary, secondary, money, danger, ghost }
 
-/// Vendor CTA: 48dp minimum, busy/disabled states, one semantic label.
-/// Mirrors donor AppButton API while using vendor's ink/blue design identity.
-class AppButton extends StatelessWidget {
+/// Vendor CTA: 48dp minimum, busy/disabled states, pointer-down press physics.
+class AppButton extends StatefulWidget {
   const AppButton({
     super.key,
     required this.label,
@@ -28,65 +28,74 @@ class AppButton extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final buttonHeight =
-        height < ShodashaTheme.minTarget ? ShodashaTheme.minTarget : height;
-    final interactive = !busy && onPressed != null;
+  State<AppButton> createState() => _AppButtonState();
+}
 
-    final fill = switch (kind) {
-      AppButtonKind.primary => ShodashaTheme.ink,
-      AppButtonKind.money => ShodashaTheme.success,
+class _AppButtonState extends State<AppButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final buttonHeight = widget.height < ShodashaTheme.minTarget
+        ? ShodashaTheme.minTarget
+        : widget.height;
+    final interactive = !widget.busy && widget.onPressed != null;
+
+    final fill = switch (widget.kind) {
+      AppButtonKind.primary || AppButtonKind.money => ShodashaTheme.emerald,
       AppButtonKind.danger => ShodashaTheme.danger,
-      AppButtonKind.secondary => ShodashaTheme.bg,
+      AppButtonKind.secondary => ShodashaTheme.surface,
       AppButtonKind.ghost => Colors.transparent,
     };
-    final foreground = switch (kind) {
+    final foreground = switch (widget.kind) {
       AppButtonKind.primary ||
       AppButtonKind.money ||
       AppButtonKind.danger =>
-        ShodashaTheme.bg,
+        ShodashaTheme.surface,
       AppButtonKind.secondary => ShodashaTheme.ink,
-      AppButtonKind.ghost => ShodashaTheme.blue,
+      AppButtonKind.ghost => ShodashaTheme.emerald,
     };
     final disabledFill =
-        kind == AppButtonKind.secondary || kind == AppButtonKind.ghost
+        widget.kind == AppButtonKind.secondary ||
+                widget.kind == AppButtonKind.ghost
             ? fill
-            : ShodashaTheme.ink.withValues(alpha: 0.3);
+            : ShodashaTheme.border;
 
     final style = ButtonStyle(
       backgroundColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) {
-          return busy ? fill : disabledFill;
+          return widget.busy ? fill : disabledFill;
         }
         return fill;
       }),
       foregroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.disabled) && !busy) {
+        if (states.contains(WidgetState.disabled) && !widget.busy) {
           return ShodashaTheme.muted;
         }
         return foreground;
       }),
       overlayColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.pressed)) {
-          return foreground.withValues(alpha: 0.14);
+          return foreground.withValues(alpha: 0.12);
         }
         if (states.contains(WidgetState.focused) ||
             states.contains(WidgetState.hovered)) {
-          return foreground.withValues(alpha: 0.08);
+          return foreground.withValues(alpha: 0.06);
         }
         return null;
       }),
       side: WidgetStateProperty.resolveWith((states) {
-        if (kind == AppButtonKind.secondary) {
+        if (widget.kind == AppButtonKind.secondary) {
           return BorderSide(
             color: states.contains(WidgetState.disabled)
                 ? ShodashaTheme.border
-                : ShodashaTheme.ink,
+                : ShodashaTheme.border,
           );
         }
-        if (kind == AppButtonKind.ghost) return BorderSide.none;
+        if (widget.kind == AppButtonKind.ghost) return BorderSide.none;
         if (states.contains(WidgetState.focused)) {
-          return const BorderSide(color: ShodashaTheme.ink, width: 2);
+          return const BorderSide(color: ShodashaTheme.emeraldDark, width: 2);
         }
         return BorderSide.none;
       }),
@@ -100,20 +109,20 @@ class AppButton extends StatelessWidget {
       ),
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+          borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
         ),
       ),
       textStyle: const WidgetStatePropertyAll(
         TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
+          fontSize: 15.5,
+          fontWeight: FontWeight.w600,
           letterSpacing: 0.1,
         ),
       ),
       tapTargetSize: MaterialTapTargetSize.padded,
     );
 
-    final content = busy
+    final content = widget.busy
         ? SizedBox(
             width: 20,
             height: 20,
@@ -122,22 +131,33 @@ class AppButton extends StatelessWidget {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[
-                Icon(icon, size: 20),
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: 20),
                 const SizedBox(width: AppSpacing.sm),
               ],
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              Flexible(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           );
 
-    final button = switch (kind) {
+    void handleTap() {
+      HapticFeedback.lightImpact();
+      widget.onPressed?.call();
+    }
+
+    final button = switch (widget.kind) {
       AppButtonKind.secondary => OutlinedButton(
-          onPressed: interactive ? onPressed : null,
+          onPressed: interactive ? handleTap : null,
           style: style,
           child: content,
         ),
       AppButtonKind.ghost => TextButton(
-          onPressed: interactive ? onPressed : null,
+          onPressed: interactive ? handleTap : null,
           style: style,
           child: content,
         ),
@@ -145,7 +165,7 @@ class AppButton extends StatelessWidget {
       AppButtonKind.money ||
       AppButtonKind.danger =>
         FilledButton(
-          onPressed: interactive ? onPressed : null,
+          onPressed: interactive ? handleTap : null,
           style: style,
           child: content,
         ),
@@ -154,13 +174,31 @@ class AppButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: interactive,
-      label: label,
-      value: busy ? 'Busy' : null,
+      label: widget.label,
+      value: widget.busy ? 'Busy' : null,
       child: ExcludeSemantics(
-        child: SizedBox(
-          width: expand ? double.infinity : null,
-          height: buttonHeight,
-          child: button,
+        child: Listener(
+          onPointerDown: interactive
+              ? (_) => setState(() => _pressed = true)
+              : null,
+          onPointerUp: interactive
+              ? (_) => setState(() => _pressed = false)
+              : null,
+          onPointerCancel: interactive
+              ? (_) => setState(() => _pressed = false)
+              : null,
+          child: AnimatedScale(
+            scale: _pressed && interactive && !reduceMotion ? 0.97 : 1.0,
+            duration: reduceMotion
+                ? Duration.zero
+                : Duration(milliseconds: _pressed ? 100 : 180),
+            curve: AppMotion.easeOut,
+            child: SizedBox(
+              width: widget.expand ? double.infinity : null,
+              height: buttonHeight,
+              child: button,
+            ),
+          ),
         ),
       ),
     );

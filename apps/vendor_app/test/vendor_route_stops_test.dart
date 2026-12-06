@@ -10,6 +10,7 @@ import 'package:vendor_app/features/route/route_screen.dart';
 import 'package:vendor_app/features/stops/stop_detail_screen.dart';
 import 'package:vendor_app/features/stops/stops_controller.dart';
 import 'package:vendor_app/shared/ui/app_button.dart';
+import 'package:vendor_app/shared/ui/app_gradient_button.dart';
 
 MockClient _mockClient() => MockClient((req) async {
       final p = req.url.path;
@@ -93,7 +94,7 @@ void main() {
     expect(stop.lng, 77.4343);
   });
 
-  testWidgets('RouteScreen stockout prompt renders AppButton danger CTA', (tester) async {
+  testWidgets('RouteScreen removes SOS bloat from header and shows clean Refresh', (tester) async {
     final apiClient = ApiClient(client: _mockClient(), deviceId: 'test-device');
     final controller = RouteController(api: apiClient);
 
@@ -110,24 +111,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    // Tap SOS button in AppBar
-    final sosBtn = find.byTooltip('Stock Khatam (SOS)');
-    expect(sosBtn, findsOneWidget);
-    await tester.tap(sosBtn);
-    await tester.pumpAndSettle();
-
-    // Verify AlertDialog renders AppButton with danger kind
-    final stockoutBtn = find.widgetWithText(AppButton, 'Report Stockout');
-    expect(stockoutBtn, findsOneWidget);
-    final appButton = tester.widget<AppButton>(stockoutBtn);
-    expect(appButton.kind, AppButtonKind.danger);
-
-    // Cancel dialog
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
+    expect(find.byTooltip('Stock Khatam (SOS)'), findsNothing);
+    expect(find.byTooltip('Refresh'), findsOneWidget);
   });
 
-  testWidgets('StopDetailScreen renders canonical AppButtons and coordinate navigation action', (tester) async {
+  testWidgets('StopDetailScreen renders canonical AppGradientButton, AppButtons and coordinate navigation action', (tester) async {
     final apiClient = ApiClient(client: _mockClient(), deviceId: 'test-device');
     final controller = StopsController(api: apiClient);
 
@@ -144,21 +132,17 @@ void main() {
       ),
     );
 
-    // Initial pump and load stop
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Check Customer details and action buttons
     expect(find.text('Amit Sharma'), findsOneWidget);
     expect(find.text('Call customer'), findsOneWidget);
     expect(find.text('Navigate'), findsOneWidget);
 
-    // Verify AppButtons for Delivery Handover, Cash collection, and RTO Issue reporting
-    final handoverFinder = find.widgetWithText(AppButton, 'Delivery Handover (Bottles + OTP)');
+    final handoverFinder = find.widgetWithText(AppGradientButton, 'Delivery Handover (Bottles + OTP)');
     expect(handoverFinder, findsOneWidget);
-    expect(tester.widget<AppButton>(handoverFinder).kind, AppButtonKind.primary);
 
-    final cashFinder = find.widgetWithText(AppButton, 'Cash jama karein (Rs 160)');
+    final cashFinder = find.widgetWithText(AppButton, 'Collect cash (Rs 160)');
     expect(cashFinder, findsOneWidget);
     expect(tester.widget<AppButton>(cashFinder).kind, AppButtonKind.money);
 

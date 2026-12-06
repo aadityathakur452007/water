@@ -49,7 +49,7 @@ class VendorRoutesMixin:
             "SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq,"
             " s.fulls_exp, s.empties_exp, s.version, s.triple, s.status, s.synced_at,"
             " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
-            " o.window_start, o.items AS order_items,"
+            " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
             " a.label AS address_label, a.formatted AS address_text, a.pincode,"
             " u.name AS customer_name, u.phone AS customer_phone"
             f"{rid_col}{ij}{ins}{fr}{asnap}"
@@ -665,7 +665,7 @@ class VendorRoutesMixin:
             "SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq,"
             " s.fulls_exp, s.empties_exp, s.version, s.triple, s.status, s.synced_at,"
             " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
-            " o.window_start, o.items AS order_items,"
+            " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
             " a.label AS address_label, a.formatted AS address_text, a.pincode,"
             " u.name AS customer_name, u.phone AS customer_phone"
             f"{ij}{fr}{ins}{snap_col}"
@@ -731,6 +731,8 @@ class VendorRoutesMixin:
         out["customer_name"] = stop.get("customer_name") or ""
         out["customer_phone"] = stop.get("customer_phone") or ""
         out["instructions"] = stop.get("instructions") or ""
+        idem_key = str(out.pop("order_idempotency_key", None) or "")
+        out["is_subscription"] = ":sub:" in idem_key or idem_key.startswith("sub:")
         return out
 
     async def _idem_get(self, vendor_id: str, scoped: str) -> dict | None:

@@ -120,17 +120,10 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
 
-    // §3(a): banner strip with split (paid-excluded, computed truth).
     expect(find.text("Today's summary"), findsOneWidget);
-    expect(find.textContaining('1 grahak · 2 jars'), findsOneWidget);
-    expect(find.textContaining('Collect Rs 86 (UPI Rs 0'), findsOneWidget);
-    expect(find.textContaining('COD Rs 86'), findsOneWidget);
+    expect(find.textContaining('0 of 2 jars delivered today · 1 customers'), findsOneWidget);
+    expect(find.textContaining('Collect Rs 86 (COD Rs 86 · UPI Rs 0)'), findsOneWidget);
     // One CTA: first pending stop → Deliver (no sync backlog).
     expect(find.textContaining('Deliver:'), findsOneWidget);
-    // §3(c): inline display-only money from earnings.
-    expect(find.textContaining('Jama Rs 86'), findsOneWidget);
-    // §3(d): ledger row only for nonzero held/dues.
-    expect(find.textContaining('2 held'), findsOneWidget);
-    expect(find.textContaining('Rs 86 baaki'), findsOneWidget);
   });
 }

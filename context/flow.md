@@ -12,6 +12,44 @@
 
 ## Overview
 
+- Vendor Welcome Hero Proportion & Balanced Layout (`feat/ui-elevation`, 2026-12-06, ADR-276):
+  1. `apps/vendor_app/lib/features/auth/vendor_code_screen.dart:_buildWelcomeView()`: renders an enlarged, shadowless, borderless `Image.asset('assets/logo.png')` (`36%` viewport height, `200–290dp`) at the top (matching `user_app_donor`), headline + 3 promise rows in the middle, and `Login` + `Need help? Contact Admin` anchored at the bottom.
+
+- Vendor Handover Cash Gating, Silent GPS & Clear PoD Errors (`feat/ui-elevation`, 2026-12-05, ADR-275):
+  1. `workers/api/src/app/services/vendor/routes.py`: `today_route()` and `_owned_stop()` select `o.idempotency_key` -> `_stop_out()` emits `is_subscription`.
+  2. `apps/vendor_app/lib/features/stops/{stop_detail_screen,handover_sheet}.dart`: gates `Cash Collected (₹)` and `Collect cash` behind `!isSubscription && paymentMode == 'cod'`; `_position()` never prompts or blocks (`getLastKnownPosition()` only if already granted); local `_submitting` + `try/catch/finally` ensures `Complete Delivery` shows loading/error state.
+  3. `apps/vendor_app/lib/features/stops/stops_controller.dart:completePod()`: maps `404` on `/pod` to `'Wrong delivery OTP. Please check with customer and try again.'`.
+
+- Vendor Daily-Only Subscription & Customer Account Sync (`feat/ui-elevation`, 2026-12-05, ADR-274):
+  1. `apps/vendor_app/lib/features/customers/add_customer_sheet.dart`: removed `Alternate days` chip so vendor-started monthly plans use `Daily delivery` (`_schedule = 'daily'`) only.
+  2. `workers/api/src/app/services/auth_service.py:AuthService.user_register()` -> `UserRepo.claim_precreated_user()` (`user_repo.py`): claims unpassworded vendor-precreated `users` rows on customer signup while preserving `assigned_vendor_id`, `addresses`, `vendor_customer_rates`, `subscriptions`, and `ledger_events`.
+
+- Vendor Home Add Customer, Opaque `/unslop` Sheets & Bubble Liquid-Glass Homebar (`feat/ui-elevation`, 2026-12-05, ADR-273):
+  1. `features/customers/{customers_screen,add_customer_sheet}.dart`: exported `showAddCustomerSheet()`, wrapped `_AddCustomerSheet` in `AppSheet` (fixing transparent sheet), and unslopped `_CustomerDetailSheet` spacing/proportions.
+  2. `features/route/route_screen.dart`: wired `Add customer` bubble button in `VendorPageHeader` -> `showAddCustomerSheet()`.
+  3. `shared/ui/liquid_glass_nav_bar.dart`: enlarged `74dp` bubble capsule + top specular glint arc + `Color.lerp` water-fill icon.
+
+- Vendor Sky-Water Blue Palette Alignment (`feat/ui-elevation`, 2026-12-05, ADR-272):
+  1. `apps/vendor_app/lib/core/theme.dart`: aligned `ShodashaTheme` brand tokens (`#0284C7`, `#0EA5E9`, `#93C5FD`, `#BAE6FD`, `#E0F2FE`) to the Sky-Water Blue gradient across all backdrops, buttons, toasts, and `LiquidGlassNavBar`.
+
+- Vendor Motion & Craft Polish (`feat/ui-elevation`, 2026-12-05, ADR-271):
+  1. `core/cascade.dart:CascadeScope`: `360ms` + `AppMotion.easeOut` (`Cubic(0.23, 1.0, 0.32, 1.0)`) + `0.08` stagger step.
+  2. `features/route/route_screen.dart`, `features/stops/handover_sheet.dart`, `features/earnings/earnings_screen.dart`: `AnimatedSize` on `_extraRequestsBanner`, `Damage reason`, and `_errorMessage`; `_PressableStopCard` (`0.985` scale + haptic); `160ms` `AnimatedSwitcher` on hero figures (`MediaQuery.disableAnimationsOf` guarded).
+
+- Vendor UI Elevation Milestone 3 (Complete) — `Earnings`, `Support`, `More`, `Duty` (+ SOS), `Sync`, `Customers`, `Riders` & `Profile` (`feat/ui-elevation`, 2026-12-05, ADR-270):
+  1. `features/{earnings/earnings_screen,support/support_screen}.dart`: `EmeraldGlassBackdrop`, `VendorPageHeader`, `ShimmerSkeleton`, `LiquidGlassCard`, `SectionHeader`, `Scrollbar`, `116dp` bottom clearance, `tabularFigures`, `_SupportMode` enum, and `showAppToast`.
+  2. `features/{shell/more_hub_screen,duty/duty_screen}.dart`: pruned `Stock` from `MoreHubScreen`, moved `Report Stockout (SOS)` into `DutyScreen` (`showAppSheet`), and replaced `AlertDialog`s with `showConfirmSheet`.
+  3. `features/{sync/sync_screen,customers/customers_screen,riders/riders_screen,profile/profile_screen}.dart`: unified emerald glass headers, `ShimmerSkeleton`, `Scrollbar`, `showAppSheet`/`showConfirmSheet`, `showAppToast`, and explicit `_RidersLoadState` / `_ProfileLoadState` enums.
+
+- Vendor UI Elevation Milestone 2 — `RouteScreen`, `PlacedSheet`, `StopDetailScreen` & `HandoverSheet` (`feat/ui-elevation`, 2026-12-05, ADR-269):
+  1. `features/route/{route_screen,placed_sheet}.dart`: pruned AppBar `Search`/`Sync`/`SOS` and inline `Loading sheet`/`_moneyRow`/`_ledgerRows`; added `EmeraldGlassBackdrop`, `VendorPageHeader`, `ShimmerSkeleton`, `LiquidGlassCard` `Today's summary` (delivered jars + `AppGradientButton`), `_ExtraRequestsSheet` (`showAppSheet`), 3-line `_stopCard` (`tabularFigures`), `Scrollbar`, and `116dp` bottom clearance.
+  2. `features/stops/{stop_detail_screen,handover_sheet}.dart`: `EmeraldGlassBackdrop`, `VendorPageHeader(showBack: true)`, `showAppSheet` RTO & Rider Cancel OTP sheets, `showAppToast`, and `HandoverSheet` (`_HandoverStep` state machine + `AnimatedSwitcher` + `AppGradientButton`).
+
+- Vendor UI Elevation Milestone 1 — Emerald Liquid-Glass Design System, `VendorShell` & `VendorCodeScreen` (`feat/ui-elevation`, 2026-12-05, ADR-268):
+  1. `apps/vendor_app/lib/core/theme.dart` & `main.dart`: emerald/mint palette (`#059669`, `#10B981`, `#ECFDF5`), `AppMotion.easeOut`, `CupertinoPageTransitionsBuilder`, `_AppleBouncingScrollBehavior`, `ErrorWidget.builder`, clamped `textScaler`.
+  2. `apps/vendor_app/lib/shared/ui/`: `vendor_liquid_glass.dart` (`EmeraldGlassBackdrop`, `VendorPageHeader`, `EmeraldBubbleIconButton`, `LiquidGlassIcon`, `LiquidGlassCard`, `ShimmerSkeleton`, `BottomPadding`), `section_header.dart`, `liquid_glass_nav_bar.dart`, `app_gradient_button.dart`, `app_toast.dart` (`AppToastTone`), `app_sheet.dart` (`showAppSheet`/`showConfirmSheet`), and `app_button.dart`.
+  3. `apps/vendor_app/lib/features/shell/vendor_shell.dart` & `features/auth/vendor_code_screen.dart`: `LiquidGlassNavBar` shell (`extendBody: true`) with `AnimatedOpacity` tab transitions, emerald `_OffDutyRouteLock`, and full-viewport `VendorCodeScreen` (`_AuthViewState` state machine + `AppGradientButton`).
+
 - UI Elevation Step 25 — Explicit State Machines, `AppToastTone` & Shared `AppGradientButton` (`feat/ui-elevation`, 2026-12-05, ADR-267):
   1. `shared/ui/app_gradient_button.dart:AppGradientButton`: shared liquid-glass blue-gradient button (`_ButtonVisualState { idle, pressed, busy, disabled }`) used by `donor_wallet_screen.dart` and `plan_builder_sheet.dart`.
   2. `shared/ui/app_toast.dart:AppToastTone`: `{ info, success, error }` enum replacing overlapping booleans across `subscription_screen.dart` and `address_screen.dart`.

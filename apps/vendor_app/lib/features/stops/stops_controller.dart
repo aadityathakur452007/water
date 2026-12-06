@@ -223,9 +223,21 @@ class StopsController extends ChangeNotifier {
       _notice = vtr('डिलीवरी पूरी हुई', 'Delivery complete');
       return true;
     } on ApiException catch (e) {
-      _notice = e.isNetwork
-          ? 'Network nahi — Sync me queue karein'
-          : e.message;
+      if (e.isNetwork) {
+        _notice = 'Network nahi — Sync me queue karein';
+      } else if (e.statusCode == 404 || e.code == 'NOT_FOUND') {
+        _notice = vtr(
+          'गलत डिलीवरी OTP — ग्राहक से जांच कर फिर प्रयास करें',
+          'Wrong delivery OTP. Please check with customer and try again.',
+        );
+      } else {
+        _notice = e.message.isNotEmpty
+            ? e.message
+            : vtr('डिलीवरी पूरी नहीं हुई', 'Delivery completion failed.');
+      }
+      return false;
+    } catch (e) {
+      _notice = e.toString().replaceFirst('Exception: ', '');
       return false;
     } finally {
       _submitting = false;

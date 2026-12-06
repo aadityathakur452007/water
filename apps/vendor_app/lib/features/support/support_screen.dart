@@ -1,5 +1,5 @@
 // Support screen: verify a dispute/quality task by id (from push/admin).
-// Agree → resolved auto; disagree → under review + 48h admin triage.
+// Explicit _SupportMode enum, emerald glass header, shimmer skeleton, and AppToast.
 
 import 'package:flutter/material.dart';
 
@@ -7,7 +7,12 @@ import '../../core/cascade.dart';
 import '../../core/theme.dart';
 import '../../core/vendor_locale.dart';
 import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_toast.dart';
+import '../../shared/ui/section_header.dart';
+import '../../shared/ui/vendor_liquid_glass.dart';
 import 'support_controller.dart';
+
+enum _SupportMode { dispute, quality }
 
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key, required this.controller});
@@ -21,8 +26,9 @@ class SupportScreen extends StatefulWidget {
 class _SupportScreenState extends State<SupportScreen> {
   final _id = TextEditingController();
   final _note = TextEditingController();
+  final _scrollCtrl = ScrollController();
   String _check = 'seal';
-  bool _isQuality = false;
+  _SupportMode _mode = _SupportMode.dispute;
 
   @override
   void initState() {
@@ -42,13 +48,14 @@ class _SupportScreenState extends State<SupportScreen> {
     widget.controller.removeListener(_onChange);
     _id.dispose();
     _note.dispose();
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit(bool agree) async {
     final id = _id.text.trim();
     if (id.isEmpty) return;
-    final ok = _isQuality
+    final ok = _mode == _SupportMode.quality
         ? await widget.controller.checkQuality(
             incidentId: id,
             agree: agree,
@@ -61,8 +68,11 @@ class _SupportScreenState extends State<SupportScreen> {
             note: _note.text.trim(),
           );
     if (mounted && widget.controller.notice != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(widget.controller.notice!)));
+      showAppToast(
+        context,
+        widget.controller.notice!,
+        tone: ok ? AppToastTone.success : AppToastTone.error,
+      );
       widget.controller.clearNotice();
       if (ok) {
         _id.clear();
@@ -71,29 +81,37 @@ class _SupportScreenState extends State<SupportScreen> {
     }
   }
 
-  /// Queue tile (bordered fact-row shape, same texts + tap fills the
-  /// verify-by-id form below). The form itself is logic-adjacent — untouched.
   Widget _queueTile(Map<String, Object?> q) {
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: ShodashaTheme.border),
+    return Material(
+      color: ShodashaTheme.surface,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: ShodashaTheme.border),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
         title: Text(
-            '${q['reason_code'] ?? 'other'} • ${q['order_id'] ?? ''}'),
+          '${q['reason_code'] ?? 'other'} · ${q['order_id'] ?? ''}',
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+        ),
         subtitle: Text(
           ((q['text'] ?? '') as String).isEmpty
               ? (q['status'] ?? 'open') as String
               : q['text'] as String,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: ShodashaTheme.muted, fontSize: 13),
         ),
-        trailing: Text((q['status'] ?? '') as String,
-            style: const TextStyle(
-                color: ShodashaTheme.muted, fontSize: 12)),
+        trailing: Text(
+          (q['status'] ?? '') as String,
+          style: const TextStyle(
+            color: ShodashaTheme.emeraldDark,
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+          ),
+        ),
         onTap: () => setState(() {
-          _isQuality = false;
+          _mode = _SupportMode.dispute;
           _id.text = (q['id'] ?? '') as String;
         }),
       ),
@@ -103,177 +121,244 @@ class _SupportScreenState extends State<SupportScreen> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final isQuality = _mode == _SupportMode.quality;
     return Scaffold(
-      appBar: AppBar(title: Text(vtr('सहायता', 'Support'))),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+      backgroundColor: ShodashaTheme.bg,
+      body: Stack(
         children: [
-          // Section-header row: label left, live count right.
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Vivaad queue',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-              ),
-              if (!c.queueLoading)
-                Text(
-                  '${c.queue.length}',
-                  style: const TextStyle(
-                      color: ShodashaTheme.muted, fontSize: 12),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (c.queueLoading)
-            const Padding(
-              padding: EdgeInsets.only(bottom: AppSpacing.md),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          else if (c.queueError != null)
-            Card(
-              shape: ShodashaTheme.shape,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Row(
-                  children: [
-                    const Icon(Icons.cloud_off_outlined,
-                        color: ShodashaTheme.muted),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(child: Text(c.queueError!)),
-                    AppButton(
-                      label: 'Retry',
-                      kind: AppButtonKind.secondary,
-                      expand: false,
-                      height: 40,
-                      onPressed: c.loadQueue,
-                    ),
-                  ],
-                ),
-              ),
-            )
-          else if (c.queue.isEmpty)
-            Card(
-              shape: ShodashaTheme.shape,
-              child: const Padding(
-                padding: EdgeInsets.all(AppSpacing.lg),
-                child: Row(
-                  children: [
-                    Icon(Icons.support_agent_outlined,
-                        color: ShodashaTheme.muted),
-                    SizedBox(width: AppSpacing.md),
-                    Expanded(
-                        child: Text(
-                            'Koi vivaad nahi — ID se verify ab bhi kar sakte hain')),
-                  ],
-                ),
-              ),
-            )
-          else if (c.queue.isNotEmpty)
-            CascadeScope(
-              itemCount: c.queue.length,
-              child: Column(
-                children: [
-                  for (var qi = 0; qi < c.queue.length; qi++)
-                    Padding(
-                      padding: EdgeInsets.only(
-                          bottom: qi < c.queue.length - 1 ? AppSpacing.md : 0),
-                      child: CascadeItem(
-                        index: qi,
-                        child: _queueTile(c.queue[qi]),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          Card(
-            shape: ShodashaTheme.shape,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(
-                          value: false, label: Text('Dispute')),
-                      ButtonSegment(
-                          value: true, label: Text('Quality')),
-                    ],
-                    selected: {_isQuality},
-                    onSelectionChanged: (s) =>
-                        setState(() => _isQuality = s.first),
+          const EmeraldGlassBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                VendorPageHeader(
+                  title: vtr('सहायता', 'Support'),
+                  trailing: EmeraldBubbleIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh',
+                    onPressed: c.loadQueue,
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  TextField(
-                    controller: _id,
-                    // #8 fix: re-evaluate buttons as the id is typed
-                    // (was checked once in build — stayed disabled).
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: _isQuality
-                          ? 'Incident ID'
-                          : 'Complaint ID',
-                    ),
-                  ),
-                  if (_isQuality)
-                    DropdownButtonFormField<String>(
-                      initialValue: _check,
-                      decoration:
-                          const InputDecoration(labelText: 'Check'),
-                      items: const [
-                        DropdownMenuItem(
-                            value: 'seal', child: Text('Seal')),
-                        DropdownMenuItem(
-                            value: 'smell', child: Text('Smell')),
-                        DropdownMenuItem(
-                            value: 'visual', child: Text('Visual')),
-                      ],
-                      onChanged: (v) =>
-                          setState(() => _check = v ?? 'seal'),
-                    ),
-                  TextField(
-                    controller: _note,
-                    maxLength: 500,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Note (500 chars tak)',
-                      counterText: '',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: AppButton(
-                          label: vtr('सहमत हैं', 'Agree'),
-                          kind: AppButtonKind.primary,
-                          busy: c.submitting,
-                          onPressed: c.submitting || _id.text.trim().isEmpty
-                              ? null
-                              : () => _submit(true),
+                ),
+                Expanded(
+                  child: PrimaryScrollController(
+                    controller: _scrollCtrl,
+                    child: Scrollbar(
+                      controller: _scrollCtrl,
+                      child: ListView(
+                        controller: _scrollCtrl,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          4,
+                          24,
+                          BottomPadding.of(context, minimum: 116),
                         ),
+                        children: [
+                          SectionHeader(
+                            topPadding: 4,
+                            title: 'Dispute queue',
+                            trailing: !c.queueLoading
+                                ? Text(
+                                    '${c.queue.length}',
+                                    style: const TextStyle(
+                                      color: ShodashaTheme.muted,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          if (c.queueLoading)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: AppSpacing.md),
+                              child: ShimmerSkeleton(height: 76),
+                            )
+                          else if (c.queueError != null)
+                            LiquidGlassCard(
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.cloud_off_rounded,
+                                    color: ShodashaTheme.muted,
+                                  ),
+                                  const SizedBox(width: AppSpacing.md),
+                                  Expanded(child: Text(c.queueError!)),
+                                  AppButton(
+                                    label: 'Retry',
+                                    kind: AppButtonKind.secondary,
+                                    expand: false,
+                                    height: 44,
+                                    onPressed: c.loadQueue,
+                                  ),
+                                ],
+                              ),
+                            )
+                          else if (c.queue.isEmpty)
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              decoration: BoxDecoration(
+                                color: ShodashaTheme.surface,
+                                borderRadius: BorderRadius.circular(
+                                  ShodashaTheme.radius,
+                                ),
+                                border: Border.all(color: ShodashaTheme.border),
+                              ),
+                              child: const Row(
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    color: ShodashaTheme.emeraldDark,
+                                  ),
+                                  SizedBox(width: AppSpacing.md),
+                                  Expanded(
+                                    child: Text(
+                                      'No open disputes — you can still verify by ID below.',
+                                      style: TextStyle(
+                                        color: ShodashaTheme.inkSecondary,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          else
+                            CascadeScope(
+                              itemCount: c.queue.length,
+                              child: Column(
+                                children: [
+                                  for (var qi = 0; qi < c.queue.length; qi++)
+                                    Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom: qi < c.queue.length - 1
+                                            ? AppSpacing.sm
+                                            : 0,
+                                      ),
+                                      child: CascadeItem(
+                                        index: qi,
+                                        child: _queueTile(c.queue[qi]),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          const SectionHeader(title: 'Verify by ID'),
+                          LiquidGlassCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SegmentedButton<_SupportMode>(
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: _SupportMode.dispute,
+                                      label: Text('Dispute'),
+                                    ),
+                                    ButtonSegment(
+                                      value: _SupportMode.quality,
+                                      label: Text('Quality'),
+                                    ),
+                                  ],
+                                  selected: {_mode},
+                                  onSelectionChanged: (s) =>
+                                      setState(() => _mode = s.first),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                TextField(
+                                  controller: _id,
+                                  autocorrect: false,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: InputDecoration(
+                                    labelText: isQuality
+                                        ? 'Incident ID'
+                                        : 'Complaint ID',
+                                  ),
+                                ),
+                                if (isQuality) ...[
+                                  const SizedBox(height: AppSpacing.md),
+                                  DropdownButtonFormField<String>(
+                                    initialValue: _check,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Check',
+                                    ),
+                                    items: const [
+                                      DropdownMenuItem(
+                                        value: 'seal',
+                                        child: Text('Seal'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'smell',
+                                        child: Text('Smell'),
+                                      ),
+                                      DropdownMenuItem(
+                                        value: 'visual',
+                                        child: Text('Visual'),
+                                      ),
+                                    ],
+                                    onChanged: (v) =>
+                                        setState(() => _check = v ?? 'seal'),
+                                  ),
+                                ],
+                                const SizedBox(height: AppSpacing.md),
+                                TextField(
+                                  controller: _note,
+                                  maxLength: 500,
+                                  maxLines: 2,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Note (up to 500 chars)',
+                                    counterText: '',
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: AppButton(
+                                        label: vtr('सहमत हैं', 'Agree'),
+                                        kind: AppButtonKind.primary,
+                                        busy: c.submitting,
+                                        onPressed: c.submitting ||
+                                                _id.text.trim().isEmpty
+                                            ? null
+                                            : () => _submit(true),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.md),
+                                    Expanded(
+                                      child: AppButton(
+                                        label: vtr('असहमत', 'Disagree'),
+                                        kind: AppButtonKind.secondary,
+                                        onPressed: c.submitting ||
+                                                _id.text.trim().isEmpty
+                                            ? null
+                                            : () => _submit(false),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          const Text(
+                            'Quantity, deposit, and cap disputes resolve from system records. Quality checks require door verification (3-day window; water quality 24h).',
+                            style: TextStyle(
+                              color: ShodashaTheme.muted,
+                              fontSize: 12.5,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: AppButton(
-                          label: vtr('असहमत', 'Disagree'),
-                          kind: AppButtonKind.secondary,
-                          onPressed: c.submitting || _id.text.trim().isEmpty
-                              ? null
-                              : () => _submit(false),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          const Text(
-            'Quantity/deposit/cap vivaad system record se suljhte hain. Quality ke liye door check zaroori. 3-day window; water_quality 24h.',
-            style: TextStyle(color: ShodashaTheme.muted),
           ),
         ],
       ),

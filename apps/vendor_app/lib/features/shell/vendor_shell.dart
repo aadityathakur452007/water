@@ -1,6 +1,5 @@
-// VendorShell: 4-tab shell (Route · Earnings · Support · More).
-// ADR-160: Retired side drawer (DEF-05); Tab 4 renders dedicated MoreHubScreen.
-// Replaced blocking full-screen duty lockout with soft sticky banner (DEF-07).
+// VendorShell: 4-tab shell (Route · Earnings · Support · More) with floating
+// crystal-clear LiquidGlassNavBar, emerald off-duty lock, and gated tab motion.
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,7 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart' show kSupportPhone, ApiClient;
 import '../../core/theme.dart';
 import '../../core/vendor_locale.dart';
-import '../../shared/ui/app_button.dart';
+import '../../shared/ui/app_gradient_button.dart';
+import '../../shared/ui/liquid_glass_nav_bar.dart';
+import '../../shared/ui/vendor_liquid_glass.dart';
 import '../auth/auth_controller.dart';
 import '../auth/vendor_strings.dart';
 import '../customers/customers_controller.dart';
@@ -17,7 +18,6 @@ import '../duty/duty_controller.dart';
 import '../duty/duty_screen.dart';
 import '../earnings/earnings_controller.dart';
 import '../earnings/earnings_screen.dart';
-import '../inventory/inventory_screen.dart';
 import '../profile/profile_screen.dart';
 import '../riders/riders_screen.dart';
 import '../route/route_controller.dart';
@@ -58,7 +58,7 @@ class VendorShell extends StatefulWidget {
   final Future<Map<String, dynamic>> Function() meLoader;
   final Future<Map<String, dynamic>> Function()? profileLoader;
   final Future<Map<String, dynamic>> Function(Map<String, String> fields)?
-  profileSaver;
+      profileSaver;
   final ApiClient? api;
 
   @override
@@ -90,8 +90,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
     _syncDiscovery();
   }
 
-  /// Phase 5 §5.4: discovery poll runs on-duty only (foreground).
-  /// Off-duty, background, and dispose all stop it — no silent traffic.
+  /// Discovery poll runs on-duty only (foreground).
   void _syncDiscovery() {
     if (widget.duty.onDuty) {
       widget.route.startDiscovery();
@@ -168,50 +167,59 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
 
   Widget _bodyFor(int index, bool isOffDuty, int pending) {
     if (!_mounted.contains(index)) return const SizedBox.shrink();
-    return switch (index) {
-      0 =>
-        isOffDuty
-            ? _OffDutyRouteLock(
-                onGoOnDuty: () => widget.duty.setDuty(true),
-                onOpenEarnings: () => _selectTab(1),
-              )
-            : RouteScreen(
-                controller: widget.route,
-                api: widget.api,
-                onOpenStop: (s) => _openStop(context, s),
-                onOpenCustomers: () =>
-                    _push(CustomersScreen(controller: widget.customers)),
-                onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
-                earnings: widget.earnings,
-                customers: widget.customers,
-              ),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final child = switch (index) {
+      0 => isOffDuty
+          ? _OffDutyRouteLock(
+              loading: widget.duty.state == DutyState.loading,
+              onGoOnDuty: () => widget.duty.setDuty(true),
+              onOpenEarnings: () => _selectTab(1),
+            )
+          : RouteScreen(
+              controller: widget.route,
+              api: widget.api,
+              onOpenStop: (s) => _openStop(context, s),
+              onOpenCustomers: () =>
+                  _push(CustomersScreen(controller: widget.customers)),
+              onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
+              earnings: widget.earnings,
+              customers: widget.customers,
+            ),
       1 => EarningsScreen(controller: widget.earnings),
       2 => SupportScreen(controller: widget.support),
       3 => MoreHubScreen(
-        onOpenCustomers: () =>
-            _push(CustomersScreen(controller: widget.customers)),
-        onOpenStock: () => _push(InventoryScreen(route: widget.route)),
-        onOpenRiders: () => _push(RidersScreen(api: widget.api)),
-        onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
-        onOpenDuty: () => _push(DutyScreen(controller: widget.duty)),
-        onOpenProfile: () => _push(
-          ProfileScreen(
-            auth: widget.auth,
-            meLoader: widget.meLoader,
-            profileLoader: widget.profileLoader,
-            profileSaver: widget.profileSaver,
-            api: widget.api,
+          onOpenCustomers: () =>
+              _push(CustomersScreen(controller: widget.customers)),
+          onOpenRiders: () => _push(RidersScreen(api: widget.api)),
+          onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
+          onOpenDuty: () =>
+              _push(DutyScreen(controller: widget.duty, api: widget.api)),
+          onOpenProfile: () => _push(
+            ProfileScreen(
+              auth: widget.auth,
+              meLoader: widget.meLoader,
+              profileLoader: widget.profileLoader,
+              profileSaver: widget.profileSaver,
+              api: widget.api,
+            ),
           ),
+          onWhatsApp: _whatsapp,
+          onLogout: () async {
+            await widget.auth.logout();
+          },
+          pendingSyncCount: pending,
+          onDuty: widget.duty.onDuty,
         ),
-        onWhatsApp: _whatsapp,
-        onLogout: () async {
-          await widget.auth.logout();
-        },
-        pendingSyncCount: pending,
-        onDuty: widget.duty.onDuty,
-      ),
       _ => const SizedBox.shrink(),
     };
+
+    return AnimatedOpacity(
+      opacity: _tab == index ? 1.0 : 0.0,
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+      curve: AppMotion.easeOut,
+      child: child,
+    );
   }
 
   @override
@@ -221,82 +229,77 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
         !widget.duty.onDuty && widget.duty.state != DutyState.loading;
 
     return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            // DEF-07: Soft sticky duty banner replaces full-screen lockout
-            if (isOffDuty)
-              _OffDutyBanner(
-                loading: widget.duty.state == DutyState.loading,
-                onGoOnDuty: () => widget.duty.setDuty(true),
-                onOpenDutyScreen: () =>
-                    _push(DutyScreen(controller: widget.duty)),
-              ),
-            // Phase 5 §5.1: 30-day cap warning
-            if (widget.auth.capExpiresSoon)
-              Container(
+      extendBody: true,
+      body: Column(
+        children: [
+          if (isOffDuty)
+            _OffDutyBanner(
+              loading: widget.duty.state == DutyState.loading,
+              onGoOnDuty: () => widget.duty.setDuty(true),
+            ),
+          if (widget.auth.capExpiresSoon)
+            SafeArea(
+              bottom: false,
+              top: !isOffDuty,
+              child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
+                  horizontal: AppSpacing.xl,
+                  vertical: AppSpacing.sm,
                 ),
-                color: ShodashaTheme.blueTint,
+                color: ShodashaTheme.emeraldTint,
                 child: Text(
                   vendorStringsHi['capExpiring']!,
                   style: const TextStyle(
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.emeraldDeep,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
                 ),
               ),
-            Expanded(
-              child: IndexedStack(
-                index: _tab,
-                children: [
-                  _bodyFor(0, isOffDuty, pending),
-                  _bodyFor(1, isOffDuty, pending),
-                  _bodyFor(2, isOffDuty, pending),
-                  _bodyFor(3, isOffDuty, pending),
-                ],
-              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                _bodyFor(0, isOffDuty, pending),
+                _bodyFor(1, isOffDuty, pending),
+                _bodyFor(2, isOffDuty, pending),
+                _bodyFor(3, isOffDuty, pending),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: LiquidGlassNavBar(
+          selectedIndex: _tab,
+          onDestinationSelected: _selectTab,
+          items: [
+            const LiquidNavItem(
+              icon: Icons.route_outlined,
+              selectedIcon: Icons.route_rounded,
+              label: 'Route',
+            ),
+            const LiquidNavItem(
+              icon: Icons.payments_outlined,
+              selectedIcon: Icons.payments_rounded,
+              label: 'Earnings',
+            ),
+            const LiquidNavItem(
+              icon: Icons.support_agent_outlined,
+              selectedIcon: Icons.support_agent_rounded,
+              label: 'Support',
+            ),
+            LiquidNavItem(
+              icon: Icons.grid_view_outlined,
+              selectedIcon: Icons.grid_view_rounded,
+              label: 'More',
+              badgeCount: pending,
             ),
           ],
         ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _selectTab,
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.route_outlined),
-            selectedIcon: Icon(Icons.route),
-            label: 'Route',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.payments_outlined),
-            selectedIcon: Icon(Icons.payments),
-            label: 'Earnings',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.support_agent_outlined),
-            selectedIcon: Icon(Icons.support_agent),
-            label: 'Support',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: pending > 0,
-              label: Text('$pending'),
-              child: const Icon(Icons.grid_view_outlined),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: pending > 0,
-              label: Text('$pending'),
-              child: const Icon(Icons.grid_view_rounded),
-            ),
-            label: 'More',
-          ),
-        ],
       ),
     );
   }
@@ -306,80 +309,89 @@ class _OffDutyBanner extends StatelessWidget {
   const _OffDutyBanner({
     required this.loading,
     required this.onGoOnDuty,
-    required this.onOpenDutyScreen,
   });
 
   final bool loading;
   final VoidCallback onGoOnDuty;
-  final VoidCallback onOpenDutyScreen;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
       color: ShodashaTheme.amberTint,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs,
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.pause_circle_outline,
-            size: 20,
-            color: ShodashaTheme.ink,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.sm,
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  vtr('अभी ड्यूटी बंद है', 'Currently Off Duty'),
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
-                  ),
-                ),
-                const Text(
-                  'Turn On Duty to receive delivery stops',
-                  style: TextStyle(fontSize: 11, color: ShodashaTheme.muted),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          TextButton(
-            onPressed: loading ? null : onGoOnDuty,
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: 4,
+          child: Row(
+            children: [
+              const Icon(
+                Icons.pause_circle_outline_rounded,
+                size: 20,
+                color: ShodashaTheme.warning,
               ),
-              minimumSize: const Size(60, 36),
-              backgroundColor: ShodashaTheme.ink,
-              foregroundColor: ShodashaTheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-            child: loading
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: ShodashaTheme.surface,
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      vtr('अभी ड्यूटी बंद है', 'Currently Off Duty'),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
                     ),
-                  )
-                : const Text(
-                    'Go On Duty',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    const Text(
+                      'Turn on duty to receive delivery stops',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: ShodashaTheme.inkSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              TextButton(
+                onPressed: loading ? null : onGoOnDuty,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
                   ),
+                  minimumSize: const Size(64, 38),
+                  backgroundColor: ShodashaTheme.emerald,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                child: loading
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text(
+                        'Go On Duty',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -387,68 +399,73 @@ class _OffDutyBanner extends StatelessWidget {
 
 class _OffDutyRouteLock extends StatelessWidget {
   const _OffDutyRouteLock({
+    required this.loading,
     required this.onGoOnDuty,
     required this.onOpenEarnings,
   });
 
+  final bool loading;
   final VoidCallback onGoOnDuty;
   final VoidCallback onOpenEarnings;
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(
-                color: ShodashaTheme.amberTint,
-                shape: BoxShape.circle,
+    return Stack(
+      children: [
+        const EmeraldGlassBackdrop(height: 220),
+        Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 116),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const LiquidGlassIcon(
+                    icon: Icons.pause_circle_rounded,
+                    size: 64,
+                    iconSize: 32,
+                    color: ShodashaTheme.warning,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  const Text(
+                    'You are currently Off Duty',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  const Text(
+                    'Delivery stops are paused while off duty.\nEarnings and tools remain accessible.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.45,
+                      color: ShodashaTheme.muted,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                  AppGradientButton(
+                    label: vtr('ड्यूटी शुरू करें', 'Go On Duty'),
+                    busy: loading,
+                    icon: Icons.play_arrow_rounded,
+                    onTap: onGoOnDuty,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  TextButton(
+                    onPressed: onOpenEarnings,
+                    child: Text(vtr('कमाई देखें', 'View Earnings')),
+                  ),
+                ],
               ),
-              child: const Icon(
-                Icons.pause_circle_filled_rounded,
-                size: 36,
-                color: ShodashaTheme.ink,
-              ),
             ),
-            const SizedBox(height: AppSpacing.md),
-            const Text(
-              'You are currently Off Duty',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            const Text(
-              'Delivery stops are locked while off duty.\nEarnings and profile remain accessible.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.4,
-                color: ShodashaTheme.muted,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            AppButton(
-              label: vtr('ड्यूटी शुरू करें', 'Go On Duty'),
-              kind: AppButtonKind.primary,
-              onPressed: onGoOnDuty,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppButton(
-              label: vtr('कमाई देखें', 'View Earnings'),
-              kind: AppButtonKind.secondary,
-              onPressed: onOpenEarnings,
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

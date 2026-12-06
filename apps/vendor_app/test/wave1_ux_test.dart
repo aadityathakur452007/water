@@ -53,10 +53,8 @@ MockClient _mock() => MockClient((req) async {
     });
 
 void main() {
-  testWidgets('route exposes customers search + tappable sync chip',
+  testWidgets('route renders clean header with Refresh action',
       (tester) async {
-    var customersOpened = false;
-    var syncOpened = false;
     final api = ApiClient(client: _mock(), deviceId: 't');
     final controller = RouteController(api: api)..pendingSync = 2;
 
@@ -66,8 +64,8 @@ void main() {
         home: RouteScreen(
           controller: controller,
           onOpenStop: (_) {},
-          onOpenCustomers: () => customersOpened = true,
-          onOpenSync: () => syncOpened = true,
+          onOpenCustomers: () {},
+          onOpenSync: () {},
         ),
       ),
     );
@@ -75,11 +73,9 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Customers khojein'));
-    expect(customersOpened, isTrue);
-    await tester.tap(find.textContaining('Sync baaki (2)'));
-    await tester.pump();
-    expect(syncOpened, isTrue);
+    expect(find.text("Today's route"), findsOneWidget);
+    expect(find.byTooltip('Refresh'), findsOneWidget);
+    expect(find.byTooltip('Customers khojein'), findsNothing);
     controller.dispose();
   });
 
@@ -121,13 +117,13 @@ void main() {
     expect(controller.onDuty, isTrue);
 
     await tester.tap(find.byType(Switch));
-    await tester.pump();
-    expect(find.text('Duty off karein?'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('Turn off duty?'), findsOneWidget);
 
-    await tester.tap(find.text('Rehne dein'));
-    await tester.pump();
+    await tester.tap(find.text('Keep on duty'));
+    await tester.pumpAndSettle();
     expect(controller.onDuty, isTrue);
-    expect(find.text('Duty off karein?'), findsNothing);
+    expect(find.text('Turn off duty?'), findsNothing);
     controller.dispose();
   });
 }

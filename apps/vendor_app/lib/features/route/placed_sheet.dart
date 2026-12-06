@@ -35,65 +35,80 @@ class _PlacedSheetState extends State<_PlacedSheet> {
     final ok = await widget.controller.acceptPlaced(id);
     if (!mounted) return;
     setState(() => _busyId = null);
-    // Capture before pop: the sheet context deactivates on close.
-    final messenger = ScaffoldMessenger.of(context);
     final notice = widget.controller.acceptNotice;
     if (ok) {
       Navigator.of(context).pop();
     }
-    messenger.showSnackBar(
-      SnackBar(content: Text(notice ?? 'Ho gaya')),
+    showAppToast(
+      context,
+      notice ?? (ok ? 'Order added to route' : 'Could not accept order'),
+      tone: ok ? AppToastTone.success : AppToastTone.error,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = widget.controller.placed;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Naye orders (${rows.length})',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Accept karte hi stop route me jud jayega',
-              style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: ListView.separated(
-                shrinkWrap: true,
-                itemCount: rows.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final o = rows[i];
-                  final id = (o['order_id'] ?? '') as String;
-                  final label = (o['address_label'] ?? id) as String;
-                  final jars = (o['n'] as num?)?.toInt() ?? 0;
-                  final total = (o['total'] as num?)?.toInt() ?? 0;
-                  final busy = _busyId == id;
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('$label • $jars jars',
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(rupees(total),
-                        style: const TextStyle(color: ShodashaTheme.muted)),
-                    trailing: ElevatedButton(
-                      onPressed: busy ? null : () => _accept(o),
-                      child: Text(busy ? '…' : 'Accept'),
+    return AppSheet(
+      title: 'New orders (${rows.length})',
+      onClose: () => Navigator.of(context).pop(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Accepting an order adds it to today’s route immediately.',
+            style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${rows[i]['address_label'] ?? rows[i]['order_id'] ?? ''} · ${(rows[i]['n'] as num?)?.toInt() ?? 0} jars',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14.5,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          rupees((rows[i]['total'] as num?)?.toInt() ?? 0),
+                          style: const TextStyle(
+                            color: ShodashaTheme.muted,
+                            fontSize: 13,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
-                  );
-                },
+                  ),
+                  const SizedBox(width: 12),
+                  AppButton(
+                    label: 'Accept',
+                    kind: AppButtonKind.primary,
+                    expand: false,
+                    height: 44,
+                    busy: _busyId == (rows[i]['order_id'] ?? ''),
+                    onPressed:
+                        _busyId != null ? null : () => _accept(rows[i]),
+                  ),
+                ],
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

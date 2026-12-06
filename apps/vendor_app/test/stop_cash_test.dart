@@ -68,8 +68,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
 
-    expect(find.textContaining('Cash jama karein'), findsOneWidget);
-    await tester.tap(find.textContaining('Cash jama karein'));
+    expect(find.textContaining('Collect cash'), findsOneWidget);
+    await tester.tap(find.textContaining('Collect cash'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();

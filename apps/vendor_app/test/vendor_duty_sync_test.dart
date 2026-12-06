@@ -11,6 +11,7 @@ import 'package:vendor_app/features/duty/duty_screen.dart';
 import 'package:vendor_app/features/sync/sync_controller.dart';
 import 'package:vendor_app/features/sync/sync_screen.dart';
 import 'package:vendor_app/shared/ui/app_button.dart';
+import 'package:vendor_app/shared/ui/app_gradient_button.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +33,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
     await tester.pump();
 
-    final retryFinder = find.widgetWithText(AppButton, 'Dobara try karein');
+    final retryFinder = find.widgetWithText(AppButton, 'Try again');
     expect(retryFinder, findsOneWidget);
     final button = tester.widget<AppButton>(retryFinder);
     expect(button.kind, AppButtonKind.primary);
@@ -83,14 +84,14 @@ void main() {
 
     // Tap switch to turn off duty
     await tester.tap(find.byType(Switch));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('Duty off karein?'), findsOneWidget);
-    final confirmFinder = find.widgetWithText(AppButton, 'Haan, off karein');
+    expect(find.text('Turn off duty?'), findsOneWidget);
+    final confirmFinder = find.widgetWithText(AppButton, 'Yes, turn off');
     expect(confirmFinder, findsOneWidget);
     final button = tester.widget<AppButton>(confirmFinder);
     expect(button.kind, AppButtonKind.danger);
-    expect(button.expand, isFalse);
+    expect(button.expand, isTrue);
 
     controller.dispose();
   });
@@ -115,11 +116,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
 
-    final syncFinder = find.widgetWithText(AppButton, 'Abhi sync karein (1)');
+    final syncFinder = find.widgetWithText(AppGradientButton, 'Sync now (1)');
     expect(syncFinder, findsOneWidget);
-    final button = tester.widget<AppButton>(syncFinder);
-    expect(button.kind, AppButtonKind.primary);
-    expect(button.icon, Icons.sync);
+    final button = tester.widget<AppGradientButton>(syncFinder);
+    expect(button.icon, Icons.sync_rounded);
     expect(button.busy, isFalse);
 
     controller.dispose();

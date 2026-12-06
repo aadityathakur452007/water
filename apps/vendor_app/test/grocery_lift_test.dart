@@ -95,8 +95,9 @@ void main() {
     await _settle(tester);
 
     // Section-header rows with live counts.
-    expect(find.text('Loading sheet'), findsOneWidget);
-    expect(find.text('SKIP (pause/late)'), findsOneWidget);
+    expect(find.text("Today's summary"), findsOneWidget);
+    expect(find.text('Pending'), findsOneWidget);
+    expect(find.text('Skipped'), findsOneWidget);
     // Stop cards (active + greyed skip).
     expect(find.text('Sharma Ji'), findsOneWidget);
     expect(find.text('Paused Ji'), findsOneWidget);
@@ -119,7 +120,7 @@ void main() {
     // Tile row: name + phone + totals + chevron affordance.
     expect(find.text('Cust One'), findsOneWidget);
     expect(find.text('+912222222222'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
     expect(find.text('C'), findsOneWidget);
     expect(find.text('₹28/jar'), findsOneWidget);
     expect(find.byType(CascadeScope), findsOneWidget);

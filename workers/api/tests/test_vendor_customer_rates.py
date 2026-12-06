@@ -105,3 +105,75 @@ async def test_vendor_add_customer_rates_and_ssdlc_guards():
     run = await run_due_subscriptions(conn, sub_row["next_run"])
     assert len(run["created"]) == 1
     assert run["created"][0]["total"] == 5000
+
+
+@pytest.mark.asyncio
+async def test_vendor_added_customer_syncs_when_customer_registers():
+    from app.services.auth_helpers import AccountExistsError
+    from app.services.auth_service import AuthService
+
+    raw = _make_db()
+    conn = AsyncSqliteConn(raw)
+    _seed_vendor(raw, "v1", "+919826011111", "Vendor One", "tok-v1")
+    svc = VendorService(conn)
+    auth = AuthService(conn)
+
+    created = await svc.add_customer("v1", {
+        "name": "Meera Patel",
+        "phone": "9826077777",
+        "address": "22 Shahpura",
+        "pincode": "462039",
+        "refill_paise": 2600,
+        "container_paise": 3100,
+        "opening_held": 3,
+        "opening_dues_paise": 9000,
+        "start_subscription": True,
+        "schedule_type": "daily",
+        "sub_qty": 1,
+    })
+    cid = created["customer_id"]
+
+    # Customer later creates their own app account with the same phone.
+    reg = await auth.user_register(
+        name="Meera P",
+        phone="9826077777",
+        email="meera@example.com",
+        password="StrongPassword123!",
+        device_id="dev-meera-1",
+    )
+    assert reg["user_id"] == cid
+    me = await auth.me(cid)
+    assert me["user"]["assigned_vendor_id"] == "v1"
+    assert me["user"]["name"] == "Meera P"
+    assert me["addresses_count"] == 1
+    assert me["ledger_summary"]["held"] == 3
+    assert me["ledger_summary"]["dues"] == 9000
+
+    # Existing address, subscription, custom rate, and ledger remain linked to the same user id.
+    addr_count = raw.execute(
+        "SELECT COUNT(*) FROM addresses WHERE user_id = ?", (cid,)
+    ).fetchone()[0]
+    sub_count = raw.execute(
+        "SELECT COUNT(*) FROM subscriptions WHERE user_id = ? AND schedule_type = 'daily'",
+        (cid,),
+    ).fetchone()[0]
+    rate_row = raw.execute(
+        "SELECT refill_paise, container_paise FROM vendor_customer_rates WHERE customer_id = ?",
+        (cid,),
+    ).fetchone()
+    assert addr_count == 1
+    assert sub_count == 1
+    assert rate_row["refill_paise"] == 2600
+    assert rate_row["container_paise"] == 3100
+
+    # Password login works, and duplicate registration is now blocked with AccountExistsError.
+    login = await auth.user_login("9826077777", "StrongPassword123!", "dev-meera-2")
+    assert login["user_id"] == cid
+    with pytest.raises(AccountExistsError):
+        await auth.user_register(
+            name="Meera Dup",
+            phone="9826077777",
+            email="",
+            password="StrongPassword123!",
+            device_id="dev-meera-3",
+        )
