@@ -1,7 +1,7 @@
 // F3 — Custom stepper (minus/value/plus). 48dp targets, flat, teal.
 // Motion: opacity/transform only, press scale 0.97, 150ms.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -28,8 +28,8 @@ class _PressScaleState extends State<PressScale> {
     final body = MediaQuery.disableAnimationsOf(context)
         ? widget.child
         : AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            curve: Curves.easeOut,
+            duration: AppMotion.press,
+            curve: AppMotion.spring,
             transform: Matrix4.identity()..scaleByDouble(_scale, _scale, 1, 1),
             transformAlignment: Alignment.center,
             child: widget.child,
@@ -89,8 +89,8 @@ class QtyStepper extends StatelessWidget {
               minHeight: ShodashaTheme.minTarget,
             ),
             alignment: Alignment.center,
-            child: Text(
-              '$value',
+            child: DewFlow(
+              value: value,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
@@ -129,9 +129,13 @@ class _StepButton extends StatelessWidget {
       width: ShodashaTheme.minTarget,
       height: ShodashaTheme.minTarget,
       decoration: BoxDecoration(
-        color: enabled ? Color(0xFFEFF6FF) : ShodashaTheme.bg,
-        border: Border.all(color: ShodashaTheme.border),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        shape: BoxShape.circle,
+        color: enabled ? const Color(0xFFEFF6FF) : ShodashaTheme.bg,
+        border: Border.all(
+          color: enabled
+              ? ShodashaTheme.blue.withValues(alpha: 0.24)
+              : ShodashaTheme.border,
+        ),
       ),
       child: Icon(
         icon,

@@ -1,7 +1,7 @@
 // VendorShell: 4-tab shell (Route · Earnings · Support · More) with floating
 // crystal-clear LiquidGlassNavBar, emerald off-duty lock, and gated tab motion.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone, ApiClient;
@@ -164,8 +164,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
 
   Widget _bodyFor(int index, bool isOffDuty, int pending) {
     if (!_mounted.contains(index)) return const SizedBox.shrink();
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final child = switch (index) {
+    return switch (index) {
       0 => isOffDuty
           ? _OffDutyRouteLock(
               loading: widget.duty.state == DutyState.loading,
@@ -209,14 +208,6 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
         ),
       _ => const SizedBox.shrink(),
     };
-
-    return AnimatedOpacity(
-      opacity: _tab == index ? 1.0 : 0.0,
-      duration:
-          reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
-      curve: AppMotion.easeOut,
-      child: child,
-    );
   }
 
   @override
@@ -268,34 +259,38 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: LiquidGlassNavBar(
-          selectedIndex: _tab,
-          onDestinationSelected: _selectTab,
-          items: [
-            const LiquidNavItem(
-              icon: Icons.route_outlined,
-              selectedIcon: Icons.route_rounded,
-              label: 'Route',
-            ),
-            const LiquidNavItem(
-              icon: Icons.payments_outlined,
-              selectedIcon: Icons.payments_rounded,
-              label: 'Earnings',
-            ),
-            const LiquidNavItem(
-              icon: Icons.support_agent_outlined,
-              selectedIcon: Icons.support_agent_rounded,
-              label: 'Support',
-            ),
-            LiquidNavItem(
-              icon: Icons.grid_view_outlined,
-              selectedIcon: Icons.grid_view_rounded,
-              label: 'More',
-              badgeCount: pending,
-            ),
-          ],
+      bottomNavigationBar: DewScrollEdge(
+        side: DewEdgeSide.bottom,
+        extent: MediaQuery.viewPaddingOf(context).bottom + 94,
+        child: SafeArea(
+          top: false,
+          child: LiquidGlassNavBar(
+            selectedIndex: _tab,
+            onDestinationSelected: _selectTab,
+            items: [
+              const LiquidNavItem(
+                icon: Icons.route_outlined,
+                selectedIcon: Icons.route_rounded,
+                label: 'Route',
+              ),
+              const LiquidNavItem(
+                icon: Icons.payments_outlined,
+                selectedIcon: Icons.payments_rounded,
+                label: 'Earnings',
+              ),
+              const LiquidNavItem(
+                icon: Icons.support_agent_outlined,
+                selectedIcon: Icons.support_agent_rounded,
+                label: 'Support',
+              ),
+              LiquidNavItem(
+                icon: Icons.grid_view_outlined,
+                selectedIcon: Icons.grid_view_rounded,
+                label: 'More',
+                badgeCount: pending,
+              ),
+            ],
+          ),
         ),
       ),
     );

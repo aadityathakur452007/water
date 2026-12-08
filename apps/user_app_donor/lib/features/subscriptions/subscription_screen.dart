@@ -14,7 +14,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -131,9 +131,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       launched = false;
     }
     if (!mounted) return;
-    final active = await showDialog<bool>(
+    final active = await showAppSheet<bool>(
       context: context,
-      barrierDismissible: false,
+      isDismissible: false,
+      enableDrag: false,
+      expandable: false,
       builder: (_) => _TopUpDialog(
         link: link,
         reference: ref,
@@ -152,15 +154,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 
   Future<void> _pauseSheet(SubscriptionEntry sub) async {
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showAppSheet<String>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ShodashaTheme.radiusSheet),
-        ),
-      ),
       builder: (_) => const _PauseSheet(),
     );
     if (picked == null || !mounted) return;
@@ -204,23 +199,17 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final error = await _controller.skipToday(sub.id);
     if (!mounted) return;
     if (error == 'lateSkip') {
-      await showDialog<void>(
+      await showAppDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          shape: ShodashaTheme.shape,
-          title: Text(subStrings['lateSkipTitle']!),
-          content: Text(
-            '${subStrings['lateSkipBody']}$kSupportPhone'
+        title: subStrings['lateSkipTitle']!,
+        message: '${subStrings['lateSkipBody']}$kSupportPhone'
             '${subStrings['lateSkipTail']}',
+        actions: [
+          AppDialogAction<void>(
+            label: subStrings['ok']!,
+            isDefault: true,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-              child: Text(subStrings['ok']!),
-            ),
-          ],
-        ),
+        ],
       );
       return;
     }
@@ -244,35 +233,23 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final ref = (res['provider_ref'] ?? '').toString();
     final link = (res['link'] ?? res['upi_link'] ?? '').toString();
     if (link.isEmpty) {
-      await showDialog<void>(
+      await showAppDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          shape: ShodashaTheme.shape,
-          title: const Text('Payment link unavailable'),
-          content: const Text(
+        title: 'Payment link unavailable',
+        message:
             'No payment was collected. Open Wallet to review your dues, or '
             'call support if this keeps happening.',
-            style: TextStyle(fontSize: 13, height: 1.4),
-          ),
-          actions: [
-            if (widget.onOpenWallet != null)
-              TextButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  widget.onOpenWallet!();
-                },
-                style: TextButton.styleFrom(
-                  foregroundColor: ShodashaTheme.blue,
-                ),
-                child: Text(subStrings['wallet']!),
-              ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-              child: Text(subStrings['ok']!),
+        actions: [
+          if (widget.onOpenWallet != null)
+            AppDialogAction<void>(
+              label: subStrings['wallet']!,
+              onPressed: () => widget.onOpenWallet!(),
             ),
-          ],
-        ),
+          AppDialogAction<void>(
+            label: subStrings['ok']!,
+            isDefault: true,
+          ),
+        ],
       );
       return;
     }
@@ -288,79 +265,65 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     }
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: ShodashaTheme.shape,
-        title: Text(
-          launched ? subStrings['duesPayTitle']! : 'Payment link ready',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      title: launched ? subStrings['duesPayTitle']! : 'Payment link ready',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            launched
+                ? subStrings['duesPayBody']!
+                : 'Your UPI app did not open. Copy the link and pay in any '
+                    'UPI app — dues clear after the provider confirms.',
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.4,
+              color: ShodashaTheme.inkSecondary,
+            ),
+          ),
+          if (ref.isNotEmpty) ...[
+            const SizedBox(height: 8),
             Text(
-              launched
-                  ? subStrings['duesPayBody']!
-                  : 'Your UPI app did not open. Copy the link and pay in any '
-                        'UPI app — dues clear after the provider confirms.',
-              style: const TextStyle(fontSize: 13, height: 1.4),
-            ),
-            if (ref.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                '${subStrings['duesPayRef']}: $ref',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.muted,
-                ),
+              '${subStrings['duesPayRef']}: $ref',
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: ShodashaTheme.muted,
               ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: link));
-              messenger.showSnackBar(
-                const SnackBar(content: Text('Payment link copied.')),
-              );
-            },
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-            child: const Text('Copy link'),
-          ),
-          if (widget.onOpenWallet != null)
-            TextButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                widget.onOpenWallet!();
-              },
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-              child: Text(subStrings['wallet']!),
             ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-            child: Text(subStrings['ok']!),
-          ),
+          ],
         ],
       ),
+      actions: [
+        AppDialogAction<void>(
+          label: 'Copy link',
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: link));
+            messenger.showSnackBar(
+              const SnackBar(content: Text('Payment link copied.')),
+            );
+          },
+        ),
+        if (widget.onOpenWallet != null)
+          AppDialogAction<void>(
+            label: subStrings['wallet']!,
+            onPressed: () => widget.onOpenWallet!(),
+          ),
+        AppDialogAction<void>(
+          label: subStrings['ok']!,
+          isDefault: true,
+        ),
+      ],
     );
     // Pick up a fast webhook; if it has not landed the strip stays honest.
     if (mounted) await _controller.load();
   }
 
   Future<void> _cancelSheet(SubscriptionEntry sub) async {
-    final picked = await showModalBottomSheet<Map<String, String>>(
+    final picked = await showAppSheet<Map<String, String>>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ShodashaTheme.radiusSheet),
-        ),
-      ),
       builder: (_) => const _CancelSheet(),
     );
     if (picked == null || !mounted) return;

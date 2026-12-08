@@ -167,141 +167,39 @@ class _FourStepTracker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // a11y-2: progress announced as one node (step X of 4 + label).
+    final clamped = step.clamp(0, _labels.length - 1);
     return Semantics(
       container: true,
-      label: 'Order progress: step ${step + 1} of 4, ${_labels[step]}',
-      child: Container(
+      label: 'Order progress: step ${clamped + 1} of 4, ${_labels[clamped]}',
+      child: LiquidGlassCard(
+        outerRadius: ShodashaTheme.radiusLg,
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: ShodashaTheme.surface,
-          border: Border.all(color: ShodashaTheme.border),
-          borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
-        ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                for (var i = 0; i < 4; i++) ...[
-                  _Dot(filled: i <= step),
-                  if (i < 3) _Connector(filled: i < step),
-                ],
-              ],
+        child: DewPipeline(
+          at: clamped + 1,
+          working: false,
+          tone: AppGlassTone.blue,
+          stages: const [
+            DewStage(
+              id: 'confirmed',
+              label: 'Confirmed',
+              icon: Icons.verified_outlined,
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                for (var i = 0; i < 4; i++)
-                  Expanded(
-                    child: Text(
-                      _labels[i],
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: i == step
-                            ? FontWeight.w800
-                            : FontWeight.w500,
-                        color: i <= step
-                            ? ShodashaTheme.blue
-                            : ShodashaTheme.muted,
-                      ),
-                      textAlign: i == 0
-                          ? TextAlign.start
-                          : i == 3
-                          ? TextAlign.end
-                          : TextAlign.center,
-                    ),
-                  ),
-              ],
+            DewStage(
+              id: 'packed',
+              label: 'Packed',
+              icon: Icons.inventory_2_outlined,
+            ),
+            DewStage(
+              id: 'transit',
+              label: 'On the way',
+              icon: Icons.local_shipping_outlined,
+            ),
+            DewStage(
+              id: 'delivered',
+              label: 'Delivered',
+              icon: Icons.water_drop_rounded,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Dot extends StatelessWidget {
-  const _Dot({required this.filled});
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: filled ? 'Completed step' : 'Upcoming step',
-      child: () {
-
-    return Semantics(
-      label: filled ? 'Completed step' : 'Upcoming step',
-      child: () {
-
-    // Phase 9 §9.1: the fill change pops (scale) + the check fades in —
-    // 200ms, transform + opacity only. Static when reduced motion is on
-    // (the color still flips instantly, so state never depends on motion).
-    // Active flow color is the brand teal (locked palette v2).
-    if (MediaQuery.disableAnimationsOf(context)) {
-      return Container(
-        width: 20,
-        height: 20,
-        decoration: BoxDecoration(
-          color: filled ? ShodashaTheme.blue : ShodashaTheme.surface,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: filled ? ShodashaTheme.blue : ShodashaTheme.border,
-            width: 2,
-          ),
-        ),
-        child: filled
-            ? const Icon(Icons.check, size: 12, color: ShodashaTheme.surface)
-            : null,
-      );
-    }
-    return AnimatedScale(
-      scale: filled ? 1.0 : 0.8,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      child: Container(
-        width: 20,
-        height: 20,
-        decoration: BoxDecoration(
-          color: filled ? ShodashaTheme.blue : ShodashaTheme.surface,
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: filled ? ShodashaTheme.blue : ShodashaTheme.border,
-            width: 2,
-          ),
-        ),
-        child: AnimatedOpacity(
-          opacity: filled ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          child: const Icon(
-            Icons.check,
-            size: 12,
-            color: ShodashaTheme.surface,
-          ),
-        ),
-      ),
-    );
-      }(),
-    );
-      }(),
-    );
-  }
-}
-
-class _Connector extends StatelessWidget {
-  const _Connector({required this.filled});
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        height: 3,
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          color: filled ? ShodashaTheme.blue : ShodashaTheme.border,
-          borderRadius: BorderRadius.circular(2),
         ),
       ),
     );

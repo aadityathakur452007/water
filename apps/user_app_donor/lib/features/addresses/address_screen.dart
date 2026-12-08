@@ -13,7 +13,7 @@
 // WHY: the public `api:` parameter must stay public while the field is
 // private; a private initializing formal is unusable from other libraries.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
@@ -138,20 +138,8 @@ class _AddressScreenState extends State<AddressScreen> {
       return;
     }
 
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showAppSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: ShodashaTheme.surface,
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 260),
-        reverseDuration: Duration(milliseconds: 190),
-        curve: Cubic(0.23, 1.0, 0.32, 1.0),
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ShodashaTheme.radiusSheet),
-        ),
-      ),
       builder: (_) => _AddressFormSheet(
         controller: widget.controller,
         existing: existing,
@@ -173,100 +161,13 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   Future<void> _confirmDelete(AddressEntry a) async {
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showConfirmSheet(
       context: context,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.44),
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 240),
-        reverseDuration: Duration(milliseconds: 180),
-        curve: Cubic(0.23, 1.0, 0.32, 1.0),
-      ),
-      builder: (ctx) {
-        final bottomPad = MediaQuery.viewPaddingOf(ctx).bottom;
-        return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          padding: EdgeInsets.fromLTRB(
-            20,
-            12,
-            20,
-            bottomPad > 20 ? bottomPad : 20,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCBD5E1),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                addressStrings['deleteConfirmTitle']!,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: ShodashaTheme.ink,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${a.label} · ${addressDetailLine(a)}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  color: Color(0xFF475569),
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFDC2626),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: Text(
-                    addressStrings['deleteYes']!,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              SizedBox(
-                width: double.infinity,
-                height: 44,
-                child: TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF475569),
-                  ),
-                  child: Text(
-                    addressStrings['deleteNo']!,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      title: addressStrings['deleteConfirmTitle']!,
+      message: '${a.label} · ${addressDetailLine(a)}',
+      confirmLabel: addressStrings['deleteYes']!,
+      cancelLabel: addressStrings['deleteNo']!,
+      destructive: true,
     );
     if (ok == true && mounted) {
       final success = await widget.controller.delete(a.id);

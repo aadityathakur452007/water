@@ -15,7 +15,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -169,17 +169,10 @@ class _SupportScreenState extends State<SupportScreen> {
   }
 
   Future<void> _openComplaintForm() async {
-    await showModalBottomSheet<void>(
+    await showAppSheet<void>(
       context: context,
-      isScrollControlled: true,
       isDismissible: false,
       enableDrag: false,
-      backgroundColor: ShodashaTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ShodashaTheme.radiusSheet),
-        ),
-      ),
       builder: (_) => _ComplaintFormSheet(
         controller: _controller,
         onWhatsApp: _openWhatsApp,
@@ -841,37 +834,21 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
       return;
     }
     if (error == 'windowExpired') {
-      final action = await showDialog<String>(
+      final action = await showAppDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          shape: ShodashaTheme.shape,
-          title: const Text(
-            'Complaint window closed',
-            style: TextStyle(fontWeight: FontWeight.w800),
-          ),
-          content: const Text(
+        title: 'Complaint window closed',
+        message:
             'The complaint window for this order has closed. Message or call '
             'us and we will help.',
-            style: TextStyle(height: 1.4),
+        actions: const [
+          AppDialogAction<String>(label: 'Close'),
+          AppDialogAction<String>(label: 'Call', value: 'call'),
+          AppDialogAction<String>(
+            label: 'WhatsApp',
+            value: 'whatsapp',
+            isDefault: true,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.muted),
-              child: const Text('Close'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop('call'),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-              child: const Text('Call'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop('whatsapp'),
-              style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-              child: const Text('WhatsApp'),
-            ),
-          ],
-        ),
+        ],
       );
       if (action != null && mounted) {
         Navigator.of(context).pop();

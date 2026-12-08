@@ -1,6 +1,6 @@
 // Duty screen: emerald glass on/off switch, capacity meters, and rarely-used Stockout SOS.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import 'package:shodasha_core/shodasha_core.dart';
@@ -211,9 +211,12 @@ class _DutyScreenState extends State<DutyScreen> {
                           ),
                         ),
                       ),
-                      Switch(
+                      AppSwitch(
                         value: c.onDuty,
-                        activeTrackColor: ShodashaTheme.emerald,
+                        activeColor: ShodashaTheme.blue,
+                        semanticLabel: c.onDuty
+                            ? vtr('ड्यूटी पर', 'On Duty')
+                            : vtr('छुट्टी', 'Off Duty'),
                         onChanged: (v) async {
                           if (!v && c.onDuty) {
                             final ok = await showConfirmSheet(

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
@@ -140,62 +140,62 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final pendingCount = _summary['pending'] as int? ?? 0;
 
     return Scaffold(
       extendBody: true,
       backgroundColor: ShodashaTheme.bg,
-      body: AnimatedSwitcher(
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        switchInCurve: AppMotion.easeOut,
-        switchOutCurve: AppMotion.easeOut,
-        child: _selectedIndex == 0
-            ? DeliveryScreen(
-                key: const ValueKey('tab_route'),
-                api: widget.api,
-                loadState: _loadState,
-                stops: _stops,
-                summary: _summary,
-                dutyStatus: _dutyStatus,
-                errorMessage: _errorMessage,
-                onRefresh: _loadRoute,
-              )
-            : ShiftScreen(
-                key: const ValueKey('tab_shift'),
-                api: widget.api,
-                dutyStatus: _dutyStatus,
-                dutyState: _dutyState,
-                summary: _summary,
-                onToggleDuty: _toggleDuty,
-                onLogout: widget.onLogout,
-              ),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          DeliveryScreen(
+            key: const ValueKey('tab_route'),
+            api: widget.api,
+            loadState: _loadState,
+            stops: _stops,
+            summary: _summary,
+            dutyStatus: _dutyStatus,
+            errorMessage: _errorMessage,
+            onRefresh: _loadRoute,
+          ),
+          ShiftScreen(
+            key: const ValueKey('tab_shift'),
+            api: widget.api,
+            dutyStatus: _dutyStatus,
+            dutyState: _dutyState,
+            summary: _summary,
+            onToggleDuty: _toggleDuty,
+            onLogout: widget.onLogout,
+          ),
+        ],
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-            child: LiquidGlassNavBar(
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: (i) =>
-                  setState(() => _selectedIndex = i),
-              items: [
-                LiquidNavItem(
-                  icon: Icons.route_outlined,
-                  selectedIcon: Icons.route_rounded,
-                  label: 'Route',
-                  badgeCount: pendingCount,
-                ),
-                const LiquidNavItem(
-                  icon: Icons.badge_outlined,
-                  selectedIcon: Icons.badge_rounded,
-                  label: 'Shift',
-                ),
-              ],
+      bottomNavigationBar: DewScrollEdge(
+        side: DewEdgeSide.bottom,
+        extent: MediaQuery.viewPaddingOf(context).bottom + 94,
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+              child: LiquidGlassNavBar(
+                selectedIndex: _selectedIndex,
+                onDestinationSelected: (i) =>
+                    setState(() => _selectedIndex = i),
+                items: [
+                  LiquidNavItem(
+                    icon: Icons.route_outlined,
+                    selectedIcon: Icons.route_rounded,
+                    label: 'Route',
+                    badgeCount: pendingCount,
+                  ),
+                  const LiquidNavItem(
+                    icon: Icons.badge_outlined,
+                    selectedIcon: Icons.badge_rounded,
+                    label: 'Shift',
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -80,6 +80,13 @@
       "source": "Leonxlnx/taste-skill",
       "sourceType": "github"
     },
+    "g1455": {
+      "computedHash": "5a0edfb2d5e0bbd7f5bcda691dddfbeb83deeeaa10857ddd94cf91647991b849",
+      "source": "g1455.plugfox.dev",
+      "sourceType": "well-known",
+      "sourceUrl": "https://g1455.plugfox.dev",
+      "wellKnownDigest": "sha256:10ae9c060ab67b6a54f67314904fb3ae788426aa379f130d653846576fbaff9e"
+    },
     "gpt-taste": {
       "computedHash": "f0eefce6ce80f76a3645e0ad4cecfd45ef185fed1311e45b1b467d3fedc7bf52",
       "skillPath": "skills/gpt-tasteskill/SKILL.md",

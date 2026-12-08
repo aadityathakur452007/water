@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -21,6 +21,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: buildShodashaTheme(),
+            builder: (_, child) => ShodashaGlassHost(child: child!),
             home: Scaffold(
               body: Builder(
                 builder: (ctx) => TextButton(
@@ -37,6 +38,7 @@ void main() {
 
         // 1. Step 1 shows Monthly bill · Cash on delivery badge; tap Continue to reach Step 2
         expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+        await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
 

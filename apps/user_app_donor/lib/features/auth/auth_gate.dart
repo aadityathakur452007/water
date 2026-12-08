@@ -6,7 +6,7 @@
 // 401/403 wipe explains why the user is back at login; manual logout and
 // transient network failures never get that copy.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';

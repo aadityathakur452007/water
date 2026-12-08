@@ -3,7 +3,7 @@
 // identity comes from the profile controller; the only unread state shown is
 // derived from real orders/subscriptions by the notifications screen.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
@@ -62,22 +62,13 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   }
 
   Future<void> _edit() async {
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showAppSheet<bool>(
       context: context,
-      isScrollControlled: true,
       enableDrag: false,
-      backgroundColor: ShodashaTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ShodashaTheme.radiusSheet),
-        ),
-      ),
       builder: (_) => EditProfileSheet(controller: widget.controller),
     );
     if (saved == true && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Profile updated.')));
+      showAppToast(context, 'Profile updated.', tone: AppToastTone.success);
     }
   }
 
@@ -368,15 +359,9 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   }
 
   void _showQuality() {
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: ShodashaTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ShodashaTheme.radiusSheet),
-        ),
-      ),
+      expandable: false,
       builder: (ctx) => AppSheet(
         title: 'Water quality',
         onClose: () => Navigator.of(ctx).pop(),

@@ -6,7 +6,7 @@
 
 import 'dart:async' show unawaited;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,18 +51,11 @@ Future<Map<String, dynamic>?> showPlanBuilderSheet(
   required ApiClient api,
   VoidCallback? onSignIn,
   VoidCallback? onAddAddress,
-}) => showModalBottomSheet<Map<String, dynamic>>(
+}) => showAppSheet<Map<String, dynamic>>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
   isDismissible: false,
   enableDrag: false,
-  backgroundColor: ShodashaTheme.surface,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(
-      top: Radius.circular(ShodashaTheme.radiusSheet),
-    ),
-  ),
+  initialLarge: true,
   builder: (_) => PlanBuilderSheet(
     api: api,
     onSignIn: onSignIn,

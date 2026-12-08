@@ -5,7 +5,7 @@
 // keeps submit disabled instead of asking users to type database ids.
 // Refund amount, SLA and request id all come from the server response.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import 'package:shodasha_core/shodasha_core.dart';

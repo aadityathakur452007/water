@@ -1,6 +1,6 @@
 // Earnings screen: emerald liquid-glass commission & custody summary.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';

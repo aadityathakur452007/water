@@ -21,7 +21,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
@@ -194,16 +194,8 @@ class _TrackingScreenState extends State<TrackingScreen>
 
   Future<void> _confirmCancel(Order order) async {
     _cancelReason = CancelReason.changedMind;
-    final ok = await showModalBottomSheet<bool>(
+    final ok = await showAppSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.44),
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 260),
-        reverseDuration: Duration(milliseconds: 190),
-        curve: Cubic(0.23, 1.0, 0.32, 1.0),
-      ),
       builder: (ctx) => _CancelOrderSheet(
         order: order,
         initialReason: _cancelReason,
@@ -220,21 +212,14 @@ class _TrackingScreenState extends State<TrackingScreen>
     }
     final errorMsg = widget.controller.cancelErrorMessage ??
         ordersStrings['cancelFailed']!;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(errorMsg),
-        backgroundColor: ShodashaTheme.danger,
-      ),
-    );
+    showAppToast(context, errorMsg, tone: AppToastTone.error);
   }
 
   Future<void> _confirmReschedule(Order order) async {
     final days = nextServiceDays();
     if (days.isEmpty) return;
-    final picked = await showModalBottomSheet<DateTime>(
+    final picked = await showAppSheet<DateTime>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (ctx) {
         var selectedDay = days.first;
         final initialSlots = serviceSlotsForDay(selectedDay);

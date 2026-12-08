@@ -12,6 +12,11 @@
 
 ## Overview
 
+- Liquid Glass (`g1455` + `kshv-dew`) Cohesive UI Rebuild (`feat/ui-elevation`, 2026-12-08, ADR-282):
+  1. `apps/{user_app_donor,vendor_app,rider_app}/lib/main.dart`: calls `await precacheShodashaGlass()` (`GlassHost.precache()`) before `runApp(...)` and mounts one root `ShodashaGlassHost` inside `MaterialApp.builder` above `Navigator`.
+  2. `packages/shodasha_ui/lib/src/widgets/`: `glass_host.dart` (`ShodashaGlassHost`, `AppLiveGlassRegion`), `dew_flow.dart` (`DewFlow`, `DewPipeline`, `DewStage`), `liquid_glass.dart` (`SkyWaterBackdropRegion`/`SkyWaterProxyPainter`, `DewScrollEdge`, circular `LiquidGlassIcon`, `BubbleIconButton`, `BubbleIconGroup`, calm `#FFFFFF` `LiquidGlassCard`), `liquid_glass_nav_bar.dart` (`GlassBar` + circular clear `GlassSurface` + `GlassTravel` + `GlassDropStretchDriver`), `app_gradient_button.dart`, `app_button.dart`, `app_toast.dart` (Overlay `GlassSurface` pill), `app_sheet.dart` (`showAppSheet` -> `showGlassSheet`, `showAppDialog` -> `showGlassDialog`, `showConfirmSheet`), `app_controls.dart` (`AppSwitch`, `AppStepper`).
+  3. `apps/{user_app_donor,vendor_app,rider_app}`: shells wrap `LiquidGlassNavBar` in `DewScrollEdge(side: DewEdgeSide.bottom)` without `AnimatedOpacity` over glass tabs; `user_app_donor` (`address_screen`, `login_screen`, `support_screen`, `subscription_screen`, `subscription_sheets`, `booking_sheet`, `quote_confirm`, `tracking_screen`, `donor_profile_screen`, `plan_builder_sheet`, `donor_wallet_screen`, `home_delivery_cards`, `rating_sheet`, `privacy_policy_screen`, `incoming_order_sheet`, `my_orders_screen`, `donor_shell`) uses shared `showAppSheet`/`showAppDialog`/`showAppToast`/`DewFlow`/`DewPipeline`; `vendor_app` uses `BubbleIconGroup` (`RouteScreen`) and `AppSwitch` (`DutyScreen`); `rider_app` uses `DewFlow` (`DeliveryScreen`, `ShiftScreen`).
+
 - Worker & D1 Performance Optimization (`main`, 2026-12-08, ADR-281):
   1. `039_perf_indexes_and_schema.sql` + `db_schema.py`: hot-path D1 indexes (`idx_orders_window_day`, `idx_orders_created_at`, `idx_users_vendor_active`, `idx_subscriptions_user_status`, `idx_stops_route_rider`) + per-isolate schema caching (`D1Conn` singleton; per-`id(conn._conn)` in SQLite tests).
   2. `services/vendor/{fleet_and_profile,routes}.py`: `today_customers()` (`32 -> 2` roundtrips), `earnings()` (`3 -> 1`), `today_route()` (`5 -> 2`).

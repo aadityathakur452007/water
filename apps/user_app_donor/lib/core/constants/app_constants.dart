@@ -3,7 +3,7 @@
 // 035 WS1: there is ONE palette (`core/theme.dart`). These names stay so the
 // imported donor screens keep compiling without a second colour system.
 // `error` deliberately maps to the darker accessible danger token.
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 class AppColors {

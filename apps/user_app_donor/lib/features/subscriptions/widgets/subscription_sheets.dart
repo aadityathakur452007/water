@@ -437,14 +437,40 @@ class _TopUpDialogState extends State<_TopUpDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    shape: ShodashaTheme.shape,
-    title: Text(
-      _checking
-          ? subStrings['topupPendingTitle']!
-          : subStrings['topupStarted']!,
+  Widget build(BuildContext context) => AppSheet(
+    showHandle: false,
+    title: _checking
+        ? subStrings['topupPendingTitle']!
+        : subStrings['topupStarted']!,
+    footer: Wrap(
+      alignment: WrapAlignment.end,
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        TextButton(
+          onPressed: _copy,
+          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+          child: Text(subStrings['topupCopy']!),
+        ),
+        if (!widget.launched)
+          TextButton(
+            onPressed: _open,
+            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+            child: Text(subStrings['topupOpen']!),
+          ),
+        TextButton(
+          onPressed: _checking ? null : _poll,
+          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+          child: Text(subStrings['topupCheck']!),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          style: FilledButton.styleFrom(backgroundColor: ShodashaTheme.blue),
+          child: Text(subStrings['topupDone']!),
+        ),
+      ],
     ),
-    content: Column(
+    child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -452,7 +478,11 @@ class _TopUpDialogState extends State<_TopUpDialog> {
           _checking
               ? subStrings['topupPendingBody']!
               : subStrings['topupBody']!,
-          style: const TextStyle(fontSize: 13, height: 1.4),
+          style: const TextStyle(
+            fontSize: 13.5,
+            height: 1.45,
+            color: ShodashaTheme.inkSecondary,
+          ),
         ),
         if (widget.amountPaise != null) ...[
           const SizedBox(height: 10),
@@ -513,28 +543,5 @@ class _TopUpDialogState extends State<_TopUpDialog> {
         ],
       ],
     ),
-    actions: [
-      TextButton(
-        onPressed: _copy,
-        style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-        child: Text(subStrings['topupCopy']!),
-      ),
-      if (!widget.launched)
-        TextButton(
-          onPressed: _open,
-          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-          child: Text(subStrings['topupOpen']!),
-        ),
-      TextButton(
-        onPressed: _checking ? null : _poll,
-        style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-        child: Text(subStrings['topupCheck']!),
-      ),
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(false),
-        style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-        child: Text(subStrings['topupDone']!),
-      ),
-    ],
   );
 }

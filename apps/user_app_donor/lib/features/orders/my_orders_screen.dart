@@ -2,9 +2,7 @@
 // Features sky-water gradient top wash, glassmorphic lifetime delivered jars
 // counter, compact progressive-disclosure order cards, and Scrollbar.
 
-import 'dart:ui';
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
@@ -267,128 +265,81 @@ class _DeliveredSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withValues(alpha: 0.85),
-                const Color(0xFFEFF6FF).withValues(alpha: 0.78),
-              ],
-            ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.95),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
+    return LiquidGlassCard(
+      tinted: true,
+      outerRadius: 20,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          const LiquidGlassIcon(
+            icon: Icons.water_drop_rounded,
+            size: 48,
+            iconSize: 22,
+            color: ShodashaTheme.blue,
           ),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: const LinearGradient(
-                    colors: [ShodashaTheme.blue, Color(0xFF0284C7)],
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TOTAL JARS DELIVERED',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: Color(0xFF0369A1),
                   ),
                 ),
-                child: const Icon(
-                  Icons.water_drop_rounded,
-                  color: Colors.white,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 2),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
-                    const Text(
-                      'TOTAL JARS DELIVERED',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                        color: Color(0xFF0369A1),
+                    DewFlow(
+                      value: stats.totalDeliveredJars,
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.6,
+                        color: ShodashaTheme.ink,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        TweenAnimationBuilder<int>(
-                          tween: IntTween(
-                            begin: 0,
-                            end: stats.totalDeliveredJars,
-                          ),
-                          duration: Duration(
-                            milliseconds: reduceMotion ? 0 : 420,
-                          ),
-                          curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                          builder: (context, val, _) => Text(
-                            '$val',
-                            style: const TextStyle(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.6,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'across ${stats.totalDeliveredOrders} ${stats.totalDeliveredOrders == 1 ? 'delivery' : 'deliveries'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF475569),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'across ${stats.totalDeliveredOrders} ${stats.totalDeliveredOrders == 1 ? 'delivery' : 'deliveries'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF475569),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (stats.totalRefillJars > 0 ||
-                        stats.totalNewJars > 0) ...[
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          _MiniStatChip(
-                            label: '${stats.totalRefillJars} refills',
-                          ),
-                          if (stats.totalNewJars > 0)
-                            _MiniStatChip(
-                              label: '${stats.totalNewJars} new jars',
-                            ),
-                        ],
                       ),
-                    ],
+                    ),
                   ],
                 ),
-              ),
-            ],
+                if (stats.totalRefillJars > 0 || stats.totalNewJars > 0) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      _MiniStatChip(
+                        label: '${stats.totalRefillJars} refills',
+                      ),
+                      if (stats.totalNewJars > 0)
+                        _MiniStatChip(
+                          label: '${stats.totalNewJars} new jars',
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

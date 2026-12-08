@@ -4,11 +4,14 @@ publish_to: none
 version: 0.1.0
 
 environment:
-  sdk: ^3.12.2
+  sdk: ^3.13.0
 
 dependencies:
+  cupertino_ui: ^1.1.0
   flutter:
     sdk: flutter
+  g1455: ^0.5.0
+  material_ui: ^1.11.1
   shodasha_core:
     path: ../shodasha_core
 

@@ -2,7 +2,7 @@
 // latest receipts. No invented balance and no top-up button — the backend has
 // neither. Cached rows stay visible, marked stale, when a refresh fails.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import 'package:shodasha_core/shodasha_core.dart';
@@ -212,10 +212,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                       subtitle:
                           'Schedule a rider to collect ${ledger.heldJars} empty ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
                       onTap: () async {
-                        await showModalBottomSheet<void>(
+                        await showAppSheet<void>(
                           context: context,
-                          isScrollControlled: true,
-                          useSafeArea: true,
                           builder: (_) => ReturnSheet(
                             api: widget.api,
                             pickAddress: widget.pickAddress,
@@ -321,10 +319,11 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-              Text(
-                hasDeposit
-                    ? formatInr(ledger.depositHeldPaise)
-                    : '${ledger.heldJars} ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
+              DewFlow(
+                value: hasDeposit ? ledger.depositHeldPaise : ledger.heldJars,
+                format: (v) => hasDeposit
+                    ? formatInr(v.toInt())
+                    : '$v ${v == 1 ? 'jar' : 'jars'}',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 32,

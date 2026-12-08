@@ -259,29 +259,32 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _isNew
-                            ? addressStrings['addTitle']!
-                            : addressStrings['editTitle']!,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: ShodashaTheme.ink,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _isNew
+                              ? addressStrings['addTitle']!
+                              : addressStrings['editTitle']!,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: ShodashaTheme.ink,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Deliveries in India · Max 3 saved addresses',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: ShodashaTheme.muted,
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Deliveries in India · Max 3 saved addresses',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: ShodashaTheme.muted,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 22),
                     color: ShodashaTheme.muted,

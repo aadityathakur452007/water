@@ -2,7 +2,7 @@
 // Formulated in strict compliance with the Digital Personal Data Protection
 // Act, 2023 (DPDP Act), IT SPDI Rules 2011, and CERT-In Cyber Directions 2022.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
@@ -313,15 +313,9 @@ class PrivacyPolicyScreen extends StatelessWidget {
   }
 
   void _showAccountDeletionSheet(BuildContext context) {
-    showModalBottomSheet<void>(
+    showAppSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: ShodashaTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(ShodashaTheme.radiusSheet),
-        ),
-      ),
+      expandable: false,
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(

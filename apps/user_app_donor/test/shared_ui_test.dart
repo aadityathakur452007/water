@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/constants/app_constants.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -214,6 +214,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: Builder(
           builder: (context) => Scaffold(
             body: Center(

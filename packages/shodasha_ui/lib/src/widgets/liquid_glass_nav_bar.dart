@@ -1,7 +1,9 @@
-import 'dart:ui';
+import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:g1455/g1455.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 
@@ -21,9 +23,11 @@ class LiquidNavItem {
   final int badgeCount;
 }
 
-/// Floating crystal-clear Apple glass bottom navigation bar with a colorless
-/// droplet lens and smooth bottom-up blue water-fill icon.
-class LiquidGlassNavBar extends StatelessWidget {
+/// Floating `g1455` GPU Liquid Glass bottom navigation bar with a true circular
+/// crystal-clear droplet lens (`1.17x` optical zoom), horizontal drag scrub,
+/// `DropMotion` stretch-and-squash, and crisp `#0284C7` outline-to-filled icons.
+/// Stays expanded at all times so 1-tap navigation is effortless.
+class LiquidGlassNavBar extends StatefulWidget {
   const LiquidGlassNavBar({
     super.key,
     required this.selectedIndex,
@@ -35,186 +39,255 @@ class LiquidGlassNavBar extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final List<LiquidNavItem> items;
 
-  static const _flowCurve = AppMotion.easeOut;
+  @override
+  State<LiquidGlassNavBar> createState() => _LiquidGlassNavBarState();
+}
 
-  void _select(int index) {
+class _LiquidGlassNavBarState extends State<LiquidGlassNavBar>
+    with TickerProviderStateMixin {
+  static const double _barHeight = 74.0;
+  static const double _innerPadH = 6.0;
+  static const double _innerPadV = 6.0;
+  static const SpringDescription _slideSpring =
+      SpringDescription(mass: 1, stiffness: 420, damping: 34);
+
+  late final AnimationController _pos = AnimationController.unbounded(
+    vsync: this,
+    value: widget.selectedIndex.toDouble(),
+  );
+  late final AnimationController _lift = AnimationController(
+    vsync: this,
+    duration: AppMotion.press,
+    reverseDuration: AppMotion.fast,
+  );
+  late final GlassDropStretchDriver _stretch = GlassDropStretchDriver(
+    vsync: this,
+    position: () => _pos.value,
+  );
+
+  bool _dragging = false;
+  int? _hoverIndex;
+  double _slotWidth = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    _stretch.motion = GlassDropMotion.resolve(
+      context,
+      reduce ? GlassDropMotion.none : null,
+    );
+  }
+
+  @override
+  void didUpdateWidget(LiquidGlassNavBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.items.isEmpty) return;
+    final clamped = widget.selectedIndex.clamp(0, widget.items.length - 1);
+    if (!_dragging && oldWidget.selectedIndex != widget.selectedIndex) {
+      _animateTo(clamped.toDouble(), 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _stretch.dispose();
+    _lift.dispose();
+    _pos.dispose();
+    super.dispose();
+  }
+
+  void _animateTo(double target, double velocitySlotsPerSec) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      _pos.value = target;
+      return;
+    }
+    _stretch.wake();
+    _pos.animateWith(
+      SpringSimulation(_slideSpring, _pos.value, target, velocitySlotsPerSec),
+    );
+  }
+
+  double _posFromLocalX(double dx, bool rtl) {
+    if (_slotWidth <= 0 || widget.items.isEmpty) return 0;
+    final count = widget.items.length;
+    final innerX = (dx - _innerPadH).clamp(0.0, _slotWidth * count);
+    final raw = (innerX / _slotWidth) - 0.5;
+    final norm = raw.clamp(0.0, (count - 1).toDouble());
+    return rtl ? (count - 1) - norm : norm;
+  }
+
+  int _nearestSlot(double pos) {
+    if (widget.items.isEmpty) return 0;
+    return pos.round().clamp(0, widget.items.length - 1);
+  }
+
+  void _onPointerDown(PointerDownEvent e, bool rtl) {
+    if (widget.items.isEmpty) return;
+    _dragging = true;
+    final p = _posFromLocalX(e.localPosition.dx, rtl);
+    final nearest = _nearestSlot(p);
+    setState(() => _hoverIndex = nearest);
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _lift.forward();
+    }
+  }
+
+  void _onPointerMove(PointerMoveEvent e, bool rtl) {
+    if (!_dragging || widget.items.isEmpty) return;
+    final p = _posFromLocalX(e.localPosition.dx, rtl);
+    _stretch.wake();
+    _pos.value = p;
+    final nearest = _nearestSlot(p);
+    if (_hoverIndex != nearest) {
+      HapticFeedback.selectionClick();
+      setState(() => _hoverIndex = nearest);
+    }
+  }
+
+  void _onPointerUp(PointerUpEvent e, bool rtl) {
+    if (!_dragging || widget.items.isEmpty) return;
+    _dragging = false;
+    final p = _posFromLocalX(e.localPosition.dx, rtl);
+    final target = _nearestSlot(p);
+    setState(() => _hoverIndex = null);
+    _lift.reverse();
+    _animateTo(target.toDouble(), 0);
+    _commit(target);
+  }
+
+  void _onPointerCancel(PointerCancelEvent e) {
+    if (!_dragging) return;
+    _dragging = false;
+    setState(() => _hoverIndex = null);
+    _lift.reverse();
+    _animateTo(widget.selectedIndex.toDouble(), 0);
+  }
+
+  void _commit(int index) {
     HapticFeedback.selectionClick();
-    if (index != selectedIndex) {
-      onDestinationSelected(index);
+    if (index != widget.selectedIndex) {
+      widget.onDestinationSelected(index);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.items.isEmpty) return const SizedBox.shrink();
+
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final duration =
-        reduceMotion ? Duration.zero : const Duration(milliseconds: 220);
+    final rtl = Directionality.maybeOf(context) == TextDirection.rtl;
+    final activeIdx = (_hoverIndex ?? widget.selectedIndex)
+        .clamp(0, widget.items.length - 1);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(38),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-            BoxShadow(
-              color: ShodashaTheme.blue.withValues(alpha: 0.07),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(38),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(
-              height: 74,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.24),
-                    Colors.white.withValues(alpha: 0.08),
-                    Colors.white.withValues(alpha: 0.16),
-                  ],
-                  stops: const [0.0, 0.5, 1.0],
-                ),
-                borderRadius: BorderRadius.circular(38),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.88),
-                  width: 1.2,
-                ),
-              ),
-              child: Row(
-                children: [
-                  for (var i = 0; i < items.length; i++)
-                    Expanded(
-                      child: _NavSlot(
-                        item: items[i],
-                        selected: i == selectedIndex,
-                        curve: _flowCurve,
-                        duration: duration,
-                        reduceMotion: reduceMotion,
-                        onTap: () => _select(i),
-                      ),
+      child: RepaintBoundary(
+        child: SelectionContainer.disabled(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final barWidth = constraints.maxWidth;
+              final innerWidth = math.max(0.0, barWidth - _innerPadH * 2);
+              final count = widget.items.length;
+              final slotWidth = innerWidth / count;
+              _slotWidth = slotWidth;
+
+              final innerHeight = _barHeight - _innerPadV * 2;
+              final circleDiameter =
+                  math.max(44.0, math.min(slotWidth - 6, innerHeight));
+
+              return SizedBox(
+                width: barWidth,
+                height: _barHeight,
+                child: Listener(
+                  behavior: HitTestBehavior.opaque,
+                  onPointerDown: (e) => _onPointerDown(e, rtl),
+                  onPointerMove: (e) => _onPointerMove(e, rtl),
+                  onPointerUp: (e) => _onPointerUp(e, rtl),
+                  onPointerCancel: _onPointerCancel,
+                  child: GlassBar(
+                    borderRadius: BorderRadius.circular(38),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: _innerPadH,
+                      vertical: _innerPadV,
                     ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavSlot extends StatefulWidget {
-  const _NavSlot({
-    required this.item,
-    required this.selected,
-    required this.curve,
-    required this.duration,
-    required this.reduceMotion,
-    required this.onTap,
-  });
-
-  final LiquidNavItem item;
-  final bool selected;
-  final Curve curve;
-  final Duration duration;
-  final bool reduceMotion;
-  final VoidCallback onTap;
-
-  @override
-  State<_NavSlot> createState() => _NavSlotState();
-}
-
-class _NavSlotState extends State<_NavSlot> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = widget.selected ? ShodashaTheme.blue : ShodashaTheme.muted;
-    final pressDuration = widget.reduceMotion
-        ? Duration.zero
-        : const Duration(milliseconds: 140);
-
-    return Semantics(
-      button: true,
-      selected: widget.selected,
-      label: widget.item.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapCancel: () => setState(() => _pressed = false),
-        onTapUp: (_) => setState(() => _pressed = false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _pressed && !widget.reduceMotion ? 0.94 : 1.0,
-          duration: pressDuration,
-          curve: widget.curve,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Positioned.fill(
-                child: AnimatedOpacity(
-                  opacity: widget.selected ? 1.0 : 0.0,
-                  duration: widget.duration,
-                  curve: widget.curve,
-                  child: AnimatedScale(
-                    scale: widget.selected ? 1.0 : 0.90,
-                    duration: widget.duration,
-                    curve: widget.curve,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(32),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withValues(alpha: 0.44),
-                            Colors.white.withValues(alpha: 0.06),
-                            Colors.white.withValues(alpha: 0.26),
-                          ],
-                          stops: const [0.0, 0.5, 1.0],
-                        ),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.92),
-                          width: 1.2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.05),
-                            blurRadius: 10,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
+                    finish: GlassFinish.regularLight,
+                    child: RepaintBoundary(
                       child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
                         children: [
-                          Align(
-                            alignment: Alignment.topCenter,
-                            child: Container(
-                              height: 1.8,
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 2.5,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(2),
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Colors.white.withValues(alpha: 0.0),
-                                    Colors.white.withValues(alpha: 0.98),
-                                    Colors.white.withValues(alpha: 0.0),
-                                  ],
+                          // Crisp icon + label slots drawn cleanly underneath the clear drop lens.
+                          Row(
+                            children: [
+                              for (var i = 0; i < count; i++)
+                                Expanded(
+                                  child: _NavSlotContent(
+                                    item: widget.items[i],
+                                    selected: i == widget.selectedIndex,
+                                    highlighted: i == activeIdx,
+                                    reduceMotion: reduceMotion,
+                                    onSemanticsTap: () {
+                                      _animateTo(i.toDouble(), 0);
+                                      _commit(i);
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                          // Circular crystal-clear liquid glass droplet lens with 1.17x optical zoom.
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: GlassTravel(
+                                child: RepaintBoundary(
+                                  child: AnimatedBuilder(
+                                    animation:
+                                        Listenable.merge([_pos, _lift, _stretch]),
+                                    builder: (context, _) {
+                                      final visualIndex = rtl
+                                          ? (count - 1) - _pos.value
+                                          : _pos.value;
+                                      final centerX =
+                                          (visualIndex + 0.5) * slotWidth;
+                                      final liftScale =
+                                          1.0 + (_lift.value * 0.08);
+                                      final baseSize = Size.square(
+                                        circleDiameter * liftScale,
+                                      );
+                                      final stretched = reduceMotion
+                                          ? baseSize
+                                          : GlassDropStretch.apply(
+                                              baseSize,
+                                              _stretch.value,
+                                            );
+                                      final left = centerX - stretched.width / 2;
+                                      final top =
+                                          (innerHeight - stretched.height) / 2;
+
+                                      return Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Positioned(
+                                            left: left,
+                                            top: top,
+                                            width: stretched.width,
+                                            height: stretched.height,
+                                            child: GlassSurface(
+                                              borderRadius: kGlassCapsule,
+                                              labelled: false,
+                                              finish: GlassFinish.clear.copyWith(
+                                                optics: kGlassDropOptics.copyWith(
+                                                  zoom: kGlassTabDropZoom,
+                                                ),
+                                              ),
+                                              child: const SizedBox.expand(),
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
                                 ),
                               ),
                             ),
@@ -224,52 +297,82 @@ class _NavSlotState extends State<_NavSlot> {
                     ),
                   ),
                 ),
-              ),
-              Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Badge(
-                    isLabelVisible: widget.item.badgeCount > 0,
-                    backgroundColor: ShodashaTheme.danger,
-                    label: Text('${widget.item.badgeCount}'),
-                    child: AnimatedScale(
-                      scale: widget.selected && !widget.reduceMotion
-                          ? 1.08
-                          : 1.0,
-                      duration: widget.duration,
-                      curve: widget.curve,
-                      child: _AnimatedWaterFillIcon(
-                        outlineIcon: widget.item.icon,
-                        filledIcon: widget.item.selectedIcon,
-                        selected: widget.selected,
-                        duration: widget.duration,
-                        curve: widget.curve,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  AnimatedDefaultTextStyle(
-                    duration: widget.duration,
-                    curve: widget.curve,
-                    style: TextStyle(
-                      fontSize: 11,
-                      height: 1.1,
-                      fontWeight:
-                          widget.selected ? FontWeight.w700 : FontWeight.w500,
-                      letterSpacing: -0.1,
-                      color: color,
-                    ),
-                    child: Text(
-                      widget.item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              );
+            },
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavSlotContent extends StatelessWidget {
+  const _NavSlotContent({
+    required this.item,
+    required this.selected,
+    required this.highlighted,
+    required this.reduceMotion,
+    required this.onSemanticsTap,
+  });
+
+  final LiquidNavItem item;
+  final bool selected;
+  final bool highlighted;
+  final bool reduceMotion;
+  final VoidCallback onSemanticsTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = reduceMotion ? Duration.zero : AppMotion.normal;
+    final labelColor =
+        highlighted ? ShodashaTheme.blueDark : ShodashaTheme.inkSecondary;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: item.badgeCount > 0
+          ? '${item.label}, ${item.badgeCount} new'
+          : item.label,
+      onTap: onSemanticsTap,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GlassBadge(
+              count: item.badgeCount,
+              isVisible: item.badgeCount > 0,
+              color: ShodashaTheme.danger,
+              child: AnimatedScale(
+                scale: highlighted && !reduceMotion ? 1.07 : 1.0,
+                duration: duration,
+                curve: AppMotion.spring,
+                child: _AnimatedWaterFillIcon(
+                  outlineIcon: item.icon,
+                  filledIcon: item.selectedIcon,
+                  active: highlighted,
+                  duration: duration,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
+            AnimatedDefaultTextStyle(
+              duration: duration,
+              curve: AppMotion.spring,
+              style: TextStyle(
+                fontSize: 11.2,
+                height: 1.1,
+                fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
+                letterSpacing: -0.1,
+                color: labelColor,
+              ),
+              child: Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -280,44 +383,51 @@ class _AnimatedWaterFillIcon extends StatelessWidget {
   const _AnimatedWaterFillIcon({
     required this.outlineIcon,
     required this.filledIcon,
-    required this.selected,
+    required this.active,
     required this.duration,
-    required this.curve,
   });
 
   final IconData outlineIcon;
   final IconData filledIcon;
-  final bool selected;
+  final bool active;
   final Duration duration;
-  final Curve curve;
 
   @override
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: selected ? 1.0 : 0.0),
+      tween: Tween<double>(end: active ? 1.0 : 0.0),
       duration: duration,
-      curve: curve,
+      curve: AppMotion.spring,
       builder: (context, t, _) {
-        final iconColor = Color.lerp(ShodashaTheme.muted, ShodashaTheme.blue, t)!;
+        final progress = t.clamp(0.0, 1.0);
+        final iconColor = Color.lerp(
+          ShodashaTheme.inkSecondary,
+          ShodashaTheme.blue,
+          progress,
+        )!;
         return SizedBox(
-          width: 25,
-          height: 25,
+          width: 24,
+          height: 24,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Icon(outlineIcon, size: 25, color: iconColor),
-              if (t > 0.01)
-                Opacity(
-                  opacity: t.clamp(0.0, 1.0),
-                  child: ClipRect(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      heightFactor: t.clamp(0.0, 1.0),
-                      child: Icon(
-                        filledIcon,
-                        size: 25,
-                        color: ShodashaTheme.blue,
-                      ),
+              Icon(outlineIcon, size: 24, color: iconColor),
+              if (progress > 0.02)
+                ClipRect(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: progress,
+                    child: Icon(
+                      filledIcon,
+                      size: 24,
+                      color: ShodashaTheme.blue,
+                      shadows: const [
+                        Shadow(
+                          color: Color(0x40075985),
+                          offset: Offset(0, 1),
+                          blurRadius: 1.5,
+                        ),
+                      ],
                     ),
                   ),
                 ),

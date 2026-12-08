@@ -1,7 +1,7 @@
 // Stop detail: emerald liquid-glass snapshot + explicit action hierarchy +
 // bottom-sheet RTO & Rider Cancel OTP flows.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
@@ -49,6 +49,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     if (!mounted) return;
     final notice = widget.controller.notice;
     if (notice != null) {
+      widget.controller.clearNotice();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final isError = notice.toLowerCase().contains('fail') ||
@@ -58,7 +59,6 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
           notice,
           tone: isError ? AppToastTone.error : AppToastTone.success,
         );
-        widget.controller.clearNotice();
       });
     }
     setState(() {});

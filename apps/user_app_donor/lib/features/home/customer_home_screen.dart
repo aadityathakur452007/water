@@ -5,7 +5,7 @@
 // real catalog / address / subscription state owned by the 032 controllers.
 // Clean, decluttered mobile layout without duplicate profile or cart chrome.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
@@ -166,13 +166,8 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
       widget.onOpenAddresses();
       return;
     }
-    final sent = await showModalBottomSheet<bool>(
+    final sent = await showAppSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (_) => _ExtraJarRequestSheet(
         api: widget.api,
         addressId: addrId,

@@ -1,12 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 
 /// Button intent across Shodasha apps.
 enum AppButtonKind { money, primary, secondary, danger, ghost }
 
-/// Shared CTA: 48dp minimum, visible busy/disabled, pointer-down press physics.
+/// Shared CTA: 48dp minimum, visible busy/disabled, weighted `140ms` Dew press spring.
 class AppButton extends StatelessWidget {
   const AppButton({
     super.key,
@@ -116,7 +116,7 @@ class AppButton extends StatelessWidget {
         ),
       ),
       tapTargetSize: MaterialTapTargetSize.padded,
-      animationDuration: AppMotion.fast,
+      animationDuration: AppMotion.press,
     );
 
     final content = busy
@@ -210,8 +210,8 @@ class _PressScaleWrapState extends State<_PressScaleWrap> {
           : null,
       child: AnimatedScale(
         scale: _pressed && !reduceMotion ? 0.97 : 1.0,
-        duration: Duration(milliseconds: _pressed ? 100 : 160),
-        curve: AppMotion.easeOut,
+        duration: reduceMotion ? Duration.zero : AppMotion.press,
+        curve: AppMotion.spring,
         child: widget.child,
       ),
     );

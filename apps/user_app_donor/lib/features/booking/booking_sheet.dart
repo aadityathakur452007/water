@@ -13,7 +13,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,19 +45,12 @@ Future<void> showCheckoutSheet(
   VoidCallback? onSignIn,
 }) {
   controller.refreshIdempotencyKey();
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
     // Checkout is an explicit task; a stray swipe must never drop the
     // payment poller. Back/barrier are still guarded while paying (P2-3).
     enableDrag: false,
-    backgroundColor: ShodashaTheme.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(ShodashaTheme.radiusSheet),
-      ),
-    ),
-    clipBehavior: Clip.antiAlias,
+    initialLarge: true,
     builder: (_) => _CheckoutSheet(
       controller: controller,
       api: api,

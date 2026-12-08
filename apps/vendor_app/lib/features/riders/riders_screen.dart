@@ -1,7 +1,7 @@
 // Riders screen: emerald liquid-glass fleet management, bottom-sheet
 // registration, one-time sign-in code sheet, and explicit _RidersLoadState.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';

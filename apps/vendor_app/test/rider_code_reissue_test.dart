@@ -5,7 +5,7 @@
 
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -53,6 +53,7 @@ Future<void> _pumpRiders(WidgetTester tester, ApiClient api) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: buildShodashaTheme(),
+      builder: (_, child) => ShodashaGlassHost(child: child!),
       home: RidersScreen(api: api),
     ),
   );
@@ -123,11 +124,10 @@ void main() {
     await _pumpRiders(tester, api);
     await tester.tap(find.byIcon(Icons.key_rounded));
     await tester.pump(); // fire the request
-    await tester.pump(const Duration(milliseconds: 50)); // snackbar entrance
+    await tester.pump(const Duration(milliseconds: 220)); // toast entrance
 
     expect(posts, ['/v1/vendor/riders/r1/code']);
     expect(find.byType(AlertDialog), findsNothing);
-    expect(find.byType(SnackBar), findsOneWidget);
     expect(find.text('This rider belongs to another vendor.'), findsOneWidget);
   });
 }

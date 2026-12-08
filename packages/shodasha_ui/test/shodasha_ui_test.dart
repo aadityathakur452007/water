@@ -1,0 +1,228 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
+
+Widget _wrapHost(Widget child, {bool reduceMotion = false}) {
+  return MaterialApp(
+    theme: buildShodashaTheme(),
+    builder: (context, inner) {
+      final base = inner ?? const SizedBox.shrink();
+      final wrapped = MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+        child: ShodashaGlassHost(child: base),
+      );
+      return wrapped;
+    },
+    home: Scaffold(body: child),
+  );
+}
+
+void main() {
+  testWidgets('LiquidGlassNavBar renders tabs and scrubs/taps smoothly', (
+    tester,
+  ) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      _wrapHost(
+        StatefulBuilder(
+          builder: (context, setState) => Align(
+            alignment: Alignment.bottomCenter,
+            child: LiquidGlassNavBar(
+              selectedIndex: selected,
+              onDestinationSelected: (i) => setState(() => selected = i),
+              items: const [
+                LiquidNavItem(
+                  icon: Icons.home_outlined,
+                  selectedIcon: Icons.home_rounded,
+                  label: 'Home',
+                ),
+                LiquidNavItem(
+                  icon: Icons.receipt_long_outlined,
+                  selectedIcon: Icons.receipt_long_rounded,
+                  label: 'Orders',
+                  badgeCount: 2,
+                ),
+                LiquidNavItem(
+                  icon: Icons.person_outline_rounded,
+                  selectedIcon: Icons.person_rounded,
+                  label: 'Profile',
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Orders'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+
+    await tester.tap(find.text('Profile'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(selected, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('DewFlow animates digit changes and respects disableAnimations', (
+    tester,
+  ) async {
+    var val = 999;
+    await tester.pumpWidget(
+      _wrapHost(
+        StatefulBuilder(
+          builder: (context, setState) => Column(
+            children: [
+              DewFlow(value: val, format: (v) => '₹$v'),
+              ElevatedButton(
+                onPressed: () => setState(() => val = 1036),
+                child: const Text('Bump'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.bySemanticsLabel('₹999'), findsOneWidget);
+
+    await tester.tap(find.text('Bump'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('₹1036'), findsOneWidget);
+
+    // Reduced-motion path renders a plain Text immediately.
+    await tester.pumpWidget(
+      _wrapHost(
+        const DewFlow(value: 42, format: null),
+        reduceMotion: true,
+      ),
+    );
+    expect(find.text('42'), findsOneWidget);
+  });
+
+  testWidgets('DewPipeline shows all stage labels and completion state', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapHost(
+        const DewPipeline(
+          at: 3,
+          working: true,
+          stages: [
+            DewStage(id: '1', label: 'Confirmed', icon: Icons.check),
+            DewStage(id: '2', label: 'Packed', icon: Icons.inventory_2),
+            DewStage(id: '3', label: 'On the way', icon: Icons.local_shipping),
+            DewStage(id: '4', label: 'Delivered', icon: Icons.water_drop),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Packed'), findsOneWidget);
+    expect(find.text('On the way'), findsOneWidget);
+    expect(find.text('Delivered'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('showAppToast renders Dew pill above bottom bar and dismisses', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrapHost(
+        Builder(
+          builder: (ctx) => Center(
+            child: AppGradientButton(
+              label: 'Deliver',
+              tone: AppGlassTone.green,
+              onTap: () => showAppToast(
+                ctx,
+                'Jar delivered safely',
+                tone: AppToastTone.success,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Deliver'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Jar delivered safely'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('Jar delivered safely'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('showAppSheet and showAppDialog work cleanly under ShodashaGlassHost', (
+    tester,
+  ) async {
+    bool? confirmed;
+    await tester.pumpWidget(
+      _wrapHost(
+        Builder(
+          builder: (ctx) => Column(
+            children: [
+              BubbleIconGroup(
+                actions: [
+                  BubbleIconAction(
+                    icon: Icons.info_outline,
+                    tooltip: 'Open dialog',
+                    onPressed: () async {
+                      confirmed = await showConfirmSheet(
+                        context: ctx,
+                        title: 'Cancel order?',
+                        message: 'Your refund starts immediately.',
+                        confirmLabel: 'Yes, cancel',
+                        destructive: true,
+                      );
+                    },
+                  ),
+                  BubbleIconAction(
+                    icon: Icons.open_in_new,
+                    tooltip: 'Open sheet',
+                    onPressed: () {
+                      showAppSheet<void>(
+                        context: ctx,
+                        builder: (sCtx) => AppSheet(
+                          title: 'Pickup details',
+                          onClose: () => Navigator.of(sCtx).pop(),
+                          child: const Text('20L empty jar ready'),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              AppSwitch(value: true, onChanged: (_) {}),
+              AppStepper(value: 2, onChanged: (_) {}),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Open dialog'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Open dialog'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel order?'), findsOneWidget);
+
+    await tester.tap(find.text('Yes, cancel'));
+    await tester.pumpAndSettle();
+    expect(confirmed, isTrue);
+
+    await tester.tap(find.bySemanticsLabel('Open sheet'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pickup details'), findsOneWidget);
+    expect(find.text('20L empty jar ready'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

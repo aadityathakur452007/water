@@ -1,5 +1,5 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Unified Sky-Water Blue & Liquid-Glass design tokens across Shodasha apps.
 abstract final class ShodashaTheme {
@@ -103,13 +103,118 @@ const double kMaxContentWidth = 560.0;
 /// Motion curves and durations with reduced-motion gate.
 abstract final class AppMotion {
   static const Curve easeOut = Cubic(0.23, 1.0, 0.32, 1.0);
+  static const Curve spring = Cubic(0.32, 0.72, 0.2, 1.0);
+  static const Curve pour = Cubic(0.45, 0.0, 0.25, 1.0);
   static const Duration fast = Duration(milliseconds: 120);
+  static const Duration press = Duration(milliseconds: 140);
+  static const Duration toastIn = Duration(milliseconds: 160);
+  static const Duration toastOut = Duration(milliseconds: 90);
   static const Duration normal = Duration(milliseconds: 220);
   static const Duration slow = Duration(milliseconds: 300);
+  static const Duration flow = Duration(milliseconds: 420);
+  static const Duration pourDuration = Duration(milliseconds: 620);
 
   static Duration responsive(BuildContext ctx, Duration d) {
     return MediaQuery.disableAnimationsOf(ctx) ? Duration.zero : d;
   }
+}
+
+/// Dew semantic bead hues: colour arrives as a calibrated glass bead or pill.
+enum AppGlassTone { blue, green, red, white }
+
+/// Calibrated surface colors, gradients, and ink shadows per [AppGlassTone].
+final class AppGlassToneSpec {
+  const AppGlassToneSpec({
+    required this.top,
+    required this.mid,
+    required this.bottom,
+    required this.solid,
+    required this.disabled,
+    required this.foreground,
+    required this.edge,
+    required this.shadow,
+    required this.gloss,
+    required this.glassTint,
+    this.inkShadow,
+  });
+
+  final Color top;
+  final Color mid;
+  final Color bottom;
+  final Color solid;
+  final Color disabled;
+  final Color foreground;
+  final Color edge;
+  final Color shadow;
+  final Color gloss;
+  final Color glassTint;
+  final Shadow? inkShadow;
+
+  static AppGlassToneSpec of(AppGlassTone tone) => switch (tone) {
+        AppGlassTone.blue => const AppGlassToneSpec(
+            top: Color(0xFF38BDF8),
+            mid: ShodashaTheme.blueBright,
+            bottom: ShodashaTheme.blueDark,
+            solid: ShodashaTheme.blue,
+            disabled: Color(0xFFBAE6FD),
+            foreground: Color(0xFFFFFFFF),
+            edge: Color(0x59075985),
+            shadow: Color(0x520284C7),
+            gloss: Color(0x57FFFFFF),
+            glassTint: Color(0xD90284C7),
+            inkShadow: Shadow(
+              color: Color(0x73075985),
+              offset: Offset(0, 1),
+              blurRadius: 1.5,
+            ),
+          ),
+        AppGlassTone.green => const AppGlassToneSpec(
+            top: Color(0xFF22C55E),
+            mid: ShodashaTheme.green,
+            bottom: ShodashaTheme.greenDark,
+            solid: ShodashaTheme.greenDark,
+            disabled: Color(0xFFBBF7D0),
+            foreground: Color(0xFFFFFFFF),
+            edge: Color(0x5914532D),
+            shadow: Color(0x5215803D),
+            gloss: Color(0x57FFFFFF),
+            glassTint: Color(0xD915803D),
+            inkShadow: Shadow(
+              color: Color(0x7314532D),
+              offset: Offset(0, 1),
+              blurRadius: 1.5,
+            ),
+          ),
+        AppGlassTone.red => const AppGlassToneSpec(
+            top: Color(0xFFEF4444),
+            mid: ShodashaTheme.danger,
+            bottom: ShodashaTheme.dangerDark,
+            solid: ShodashaTheme.danger,
+            disabled: Color(0xFFFECACA),
+            foreground: Color(0xFFFFFFFF),
+            edge: Color(0x597F1D1D),
+            shadow: Color(0x52B91C1C),
+            gloss: Color(0x57FFFFFF),
+            glassTint: Color(0xD9DC2626),
+            inkShadow: Shadow(
+              color: Color(0x737F1D1D),
+              offset: Offset(0, 1),
+              blurRadius: 1.5,
+            ),
+          ),
+        AppGlassTone.white => const AppGlassToneSpec(
+            top: Color(0xFFFDFDFD),
+            mid: Color(0xFFF4F4F6),
+            bottom: Color(0xFFE9E9ED),
+            solid: Color(0xFFF4F4F6),
+            disabled: Color(0xFFE2E8F0),
+            foreground: Color(0xFF0F172A),
+            edge: Color(0x1A000000),
+            shadow: Color(0x33000000),
+            gloss: Color(0xE6FFFFFF),
+            glassTint: Color(0xF5FFFFFF),
+          ),
+      };
 }
 
 /// Global bouncing scroll physics matching iOS/Apple feel across Android & iOS.

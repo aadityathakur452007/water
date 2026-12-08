@@ -9,7 +9,7 @@
 // States.md covered: idle, star picked, submitting (spinner), success,
 // failure (rate-once copy), already rated.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -22,14 +22,9 @@ Future<void> showRatingSheet(
   Order order, {
   VoidCallback? onSupport,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    backgroundColor: ShodashaTheme.surface,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(
-        top: Radius.circular(ShodashaTheme.radiusSheet),
-      ),
-    ),
+    expandable: false,
     builder: (_) =>
         RatingSheet(controller: controller, order: order, onSupport: onSupport),
   );

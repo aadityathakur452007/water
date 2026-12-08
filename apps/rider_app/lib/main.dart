@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import 'core/api_client.dart';
@@ -47,6 +47,7 @@ void main() async {
   };
   final api = ApiClient();
   await api.init();
+  await precacheShodashaGlass();
   runApp(RiderApp(api: api));
 }
 
@@ -100,7 +101,9 @@ class _RiderAppState extends State<RiderApp> {
         );
         return MediaQuery(
           data: mq.copyWith(textScaler: clamped),
-          child: child ?? const SizedBox.shrink(),
+          child: ShodashaGlassHost(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: _isAuthenticated

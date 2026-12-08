@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/features/addresses/address_screen.dart';
@@ -162,6 +162,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: AddressScreen(controller: controller),
       ),
     );
@@ -175,50 +176,19 @@ void main() {
     await tester.tap(stickyButton);
     await tester.pumpAndSettle();
 
-    // Verify modal bottom sheet is open
-    expect(find.byType(BottomSheet), findsOneWidget);
-
-    // Verify sheet title within BottomSheet
-    expect(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.text(addressStrings['addTitle']!),
-      ),
-      findsOneWidget,
-    );
-
-    // Verify tag chips within BottomSheet
-    expect(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.text('Home'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.text('Work'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(BottomSheet),
-        matching: find.text('Other'),
-      ),
-      findsOneWidget,
-    );
-
-    // Verify manual Indian address fields
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(addressStrings['house']!)), findsOneWidget);
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(addressStrings['addressLine']!)), findsOneWidget);
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(addressStrings['pincode']!)), findsOneWidget);
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(addressStrings['landmark']!)), findsOneWidget);
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(addressStrings['lift']!)), findsOneWidget);
+    // Verify modal sheet title, tag chips, and manual Indian address fields
+    expect(find.text(addressStrings['addTitle']!), findsWidgets);
+    expect(find.text('Home'), findsWidgets);
+    expect(find.text('Work'), findsWidgets);
+    expect(find.text('Other'), findsOneWidget);
+    expect(find.text(addressStrings['house']!), findsOneWidget);
+    expect(find.text(addressStrings['addressLine']!), findsOneWidget);
+    expect(find.text(addressStrings['pincode']!), findsOneWidget);
+    expect(find.text(addressStrings['landmark']!), findsOneWidget);
+    expect(find.text(addressStrings['lift']!), findsWidgets);
 
     // Verify lift water logistics helper copy is present
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(addressStrings['liftHelper']!)), findsOneWidget);
+    expect(find.text(addressStrings['liftHelper']!), findsOneWidget);
   });
 
   testWidgets('reaches 3-address limit: locks add button and informs user', (tester) async {

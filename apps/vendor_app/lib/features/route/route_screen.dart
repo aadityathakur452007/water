@@ -1,7 +1,7 @@
 // Today route sheet: emerald liquid-glass summary + compact extra-request
 // trigger + sequenced stop cards + SKIP list.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -142,24 +142,26 @@ class _RouteScreenState extends State<RouteScreen> {
               children: [
                 VendorPageHeader(
                   title: vtr('आज का रूट', "Today's route"),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.customers != null) ...[
-                        EmeraldBubbleIconButton(
-                          icon: Icons.person_add_alt_1_outlined,
-                          tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
-                          onPressed: _openAddCustomer,
+                  trailing: widget.customers != null
+                      ? BubbleIconGroup(
+                          actions: [
+                            BubbleIconAction(
+                              icon: Icons.person_add_alt_1_outlined,
+                              tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
+                              onPressed: _openAddCustomer,
+                            ),
+                            BubbleIconAction(
+                              icon: Icons.refresh_rounded,
+                              tooltip: vtr('रिफ्रेश करें', 'Refresh'),
+                              onPressed: () => c.load(),
+                            ),
+                          ],
+                        )
+                      : EmeraldBubbleIconButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: vtr('रिफ्रेश करें', 'Refresh'),
+                          onPressed: () => c.load(),
                         ),
-                        const SizedBox(width: 4),
-                      ],
-                      EmeraldBubbleIconButton(
-                        icon: Icons.refresh_rounded,
-                        tooltip: vtr('रिफ्रेश करें', 'Refresh'),
-                        onPressed: () => c.load(),
-                      ),
-                    ],
-                  ),
                 ),
                 Expanded(child: _body(c)),
               ],

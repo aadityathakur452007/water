@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Thin labelled field wrapper: helper/error/counter and 48dp minimum.
 class AppTextField extends StatelessWidget {

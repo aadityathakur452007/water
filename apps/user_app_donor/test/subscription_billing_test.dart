@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/features/subscriptions/plan_builder_sheet.dart';
 import 'package:shodasha_donor/features/subscriptions/subscription_controller.dart';
 import 'package:shodasha_donor/features/subscriptions/subscription_screen.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
 
 /// Regression coverage for the monthly-money contract in the donor UI:
 /// billing/payment are explicit, monthly forces UPI, prepaid stays pending
@@ -43,6 +44,7 @@ void main() {
       final api = _BuilderApi();
       await tester.pumpWidget(
         MaterialApp(
+          builder: (_, child) => ShodashaGlassHost(child: child!),
           home: Scaffold(
             body: Builder(
               builder: (ctx) => TextButton(
@@ -57,6 +59,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+      await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 

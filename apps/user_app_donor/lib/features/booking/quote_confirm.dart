@@ -5,7 +5,7 @@
 // rendered only as a quiet 8-char reference at the bottom.
 // Primary action uses canonical AppButton.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -25,16 +25,9 @@ void showOrderConfirm(
   VoidCallback? onTrackOrder,
   VoidCallback? onOpenSubscriptions,
 }) {
-  showModalBottomSheet<void>(
+  showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.44),
-    sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 280),
-      reverseDuration: Duration(milliseconds: 200),
-      curve: Cubic(0.23, 1.0, 0.32, 1.0),
-    ),
+    expandable: false,
     builder: (_) => _ConfirmSheet(
       result: result,
       onTrackOrder: onTrackOrder,

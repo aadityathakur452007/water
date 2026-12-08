@@ -3,7 +3,7 @@
 // tabular-nums pricing, bottom-aligned CTAs, staggered scale-in entrance, and
 // asymmetric Apple press physics (100ms down / 220ms ease-out release).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';

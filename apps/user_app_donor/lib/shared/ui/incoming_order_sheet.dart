@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -14,17 +14,9 @@ Future<void> showIncomingOrderSheet({
   String? orderSummary,
   required VoidCallback onTrackOrder,
 }) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.44),
-    sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 280),
-      reverseDuration: Duration(milliseconds: 200),
-      curve: Cubic(0.23, 1.0, 0.32, 1.0),
-    ),
+    expandable: false,
     builder: (ctx) => _IncomingOrderSheet(
       statusLine: statusLine,
       orderSummary: orderSummary,

@@ -9,7 +9,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -162,44 +162,25 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     final digits = kSupportPhone.replaceAll(RegExp(r'\D'), '');
     final call = Uri(scheme: 'tel', path: digits);
     final whatsapp = Uri.parse('https://wa.me/$digits');
-    await showDialog<void>(
+    await showAppDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          'Forgot password?',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-        content: const Text(
+      title: 'Forgot password?',
+      message:
           'For your safety, password resets are handled by Shodasha support. '
           'Call or WhatsApp us and we will verify your account and set a new '
           'password.',
-          style: TextStyle(fontSize: 14, height: 1.4),
+      actions: [
+        const AppDialogAction<void>(label: 'Close'),
+        AppDialogAction<void>(
+          label: 'WhatsApp',
+          onPressed: () => unawaited(_launch(whatsapp)),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await _launch(whatsapp);
-            },
-            child: const Text('WhatsApp'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: ShodashaTheme.blue,
-            ),
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              await _launch(call);
-            },
-            child: const Text('Call support'),
-          ),
-        ],
-      ),
+        AppDialogAction<void>(
+          label: 'Call support',
+          isDefault: true,
+          onPressed: () => unawaited(_launch(call)),
+        ),
+      ],
     );
   }
 

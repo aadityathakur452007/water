@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
@@ -18,6 +18,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: TrackingScreen(controller: controller, orderId: 'ord-next'),
       ),
     );
@@ -46,6 +47,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: TrackingScreen(controller: controller, orderId: 'ord-2stops'),
       ),
     );
@@ -73,6 +75,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: TrackingScreen(controller: controller, orderId: 'ord-used'),
       ),
     );
@@ -97,6 +100,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: TrackingScreen(controller: controller, orderId: 'ord-locked'),
       ),
     );
@@ -124,6 +128,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: TrackingScreen(controller: controller, orderId: 'ord-failed'),
       ),
     );

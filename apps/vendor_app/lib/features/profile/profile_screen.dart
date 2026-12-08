@@ -1,7 +1,7 @@
 // Profile: vendor card from /auth/me + server profile + language switch +
 // planned leaves (AppSheet) + WhatsApp support + logout confirmation sheet.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 

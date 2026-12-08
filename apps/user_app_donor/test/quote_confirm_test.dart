@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_donor/features/booking/checkout_service.dart';
@@ -20,6 +20,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: Scaffold(
           body: Builder(
             builder: (ctx) => TextButton(
@@ -54,6 +55,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildShodashaTheme(),
+          builder: (_, child) => ShodashaGlassHost(child: child!),
           home: Scaffold(
             body: Builder(
               builder: (ctx) => TextButton(
@@ -98,13 +100,13 @@ void main() {
 
     // Increase
     await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(current, 3);
     expect(find.text('3'), findsOneWidget);
 
     // Decrease
     await tester.tap(find.byIcon(Icons.remove));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(current, 2);
     expect(find.text('2'), findsOneWidget);
   });

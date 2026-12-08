@@ -3,7 +3,7 @@
 // notifications. This screen never invents events; it reads the same server
 // state the Orders and Subscriptions tabs show.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';

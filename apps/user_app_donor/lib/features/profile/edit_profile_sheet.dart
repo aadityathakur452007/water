@@ -9,7 +9,7 @@
 // (034: any valid email is accepted); the server remains the final gate and
 // its message is shown verbatim.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';

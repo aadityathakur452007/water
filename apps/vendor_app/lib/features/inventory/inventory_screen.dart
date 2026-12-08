@@ -2,7 +2,7 @@
 // No new endpoint — reads the RouteController the shell already owns
 // (server owns sequencing; the app only displays).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';

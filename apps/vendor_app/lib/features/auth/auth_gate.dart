@@ -1,6 +1,6 @@
 // AuthGate: splash → restoreSession → vendor shell / access-code login.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'auth_controller.dart';

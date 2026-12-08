@@ -465,17 +465,13 @@ class _StaleDeliveryReconciliationCardState
     bool cashPaid = true;
 
     if (isCod && widget.order.totalPaise > 0) {
-      final picked = await showModalBottomSheet<bool>(
+      final picked = await showAppSheet<bool>(
         context: context,
-        backgroundColor: Colors.transparent,
+        expandable: false,
         builder: (ctx) {
           bool paid = true;
           return StatefulBuilder(
-            builder: (ctx, setS) => Container(
-              decoration: const BoxDecoration(
-                color: ShodashaTheme.surface,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
+            builder: (ctx, setS) => Padding(
               padding: const EdgeInsets.all(AppSpacing.xl),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -554,14 +550,10 @@ class _StaleDeliveryReconciliationCardState
   }
 
   Future<void> _handleNotReceived() async {
-    final action = await showModalBottomSheet<String>(
+    final action = await showAppSheet<String>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: ShodashaTheme.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
+      expandable: false,
+      builder: (ctx) => Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

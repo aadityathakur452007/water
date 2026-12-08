@@ -7,7 +7,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'core/api_client.dart';
 import 'features/auth/auth_api_impl.dart';
@@ -23,8 +23,9 @@ import 'features/orders/orders_controller.dart';
 import 'features/profile/profile_controller.dart';
 import 'features/shell/donor_shell.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await precacheShodashaGlass();
   ErrorWidget.builder = (FlutterErrorDetails details) {
     return Material(
       color: ShodashaTheme.bg,
@@ -187,7 +188,9 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(clamped),
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: ShodashaGlassHost(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: AuthGate(

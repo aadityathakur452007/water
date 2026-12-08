@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -71,6 +71,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
         home: DutyScreen(controller: controller),
       ),
     );
@@ -81,7 +82,7 @@ void main() {
     expect(controller.onDuty, isTrue);
 
     // Tap switch to turn off duty
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(AppSwitch));
     await tester.pumpAndSettle();
 
     expect(find.text('Turn off duty?'), findsOneWidget);

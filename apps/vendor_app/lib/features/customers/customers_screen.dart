@@ -1,7 +1,7 @@
 // Customers screen: search + full partner directory + add old customer +
 // per-customer custom rate management (₹20–₹100).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';

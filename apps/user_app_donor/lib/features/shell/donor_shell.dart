@@ -7,7 +7,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
@@ -260,13 +260,11 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
   void _openCart() {
     if (widget.booking.totalJars == 0) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Your cart is empty. Pick a can to start an order.'),
-          ),
-        );
+      showAppToast(
+        context,
+        'Your cart is empty. Pick a can to start an order.',
+        tone: AppToastTone.info,
+      );
       return;
     }
     _openCheckout();
@@ -291,14 +289,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       });
       if (!hasActiveSub || !mounted) return true;
 
-      final proceed = await showModalBottomSheet<bool>(
+      final proceed = await showAppSheet<bool>(
         context: context,
-        backgroundColor: ShodashaTheme.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(ShodashaTheme.radiusSheet),
-          ),
-        ),
+        expandable: false,
         builder: (ctx) => Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
@@ -410,10 +403,11 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       );
       if (!sheetContext.mounted || widget.addresses.items.isEmpty) return null;
     }
-    final chosen = await showModalBottomSheet<AddressEntry>(
+    final chosen = await showAppSheet<AddressEntry>(
       context: sheetContext,
-      showDragHandle: true,
+      expandable: false,
       builder: (ctx) => SafeArea(
+        top: false,
         child: ListView(
           shrinkWrap: true,
           children: [
@@ -464,14 +458,12 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
         if (_lastBackPressTime == null ||
             now.difference(_lastBackPressTime!) > const Duration(seconds: 2)) {
           _lastBackPressTime = now;
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              const SnackBar(
-                content: Text('Press back again to exit'),
-                duration: Duration(seconds: 2),
-              ),
-            );
+          showAppToast(
+            context,
+            'Press back again to exit',
+            tone: AppToastTone.info,
+            duration: const Duration(seconds: 2),
+          );
           return;
         }
         if (Navigator.of(context).canPop()) {
@@ -506,42 +498,46 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
             ),
           ),
         ),
-        bottomNavigationBar: SafeArea(
-          top: false,
-          child: Align(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _maxWidth),
-              child: LiquidGlassNavBar(
-                selectedIndex: _tab.index,
-                onDestinationSelected: (i) => _selectTab(DonorTab.values[i]),
-                items: const [
-                  LiquidNavItem(
-                    icon: Icons.home_outlined,
-                    selectedIcon: Icons.home_rounded,
-                    label: 'Home',
-                  ),
-                  LiquidNavItem(
-                    icon: Icons.receipt_long_outlined,
-                    selectedIcon: Icons.receipt_long_rounded,
-                    label: 'Orders',
-                  ),
-                  LiquidNavItem(
-                    icon: Icons.calendar_month_outlined,
-                    selectedIcon: Icons.calendar_month_rounded,
-                    label: 'Plans',
-                  ),
-                  LiquidNavItem(
-                    icon: Icons.account_balance_wallet_outlined,
-                    selectedIcon: Icons.account_balance_wallet_rounded,
-                    label: 'Wallet',
-                  ),
-                  LiquidNavItem(
-                    icon: Icons.person_outline_rounded,
-                    selectedIcon: Icons.person_rounded,
-                    label: 'Profile',
-                  ),
-                ],
+        bottomNavigationBar: DewScrollEdge(
+          side: DewEdgeSide.bottom,
+          extent: MediaQuery.viewPaddingOf(context).bottom + 94,
+          child: SafeArea(
+            top: false,
+            child: Align(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _maxWidth),
+                child: LiquidGlassNavBar(
+                  selectedIndex: _tab.index,
+                  onDestinationSelected: (i) => _selectTab(DonorTab.values[i]),
+                  items: const [
+                    LiquidNavItem(
+                      icon: Icons.home_outlined,
+                      selectedIcon: Icons.home_rounded,
+                      label: 'Home',
+                    ),
+                    LiquidNavItem(
+                      icon: Icons.receipt_long_outlined,
+                      selectedIcon: Icons.receipt_long_rounded,
+                      label: 'Orders',
+                    ),
+                    LiquidNavItem(
+                      icon: Icons.calendar_month_outlined,
+                      selectedIcon: Icons.calendar_month_rounded,
+                      label: 'Plans',
+                    ),
+                    LiquidNavItem(
+                      icon: Icons.account_balance_wallet_outlined,
+                      selectedIcon: Icons.account_balance_wallet_rounded,
+                      label: 'Wallet',
+                    ),
+                    LiquidNavItem(
+                      icon: Icons.person_outline_rounded,
+                      selectedIcon: Icons.person_rounded,
+                      label: 'Profile',
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -555,14 +551,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     children: [
       for (final tab in DonorTab.values)
         _mounted.contains(tab)
-            ? AnimatedOpacity(
-                opacity: _tab == tab ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 180),
-                curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                child: PrimaryScrollController(
-                  controller: _tabScrolls[tab]!,
-                  child: _bodyFor(tab),
-                ),
+            ? PrimaryScrollController(
+                controller: _tabScrolls[tab]!,
+                child: _bodyFor(tab),
               )
             : const SizedBox.shrink(),
     ],
@@ -579,8 +570,10 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       ),
     );
     if (cancelled == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ordersStrings['cancelledBanner']!)),
+      showAppToast(
+        context,
+        ordersStrings['cancelledBanner']!,
+        tone: AppToastTone.info,
       );
       unawaited(widget.orders.load());
     }

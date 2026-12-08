@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_donor/features/legal/privacy_policy_screen.dart';
@@ -7,6 +7,7 @@ void main() {
   Widget buildTestWidget() {
     return MaterialApp(
       theme: buildShodashaTheme(),
+      builder: (_, child) => ShodashaGlassHost(child: child!),
       home: const PrivacyPolicyScreen(),
     );
   }

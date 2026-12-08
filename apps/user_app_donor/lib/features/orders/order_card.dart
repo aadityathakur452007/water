@@ -4,7 +4,7 @@
 // Past orders stay compact at rest and expand inline on tap with a smooth
 // color shift + reveal of #OrderRef, payment state, and View bill / Get help.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';

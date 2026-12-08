@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
@@ -201,15 +201,13 @@ class ShiftScreen extends StatelessWidget {
                                           color: ShodashaTheme.muted,
                                         ),
                                       ),
-                                      Text(
-                                        '₹${(cashCollectedPaise / 100).toStringAsFixed(0)}',
+                                      DewFlow(
+                                        value: (cashCollectedPaise / 100).round(),
+                                        format: (v) => '₹$v',
                                         style: const TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.w700,
                                           color: ShodashaTheme.ink,
-                                          fontFeatures: [
-                                            FontFeature.tabularFigures(),
-                                          ],
                                         ),
                                       ),
                                     ],

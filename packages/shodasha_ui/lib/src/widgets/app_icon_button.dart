@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 
@@ -65,9 +65,7 @@ class AppIconButton extends StatelessWidget {
                       ShodashaTheme.minTarget,
                     ),
                     padding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                    ),
+                    shape: const CircleBorder(),
                   ),
                 ),
                 if (showBadge)

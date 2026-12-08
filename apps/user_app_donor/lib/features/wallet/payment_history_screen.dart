@@ -5,7 +5,7 @@
 // error (message + retry), unauthorised (login prompt, zero network),
 // session-expired (401/403 copy), refreshing (pull-to-refresh keeps cards).
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
 import 'package:shodasha_core/shodasha_core.dart';

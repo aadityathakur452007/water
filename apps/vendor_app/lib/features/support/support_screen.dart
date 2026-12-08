@@ -1,7 +1,7 @@
 // Support screen: verify a dispute/quality task by id (from push/admin).
 // Explicit _SupportMode enum, emerald glass header, shimmer skeleton, and AppToast.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/cascade.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';

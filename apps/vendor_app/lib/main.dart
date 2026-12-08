@@ -3,7 +3,7 @@
 // guest browse). Base URL via --dart-define=SHODASHA_API_BASE.
 // Login is access-code-only (028): phone + admin-issued code, no OTP SDK.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'core/api_client.dart';
 import 'features/auth/auth_api_impl.dart';
@@ -21,8 +21,9 @@ import 'features/stops/stops_controller.dart';
 import 'features/support/support_controller.dart';
 import 'features/sync/sync_controller.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await precacheShodashaGlass();
   ErrorWidget.builder = (FlutterErrorDetails details) => const Material(
         color: ShodashaTheme.bg,
         child: Center(
@@ -144,7 +145,9 @@ class _VendorAppState extends State<VendorApp> {
         );
         return MediaQuery(
           data: mq.copyWith(textScaler: clampedScaler),
-          child: child ?? const SizedBox.shrink(),
+          child: ShodashaGlassHost(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: !_ready
