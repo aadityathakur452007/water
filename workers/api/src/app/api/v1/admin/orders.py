@@ -48,9 +48,9 @@ async def orders_queue(state: str | None = Query(default=None),
         except ValueError:
             pass
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-    from app.core.db_utils import table_cols  # noqa: PLC0415
+    from app.db_schema import stop_columns  # noqa: PLC0415
 
-    stop_cols = await table_cols(conn, "stops")
+    stop_cols = await stop_columns(conn)
     has_rider_id = "rider_id" in stop_cols
     has_triple = "triple" in stop_cols
     rider_select = ", ru.name AS rider_name" if has_rider_id else ", NULL AS rider_name"

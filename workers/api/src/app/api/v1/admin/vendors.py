@@ -141,10 +141,10 @@ async def vendor_capabilities(
     conn=Depends(get_db_conn),
     user=Admin,
 ):
-    from app.db_schema import _table_cols  # noqa: PLC0415
+    from app.db_schema import vendor_profile_columns  # noqa: PLC0415
 
-    vp_cols = await _table_cols(conn, "vendor_profile")
-    if vp_cols is None or "supports_refill" not in vp_cols:
+    vp_cols = await vendor_profile_columns(conn)
+    if "supports_refill" not in vp_cols:
         raise ValidationError(message="supports_refill column not migrated yet.", details={})
     with WRITE_LOCK:
         before = await ensure_profile(conn, vendor_id)
@@ -168,9 +168,9 @@ async def vendor_capabilities(
 
 @router.get("/admin/vendors")
 async def vendor_list(conn=Depends(get_db_conn), user=Admin):
-    from app.db_schema import _table_cols  # noqa: PLC0415
+    from app.db_schema import vendor_profile_columns  # noqa: PLC0415
 
-    vp_cols = (await _table_cols(conn, "vendor_profile")) or frozenset()
+    vp_cols = await vendor_profile_columns(conn)
     sr_col = ", COALESCE(p.supports_refill, 1) AS supports_refill" if "supports_refill" in vp_cols else ", 1 AS supports_refill"
     rows = (await conn.execute(
         "SELECT u.id, u.phone, u.name, u.role, u.kyc_status,"

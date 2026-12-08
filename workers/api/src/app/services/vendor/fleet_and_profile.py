@@ -19,19 +19,26 @@ from app.services.vendor._common import (
 
 class VendorFleetMixin:
     async def earnings(self, vendor_id: str, shift: str | None = None) -> dict:
-        from app.core.db_utils import table_cols  # noqa: PLC0415
+        from app.db_schema import stop_columns  # noqa: PLC0415
 
         day = shift or _today()
-        stop_cols = await table_cols(self._conn, "stops")
+        stop_cols = await stop_columns(self._conn)
         rid_sel = ", s.rider_id" if "rider_id" in stop_cols else ", NULL AS rider_id"
-        rows = (await self._conn.execute(
-            f"SELECT s.triple{rid_sel} FROM stops s"
-            " JOIN routes r ON r.id = s.route_id"
-            " LEFT JOIN orders o ON o.id = s.order_id"
-            " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
-            " AND s.status = 'done'",
-            (vendor_id, day, day),
-        )).fetchall()
+        res_stops, res_prof = await self._conn.batch([
+            (
+                f"SELECT s.triple{rid_sel} FROM stops s"
+                " JOIN routes r ON r.id = s.route_id"
+                " LEFT JOIN orders o ON o.id = s.order_id"
+                " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+                " AND s.status = 'done'",
+                (vendor_id, day, day),
+            ),
+            (
+                "SELECT in_hand, per_stop_fee FROM vendor_profile WHERE user_id = ?",
+                (vendor_id,),
+            ),
+        ])
+        rows = res_stops.fetchall()
         cash = upi = rider_cash = vendor_cash = held_cash = held_upi = flagged = done = 0
         for r in rows:
             try:
@@ -52,10 +59,7 @@ class VendorFleetMixin:
                 flagged += 1
                 held_cash += c
                 held_upi += u
-        prof_row = (await self._conn.execute(
-            "SELECT in_hand, per_stop_fee FROM vendor_profile WHERE user_id = ?",
-            (vendor_id,),
-        )).fetchone()
+        prof_row = res_prof.fetchone()
         in_hand = int(prof_row["in_hand"]) if prof_row and prof_row["in_hand"] is not None else 0
         per_stop_fee = int(prof_row["per_stop_fee"]) if prof_row and prof_row["per_stop_fee"] is not None else 0
         earned_payout = done * per_stop_fee
@@ -190,20 +194,47 @@ class VendorFleetMixin:
     # -- customers (011_port: derived from today_route stops — Water-native) -----
 
     async def today_customers(self, vendor_id: str, date: str | None = None) -> dict:
-        from app.core.db_utils import table_cols  # noqa: PLC0415
-        from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
+        from app.db_schema import subscription_columns, user_columns  # noqa: PLC0415
         from app.services import pricing  # noqa: PLC0415
 
         day = date or _today()
-        await ensure_rates_table(self._conn)
-        rows = (await self._conn.execute(
-            "SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
-            " s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone"
-            " FROM stops s JOIN routes r ON r.id = s.route_id"
-            " LEFT JOIN users u ON u.id = s.customer_id"
-            " WHERE r.vendor_id = ? AND r.date = ? ORDER BY s.seq",
-            (vendor_id, day),
-        )).fetchall()
+        user_cols = await user_columns(self._conn)
+        has_assigned = "assigned_vendor_id" in user_cols
+
+        batch1: list[tuple[str, tuple]] = [
+            (
+                "SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
+                " s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone"
+                " FROM stops s JOIN routes r ON r.id = s.route_id"
+                " LEFT JOIN users u ON u.id = s.customer_id"
+                " WHERE r.vendor_id = ? AND r.date = ? ORDER BY s.seq",
+                (vendor_id, day),
+            ),
+            (
+                "SELECT customer_id, refill_paise, container_paise"
+                " FROM vendor_customer_rates WHERE vendor_id = ?",
+                (vendor_id,),
+            ),
+        ]
+        if has_assigned:
+            arch_filter = " AND COALESCE(is_archived, 0) = 0" if "is_archived" in user_cols else ""
+            pw_sel = ", password_hash" if "password_hash" in user_cols else ""
+            off_sel = ", is_offline_customer" if "is_offline_customer" in user_cols else ""
+            batch1.append((
+                f"SELECT id, name, phone{pw_sel}{off_sel} FROM users"
+                f" WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0{arch_filter}"
+                " ORDER BY created_at DESC",
+                (vendor_id,),
+            ))
+
+        try:
+            res1 = await self._conn.batch(batch1)
+        except Exception:
+            # Fallback if vendor_customer_rates doesn't exist yet on minimal pre-035 test DB
+            res1 = await self._conn.batch([batch1[0], *batch1[2:]])
+            res1.insert(1, None)  # type: ignore[arg-type]
+
+        rows = res1[0].fetchall()
         grouped: dict[str, dict] = {}
         for r in rows:
             cid = r["customer_id"] or ""
@@ -219,20 +250,15 @@ class VendorFleetMixin:
             g["empties_exp"] += int(r["empties_exp"] or 0)
             g["done"] += 1 if r["status"] == "done" else 0
 
-        # Also include all customers permanently assigned to this vendor
-        # (including migrated paper-register customers with no stop today).
-        user_cols = await table_cols(self._conn, "users")
-        if "assigned_vendor_id" in user_cols:
-            arch_filter = " AND COALESCE(is_archived, 0) = 0" if "is_archived" in user_cols else ""
-            pw_sel = ", password_hash" if "password_hash" in user_cols else ""
-            off_sel = ", is_offline_customer" if "is_offline_customer" in user_cols else ""
-            bound_rows = (await self._conn.execute(
-                f"SELECT id, name, phone{pw_sel}{off_sel} FROM users"
-                f" WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0{arch_filter}"
-                " ORDER BY created_at DESC",
-                (vendor_id,),
-            )).fetchall()
-            for br in bound_rows:
+        rates_by_cid: dict[str, tuple[int, int]] = {}
+        if res1[1] is not None:
+            for rr in res1[1].fetchall():
+                rates_by_cid[str(rr["customer_id"])] = (
+                    int(rr["refill_paise"]), int(rr["container_paise"]),
+                )
+
+        if has_assigned and len(res1) > 2:
+            for br in res1[2].fetchall():
                 cid = str(br["id"])
                 if "is_offline_customer" in user_cols:
                     is_offline = bool(int(br["is_offline_customer"] or 0))
@@ -248,48 +274,43 @@ class VendorFleetMixin:
                 })
                 entry["is_offline_customer"] = is_offline
 
-        rates_by_cid: dict[str, tuple[int, int]] = {}
-        try:
-            rate_rows = (await self._conn.execute(
-                "SELECT customer_id, refill_paise, container_paise"
-                " FROM vendor_customer_rates WHERE vendor_id = ?",
-                (vendor_id,),
-            )).fetchall()
-            for rr in rate_rows:
-                rates_by_cid[str(rr["customer_id"])] = (
-                    int(rr["refill_paise"]), int(rr["container_paise"]),
-                )
-        except Exception:
-            pass
-
+        cids = [cid for cid in grouped if cid]
+        held_by_cid: dict[str, int] = {}
+        dues_by_cid: dict[str, int] = {}
         sub_by_cid: dict[str, dict] = {}
-        try:
-            sub_cols = await table_cols(self._conn, "subscriptions")
+        if cids:
+            ph = ",".join("?" for _ in cids)
+            sub_cols = await subscription_columns(self._conn)
             bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
             pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
             pd_sel = "paid_days_count" if "paid_days_count" in sub_cols else "0 AS paid_days_count"
-            srows = (await self._conn.execute(
-                f"SELECT user_id, status, qty, sku_mix, {bc_sel}, {pt_sel}, {pd_sel} FROM subscriptions",  # noqa: S608
-            )).fetchall()
-            for sr in srows:
+            res2 = await self._conn.batch([
+                (
+                    f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
+                    tuple(cids),
+                ),
+                (
+                    f"SELECT user_id, status, qty, sku_mix, {bc_sel}, {pt_sel}, {pd_sel}"  # noqa: S608
+                    f" FROM subscriptions WHERE user_id IN ({ph})",
+                    tuple(cids),
+                ),
+            ])
+            for lr in res2[0].fetchall():
+                lcid = str(lr["customer_id"])
+                held_by_cid[lcid] = max(0, int(lr["held"] or 0))
+                dues_by_cid[lcid] = max(0, int(lr["dues"] or 0))
+            for sr in res2[1].fetchall():
                 uid = str(sr["user_id"])
                 if uid not in sub_by_cid or sr["status"] == "active":
                     sub_by_cid[uid] = dict(sr)
-        except Exception:
-            pass
 
         customers = list(grouped.values())
         import datetime as _dt
         today_d = _dt.date.fromisoformat(day)
         for g in customers:
             cid = g["customer_id"]
-            if cid:
-                led = await self.ledger.get(cid)
-                g["held"] = int(led.get("held", 0))
-                g["dues"] = int(led.get("dues", 0))
-            else:
-                g["held"] = 0
-                g["dues"] = 0
+            g["held"] = held_by_cid.get(cid, 0)
+            g["dues"] = dues_by_cid.get(cid, 0)
             custom = rates_by_cid.get(cid)
             g["refill_paise"] = custom[0] if custom else pricing.REFILL_PAISE
             g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE

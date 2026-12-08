@@ -38,22 +38,56 @@ async def ensure_rates_table(conn: Any) -> None:
         pass
 
 
+async def get_catalog_context(
+    conn: Any, user_id: str, base_rates: dict[str, int]
+) -> tuple[dict[str, int], bool]:
+    """Resolve effective rates + vendor supports_refill in 1 single SQL roundtrip."""
+    out = dict(base_rates)
+    supports_refill = True
+    if not user_id:
+        return out, supports_refill
+    try:
+        from app.db_schema import user_columns, vendor_profile_columns  # noqa: PLC0415
+
+        u_cols = await user_columns(conn)
+        if "assigned_vendor_id" not in u_cols:
+            return out, supports_refill
+        vp_cols = await vendor_profile_columns(conn)
+        sr_sel = ", vp.supports_refill" if "supports_refill" in vp_cols else ", 1 AS supports_refill"
+        row = (await conn.execute(
+            f"SELECT r.refill_paise, r.container_paise{sr_sel}"
+            " FROM users u"
+            " LEFT JOIN vendor_customer_rates r"
+            "   ON r.vendor_id = u.assigned_vendor_id AND r.customer_id = u.id"
+            " LEFT JOIN vendor_profile vp ON vp.user_id = u.assigned_vendor_id"
+            " WHERE u.id = ?",
+            (user_id,),
+        )).fetchone()
+        if row is not None:
+            if row["refill_paise"] is not None:
+                out["refill"] = int(row["refill_paise"])
+            if row["container_paise"] is not None:
+                out["container"] = int(row["container_paise"])
+            if row["supports_refill"] is not None:
+                supports_refill = bool(int(row["supports_refill"]))
+    except Exception:
+        pass
+    return out, supports_refill
+
+
 async def get_effective_rates(conn: Any, customer_id: str, base_rates: dict[str, int]) -> dict[str, int]:
     """Resolve custom rate for customer if bound to a vendor with an override, else base_rates."""
     out = dict(base_rates)
     if not customer_id:
         return out
     try:
-        urow = (await conn.execute(
-            "SELECT assigned_vendor_id FROM users WHERE id = ?", (customer_id,)
-        )).fetchone()
-        vid = str(urow["assigned_vendor_id"]) if urow and urow["assigned_vendor_id"] else ""
-        if not vid:
-            return out
         rrow = (await conn.execute(
-            "SELECT refill_paise, container_paise FROM vendor_customer_rates"
-            " WHERE vendor_id = ? AND customer_id = ?",
-            (vid, customer_id),
+            "SELECT r.refill_paise, r.container_paise"
+            " FROM users u"
+            " JOIN vendor_customer_rates r"
+            "   ON r.vendor_id = u.assigned_vendor_id AND r.customer_id = u.id"
+            " WHERE u.id = ?",
+            (customer_id,),
         )).fetchone()
         if rrow is not None:
             out["refill"] = int(rrow["refill_paise"])
@@ -120,10 +154,10 @@ async def vendor_supports_refill(conn: Any, user_id: str) -> bool:
     if not user_id:
         return True
     try:
-        from app.core.db_utils import table_cols  # noqa: PLC0415
+        from app.db_schema import user_columns, vendor_profile_columns  # noqa: PLC0415
 
-        u_cols = await table_cols(conn, "users")
-        vp_cols = await table_cols(conn, "vendor_profile")
+        u_cols = await user_columns(conn)
+        vp_cols = await vendor_profile_columns(conn)
         if "assigned_vendor_id" not in u_cols or "supports_refill" not in vp_cols:
             return True
         row = (await conn.execute(

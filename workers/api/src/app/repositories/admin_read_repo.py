@@ -42,6 +42,9 @@ class AdminReadRepo:
     # -- overview metrics (GET /admin/metrics/overview) -----------------------
 
     async def daily_series(self, since_day: str) -> list[dict]:
+        import datetime as _dt
+
+        utc_floor = (_dt.date.fromisoformat(since_day) - _dt.timedelta(days=1)).isoformat()
         rows = (
             await self._conn.execute(
                 "SELECT date(created_at, '+330 minutes') AS day,"
@@ -52,15 +55,18 @@ class AdminReadRepo:
                 " SUM(CASE WHEN state = 'failed' THEN 1 ELSE 0 END) AS failed,"
                 " SUM(CASE WHEN payment_mode = 'upi' THEN 1 ELSE 0 END) AS upi_orders,"
                 " SUM(CASE WHEN payment_mode = 'cod' THEN 1 ELSE 0 END) AS cod_orders"
-                " FROM orders WHERE date(created_at, '+330 minutes') >= ?"
+                " FROM orders WHERE created_at >= ? AND date(created_at, '+330 minutes') >= ?"
                 " GROUP BY day ORDER BY day",
-                (since_day,),
+                (utc_floor, since_day),
             )
         ).fetchall()
         return [dict(r) for r in rows]
 
     async def on_time_series(self, since_day: str) -> list[dict]:
         """Delivered orders vs on-time (delivered event <= window_end) per day."""
+        import datetime as _dt
+
+        utc_floor = (_dt.date.fromisoformat(since_day) - _dt.timedelta(days=1)).isoformat()
         rows = (
             await self._conn.execute(
                 "SELECT date(o.created_at, '+330 minutes') AS day,"
@@ -68,36 +74,38 @@ class AdminReadRepo:
                 " SUM(CASE WHEN e.created_at <= CASE WHEN o.window_end > ''"
                 "     THEN o.window_end ELSE o.window_start END THEN 1 ELSE 0 END) AS on_time"
                 " FROM order_events e JOIN orders o ON o.id = e.order_id"
-                " WHERE e.to_state = 'delivered' AND date(o.created_at, '+330 minutes') >= ?"
+                " WHERE e.to_state = 'delivered' AND o.created_at >= ? AND date(o.created_at, '+330 minutes') >= ?"
                 " GROUP BY day ORDER BY day",
-                (since_day,),
+                (utc_floor, since_day),
             )
         ).fetchall()
         return [dict(r) for r in rows]
 
     async def money_totals(self) -> dict:
-        ledger = (
-            await self._conn.execute(
+        res_led, res_pay, res_col = await self._conn.batch([
+            (
                 "SELECT COALESCE(SUM(held), 0) AS jars_held,"
                 " COALESCE(SUM(deposit_paid - deposit_refunded), 0) AS deposit_liability_paise,"
                 " COALESCE(SUM(dues), 0) AS dues_paise"
-                " FROM ledger"
-            )
-        ).fetchone()
-        payouts = (
-            await self._conn.execute(
+                " FROM ledger",
+                (),
+            ),
+            (
                 "SELECT COALESCE(SUM(CASE WHEN status = 'paid' THEN net ELSE 0 END), 0) AS paid_paise,"
                 " COALESCE(SUM(CASE WHEN status != 'paid' THEN net ELSE 0 END), 0) AS pending_paise"
-                " FROM payouts"
-            )
-        ).fetchone()
-        collected = (
-            await self._conn.execute(
+                " FROM payouts",
+                (),
+            ),
+            (
                 "SELECT COALESCE(SUM(CASE WHEN method = 'upi' THEN amount ELSE 0 END), 0) AS upi_paise,"
                 " COALESCE(SUM(CASE WHEN method = 'cod' THEN amount ELSE 0 END), 0) AS cod_paise"
-                " FROM payments WHERE status = 'paid'"
-            )
-        ).fetchone()
+                " FROM payments WHERE status = 'paid'",
+                (),
+            ),
+        ])
+        ledger = res_led.fetchone()
+        payouts = res_pay.fetchone()
+        collected = res_col.fetchone()
         return {
             "jars_held": int(ledger["jars_held"]),
             "deposit_liability_paise": int(ledger["deposit_liability_paise"]),

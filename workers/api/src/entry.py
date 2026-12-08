@@ -15,10 +15,12 @@ from app.core.worker_env import set_worker_env
 from app.factory import create_app
 
 app = create_app("customer")
+_REQ_COUNT = 0
 
 
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
+        global _REQ_COUNT
         # Pin the request env (vars/secrets/bindings) for this request —
         # readers via app.core.worker_env.env_get. os.environ is empty on
         # Workers, so without this every env lookup returns None in prod.
@@ -28,11 +30,8 @@ class Default(WorkerEntrypoint):
         try:
             return await asgi.fetch(app, request.js_object, self.env)
         finally:
-            # Memory flushing: Pyodide creates JsProxy objects for incoming requests and
-            # D1 query results. Explicit generational collection ensures circular references
-            # between Python and V8 heap are freed, preventing the 128 MB isolate heap limit
-            # from being exhausted under sustained traffic.
-            gc.collect(1)
+            _REQ_COUNT += 1
+            gc.collect(1 if (_REQ_COUNT & 15) == 0 else 0)
 
     async def scheduled(self, controller, env, ctx):
         # The runtime hands ``scheduled`` the env as an argument, but it arrives

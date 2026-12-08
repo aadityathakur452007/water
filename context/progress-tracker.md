@@ -4,6 +4,17 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**WORKER & D1 PERFORMANCE OPTIMIZATION + BENCHMARK VERIFICATION (2026-12-08, ADR-281):** on `main` (`workers/api`, all 3 Workers: `water`, `water-ops`, `water-admin`)
+- **1. D1 Indexes & Schema Cache (`039_perf_indexes_and_schema.sql`, `db_schema.py`):**
+  - Added and applied remote D1 indexes (`idx_orders_window_day`, `idx_orders_created_at`, `idx_users_vendor_active`, `idx_subscriptions_user_status`, `idx_stops_route_rider`) on `shodasha`.
+  - Extended `db_schema.py` with isolate-scoped caching for `vendor_profile_columns()` alongside `stop`/`order`/`user`/`subscription` columns (while isolating `AsyncSqliteConn` test schemas per `id(conn._conn)`).
+- **2. N+1 Elimination, D1 Batching & Edge Middleware (`water`, `water-ops`, `water-admin`):**
+  - `vendor/fleet_and_profile.py`: batched `today_customers()` (`32 -> 2` D1 roundtrips, removing N+1 `ledger.get`, full `subscriptions` scan, and hot-read `ensure_rates_table`) and `earnings()` (`3 -> 1` roundtrip); `vendor/routes.py`: batched `today_route()` (`5 -> 2` roundtrips).
+  - `rider_service.py`: batched `subscriptions` + `ledger` + `rider_profile` in `routes_today()` (`8 -> 3` roundtrips); `customer_rate_repo.py` + `catalog.py`: single-JOIN `get_catalog_context()` + `get_effective_rates()` (`5 -> 1` roundtrip); `subscription_service.py`: batched `list()` (`4 -> 1` roundtrip) with minimal-schema fallbacks for test DBs.
+  - `admin_read_repo.py` + `admin/{orders,vendors}.py`: batched `money_totals()` (`3 -> 1` roundtrip), added `created_at >= utc_floor` index bounds on `daily_series()`/`on_time_series()`, and removed repeat `PRAGMA` probes.
+  - `api/middleware.py` & `entry{,_ops,_admin}.py`: skipped `await request.body()` on bodyless `GET`/`HEAD`/`OPTIONS` and downgraded per-request `gc.collect(1)` to `gc.collect(0)` except every 16th request.
+  - Verified: `pytest -q` (`582 passed`), `bench_workers.py` warm roundtrips (`2`, `2`, `1`, `3`, `1`, `1`, `1`, `1`), migration `039` applied remotely, and all 3 Workers deployed.
+
 **SSDLC HARDENING, STATE MACHINE ALIGNMENT & CALCULATION FIXES (2026-12-08, ADR-280):** on `feat/ui-elevation` (`workers/api`, `apps/{vendor_app,rider_app,user_app_donor}`)
 - **1. SSDLC & Schema Hardening (`038_ssdlc_custody_and_fixes.sql`, `workers/api`):**
   - Added explicit `users.is_offline_customer` flag (`038`), cleared on `UserRepo.claim_precreated_user()`, replacing empty-password OTP bypass inference.

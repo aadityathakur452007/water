@@ -11,66 +11,66 @@ from app.db_d1 import AsyncSqliteConn, D1Conn
 
 Conn = D1Conn | AsyncSqliteConn
 
-_stop_cols: frozenset[str] | None = None
-_order_cols: frozenset[str] | None = None
-_user_cols: frozenset[str] | None = None
-_sub_cols: frozenset[str] | None = None
+_cols_cache: dict[tuple[int, str], frozenset[str]] = {}
+_rates_table_ready: bool = False
 
 
-async def _table_cols(conn: Conn, table: str) -> frozenset[str] | None:
-    """Column names, or None when the probe itself fails (retry next call)."""
+def _conn_scope(conn: Conn) -> int:
+    """Isolate-wide scope (0) for D1Conn; per-sqlite3.Connection id in tests."""
+    raw = getattr(conn, "_conn", None)
+    return 0 if raw is None else id(raw)
+
+
+async def _table_cols(conn: Conn, table: str) -> frozenset[str]:
+    scope = _conn_scope(conn)
+    key = (scope, table)
+    cached = _cols_cache.get(key)
+    if cached is not None:
+        return cached
     try:
         rows = (await conn.execute(
             f"SELECT name FROM pragma_table_info('{table}')"  # noqa: S608 (literal table)
         )).fetchall()
     except Exception:
-        return None
-    return frozenset(str(r["name"]) for r in rows)
+        return frozenset()
+    if len(_cols_cache) > 256:
+        for k in [k for k in _cols_cache if k[0] != 0]:
+            _cols_cache.pop(k, None)
+    cols = frozenset(str(r["name"]) for r in rows)
+    _cols_cache[key] = cols
+    return cols
 
 
 async def stop_columns(conn: Conn) -> frozenset[str]:
-    global _stop_cols
-    if _stop_cols is None:
-        cols = await _table_cols(conn, "stops")
-        if cols is not None:
-            _stop_cols = cols
-        return cols or frozenset()
-    return _stop_cols
+    return await _table_cols(conn, "stops")
 
 
 async def order_columns(conn: Conn) -> frozenset[str]:
-    global _order_cols
-    if _order_cols is None:
-        cols = await _table_cols(conn, "orders")
-        if cols is not None:
-            _order_cols = cols
-        return cols or frozenset()
-    return _order_cols
+    return await _table_cols(conn, "orders")
 
 
 async def user_columns(conn: Conn) -> frozenset[str]:
-    global _user_cols
-    if _user_cols is None:
-        cols = await _table_cols(conn, "users")
-        if cols is not None:
-            _user_cols = cols
-        return cols or frozenset()
-    return _user_cols
+    return await _table_cols(conn, "users")
 
 
 async def subscription_columns(conn: Conn) -> frozenset[str]:
-    global _sub_cols
-    if _sub_cols is None:
-        cols = await _table_cols(conn, "subscriptions")
-        if cols is not None:
-            _sub_cols = cols
-        return cols or frozenset()
-    return _sub_cols
+    return await _table_cols(conn, "subscriptions")
+
+
+async def vendor_profile_columns(conn: Conn) -> frozenset[str]:
+    return await _table_cols(conn, "vendor_profile")
+
+
+def is_rates_table_ready() -> bool:
+    return _rates_table_ready
+
+
+def mark_rates_table_ready() -> None:
+    global _rates_table_ready
+    _rates_table_ready = True
 
 
 def reset_schema_cache() -> None:  # tests only
-    global _stop_cols, _order_cols, _user_cols, _sub_cols
-    _stop_cols = None
-    _order_cols = None
-    _user_cols = None
-    _sub_cols = None
+    global _rates_table_ready
+    _cols_cache.clear()
+    _rates_table_ready = False

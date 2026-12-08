@@ -12,6 +12,12 @@
 
 ## Overview
 
+- Worker & D1 Performance Optimization (`main`, 2026-12-08, ADR-281):
+  1. `039_perf_indexes_and_schema.sql` + `db_schema.py`: hot-path D1 indexes (`idx_orders_window_day`, `idx_orders_created_at`, `idx_users_vendor_active`, `idx_subscriptions_user_status`, `idx_stops_route_rider`) + per-isolate schema caching (`D1Conn` singleton; per-`id(conn._conn)` in SQLite tests).
+  2. `services/vendor/{fleet_and_profile,routes}.py`: `today_customers()` (`32 -> 2` roundtrips), `earnings()` (`3 -> 1`), `today_route()` (`5 -> 2`).
+  3. `services/rider_service.py:routes_today()` (`8 -> 3`), `repositories/customer_rate_repo.py:get_catalog_context()` -> `api/v1/catalog.py` (`5 -> 1`), `services/subscription_service.py:list()` (`4 -> 1`).
+  4. `repositories/admin_read_repo.py` (`money_totals` `3 -> 1`, `created_at >= utc_floor` range bounds on `daily_series`/`on_time_series`), `api/v1/admin/{orders,vendors}.py`, `api/middleware.py` (`GET`/`HEAD`/`OPTIONS` skip `request.body()`), and `entry{,_ops,_admin}.py` (throttled `gc.collect(1)` to 1-in-16 requests).
+
 - SSDLC Hardening, State Machine Alignment & Calculation Fixes (`feat/ui-elevation`, 2026-12-08, ADR-280):
   1. `038_ssdlc_custody_and_fixes.sql` + `user_repo.py:claim_precreated_user()` + `fleet_and_profile.py`: explicit `users.is_offline_customer` flag controls OTP bypass across `routes.py` & `rider_service.py`.
   2. `api/v1/vendor.py:SyncItemIn` + `state_machines.py:validate_delivery_resolution()` + `admin/vendors.py:vendor_capabilities()` + `admin/finance.py:reconciliation_close()` (IST + `pod.cash`).

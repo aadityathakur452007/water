@@ -34,10 +34,6 @@ log = logging.getLogger(__name__)
 class VendorRoutesMixin:
     async def today_route(self, vendor_id: str, date: str | None = None) -> dict:
         day = date or _today()
-        route = (await self._conn.execute(
-            "SELECT id, date, vendor_id, zone, status FROM routes WHERE vendor_id = ? AND date = ?",
-            (vendor_id, day),
-        )).fetchone()
         extra = await _stop_field_cols(self._conn)
         ij = ", s.items_json" if extra["items_json"] else ""
         ins = ", o.instructions" if extra["instructions"] else ""
@@ -45,29 +41,37 @@ class VendorRoutesMixin:
         asnap = ", o.address_snapshot_json" if extra["address_snapshot_json"] else ""
         rid_col = ", s.rider_id, ru.name AS rider_name" if extra["rider_id"] else ""
         rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if extra["rider_id"] else ""
-        from app.db_schema import user_columns  # noqa: PLC0415
+        from app.db_schema import subscription_columns, user_columns  # noqa: PLC0415
         u_cols = await user_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
-        rows = (await self._conn.execute(
-            "SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq,"
-            " s.fulls_exp, s.empties_exp, s.version, s.triple, s.status, s.synced_at,"
-            " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
-            " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
-            " a.label AS address_label, a.formatted AS address_text, a.pincode,"
-            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}"
-            f"{rid_col}{ij}{ins}{fr}{asnap}"
-            " FROM stops s"
-            " JOIN routes r ON r.id = s.route_id"
-            " LEFT JOIN orders o ON o.id = s.order_id"
-            " LEFT JOIN returns ret ON ret.id = s.return_id"
-            " LEFT JOIN addresses a ON a.id = COALESCE(o.address_id, ret.address_id)"
-            " LEFT JOIN users u ON u.id = s.customer_id"
-            f"{rid_join}"
-            " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
-            " ORDER BY s.seq",
-            (vendor_id, day, day),
-        )).fetchall()
+        res_route, res_stops = await self._conn.batch([
+            (
+                "SELECT id, date, vendor_id, zone, status FROM routes WHERE vendor_id = ? AND date = ?",
+                (vendor_id, day),
+            ),
+            (
+                "SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq,"
+                " s.fulls_exp, s.empties_exp, s.version, s.triple, s.status, s.synced_at,"
+                " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
+                " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
+                " a.label AS address_label, a.formatted AS address_text, a.pincode,"
+                f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}"
+                f"{rid_col}{ij}{ins}{fr}{asnap}"
+                " FROM stops s"
+                " JOIN routes r ON r.id = s.route_id"
+                " LEFT JOIN orders o ON o.id = s.order_id"
+                " LEFT JOIN returns ret ON ret.id = s.return_id"
+                " LEFT JOIN addresses a ON a.id = COALESCE(o.address_id, ret.address_id)"
+                " LEFT JOIN users u ON u.id = s.customer_id"
+                f"{rid_join}"
+                " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+                " ORDER BY s.seq",
+                (vendor_id, day, day),
+            ),
+        ])
+        route = res_route.fetchone()
+        rows = res_stops.fetchall()
         if route is None and not rows:
             return {"route": None, "stops": [], "loading": {"take_fulls": 0, "expect_empties": 0}, "skip": []}
         if route is None and rows:
@@ -76,36 +80,54 @@ class VendorRoutesMixin:
                 (rows[0]["route_id"],),
             )).fetchone()
         stops = [self._stop_out(dict(r)) for r in rows]
-        # F3: hold-block surfacing (same >3 rule as order create).
-        # Lights the vendor's existing hold UI; bounded reads (route ≤ caps).
-        from app.services.order_service import HOLD_BLOCK_LIMIT
-        from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415 (lazy, lock-safe)
 
-        cust_ids = [s["customer_id"] for s in stops if s.get("customer_id")]
-        held_by_customer, dues_by_customer = await self.ledger.held_and_dues_for_customers(cust_ids)
-        paid_by_order = await PaymentRepo(self._conn).paid_sums_for_orders(
-            [s["order_id"] for s in stops if s.get("order_id")])
+        cust_ids = list({s["customer_id"] for s in stops if s.get("customer_id")})
+        order_ids = list({s["order_id"] for s in stops if s.get("order_id")})
+        held_by_customer: dict[str, int] = {}
+        dues_by_customer: dict[str, int] = {}
+        paid_by_order: dict[str, int] = {}
         sub_meta_by_cust: dict[str, dict] = {}
+        batch2: list[tuple[str, tuple]] = []
         if cust_ids:
-            try:
-                from app.db_schema import subscription_columns  # noqa: PLC0415
-                sub_cols = await subscription_columns(self._conn)
-                bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
-                pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
-                ph = ",".join("?" for _ in cust_ids)
-                srows = (await self._conn.execute(
-                    f"SELECT user_id, status, {bc_sel}, {pt_sel} FROM subscriptions WHERE user_id IN ({ph})",  # noqa: S608
-                    tuple(cust_ids),
-                )).fetchall()
-                for sr in srows:
+            cph = ",".join("?" for _ in cust_ids)
+            batch2.append((
+                f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({cph})",  # noqa: S608
+                tuple(cust_ids),
+            ))
+            sub_cols = await subscription_columns(self._conn)
+            bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
+            pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
+            batch2.append((
+                f"SELECT user_id, status, {bc_sel}, {pt_sel} FROM subscriptions WHERE user_id IN ({cph})",  # noqa: S608
+                tuple(cust_ids),
+            ))
+        if order_ids:
+            oph = ",".join("?" for _ in order_ids)
+            batch2.append((
+                f"SELECT order_id, COALESCE(SUM(amount), 0) AS s FROM payments"  # noqa: S608
+                f" WHERE order_id IN ({oph}) AND status IN ('paid', 'partial') GROUP BY order_id",
+                tuple(order_ids),
+            ))
+        if batch2:
+            b2_res = await self._conn.batch(batch2)
+            idx = 0
+            if cust_ids:
+                for lr in b2_res[idx].fetchall():
+                    lcid = str(lr["customer_id"])
+                    held_by_customer[lcid] = max(0, int(lr["held"] or 0))
+                    dues_by_customer[lcid] = max(0, int(lr["dues"] or 0))
+                idx += 1
+                for sr in b2_res[idx].fetchall():
                     uid = str(sr["user_id"])
                     if uid not in sub_meta_by_cust or sr["status"] == "active":
                         sub_meta_by_cust[uid] = {
                             "billing_cycle": sr["billing_cycle"] or "monthly",
                             "paid_through_date": sr["paid_through_date"],
                         }
-            except Exception:
-                pass
+                idx += 1
+            if order_ids:
+                for pr in b2_res[idx].fetchall():
+                    paid_by_order[str(pr["order_id"])] = int(pr["s"] or 0)
 
         seen_dues_customers: set[str] = set()
         for s in stops:

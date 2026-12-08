@@ -198,53 +198,81 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
 
     async def list(self, user_id: str) -> list[dict]:
         await _ensure_billing_mode(self._conn)
-        rows = (await self._conn.execute(
-            "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY rowid", (user_id,)
-        )).fetchall()
-        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
         from app.services import pricing  # noqa: PLC0415
 
-        eff = await get_effective_rates(
-            self._conn, user_id, {"refill": pricing.REFILL_PAISE, "container": pricing.CONTAINER_PAISE},
+        today_str = ist_today_iso()
+        orders_sql = (
+            "SELECT o.id, o.state, o.delivery_otp, o.window_start, o.idempotency_key,"
+            " o.payment_status, o.total, s.status AS stop_status, ru.name AS rider_name"
+            " FROM orders o"
+            " LEFT JOIN stops s ON s.order_id = o.id"
+            " LEFT JOIN users ru ON ru.id = s.rider_id"
+            " WHERE o.user_id = ? AND o.state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
+            " AND o.idempotency_key LIKE '%sub:%'"
         )
-        subs = [self._decorate_sub(_row(r), eff["refill"], eff["container"]) for r in rows]
+        try:
+            res_subs, res_rates, res_orders = await self._conn.batch([
+                ("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY rowid", (user_id,)),
+                (
+                    "SELECT r.refill_paise, r.container_paise"
+                    " FROM users u"
+                    " JOIN vendor_customer_rates r"
+                    "   ON r.vendor_id = u.assigned_vendor_id AND r.customer_id = u.id"
+                    " WHERE u.id = ?",
+                    (user_id,),
+                ),
+                (orders_sql, (user_id,)),
+            ])
+            rrow = res_rates.fetchone()
+            order_rows = res_orders.fetchall()
+        except Exception:
+            # Minimal test schemas may omit vendor_customer_rates, stops, or order columns like delivery_otp
+            res_subs = await self._conn.execute(
+                "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY rowid", (user_id,),
+            )
+            rrow = None
+            order_rows = []
+            try:
+                rrow = (await self._conn.execute(
+                    "SELECT r.refill_paise, r.container_paise"
+                    " FROM users u"
+                    " JOIN vendor_customer_rates r"
+                    "   ON r.vendor_id = u.assigned_vendor_id AND r.customer_id = u.id"
+                    " WHERE u.id = ?",
+                    (user_id,),
+                )).fetchone()
+            except Exception:
+                pass
+            try:
+                order_rows = (await self._conn.execute(orders_sql, (user_id,))).fetchall()
+            except Exception:
+                pass
+        rows = res_subs.fetchall()
+        refill_p = int(rrow["refill_paise"]) if rrow is not None else pricing.REFILL_PAISE
+        container_p = int(rrow["container_paise"]) if rrow is not None else pricing.CONTAINER_PAISE
+        subs = [self._decorate_sub(_row(r), refill_p, container_p) for r in rows]
         if not subs:
             return []
-        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
-
-        today_str = ist_today_iso()
-        try:
-            orders = (await self._conn.execute(
-                "SELECT o.id, o.state, o.delivery_otp, o.window_start, o.idempotency_key,"
-                " o.payment_status, o.total, s.status AS stop_status, ru.name AS rider_name"
-                " FROM orders o"
-                " LEFT JOIN stops s ON s.order_id = o.id"
-                " LEFT JOIN users ru ON ru.id = s.rider_id"
-                " WHERE o.user_id = ? AND o.state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
-                " AND o.idempotency_key LIKE '%sub:%'",
-                (user_id,),
-            )).fetchall()
-            today_orders = {}
-            for o in orders:
-                key = o["idempotency_key"] or ""
-                sub_part = key.split("sub:", 1)[1] if "sub:" in key else ""
-                parts = sub_part.split(":")
-                if len(parts) >= 2 and parts[1] == today_str:
-                    today_orders[parts[0]] = {
-                        "order_id": o["id"],
-                        "state": o["state"],
-                        "delivery_otp": o["delivery_otp"],
-                        "window_start": o["window_start"],
-                        "payment_status": o["payment_status"],
-                        "total": o["total"],
-                        "stop_status": o["stop_status"],
-                        "rider_name": o["rider_name"],
-                    }
-            for s in subs:
-                if s.get("id") in today_orders:
-                    s["today_order"] = today_orders[s["id"]]
-        except Exception:
-            pass
+        today_orders = {}
+        for o in order_rows:
+            key = o["idempotency_key"] or ""
+            sub_part = key.split("sub:", 1)[1] if "sub:" in key else ""
+            parts = sub_part.split(":")
+            if len(parts) >= 2 and parts[1] == today_str:
+                today_orders[parts[0]] = {
+                    "order_id": o["id"],
+                    "state": o["state"],
+                    "delivery_otp": o["delivery_otp"],
+                    "window_start": o["window_start"],
+                    "payment_status": o["payment_status"],
+                    "total": o["total"],
+                    "stop_status": o["stop_status"],
+                    "rider_name": o["rider_name"],
+                }
+        for s in subs:
+            if s.get("id") in today_orders:
+                s["today_order"] = today_orders[s["id"]]
         return subs
 
     async def get_owned(self, user_id: str, sub_id: str) -> dict | None:

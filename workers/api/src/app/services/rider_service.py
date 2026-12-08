@@ -114,14 +114,13 @@ class RiderService:
             return {"rider": rider, "stops": [], "summary": {"total": 0, "delivered": 0, "pending": 0}}
 
         day = date or _today()
-        cols = {r["name"] for r in (
-            await self._conn.execute("SELECT name FROM pragma_table_info('stops')")
-        ).fetchall()}
+        from app.db_schema import stop_columns, subscription_columns, user_columns  # noqa: PLC0415
+
+        cols = await stop_columns(self._conn)
         fr_col = ", s.failure_reason" if "failure_reason" in cols else ""
 
         # Fetch stops for this vendor on today's IST date (either route.date == day
         # or order window_start == day, so early-morning IST cron orders always surface)
-        from app.db_schema import user_columns  # noqa: PLC0415
         u_cols = await user_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
@@ -147,50 +146,73 @@ class RiderService:
         rows = (await self._conn.execute(query, (vendor_id, day, day, rider_id, day))).fetchall()
         route_id = rows[0]["route_id"] if rows else None
 
-        # Batch-load subscriptions and ledger (held + dues) in 2 queries total (zero N+1)
+        # Batch-load subscriptions, ledger (held + dues), and rider profile in 1 roundtrip
         cust_ids = list({r["customer_id"] for r in rows if r["customer_id"]})
         subs_by_customer: dict[str, tuple[str, str, str, str | None]] = {}
         held_by_customer: dict[str, int] = {}
         dues_by_customer: dict[str, int] = {}
+        batch_stmts: list[tuple[str, tuple]] = []
         if cust_ids:
             ph = ",".join("?" for _ in cust_ids)
-            try:
-                sub_cols = {
-                    r["name"]
-                    for r in (
-                        await self._conn.execute("SELECT name FROM pragma_table_info('subscriptions')")
-                    ).fetchall()
-                }
-                bm_sel = "billing_mode" if "billing_mode" in sub_cols else "'monthly_postpaid' AS billing_mode"
-                bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
-                pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
-                sub_rows = (await self._conn.execute(
-                    f"SELECT user_id, {bm_sel}, {bc_sel}, {pt_sel}, status FROM subscriptions"  # noqa: S608
-                    f" WHERE user_id IN ({ph})",
-                    tuple(cust_ids),
-                )).fetchall()
-                for sr in sub_rows:
+            sub_cols = await subscription_columns(self._conn)
+            bm_sel = "billing_mode" if "billing_mode" in sub_cols else "'monthly_postpaid' AS billing_mode"
+            bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
+            pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
+            batch_stmts.append((
+                f"SELECT user_id, {bm_sel}, {bc_sel}, {pt_sel}, status FROM subscriptions"  # noqa: S608
+                f" WHERE user_id IN ({ph})",
+                tuple(cust_ids),
+            ))
+            batch_stmts.append((
+                f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
+                tuple(cust_ids),
+            ))
+        batch_stmts.append((
+            "SELECT user_id, duty_status, duty_on, duty_off, updated_at FROM rider_profile WHERE user_id = ?",
+            (rider_id,),
+        ))
+        prof_row = None
+        try:
+            batch_res = await self._conn.batch(batch_stmts)
+            if cust_ids:
+                for sr in batch_res[0].fetchall():
                     uid = str(sr["user_id"])
                     st = str(sr["status"] or "")
                     bm = str(sr["billing_mode"] or "")
                     bc = str(sr["billing_cycle"] or "monthly")
                     pt = sr["paid_through_date"]
-                    # Active subscription always takes precedence over cancelled/paused
                     if uid not in subs_by_customer or st == "active":
                         subs_by_customer[uid] = (st, bm, bc, str(pt) if pt else None)
-            except Exception:
-                pass
-            try:
-                led_rows = (await self._conn.execute(
-                    f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
-                    tuple(cust_ids),
-                )).fetchall()
-                for lr in led_rows:
+                for lr in batch_res[1].fetchall():
                     cid = str(lr["customer_id"])
                     held_by_customer[cid] = max(0, int(lr["held"] or 0))
                     dues_by_customer[cid] = max(0, int(lr["dues"] or 0))
-            except Exception:
-                pass
+                prof_row = batch_res[2].fetchone()
+            else:
+                prof_row = batch_res[0].fetchone()
+        except Exception:
+            # Minimal test schemas may omit rider_profile, subscriptions, or ledger before lazy DDL
+            if cust_ids:
+                for stmt_sql, stmt_params in batch_stmts[:-1]:
+                    try:
+                        res = await self._conn.execute(stmt_sql, stmt_params)
+                        if "FROM subscriptions" in stmt_sql:
+                            for sr in res.fetchall():
+                                uid = str(sr["user_id"])
+                                st = str(sr["status"] or "")
+                                bm = str(sr["billing_mode"] or "")
+                                bc = str(sr["billing_cycle"] or "monthly")
+                                pt = sr["paid_through_date"]
+                                if uid not in subs_by_customer or st == "active":
+                                    subs_by_customer[uid] = (st, bm, bc, str(pt) if pt else None)
+                        else:
+                            for lr in res.fetchall():
+                                cid = str(lr["customer_id"])
+                                held_by_customer[cid] = max(0, int(lr["held"] or 0))
+                                dues_by_customer[cid] = max(0, int(lr["dues"] or 0))
+                    except Exception:
+                        pass
+            prof_row = await self.ensure_rider_profile(rider_id)
 
         seen_dues_customers: set[str] = set()
         stops: list[dict[str, Any]] = []
@@ -294,7 +316,7 @@ class RiderService:
         delivered = sum(1 for s in stops if s["status"] == "done")
         pending = sum(1 for s in stops if s["status"] == "pending")
         cash_collected_today = sum(int(s.get("cash_collected") or 0) for s in stops if s["status"] == "done")
-        prof = await self.ensure_rider_profile(rider_id)
+        prof = dict(prof_row) if prof_row is not None else await self.ensure_rider_profile(rider_id)
 
         return {
             "rider": rider,

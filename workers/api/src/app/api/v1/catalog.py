@@ -46,10 +46,7 @@ async def get_catalog(
     user: dict | None = Depends(get_optional_user),
 ) -> object:
     if isinstance(user, dict):
-        from app.repositories.customer_rate_repo import (  # noqa: PLC0415
-            get_effective_rates,
-            vendor_supports_refill,
-        )
+        from app.repositories.customer_rate_repo import get_catalog_context  # noqa: PLC0415
 
         s = get_settings()
         base = {
@@ -58,8 +55,7 @@ async def get_catalog(
             "deposit": s.deposit_per_jar_paise,
         }
         uid = str(user.get("id") or "")
-        eff = await get_effective_rates(conn, uid, base)
-        supports_refill = await vendor_supports_refill(conn, uid)
+        eff, supports_refill = await get_catalog_context(conn, uid, base)
         if not supports_refill or eff["refill"] != base["refill"] or eff["container"] != base["container"]:
             skus = [SkuOut(id="container", price_paise=eff["container"])]
             if supports_refill:

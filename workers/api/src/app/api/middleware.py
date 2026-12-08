@@ -61,6 +61,8 @@ def _too_large(request: Request, maximum: int) -> JSONResponse:
 
 
 async def body_cap_middleware(request: Request, call_next):
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return await call_next(request)
     maximum = get_settings().body_max_bytes
     claimed = (request.headers.get("content-length") or "").strip()
     if claimed.isdigit() and int(claimed) > maximum:
