@@ -36,10 +36,13 @@ class _PodSheetState extends State<PodSheet> {
   late int _emptiesCount;
   late final int _maxEmpties;
   bool _cashReceived = false;
+  bool _unpaidToday = false;
   _PodSheetMode _sheetMode = _PodSheetMode.handover;
   _PodSubmitState _submitState = _PodSubmitState.idle;
   String _cancelReason = 'CUSTOMER_UNREACHABLE';
   String? _errorMessage;
+
+  bool get _isOfflineCustomer => widget.stop['is_offline_customer'] == true;
 
   @override
   void initState() {
@@ -51,10 +54,10 @@ class _PodSheetState extends State<PodSheet> {
     if (serverMax != null) {
       _maxEmpties = serverMax < 0 ? 0 : serverMax;
     } else if (jarsHeld != null) {
-      _maxEmpties = (jarsHeld < qty ? jarsHeld : qty).clamp(0, qty);
+      _maxEmpties = jarsHeld > qty ? jarsHeld : qty;
     } else {
       final exp = widget.stop['empties_expected'] as int? ?? qty;
-      _maxEmpties = exp < 0 ? 0 : exp;
+      _maxEmpties = exp > qty ? exp : qty;
     }
     final expected = widget.stop['empties_expected'] as int? ?? _maxEmpties;
     _emptiesCount = expected.clamp(0, _maxEmpties);
@@ -80,7 +83,7 @@ class _PodSheetState extends State<PodSheet> {
   Future<void> _submitHandover() async {
     if (_submitState == _PodSubmitState.submitting) return;
     final otp = _otpController.text.trim();
-    if (otp.length < 4) {
+    if (!_isOfflineCustomer && otp.length < 4) {
       setState(
         () => _errorMessage = 'Enter the 4-digit delivery OTP from customer',
       );
@@ -92,11 +95,10 @@ class _PodSheetState extends State<PodSheet> {
     final requiresCash = (mode == HandoverMode.monthEndDues ||
             mode == HandoverMode.standardCod) &&
         amountDue > 0;
-    if (requiresCash && !_cashReceived) {
+    if (requiresCash && !_cashReceived && !_unpaidToday) {
       setState(
-        () => _errorMessage = mode == HandoverMode.monthEndDues
-            ? 'Please confirm monthly bill cash collection before completing delivery'
-            : 'Please confirm cash collection before completing delivery',
+        () => _errorMessage =
+            'Confirm cash collected OR mark "Customer did not pay today"',
       );
       return;
     }
@@ -111,7 +113,8 @@ class _PodSheetState extends State<PodSheet> {
         stopId: widget.stop['id'].toString(),
         deliveryOtp: otp,
         emptiesCount: _emptiesCount,
-        cash: _cashReceived ? amountDue : 0,
+        cash: (_cashReceived && !_unpaidToday) ? amountDue : 0,
+        unpaidToday: requiresCash && _unpaidToday,
       );
       if (mounted) {
         Navigator.of(context).pop();
@@ -343,62 +346,80 @@ class _PodSheetState extends State<PodSheet> {
         ),
         const SizedBox(height: AppSpacing.lg),
 
-        // OTP Input
-        const Text(
-          'Customer Delivery OTP',
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: ShodashaTheme.ink,
+        // OTP Input (bypassed for offline/uneducated vendor-added customers)
+        if (_isOfflineCustomer) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.blueTint,
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+            ),
+            child: const Text(
+              'Offline customer — no OTP required',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.blueDark,
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        TextField(
-          controller: _otpController,
-          enabled: !busy,
-          keyboardType: TextInputType.number,
-          maxLength: 4,
-          textInputAction: TextInputAction.done,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(4),
-          ],
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 10,
-            color: ShodashaTheme.ink,
-            fontFeatures: [FontFeature.tabularFigures()],
+        ] else ...[
+          const Text(
+            'Customer Delivery OTP',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: ShodashaTheme.ink,
+            ),
           ),
-          onChanged: (_) {
-            if (_errorMessage != null) setState(() => _errorMessage = null);
-          },
-          decoration: InputDecoration(
-            counterText: '',
-            hintText: '• • • •',
-            hintStyle: const TextStyle(
-              fontSize: 24,
-              color: ShodashaTheme.border,
+          const SizedBox(height: AppSpacing.xs),
+          TextField(
+            controller: _otpController,
+            enabled: !busy,
+            keyboardType: TextInputType.number,
+            maxLength: 4,
+            textInputAction: TextInputAction.done,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
               letterSpacing: 10,
+              color: ShodashaTheme.ink,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
-            filled: true,
-            fillColor: ShodashaTheme.bg,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-              borderSide: const BorderSide(color: ShodashaTheme.border),
+            onChanged: (_) {
+              if (_errorMessage != null) setState(() => _errorMessage = null);
+            },
+            decoration: InputDecoration(
+              counterText: '',
+              hintText: '• • • •',
+              hintStyle: const TextStyle(
+                fontSize: 24,
+                color: ShodashaTheme.border,
+                letterSpacing: 10,
+              ),
+              filled: true,
+              fillColor: ShodashaTheme.bg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                borderSide: const BorderSide(color: ShodashaTheme.border),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                borderSide: const BorderSide(color: ShodashaTheme.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
+              ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-              borderSide: const BorderSide(color: ShodashaTheme.border),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-              borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
-            ),
-            contentPadding: const EdgeInsets.symmetric(vertical: 14),
           ),
-        ),
+        ],
         const SizedBox(height: AppSpacing.md),
 
         // Empty Canes Collected Stepper
@@ -622,7 +643,7 @@ class _PodSheetState extends State<PodSheet> {
           ),
         ],
 
-        // Standard COD Cash Collection Checkbox
+        // Standard COD Cash Collection Checkbox + "Did not pay today"
         if (!isSubscription && isCod && amountDue > 0) ...[
           const SizedBox(height: AppSpacing.md),
           Container(
@@ -632,41 +653,79 @@ class _PodSheetState extends State<PodSheet> {
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
               border: Border.all(color: ShodashaTheme.warning),
             ),
-            child: Row(
+            child: Column(
               children: [
-                Checkbox(
-                  value: _cashReceived,
-                  activeColor: ShodashaTheme.warningDark,
-                  onChanged: busy
-                      ? null
-                      : (v) => setState(() => _cashReceived = v ?? false),
+                Row(
+                  children: [
+                    Checkbox(
+                      value: _cashReceived && !_unpaidToday,
+                      activeColor: ShodashaTheme.warningDark,
+                      onChanged: busy
+                          ? null
+                          : (v) => setState(() {
+                                _cashReceived = v ?? false;
+                                if (_cashReceived) _unpaidToday = false;
+                              }),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const Text(
+                            'Confirm cash received in hand',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const Text(
-                        'Confirm cash received in hand',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: ShodashaTheme.muted,
-                        ),
-                      ),
-                    ],
+                const Divider(height: 12),
+                Material(
+                  type: MaterialType.transparency,
+                  child: SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: _unpaidToday,
+                    title: const Text(
+                      'Customer did not pay today',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: const Text(
+                      'Adds amount to customer dues (Udhaar)',
+                      style: TextStyle(fontSize: 11.5, color: ShodashaTheme.muted),
+                    ),
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(() {
+                              _unpaidToday = v;
+                              if (v) _cashReceived = false;
+                            }),
                   ),
                 ),
               ],
             ),
+          ),
+        ],
+
+        if ((stop['customer_id'] ?? '').toString().isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          OutlinedButton.icon(
+            onPressed: busy ? null : () => _openRiderPaymentDaysSheet(context),
+            icon: const Icon(Icons.event_repeat_rounded, size: 18),
+            label: const Text('Mark Days Paid (Weekly / Monthly)'),
           ),
         ],
 
@@ -856,5 +915,91 @@ class _PodSheetState extends State<PodSheet> {
         ),
       ),
     );
+  }
+
+  Future<void> _openRiderPaymentDaysSheet(BuildContext ctx) async {
+    final customerId = (widget.stop['customer_id'] ?? '').toString();
+    if (customerId.isEmpty) return;
+    final orderAmt = (widget.stop['order_amount'] as num?)?.toInt() ??
+        (widget.stop['amount_due'] as num?)?.toInt() ??
+        0;
+    final dailyRs = orderAmt > 0 ? (orderAmt ~/ 100) : 0;
+    final daysCtrl = TextEditingController(text: '7');
+    final cashCtrl = TextEditingController(
+      text: dailyRs > 0 ? '${dailyRs * 7}' : '',
+    );
+    var settleDues = true;
+    var busy = false;
+    await showAppSheet<void>(
+      context: ctx,
+      builder: (sCtx) => StatefulBuilder(
+        builder: (sCtx, setS) => AppSheet(
+          title: 'Mark days paid',
+          onClose: () => Navigator.of(sCtx).pop(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: daysCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(labelText: 'Days paid'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: TextField(
+                      controller: cashCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: 'Cash received (₹)',
+                        prefixText: '₹ ',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: settleDues,
+                title: const Text('Also clear pending dues?', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                onChanged: (v) => setS(() => settleDues = v),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppGradientButton(
+                label: 'Save payment',
+                busy: busy,
+                onTap: busy
+                    ? null
+                    : () async {
+                        setS(() => busy = true);
+                        try {
+                          await widget.api.recordPaymentDays(
+                            customerId: customerId,
+                            daysPaid: int.tryParse(daysCtrl.text.trim()) ?? 0,
+                            cashPaise: (int.tryParse(cashCtrl.text.trim()) ?? 0) * 100,
+                            settleDues: settleDues,
+                          );
+                          if (sCtx.mounted) Navigator.of(sCtx).pop();
+                          if (mounted) {
+                            showAppToast(context, 'Payment days recorded', tone: AppToastTone.success);
+                          }
+                        } catch (_) {
+                          if (sCtx.mounted) setS(() => busy = false);
+                        }
+                      },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    daysCtrl.dispose();
+    cashCtrl.dispose();
   }
 }

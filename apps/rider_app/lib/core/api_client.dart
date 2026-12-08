@@ -228,6 +228,7 @@ class ApiClient {
     required String deliveryOtp,
     int emptiesCount = 0,
     int cash = 0,
+    bool unpaidToday = false,
   }) async {
     final url = Uri.parse('$baseUrl/v1/rider/stops/$stopId/complete');
     return _sendAuthed((headers) => _client.post(
@@ -237,6 +238,25 @@ class ApiClient {
         'delivery_otp': deliveryOtp.trim(),
         'empties_count': emptiesCount,
         'cash': cash,
+        if (unpaidToday) 'unpaid_today': true,
+      }),
+    ));
+  }
+
+  Future<Map<String, dynamic>> recordPaymentDays({
+    required String customerId,
+    int daysPaid = 0,
+    int cashPaise = 0,
+    bool settleDues = true,
+  }) async {
+    final url = Uri.parse('$baseUrl/v1/rider/customers/$customerId/payment-days');
+    return _sendAuthed((headers) => _client.post(
+      url,
+      headers: headers,
+      body: jsonEncode({
+        'days_paid': daysPaid,
+        'cash_paise': cashPaise,
+        'settle_dues': settleDues,
       }),
     ));
   }

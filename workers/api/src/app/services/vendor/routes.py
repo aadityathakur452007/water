@@ -45,13 +45,17 @@ class VendorRoutesMixin:
         asnap = ", o.address_snapshot_json" if extra["address_snapshot_json"] else ""
         rid_col = ", s.rider_id, ru.name AS rider_name" if extra["rider_id"] else ""
         rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if extra["rider_id"] else ""
+        from app.db_schema import user_columns  # noqa: PLC0415
+        u_cols = await user_columns(self._conn)
+        pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
+        off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
         rows = (await self._conn.execute(
             "SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq,"
             " s.fulls_exp, s.empties_exp, s.version, s.triple, s.status, s.synced_at,"
             " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
             " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
             " a.label AS address_label, a.formatted AS address_text, a.pincode,"
-            " u.name AS customer_name, u.phone AS customer_phone"
+            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}"
             f"{rid_col}{ij}{ins}{fr}{asnap}"
             " FROM stops s"
             " JOIN routes r ON r.id = s.route_id"
@@ -81,7 +85,29 @@ class VendorRoutesMixin:
         held_by_customer, dues_by_customer = await self.ledger.held_and_dues_for_customers(cust_ids)
         paid_by_order = await PaymentRepo(self._conn).paid_sums_for_orders(
             [s["order_id"] for s in stops if s.get("order_id")])
+        sub_meta_by_cust: dict[str, dict] = {}
+        if cust_ids:
+            try:
+                from app.db_schema import subscription_columns  # noqa: PLC0415
+                sub_cols = await subscription_columns(self._conn)
+                bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
+                pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
+                ph = ",".join("?" for _ in cust_ids)
+                srows = (await self._conn.execute(
+                    f"SELECT user_id, status, {bc_sel}, {pt_sel} FROM subscriptions WHERE user_id IN ({ph})",  # noqa: S608
+                    tuple(cust_ids),
+                )).fetchall()
+                for sr in srows:
+                    uid = str(sr["user_id"])
+                    if uid not in sub_meta_by_cust or sr["status"] == "active":
+                        sub_meta_by_cust[uid] = {
+                            "billing_cycle": sr["billing_cycle"] or "monthly",
+                            "paid_through_date": sr["paid_through_date"],
+                        }
+            except Exception:
+                pass
 
+        seen_dues_customers: set[str] = set()
         for s in stops:
             # Address snapshot overlay: frozen address snapshot takes precedence
             # so customer address book edits do not drift an in-flight delivery stop
@@ -102,19 +128,40 @@ class VendorRoutesMixin:
                 except Exception:
                     pass
             held = int(held_by_customer.get(s.get("customer_id"), 0))
+            qty = max(1, int(s.get("fulls_exp") or 1))
             s["jars_held"] = held
-            s["max_empties"] = max(0, held)
+            s["max_empties"] = max(held, qty)
             s["hold_blocked"] = False
+            raw_pw = s.pop("password_hash", None)
+            raw_off = s.pop("is_offline_customer", None)
+            if "is_offline_customer" in u_cols:
+                s["is_offline_customer"] = bool(int(raw_off or 0))
+            else:
+                s["is_offline_customer"] = not bool((str(raw_pw or "")).strip())
+            sub_meta = sub_meta_by_cust.get(s.get("customer_id") or "", {})
+            paid_through = sub_meta.get("paid_through_date")
+            s["billing_cycle"] = sub_meta.get("billing_cycle", "monthly")
+            s["paid_through_date"] = paid_through
+            is_covered_advance = bool(paid_through and str(paid_through) >= day and s.get("is_subscription"))
+            s["is_advance_paid"] = is_covered_advance
             # Phase 5 §5.2: paid-to-date per stop (return/pickup stops have no
             # order → 0). UI renders Collect total−paid_sum; never the full
             # total on partial/link_sent rows.
             s["paid_sum"] = int(paid_by_order.get(s.get("order_id"), 0))
-            s["dues"] = dues_by_customer.get(s.get("customer_id"), 0)
-            order_rem = max(0, int(s.get("total") or 0) - s["paid_sum"])
-            s["amount_due"] = max(order_rem, s["dues"])
+            cid_s = s.get("customer_id") or ""
+            raw_dues = dues_by_customer.get(cid_s, 0)
+            s["dues"] = raw_dues
+            is_sub = bool(s.get("is_subscription"))
+            order_rem = 0 if (is_sub or is_covered_advance) else max(0, int(s.get("total") or 0) - s["paid_sum"])
+            dues_for_stop = 0
+            if not is_sub and raw_dues > 0 and s.get("status") == "pending" and cid_s and cid_s not in seen_dues_customers:
+                dues_for_stop = raw_dues
+                seen_dues_customers.add(cid_s)
+            s["amount_due"] = max(order_rem, dues_for_stop)
             triple_obj = s.get("triple") if isinstance(s.get("triple"), dict) else {}
             pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
             s["cash_collected"] = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
+            s["unpaid_today"] = bool(triple_obj.get("unpaid_today") or s.get("payment_status") == "unpaid_udhaar")
         # TODO: SKIP list also covers paused subs / late skips once scheduler lands.
         active_stops = [
             s for s in stops
@@ -368,65 +415,83 @@ class VendorRoutesMixin:
             # code is already deleted, so the previous outcome is the proof.
             return {**self._stop_out(stop), "replay": True}
         if stop["order_id"]:
+            is_offline = False
+            if stop.get("customer_id"):
+                from app.db_schema import user_columns  # noqa: PLC0415
+                u_cols = await user_columns(self._conn)
+                if "is_offline_customer" in u_cols:
+                    urow = (await self._conn.execute(
+                        "SELECT is_offline_customer FROM users WHERE id = ?",
+                        (stop["customer_id"],),
+                    )).fetchone()
+                    is_offline = urow is not None and bool(int(urow["is_offline_customer"] or 0))
+                elif "password_hash" in u_cols:
+                    urow = (await self._conn.execute(
+                        "SELECT password_hash FROM users WHERE id = ?",
+                        (stop["customer_id"],),
+                    )).fetchone()
+                    is_offline = urow is not None and not bool((str(urow["password_hash"] or "")).strip())
             provided = str(payload.get("delivery_otp", ""))
-            life = await _pod_lifecycle(self._conn, stop_id)
-            if not life["has_otp"]:
-                raise DeliveryCodeUnavailableError(
-                    "Delivery code is unavailable for this stop.",
-                    {"stop_id": stop_id},
-                )
-            if int(life["attempts"]) >= POD_MAX_ATTEMPTS:
-                raise PodLockedError(
-                    message="Too many wrong codes — request a new delivery code.",
-                    details={"stop_id": stop_id},
-                )
-            if delivery_code.expired(life["expires_at"]):
-                # Expiry is terminal even before the scheduler purge runs.
-                with WRITE_LOCK:
-                    try:
-                        await self._conn.execute(
-                            "UPDATE stops SET pod_otp = NULL, pod_attempts = 0 WHERE id = ?",
-                            (stop_id,),
-                        )
-                        self._conn.commit()
-                    except Exception:
-                        self._conn.rollback()
-                        raise
-                raise DeliveryCodeExpiredError(
-                    "Delivery code expired. Request a new code.",
-                    {"stop_id": stop_id},
-                )
-            expected = life["code"]
-            if not expected:
-                raise DeliveryCodeUnavailableError(
-                    "Delivery code is unavailable for this stop.",
-                    {"stop_id": stop_id},
-                )
-            if not hmac.compare_digest(provided, str(expected)):
-                new_attempts = int(life["attempts"]) + 1
-                locked = new_attempts >= POD_MAX_ATTEMPTS
-                with WRITE_LOCK:
-                    try:
-                        if locked:
-                            await self._conn.execute(
-                                "UPDATE stops SET pod_attempts = ?, pod_otp = NULL WHERE id = ?",
-                                (new_attempts, stop_id),
-                            )
-                        else:
-                            await self._conn.execute(
-                                "UPDATE stops SET pod_attempts = pod_attempts + 1 WHERE id = ?",
-                                (stop_id,),
-                            )
-                        self._conn.commit()
-                    except Exception:
-                        self._conn.rollback()
-                        raise
-                if locked:
+            if not is_offline:
+                life = await _pod_lifecycle(self._conn, stop_id)
+            if not is_offline:
+                if not life["has_otp"]:
+                    raise DeliveryCodeUnavailableError(
+                        "Delivery code is unavailable for this stop.",
+                        {"stop_id": stop_id},
+                    )
+                if int(life["attempts"]) >= POD_MAX_ATTEMPTS:
                     raise PodLockedError(
                         message="Too many wrong codes — request a new delivery code.",
                         details={"stop_id": stop_id},
                     )
-                raise NotFoundError(message="Stop not found.", details={"id": stop_id})
+                if delivery_code.expired(life["expires_at"]):
+                    # Expiry is terminal even before the scheduler purge runs.
+                    with WRITE_LOCK:
+                        try:
+                            await self._conn.execute(
+                                "UPDATE stops SET pod_otp = NULL, pod_attempts = 0 WHERE id = ?",
+                                (stop_id,),
+                            )
+                            self._conn.commit()
+                        except Exception:
+                            self._conn.rollback()
+                            raise
+                    raise DeliveryCodeExpiredError(
+                        "Delivery code expired. Request a new code.",
+                        {"stop_id": stop_id},
+                    )
+                expected = life["code"]
+                if not expected:
+                    raise DeliveryCodeUnavailableError(
+                        "Delivery code is unavailable for this stop.",
+                        {"stop_id": stop_id},
+                    )
+                if not hmac.compare_digest(provided, str(expected)):
+                    new_attempts = int(life["attempts"]) + 1
+                    locked = new_attempts >= POD_MAX_ATTEMPTS
+                    with WRITE_LOCK:
+                        try:
+                            if locked:
+                                await self._conn.execute(
+                                    "UPDATE stops SET pod_attempts = ?, pod_otp = NULL WHERE id = ?",
+                                    (new_attempts, stop_id),
+                                )
+                            else:
+                                await self._conn.execute(
+                                    "UPDATE stops SET pod_attempts = pod_attempts + 1 WHERE id = ?",
+                                    (stop_id,),
+                                )
+                            self._conn.commit()
+                        except Exception:
+                            self._conn.rollback()
+                            raise
+                    if locked:
+                        raise PodLockedError(
+                            message="Too many wrong codes — request a new delivery code.",
+                            details={"stop_id": stop_id},
+                        )
+                    raise NotFoundError(message="Stop not found.", details={"id": stop_id})
         gps: dict = {}
         if payload.get("lat") is not None and payload.get("lng") is not None:
             pin = await self._stop_pin(stop)
@@ -450,12 +515,16 @@ class VendorRoutesMixin:
                 fresh = await self._owned_stop(vendor_id, stop_id)
                 current = json.loads(fresh["triple"]) if fresh["triple"] else {}
                 cash_paise = int(payload.get("cash", 0) or 0)
+                unpaid_today = bool(payload.get("unpaid_today")) and cash_paise == 0
                 pod = {"empties_count": payload.get("empties_count", 0), "cash": cash_paise,
+                       "unpaid_today": True if unpaid_today else None,
                        "seal_ok": payload.get("seal_ok"), "gps": gps or None,
                        "completed_at": _now(), "completed_by": vendor_id}
                 current["pod"] = {k: v for k, v in pod.items() if v is not None}
                 if cash_paise > 0 and not current.get("cash"):
                     current["cash"] = cash_paise
+                if unpaid_today:
+                    current["unpaid_today"] = True
 
                 # Atomic handover fields when submitted directly in PoD (single-request handover)
                 has_atomic_handover = "fulls_given" in payload and "fulls_given" not in current
@@ -493,7 +562,24 @@ class VendorRoutesMixin:
                     f"UPDATE stops SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
                     (json.dumps(current), _now(), stop_id),
                 )
-                if stop.get("order_id") and cash_paise > 0:
+                cash_posted_in_pod = False
+                if stop["order_id"] and unpaid_today:
+                    orow = (await self._conn.execute(
+                        "SELECT total, payment_mode FROM orders WHERE id = ?",
+                        (stop["order_id"],),
+                    )).fetchone()
+                    unpaid_amt = int(orow["total"] or 0) if orow else 0
+                    cust_for_dues = fresh["customer_id"]
+                    if unpaid_amt > 0 and cust_for_dues:
+                        await self.ledger.apply_event(
+                            cust_for_dues,
+                            d_dues=unpaid_amt,
+                            ref=f"unpaid_stop:{stop_id}",
+                            actor=vendor_id,
+                            reason="customer did not pay today (udhaar)",
+                            commit=False,
+                        )
+                elif stop["order_id"] and cash_paise > 0:
                     try:
                         from app.repositories.payment_repo import PaymentRepo, OverpayError
                         from app.services.dispatch_service import ensure_profile
@@ -505,6 +591,7 @@ class VendorRoutesMixin:
                             "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
                             (cash_paise, vendor_id),
                         )
+                        cash_posted_in_pod = True
                     except (ConflictError, OverpayError):
                         pass
                 # Sync customer jar custody (held) and clear dues on PoD completion
@@ -575,7 +662,7 @@ class VendorRoutesMixin:
             except Exception:
                 self._conn.rollback()
                 raise
-        return self._stop_out(await self._owned_stop(vendor_id, stop_id))
+        return {**self._stop_out(await self._owned_stop(vendor_id, stop_id)), "cash_posted": cash_posted_in_pod}
 
     async def fail_stop(self, vendor_id: str, stop_id: str, reason_code: str, note: str = "") -> dict:
         """Vendor reports a delivery failure / RTO (Door Locked, Unreachable, Refused)."""

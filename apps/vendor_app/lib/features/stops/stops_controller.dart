@@ -79,12 +79,14 @@ Map<String, dynamic> buildPodBody({
   int? damagedEmpties,
   int? capsMissing,
   String? emptyCondition,
+  bool unpaidToday = false,
 }) {
   final body = <String, dynamic>{
     'delivery_otp': deliveryOtp,
     'empties_count': emptiesCount,
     'cash': cashPaise,
     'seal_ok': sealOk,
+    if (unpaidToday) 'unpaid_today': true,
   };
   if (lat != null) body['lat'] = lat;
   if (lng != null) body['lng'] = lng;
@@ -198,6 +200,7 @@ class StopsController extends ChangeNotifier {
     int? damagedEmpties,
     int? capsMissing,
     String? emptyCondition,
+    bool unpaidToday = false,
   }) async {
     _submitting = true;
     _notice = null;
@@ -214,6 +217,7 @@ class StopsController extends ChangeNotifier {
         damagedEmpties: damagedEmpties,
         capsMissing: capsMissing,
         emptyCondition: emptyCondition,
+        unpaidToday: unpaidToday,
       );
       final raw = await _api.postPod(
         stopId: stopId,

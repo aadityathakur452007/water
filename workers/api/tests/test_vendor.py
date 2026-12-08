@@ -686,7 +686,7 @@ async def test_today_route_query_count_independent_of_stop_count():
     q1 = await count(one)
     q40 = await count(many)
     assert q1 == q40
-    assert q1[0] == 4  # stops + ledger + paid + route (schema probes cached)
+    assert q1[0] == 5  # stops + ledger + paid + subscriptions + route (schema probes cached)
 
 
 async def test_held_for_customers_chunks_and_dedupes():

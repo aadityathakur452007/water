@@ -61,6 +61,7 @@ class _MockRiderApi extends ApiClient {
     required String deliveryOtp,
     int emptiesCount = 0,
     int cash = 0,
+    bool unpaidToday = false,
   }) async {
     return {'status': 'delivered', 'stop_id': stopId};
   }

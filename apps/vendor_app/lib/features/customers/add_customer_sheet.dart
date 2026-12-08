@@ -19,9 +19,11 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   final _container = TextEditingController(text: '30');
   final _held = TextEditingController(text: '0');
   final _dues = TextEditingController(text: '0');
+  final _paidDays = TextEditingController(text: '0');
 
   bool _startSub = false;
   final String _schedule = 'daily';
+  String _billingCycle = 'monthly';
   int _subQty = 1;
   bool _saving = false;
   String? _error;
@@ -36,6 +38,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
     _container.dispose();
     _held.dispose();
     _dues.dispose();
+    _paidDays.dispose();
     super.dispose();
   }
 
@@ -70,6 +73,8 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         startSubscription: _startSub,
         scheduleType: _schedule,
         subQty: _subQty,
+        billingCycle: _billingCycle,
+        initialPaidDays: (int.tryParse(_paidDays.text.trim()) ?? 0).clamp(0, 365),
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -293,51 +298,54 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               child: _startSub
                   ? Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: AppSpacing.xs,
-                            ),
-                            decoration: BoxDecoration(
-                              color: ShodashaTheme.blueTint,
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: ShodashaTheme.emerald.withValues(
-                                  alpha: 0.35,
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.xs,
                                 ),
-                              ),
-                            ),
-                            child: const Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.today_rounded,
-                                  size: 16,
-                                  color: ShodashaTheme.emeraldDark,
-                                ),
-                                SizedBox(width: 6),
-                                Text(
-                                  'Daily delivery',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: ShodashaTheme.emeraldDark,
+                                decoration: BoxDecoration(
+                                  color: ShodashaTheme.blueTint,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: ShodashaTheme.emerald.withValues(
+                                      alpha: 0.35,
+                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            onPressed: _subQty > 1
-                                ? () => setState(() => _subQty--)
-                                : null,
-                            icon: const Icon(Icons.remove_circle_outline),
-                          ),
-                          Text(
-                            '$_subQty',
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.today_rounded,
+                                      size: 16,
+                                      color: ShodashaTheme.emeraldDark,
+                                    ),
+                                    SizedBox(width: 6),
+                                    Text(
+                                      'Daily delivery',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: ShodashaTheme.emeraldDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Spacer(),
+                              IconButton(
+                                onPressed: _subQty > 1
+                                    ? () => setState(() => _subQty--)
+                                    : null,
+                                icon: const Icon(Icons.remove_circle_outline),
+                              ),
+                              Text(
+                                '$_subQty',
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               fontFeatures: [FontFeature.tabularFigures()],
@@ -351,7 +359,36 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                           ),
                         ],
                       ),
-                    )
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final entry in const [
+                            ('daily', 'Daily'),
+                            ('weekly', 'Weekly'),
+                            ('15_days', '15 Days'),
+                            ('monthly', 'Monthly'),
+                          ])
+                            ChoiceChip(
+                              label: Text(entry.$2),
+                              selected: _billingCycle == entry.$1,
+                              onSelected: (_) => setState(() => _billingCycle = entry.$1),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      TextFormField(
+                        controller: _paidDays,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: const InputDecoration(
+                          labelText: 'Days already paid (advance)',
+                          suffixText: 'days',
+                        ),
+                      ),
+                    ],
+                  ),
+                )
                   : const SizedBox.shrink(),
             ),
             if (_error != null) ...[

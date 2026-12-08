@@ -121,12 +121,16 @@ class RiderService:
 
         # Fetch stops for this vendor on today's IST date (either route.date == day
         # or order window_start == day, so early-morning IST cron orders always surface)
+        from app.db_schema import user_columns  # noqa: PLC0415
+        u_cols = await user_columns(self._conn)
+        pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
+        off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
         query = (
             f"SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp, "
             f" s.status, s.triple, s.rider_id{fr_col}, "
             " o.payment_mode, o.payment_status, o.total, o.state AS order_state, o.instructions, o.idempotency_key, "
             " a.formatted AS address_text, a.landmark, a.lift_flag, "
-            " u.name AS customer_name, u.phone AS customer_phone "
+            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col} "
             " FROM stops s "
             " JOIN routes r ON r.id = s.route_id "
             " LEFT JOIN orders o ON o.id = s.order_id "
@@ -145,7 +149,7 @@ class RiderService:
 
         # Batch-load subscriptions and ledger (held + dues) in 2 queries total (zero N+1)
         cust_ids = list({r["customer_id"] for r in rows if r["customer_id"]})
-        subs_by_customer: dict[str, tuple[str, str]] = {}
+        subs_by_customer: dict[str, tuple[str, str, str, str | None]] = {}
         held_by_customer: dict[str, int] = {}
         dues_by_customer: dict[str, int] = {}
         if cust_ids:
@@ -158,8 +162,10 @@ class RiderService:
                     ).fetchall()
                 }
                 bm_sel = "billing_mode" if "billing_mode" in sub_cols else "'monthly_postpaid' AS billing_mode"
+                bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
+                pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
                 sub_rows = (await self._conn.execute(
-                    f"SELECT user_id, {bm_sel}, status FROM subscriptions"  # noqa: S608
+                    f"SELECT user_id, {bm_sel}, {bc_sel}, {pt_sel}, status FROM subscriptions"  # noqa: S608
                     f" WHERE user_id IN ({ph})",
                     tuple(cust_ids),
                 )).fetchall()
@@ -167,9 +173,11 @@ class RiderService:
                     uid = str(sr["user_id"])
                     st = str(sr["status"] or "")
                     bm = str(sr["billing_mode"] or "")
+                    bc = str(sr["billing_cycle"] or "monthly")
+                    pt = sr["paid_through_date"]
                     # Active subscription always takes precedence over cancelled/paused
                     if uid not in subs_by_customer or st == "active":
-                        subs_by_customer[uid] = (st, bm)
+                        subs_by_customer[uid] = (st, bm, bc, str(pt) if pt else None)
             except Exception:
                 pass
             try:
@@ -191,14 +199,23 @@ class RiderService:
             cust_id = d.get("customer_id")
             sub_info = subs_by_customer.get(cust_id) if cust_id else None
             is_sub = sub_info is not None and sub_info[0] == "active"
+            billing_cycle = sub_info[2] if sub_info is not None else "monthly"
+            paid_through_date = sub_info[3] if sub_info is not None else None
+            is_advance_paid = bool(paid_through_date and paid_through_date >= day)
             idem_key = str(d.get("idempotency_key") or "")
             is_sub_order = is_sub and (idem_key.startswith("sub:") or ":sub:" in idem_key)
             dues_paise = dues_by_customer.get(cust_id, 0) if cust_id else 0
             jars_held = held_by_customer.get(cust_id, 0) if cust_id else 0
+            if "is_offline_customer" in u_cols:
+                is_offline_customer = bool(int(d.get("is_offline_customer") or 0))
+            elif "password_hash" in d:
+                is_offline_customer = not bool((str(d.get("password_hash") or "")).strip())
+            else:
+                is_offline_customer = False
 
             is_cod = (d.get("payment_mode") or "").lower() == "cod"
             is_paid = (d.get("payment_status") or "").lower() in ("paid", "paid_upi", "paid_cash")
-            order_amt = int(d.get("total") or 0) if (is_cod and not is_paid) else 0
+            order_amt = int(d.get("total") or 0) if (is_cod and not is_paid and not is_advance_paid) else 0
 
             stop_status = d["status"]
             order_state = d.get("order_state") or ""
@@ -207,11 +224,11 @@ class RiderService:
                 stop_status = "cancelled"
 
             # 3-case payment resolution (order-scoped, not customer-wide):
-            # 1. Active subscription scheduled refill (`sub:`): ₹0 daily cash
+            # 1. Active subscription scheduled refill (`sub:`) or advance-paid days: ₹0 daily cash
             # 2. Cancelled/inactive subscription with pending dues: collect dues once + this order's COD
             # 3. Extra jar or regular one-time order: collect order COD total (or ₹0 if prepaid)
             is_monthly_dues = False
-            if is_sub_order:
+            if is_sub_order or is_advance_paid:
                 amount_due = 0
             elif not is_sub and dues_paise > 0 and stop_status == "pending" and cust_id and cust_id not in seen_dues_customers:
                 amount_due = max(order_amt, dues_paise)
@@ -221,8 +238,9 @@ class RiderService:
                 amount_due = order_amt
 
             qty = int(d["fulls_exp"] or 1)
-            max_empties = jars_held
+            max_empties = max(jars_held, qty)
             cash_collected = 0
+            unpaid_today = (d.get("payment_status") or "").lower() == "unpaid_udhaar"
             try:
                 triple_raw = d.get("triple")
                 triple_obj = json.loads(triple_raw) if isinstance(triple_raw, str) and triple_raw else (
@@ -230,6 +248,8 @@ class RiderService:
                 )
                 pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
                 cash_collected = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
+                if triple_obj.get("unpaid_today"):
+                    unpaid_today = True
             except Exception:
                 cash_collected = 0
 
@@ -240,8 +260,10 @@ class RiderService:
                 "order_state": order_state,
                 "failure_reason": failure_reason,
                 "order_id": d["order_id"],
+                "customer_id": cust_id,
                 "customer_name": d["customer_name"] or "Customer",
                 "customer_phone": (d["customer_phone"] or "").strip(),
+                "is_offline_customer": is_offline_customer,
                 "quantity": qty,
                 "jars_held": jars_held,
                 "max_empties": max_empties,
@@ -249,10 +271,14 @@ class RiderService:
                 "payment_mode": "cod" if is_cod else "prepaid",
                 "payment_status": (d.get("payment_status") or "unpaid").lower(),
                 "is_paid": is_paid,
+                "unpaid_today": unpaid_today,
                 "cash_collected": cash_collected,
                 "amount_due": amount_due,
                 "order_amount": order_amt,
                 "is_subscription": is_sub_order,
+                "billing_cycle": billing_cycle,
+                "paid_through_date": paid_through_date,
+                "is_advance_paid": is_advance_paid,
                 "is_monthly_dues": is_monthly_dues,
                 "monthly_dues": dues_paise if is_monthly_dues else 0,
                 "billing_mode": "monthly_postpaid" if is_sub_order else "one_time",
@@ -267,6 +293,7 @@ class RiderService:
         total = len(stops)
         delivered = sum(1 for s in stops if s["status"] == "done")
         pending = sum(1 for s in stops if s["status"] == "pending")
+        cash_collected_today = sum(int(s.get("cash_collected") or 0) for s in stops if s["status"] == "done")
         prof = await self.ensure_rider_profile(rider_id)
 
         return {
@@ -279,6 +306,7 @@ class RiderService:
                 "total": total,
                 "delivered": delivered,
                 "pending": pending,
+                "cash_collected_today": cash_collected_today,
             },
         }
 
@@ -307,7 +335,7 @@ class RiderService:
         if stop["rider_id"] is not None and stop["rider_id"] != rider_id:
             raise NotFoundError("Stop not found.", {"stop_id": stop_id})
 
-        # Enforce empty jar limit: cap at min(quantity, customer's held jars) when ledger exists
+        # Enforce empty jar limit: allow returning up to max(quantity, customer's held jars)
         sanitized_payload = dict(payload)
         cust_id = stop["customer_id"]
         if cust_id and "empties_count" in sanitized_payload:
@@ -316,10 +344,10 @@ class RiderService:
                     "SELECT held, dues FROM ledger WHERE customer_id = ?",
                     (cust_id,),
                 )).fetchone()
-                if led is not None:
-                    jars_held = max(0, int(led["held"] or 0))
-                    req_empties = max(0, int(sanitized_payload.get("empties_count") or 0))
-                    sanitized_payload["empties_count"] = min(req_empties, jars_held)
+                jars_held = max(0, int(led["held"] or 0)) if led is not None else 0
+                fulls_exp = max(1, int(stop["fulls_exp"] or 1))
+                req_empties = max(0, int(sanitized_payload.get("empties_count") or 0))
+                sanitized_payload["empties_count"] = min(req_empties, max(jars_held, fulls_exp))
             except Exception:
                 pass
 
@@ -346,9 +374,10 @@ class RiderService:
         except Exception:
             pass
 
-        # If cash was collected (> 0), ensure ledger dues are cleared and vendor in_hand reflects it
+        # If cash was collected (> 0) and pod_complete did NOT already post it
+        # (e.g. dues-only stop where order.total == 0), clear dues & credit in_hand once.
         cash_amt = int(sanitized_payload.get("cash") or 0)
-        if cash_amt > 0 and cust_id and not result.get("replay"):
+        if cash_amt > 0 and cust_id and not result.get("replay") and not result.get("cash_posted"):
             try:
                 from app.repositories.ledger_repo import LedgerRepo
                 led = (await self._conn.execute(
@@ -367,7 +396,6 @@ class RiderService:
                     )
             except Exception:
                 pass
-            # If pod_complete couldn't post cash (e.g. order total was 0 on dues stop), ensure vendor_profile.in_hand is credited
             try:
                 await self._vendor_svc.cash_post(vendor_id, stop_id, cash_amt)
             except Exception:

@@ -12,6 +12,23 @@
 
 ## Overview
 
+- SSDLC Hardening, State Machine Alignment & Calculation Fixes (`feat/ui-elevation`, 2026-12-08, ADR-280):
+  1. `038_ssdlc_custody_and_fixes.sql` + `user_repo.py:claim_precreated_user()` + `fleet_and_profile.py`: explicit `users.is_offline_customer` flag controls OTP bypass across `routes.py` & `rider_service.py`.
+  2. `api/v1/vendor.py:SyncItemIn` + `state_machines.py:validate_delivery_resolution()` + `admin/vendors.py:vendor_capabilities()` + `admin/finance.py:reconciliation_close()` (IST + `pod.cash`).
+  3. `rider_service.py:complete_stop()` checks `result.get("cash_posted")` before `cash_post` (no double `in_hand`); `subscription/billing.py:cancel()` skips `paid_through_date` & `unpaid_stop` entries.
+  4. `vendor_app`: `route_controller.dart:RouteStop.remainingPaise` (`0` on `isSubscription || isAdvancePaid`), `route_screen.dart` (`Cancelled / Failed` section), `stop_detail_screen.dart` (`Cash collected` vs `Rider (Name) collected` vs `Udhaar`).
+  5. `rider_app`: `shift_screen.dart` (`Cash collected today`), `pod_sheet.dart` (dynamic rate in `_openRiderPaymentDaysSheet`).
+  6. `user_app_donor`: `plan_builder_sheet.dart` (`_loadCatalogSupport()` hides `20L Refill` when `supportsRefill == false`).
+
+- Vendor & Rider Ops Overhaul (`feat/ui-elevation`, 2026-12-08, ADR-279):
+  1. `workers/api/src/app/db/migrations/037_vendor_ops_and_cycles.sql` + `db_schema.py`: adds `users.is_archived`, `vendor_profile.supports_refill`, `subscriptions.{billing_cycle,paid_through_date,paid_days_count}`.
+  2. `workers/api/src/app/services/vendor/fleet_and_profile.py` + `api/v1/vendor.py`: `delete_customer()` (dues-gated `409 DUES_PENDING`), `collect_customer_dues()`, `mark_daily_delivery()`, `record_payment_days()`, and unified IST `earnings()` (`rider_cash_today`, `vendor_cash_today`, `in_hand`).
+  3. `workers/api/src/app/services/vendor/routes.py` + `rider_service.py` + `api/v1/rider.py`: `is_offline_customer` OTP bypass, `max_empties = max(jars_held, qty)`, `unpaid_today` -> `ledger.dues` (Udhaar), `is_advance_paid` zero-due gating, and `POST /rider/customers/{id}/payment-days`.
+  4. `workers/api/src/app/repositories/customer_rate_repo.py:vendor_supports_refill()` -> `catalog.py`, `order_service.py`, `subscription_service.py` (`422 VENDOR_NO_REFILL`).
+  5. `apps/vendor_app`: `customers_screen.dart` (Mark Today's Jar, Mark Days Paid, Delete Customer), `add_customer_sheet.dart` (`billingCycle`, `initialPaidDays`), `handover_sheet.dart` (offline OTP bypass, Udhaar toggle, unlocked `maxEmpties`), `earnings_screen.dart` (Rider/Vendor cash split).
+  6. `apps/rider_app`: `pod_sheet.dart` (offline OTP bypass, Udhaar toggle, unlocked `maxEmpties`, `Mark Days Paid` sheet).
+  7. `apps/user_app_donor`: `booking_controller.dart:CatalogRates.fromCatalog` + `featured_products.dart` (hides `20L Refill` when `supportsRefill == false`).
+
 - Codebase Untangling, Shared Packages & Boundary Cleanup (`feat/ui-elevation`, 2026-12-06, ADR-278):
   1. `packages/shodasha_core` -> imported by `apps/{user_app_donor,vendor_app,rider_app}` and `packages/shodasha_ui`: owns `SessionStore`, `SecureSessionStore`, `loadOrCreateDeviceId`, `newIdempotencyKey`, `ApiException`, `HttpTransport`, `formatInr`, `rupees`, `depositDueRs`, `capChargeRs`, `formatDayOrDate`, `formatDateTimeWithDay`, `validateIndianMobile`, and `ShodashaSupport`.
   2. `packages/shodasha_ui` -> imported by `apps/{user_app_donor,vendor_app,rider_app}`: owns `ShodashaTheme`, `AppSpacing`, `AppMotion`, `AppleBouncingScrollBehavior`, `buildFriendlyErrorWidget`, `AppButton`, `AppGradientButton`, `AppIconButton`, `AppSheet`/`showAppSheet`/`showConfirmSheet`, `showAppToast`/`AppToastTone`, `SkyWaterBackdrop`, `LiquidGlassPageHeader`, `BubbleIconButton`, `LiquidGlassIcon`, `LiquidGlassCard`, `ShimmerSkeleton`, `BottomPadding`, `SectionHeader`, and `LiquidGlassNavBar`.

@@ -233,19 +233,24 @@ async def reconciliation_close(payload: RecoCloseIn, conn=Depends(get_db_conn), 
     hand = (await conn.execute("SELECT COALESCE(SUM(in_hand),0) t FROM vendor_profile")).fetchone()["t"]
     triples = (await conn.execute(
         "SELECT s.triple FROM stops s JOIN routes r ON r.id = s.route_id"
-        " WHERE r.date = ? AND s.status = 'done'", (day,))).fetchall()
+        " LEFT JOIN orders o ON o.id = s.order_id"
+        " WHERE (r.date = ? OR substr(o.window_start, 1, 10) = ?) AND s.status = 'done'",
+        (day, day),
+    )).fetchall()
     cash = upi = 0
     for t in triples:
         try:
             j = json.loads(t["triple"]) if t["triple"] else {}
         except (ValueError, TypeError):
             j = {}
-        cash += int(j.get("cash", 0))
+        pod_obj = j.get("pod") if isinstance(j.get("pod"), dict) else {}
+        cash += int(pod_obj.get("cash") or j.get("cash", 0))
         upi += int(j.get("upi", 0))
     prows = (await conn.execute(
         "SELECT method, COALESCE(SUM(amount),0) s FROM payments"
-        " WHERE status IN ('paid','partial') AND date(created_at) = ? GROUP BY method",
-        (day,))).fetchall()
+        " WHERE status IN ('paid','partial') AND date(created_at, '+330 minutes') = ? GROUP BY method",
+        (day,),
+    )).fetchall()
     by_method = {str(r["method"]): int(r["s"]) for r in prows}
     payments_cash, payments_upi = by_method.get("cod", 0), by_method.get("upi", 0)
     snapshot = {"date": day, "route": payload.route,

@@ -18,6 +18,8 @@ class EarningsController extends ChangeNotifier {
   String? _error;
   int _stopsDone = 0;
   int _cashTotal = 0;
+  int _riderCashToday = 0;
+  int _vendorCashToday = 0;
   int _upiTotal = 0;
   int _inHand = 0;
   int _perStopFee = 0;
@@ -30,6 +32,8 @@ class EarningsController extends ChangeNotifier {
   String? get error => _error;
   int get stopsDone => _stopsDone;
   int get cashTotal => _cashTotal;
+  int get riderCashToday => _riderCashToday;
+  int get vendorCashToday => _vendorCashToday;
   int get upiTotal => _upiTotal;
   int get inHand => _inHand;
   int get perStopFee => _perStopFee;
@@ -46,6 +50,8 @@ class EarningsController extends ChangeNotifier {
       final raw = await _api.earnings(shift: shift);
       _stopsDone = (raw['stops_done'] as num?)?.toInt() ?? 0;
       _cashTotal = (raw['cash_total'] as num?)?.toInt() ?? 0;
+      _riderCashToday = (raw['rider_cash_today'] as num?)?.toInt() ?? 0;
+      _vendorCashToday = (raw['vendor_cash_today'] as num?)?.toInt() ?? 0;
       _upiTotal = (raw['upi_total'] as num?)?.toInt() ?? 0;
       _inHand = (raw['in_hand'] as num?)?.toInt() ?? _cashTotal;
       _perStopFee = (raw['per_stop_fee'] as num?)?.toInt() ?? 0;

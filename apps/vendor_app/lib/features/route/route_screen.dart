@@ -281,8 +281,9 @@ class _RouteScreenState extends State<RouteScreen> {
 
     final pendingStops =
         c.stops.where((s) => !s.isDone && !s.isFailed && !s.isCancelled).toList();
-    final deliveredStops =
-        c.stops.where((s) => s.isDone || s.isFailed || s.isCancelled).toList();
+    final deliveredStops = c.stops.where((s) => s.isDone).toList();
+    final closedOtherStops =
+        c.stops.where((s) => s.isFailed || s.isCancelled).toList();
 
     return RefreshIndicator(
       color: ShodashaTheme.emerald,
@@ -369,6 +370,28 @@ class _RouteScreenState extends State<RouteScreen> {
                       child: _stopCard(deliveredStops[i]),
                     ),
                     if (i < deliveredStops.length - 1)
+                      const SizedBox(height: AppSpacing.sm),
+                  ],
+                ],
+                if (closedOtherStops.isNotEmpty) ...[
+                  SectionHeader(
+                    title: vtr('रद्द / असफल', 'Cancelled / Failed'),
+                    trailing: Text(
+                      '${closedOtherStops.length}',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ),
+                  for (var i = 0; i < closedOtherStops.length; i++) ...[
+                    CascadeItem(
+                      index: pendingStops.length + deliveredStops.length + i,
+                      child: _stopCard(closedOtherStops[i], greyed: true),
+                    ),
+                    if (i < closedOtherStops.length - 1)
                       const SizedBox(height: AppSpacing.sm),
                   ],
                 ],

@@ -106,6 +106,13 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             raise SubValidationError(
                 message="Only monthly_postpaid (Monthly bill · COD) subscriptions are supported.",
                 details={"billing_mode": billing_mode})
+        sku_mix_chk = str(payload.get("sku_mix") or "refill").strip().lower()
+        if sku_mix_chk == "refill":
+            from app.repositories.customer_rate_repo import vendor_supports_refill  # noqa: PLC0415
+            if not await vendor_supports_refill(self._conn, user_id):
+                raise SubValidationError(
+                    message="Your assigned vendor supplies 20L + New Jar only (no refills).",
+                    details={"code": "VENDOR_NO_REFILL"})
         key = (idempotency_key or "").strip()
         scoped = f"POST /v1/subscriptions:{key}" if key else ""
         idem_phash = hashlib.sha256(json.dumps(

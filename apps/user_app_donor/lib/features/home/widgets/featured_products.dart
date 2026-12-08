@@ -93,35 +93,39 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: _StaggeredEntrance(
-                    controller: _entryCtrl,
-                    start: 0.0,
-                    end: 0.80,
-                    reduceMotion: reduceMotion,
-                    child: _JarColumnCard(
-                      title: '20L Refill',
-                      subtitle: 'Exchange empty jar · RO + UV purified',
-                      price: formatInr(widget.rates!.refillPaise),
-                      primary: true,
-                      onTap: () => widget.onOrder(refill: 1, container: 0),
+                if (widget.rates!.supportsRefill) ...[
+                  Expanded(
+                    child: _StaggeredEntrance(
+                      controller: _entryCtrl,
+                      start: 0.0,
+                      end: 0.80,
+                      reduceMotion: reduceMotion,
+                      child: _JarColumnCard(
+                        title: '20L Refill',
+                        subtitle: 'Exchange empty jar · RO + UV purified',
+                        price: formatInr(widget.rates!.refillPaise),
+                        primary: true,
+                        onTap: () => widget.onOrder(refill: 1, container: 0),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.md),
+                  const SizedBox(width: AppSpacing.md),
+                ],
                 Expanded(
                   child: _StaggeredEntrance(
                     controller: _entryCtrl,
-                    start: 0.18,
+                    start: widget.rates!.supportsRefill ? 0.18 : 0.0,
                     end: 1.0,
                     reduceMotion: reduceMotion,
                     child: _JarColumnCard(
                       title: '20L + New Jar',
-                      subtitle: widget.rates!.depositPaise > 0
-                          ? 'Includes ${formatInr(widget.rates!.depositPaise)} deposit · Food-grade'
-                          : 'Zero jar deposit · Food-grade 20L',
+                      subtitle: widget.rates!.supportsRefill
+                          ? (widget.rates!.depositPaise > 0
+                              ? 'Includes ${formatInr(widget.rates!.depositPaise)} deposit · Food-grade'
+                              : 'Zero jar deposit · Food-grade 20L')
+                          : 'Your vendor supplies 20L + New Jar only',
                       price: formatInr(widget.rates!.containerPaise),
-                      primary: false,
+                      primary: !widget.rates!.supportsRefill,
                       onTap: () => widget.onOrder(refill: 0, container: 1),
                     ),
                   ),

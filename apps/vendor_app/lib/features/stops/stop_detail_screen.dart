@@ -481,10 +481,12 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    stopDone && cashCollectedPaise > 0
-                        ? (riderName.isNotEmpty
-                            ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
-                            : 'Rider collected ${rupees(cashCollectedPaise)}')
+                    stopDone && tripleMap['unpaid_today'] == true
+                        ? 'Customer did not pay today (Udhaar)'
+                        : stopDone && cashCollectedPaise > 0
+                            ? (riderName.isNotEmpty
+                                ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
+                                : 'Cash collected ${rupees(cashCollectedPaise)}')
                         : isPaid
                             ? (totalPaise > 0
                                 ? '${paymentMode.toUpperCase()} · Paid ${rupees(totalPaise)}'
@@ -795,6 +797,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     collectPaise: remainingPaise,
                     paymentMode: paymentMode,
                     isSubscription: isSubscription,
+                    isOfflineCustomer: s['is_offline_customer'] == true,
                     tripleAlreadyDone: tripleDone,
                     onCompleted: widget.onCompleted,
                   ),

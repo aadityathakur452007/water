@@ -45,6 +45,10 @@ class VendorCustomer {
     this.containerPaise = 3000,
     this.hasCustomRate = false,
     this.dailyLimit = 10,
+    this.isOfflineCustomer = false,
+    this.billingCycle = 'monthly',
+    this.paidThroughDate,
+    this.paidDaysRemaining = 0,
   });
 
   final String id;
@@ -61,6 +65,10 @@ class VendorCustomer {
   final int containerPaise;
   final bool hasCustomRate;
   final int dailyLimit;
+  final bool isOfflineCustomer;
+  final String billingCycle;
+  final String? paidThroughDate;
+  final int paidDaysRemaining;
 
   int get total => stops.length;
   int get pending => total - done;
@@ -82,6 +90,10 @@ class VendorCustomer {
         containerPaise: (j['container_paise'] as num?)?.toInt() ?? 3000,
         hasCustomRate: j['has_custom_rate'] == true,
         dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
+        isOfflineCustomer: j['is_offline_customer'] == true,
+        billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
+        paidThroughDate: j['paid_through_date'] as String?,
+        paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -154,6 +166,8 @@ class CustomersController extends ChangeNotifier {
     String scheduleType = 'daily',
     int subQty = 1,
     String subSkuMix = 'refill',
+    String billingCycle = 'monthly',
+    int initialPaidDays = 0,
   }) async {
     final res = await _api.addVendorCustomer(
       name: name,
@@ -168,9 +182,57 @@ class CustomersController extends ChangeNotifier {
       scheduleType: scheduleType,
       subQty: subQty,
       subSkuMix: subSkuMix,
+      billingCycle: billingCycle,
+      initialPaidDays: initialPaidDays,
     );
     await load();
     return res;
+  }
+
+  Future<void> deleteCustomer(String customerId) async {
+    await _api.deleteCustomer(customerId);
+    await load();
+  }
+
+  Future<void> collectCustomerDues(String customerId, {int? amountPaise}) async {
+    await _api.collectCustomerDues(customerId, amountPaise: amountPaise);
+    await load();
+  }
+
+  Future<void> markDailyDelivery({
+    required String customerId,
+    required bool delivered,
+    int fullsGiven = 1,
+    int emptiesReturned = 0,
+    bool paidToday = true,
+    int cashPaise = 0,
+  }) async {
+    await _api.markDailyDelivery(
+      customerId: customerId,
+      delivered: delivered,
+      fullsGiven: fullsGiven,
+      emptiesReturned: emptiesReturned,
+      paidToday: paidToday,
+      cashPaise: cashPaise,
+    );
+    await load();
+  }
+
+  Future<void> recordPaymentDays({
+    required String customerId,
+    int daysPaid = 0,
+    int cashPaise = 0,
+    String? billingCycle,
+    bool settleDues = true,
+  }) async {
+    await _api.recordPaymentDays(
+      customerId: customerId,
+      daysPaid: daysPaid,
+      cashPaise: cashPaise,
+      billingCycle: billingCycle,
+      settleDues: settleDues,
+    );
+    await load();
   }
 
   Future<void> updateRate({

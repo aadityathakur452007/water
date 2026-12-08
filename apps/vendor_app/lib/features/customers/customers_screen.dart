@@ -752,8 +752,277 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 ),
               ),
           ],
+          const SizedBox(height: AppSpacing.xl),
+          const Text(
+            'Daily delivery & payment cycle',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            c.paidDaysRemaining > 0
+                ? 'Cycle: ${c.billingCycle} · Paid for ${c.paidDaysRemaining} more days'
+                : 'Cycle: ${c.billingCycle} · ${c.isOfflineCustomer ? "Offline customer (No OTP)" : "App customer"}',
+            style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: "Mark Today's Jar",
+                  kind: AppButtonKind.secondary,
+                  onPressed: () => _openMarkDailySheet(context, c),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: AppButton(
+                  label: 'Mark Days Paid',
+                  kind: AppButtonKind.secondary,
+                  onPressed: () => _openPaymentDaysSheet(context, c),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(
+            label: 'Delete customer',
+            kind: AppButtonKind.danger,
+            onPressed: () => _confirmDeleteCustomer(context, c),
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _openMarkDailySheet(BuildContext ctx, VendorCustomer c) async {
+    var delivered = true;
+    var fulls = 1;
+    var empties = 0;
+    var paidToday = true;
+    final cashCtrl = TextEditingController(text: '${c.refillPaise ~/ 100}');
+    var busy = false;
+    await showAppSheet<void>(
+      context: ctx,
+      builder: (sCtx) => StatefulBuilder(
+        builder: (sCtx, setS) => AppSheet(
+          title: "Mark today's delivery",
+          onClose: () => Navigator.of(sCtx).pop(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: delivered,
+                title: const Text('Jar delivered today?', style: TextStyle(fontWeight: FontWeight.w600)),
+                onChanged: (v) => setS(() => delivered = v),
+              ),
+              if (delivered) ...[
+                Row(
+                  children: [
+                    const Expanded(child: Text('Full jars delivered', style: TextStyle(fontWeight: FontWeight.w600))),
+                    IconButton(onPressed: fulls > 1 ? () => setS(() => fulls--) : null, icon: const Icon(Icons.remove_circle_outline)),
+                    Text('$fulls', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+                    IconButton(onPressed: () => setS(() { fulls++; cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}'; }), icon: const Icon(Icons.add_circle_outline)),
+                  ],
+                ),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Empty jars returned', style: TextStyle(fontWeight: FontWeight.w600))),
+                    IconButton(onPressed: empties > 0 ? () => setS(() => empties--) : null, icon: const Icon(Icons.remove_circle_outline)),
+                    Text('$empties', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+                    IconButton(onPressed: () => setS(() => empties++), icon: const Icon(Icons.add_circle_outline)),
+                  ],
+                ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: paidToday,
+                  title: const Text('Customer paid today?', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(paidToday ? 'Cash collected today' : 'Add to customer dues (Udhaar)'),
+                  onChanged: (v) => setS(() => paidToday = v),
+                ),
+                if (paidToday)
+                  TextField(
+                    controller: cashCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(labelText: 'Cash collected (₹)', prefixText: '₹ '),
+                  ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              AppGradientButton(
+                label: 'Save delivery',
+                busy: busy,
+                enabled: !busy,
+                onTap: () async {
+                  setS(() => busy = true);
+                  try {
+                    final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
+                    await widget.controller.markDailyDelivery(
+                      customerId: c.id,
+                      delivered: delivered,
+                      fullsGiven: fulls,
+                      emptiesReturned: empties,
+                      paidToday: paidToday,
+                      cashPaise: cashRs * 100,
+                    );
+                    if (sCtx.mounted) Navigator.of(sCtx).pop();
+                    if (mounted) {
+                      Navigator.of(context).pop();
+                      showAppToast(context, 'Daily delivery saved', tone: AppToastTone.success);
+                    }
+                  } catch (_) {
+                    if (sCtx.mounted) setS(() => busy = false);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    cashCtrl.dispose();
+  }
+
+  Future<void> _openPaymentDaysSheet(BuildContext ctx, VendorCustomer c) async {
+    var cycle = c.billingCycle;
+    final daysCtrl = TextEditingController(text: '7');
+    final cashCtrl = TextEditingController(text: '${(7 * c.refillPaise) ~/ 100}');
+    var settleDues = true;
+    var busy = false;
+    await showAppSheet<void>(
+      context: ctx,
+      builder: (sCtx) => StatefulBuilder(
+        builder: (sCtx, setS) => AppSheet(
+          title: 'Payment cycle & days paid',
+          onClose: () => Navigator.of(sCtx).pop(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final entry in const [
+                    ('daily', 'Daily'),
+                    ('weekly', 'Weekly'),
+                    ('15_days', '15 Days'),
+                    ('monthly', 'Monthly'),
+                  ])
+                    ChoiceChip(
+                      label: Text(entry.$2),
+                      selected: cycle == entry.$1,
+                      onSelected: (_) => setS(() => cycle = entry.$1),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: daysCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(labelText: 'Days paid'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: TextField(
+                      controller: cashCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(labelText: 'Cash received (₹)', prefixText: '₹ '),
+                    ),
+                  ),
+                ],
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: settleDues,
+                title: const Text('Also clear pending dues?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                onChanged: (v) => setS(() => settleDues = v),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppGradientButton(
+                label: 'Save payment',
+                busy: busy,
+                enabled: !busy,
+                onTap: () async {
+                  setS(() => busy = true);
+                  try {
+                    await widget.controller.recordPaymentDays(
+                      customerId: c.id,
+                      daysPaid: int.tryParse(daysCtrl.text.trim()) ?? 0,
+                      cashPaise: (int.tryParse(cashCtrl.text.trim()) ?? 0) * 100,
+                      billingCycle: cycle,
+                      settleDues: settleDues,
+                    );
+                    if (sCtx.mounted) Navigator.of(sCtx).pop();
+                    if (mounted) {
+                      Navigator.of(context).pop();
+                      showAppToast(context, 'Payment days updated', tone: AppToastTone.success);
+                    }
+                  } catch (_) {
+                    if (sCtx.mounted) setS(() => busy = false);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    daysCtrl.dispose();
+    cashCtrl.dispose();
+  }
+
+  Future<void> _confirmDeleteCustomer(BuildContext ctx, VendorCustomer c) async {
+    if (c.duesPaise > 0) {
+      final duesRs = c.duesPaise ~/ 100;
+      final ok = await showConfirmSheet(
+        context: ctx,
+        title: 'Collect ₹$duesRs dues first',
+        message: '${c.name} has ₹$duesRs pending dues. Collect cash now before deleting?',
+        confirmLabel: 'Collect ₹$duesRs & Delete',
+        destructive: true,
+      );
+      if (ok != true || !mounted) return;
+      try {
+        await widget.controller.collectCustomerDues(c.id);
+        await widget.controller.deleteCustomer(c.id);
+        if (mounted) {
+          Navigator.of(context).pop();
+          showAppToast(context, 'Collected ₹$duesRs & deleted ${c.name}', tone: AppToastTone.success);
+        }
+      } catch (e) {
+        if (mounted) setState(() => _error = 'Could not delete customer');
+      }
+      return;
+    }
+
+    final ok = await showConfirmSheet(
+      context: ctx,
+      title: 'Delete ${c.name}?',
+      message: 'This removes the customer from your active list while preserving past records.',
+      confirmLabel: 'Delete customer',
+      destructive: true,
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await widget.controller.deleteCustomer(c.id);
+      if (mounted) {
+        Navigator.of(context).pop();
+        showAppToast(context, 'Customer deleted', tone: AppToastTone.success);
+      }
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
   }
 }

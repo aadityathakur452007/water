@@ -527,6 +527,8 @@ class ApiClient {
     String scheduleType = 'daily',
     int subQty = 1,
     String subSkuMix = 'refill',
+    String billingCycle = 'monthly',
+    int initialPaidDays = 0,
   }) async {
     final raw = await send(
       'POST',
@@ -544,6 +546,67 @@ class ApiClient {
         'schedule_type': scheduleType,
         'sub_qty': subQty,
         'sub_sku_mix': subSkuMix,
+        'billing_cycle': billingCycle,
+        'initial_paid_days': initialPaidDays,
+      },
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> deleteCustomer(String customerId) async {
+    final raw = await send('DELETE', '/vendor/customers/$customerId');
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> collectCustomerDues(
+    String customerId, {
+    int? amountPaise,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/customers/$customerId/collect-dues',
+      body: amountPaise == null ? <String, dynamic>{} : {'amount_paise': amountPaise},
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> markDailyDelivery({
+    required String customerId,
+    required bool delivered,
+    int fullsGiven = 1,
+    int emptiesReturned = 0,
+    bool paidToday = true,
+    int cashPaise = 0,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/customers/$customerId/daily-delivery',
+      body: {
+        'delivered': delivered,
+        'fulls_given': fullsGiven,
+        'empties_returned': emptiesReturned,
+        'paid_today': paidToday,
+        'cash_paise': cashPaise,
+      },
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> recordPaymentDays({
+    required String customerId,
+    int daysPaid = 0,
+    int cashPaise = 0,
+    String? billingCycle,
+    bool settleDues = true,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/customers/$customerId/payment-days',
+      body: {
+        'days_paid': daysPaid,
+        'cash_paise': cashPaise,
+        'billing_cycle': ?billingCycle,
+        'settle_dues': settleDues,
       },
     );
     return (raw as Map<String, dynamic>);

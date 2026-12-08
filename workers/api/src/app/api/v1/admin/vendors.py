@@ -130,12 +130,52 @@ async def vendor_capacity(vendor_id: str, payload: CapacityPatchIn, conn=Depends
             "max_jars": after["max_jars_per_shift"], "per_stop_fee": after["per_stop_fee"]}
 
 
+class CapabilitiesPatchIn(BaseModel):
+    supports_refill: bool
+
+
+@router.patch("/admin/vendors/{vendor_id}/capabilities")
+async def vendor_capabilities(
+    vendor_id: str,
+    payload: CapabilitiesPatchIn,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    from app.db_schema import _table_cols  # noqa: PLC0415
+
+    vp_cols = await _table_cols(conn, "vendor_profile")
+    if vp_cols is None or "supports_refill" not in vp_cols:
+        raise ValidationError(message="supports_refill column not migrated yet.", details={})
+    with WRITE_LOCK:
+        before = await ensure_profile(conn, vendor_id)
+        val = 1 if payload.supports_refill else 0
+        await conn.execute(
+            "UPDATE vendor_profile SET supports_refill = ?, updated_at = ? WHERE user_id = ?",
+            (val, _now(), vendor_id),
+        )
+        await _audit(
+            conn,
+            user,
+            "vendor.capabilities",
+            "users",
+            vendor_id,
+            {"supports_refill": before.get("supports_refill", 1)},
+            {"supports_refill": val},
+        )
+        conn.commit()
+    return {"vendor_id": vendor_id, "supports_refill": payload.supports_refill}
+
+
 @router.get("/admin/vendors")
 async def vendor_list(conn=Depends(get_db_conn), user=Admin):
+    from app.db_schema import _table_cols  # noqa: PLC0415
+
+    vp_cols = (await _table_cols(conn, "vendor_profile")) or frozenset()
+    sr_col = ", COALESCE(p.supports_refill, 1) AS supports_refill" if "supports_refill" in vp_cols else ", 1 AS supports_refill"
     rows = (await conn.execute(
         "SELECT u.id, u.phone, u.name, u.role, u.kyc_status,"
         " p.max_stops_per_shift, p.max_jars_per_shift, p.per_stop_fee,"
-        " p.active, p.on_duty, p.in_hand, p.review_hold"
+        f" p.active, p.on_duty, p.in_hand, p.review_hold{sr_col}"
         " FROM users u LEFT JOIN vendor_profile p ON p.user_id = u.id"
         " WHERE u.role = 'vendor' OR p.user_id IS NOT NULL ORDER BY u.created_at DESC"
     )).fetchall()
@@ -144,11 +184,16 @@ async def vendor_list(conn=Depends(get_db_conn), user=Admin):
 
 @router.get("/admin/vendors/{vendor_id}/duty")
 async def vendor_duty(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+    from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+
     prof = await ensure_profile(conn, vendor_id)
-    today = _dt.datetime.now(_dt.timezone.utc).date().isoformat()
+    today = ist_today_iso()
     n = (await conn.execute(
         "SELECT COUNT(*) c FROM stops s JOIN routes r ON s.route_id = r.id"
-        " WHERE r.vendor_id = ? AND r.date = ? AND s.status = 'pending'", (vendor_id, today)
+        " LEFT JOIN orders o ON o.id = s.order_id"
+        " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+        " AND s.status = 'pending'",
+        (vendor_id, today, today),
     )).fetchone()["c"]
     return {"vendor_id": vendor_id, "on_duty": bool(prof.get("on_duty")),
             "active": bool(prof.get("active")), "in_hand": int(prof.get("in_hand", 0)),

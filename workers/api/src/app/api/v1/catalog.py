@@ -46,7 +46,10 @@ async def get_catalog(
     user: dict | None = Depends(get_optional_user),
 ) -> object:
     if isinstance(user, dict):
-        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+            get_effective_rates,
+            vendor_supports_refill,
+        )
 
         s = get_settings()
         base = {
@@ -54,13 +57,15 @@ async def get_catalog(
             "container": s.rate_container_paise,
             "deposit": s.deposit_per_jar_paise,
         }
-        eff = await get_effective_rates(conn, str(user.get("id") or ""), base)
-        if eff["refill"] != base["refill"] or eff["container"] != base["container"]:
+        uid = str(user.get("id") or "")
+        eff = await get_effective_rates(conn, uid, base)
+        supports_refill = await vendor_supports_refill(conn, uid)
+        if not supports_refill or eff["refill"] != base["refill"] or eff["container"] != base["container"]:
+            skus = [SkuOut(id="container", price_paise=eff["container"])]
+            if supports_refill:
+                skus.insert(0, SkuOut(id="refill", price_paise=eff["refill"]))
             return CatalogOut(
-                skus=[
-                    SkuOut(id="refill", price_paise=eff["refill"]),
-                    SkuOut(id="container", price_paise=eff["container"]),
-                ],
+                skus=skus,
                 deposit_per_jar=s.deposit_per_jar_paise,
                 cap_charge=s.cap_charge_paise,
                 hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),

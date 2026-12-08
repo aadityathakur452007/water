@@ -76,17 +76,19 @@ class CatalogRates {
     required this.containerPaise,
     required this.depositPaise,
     required this.capPaise,
+    this.supportsRefill = true,
   });
 
   final int refillPaise;
   final int containerPaise;
   final int depositPaise;
   final int capPaise;
+  final bool supportsRefill;
 
   /// Parses GET /catalog. Throws [CatalogUnavailable] when any priced
   /// field is absent/invalid — no per-field defaults, no hardcoded rates.
   factory CatalogRates.fromCatalog(Map<String, dynamic> res) {
-    int priceOf(String skuId) {
+    int? tryPriceOf(String skuId) {
       final skus = res['skus'];
       if (skus is! List) {
         throw const CatalogUnavailable('Price list is incomplete.');
@@ -100,10 +102,16 @@ class CatalogRates {
           return value;
         }
       }
+      return null;
+    }
+
+    final containerPrice = tryPriceOf('container');
+    if (containerPrice == null) {
       throw const CatalogUnavailable(
         'A product is missing from the price list.',
       );
     }
+    final refillPrice = tryPriceOf('refill');
 
     final deposit = (res['deposit_per_jar'] as num?)?.toInt();
     final cap = (res['cap_charge'] as num?)?.toInt();
@@ -112,10 +120,11 @@ class CatalogRates {
     }
 
     return CatalogRates(
-      refillPaise: priceOf('refill'),
-      containerPaise: priceOf('container'),
+      refillPaise: refillPrice ?? containerPrice,
+      containerPaise: containerPrice,
       depositPaise: deposit,
       capPaise: cap,
+      supportsRefill: refillPrice != null,
     );
   }
 }

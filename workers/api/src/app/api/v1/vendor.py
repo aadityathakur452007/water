@@ -6,7 +6,7 @@ every endpoint, actor from the session, never the body).
 """
 
 from fastapi import APIRouter, Depends, Header, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Any
 
 from app.api.auth_deps import require_role
@@ -59,13 +59,39 @@ class PodIn(BaseModel):
     damaged_empties: int = Field(ge=0, default=0)
     caps_missing: int = Field(ge=0, default=0)
     empty_condition: str | None = None
+    unpaid_today: bool = False
+
+
+class SyncItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    stop_id: str = Field(min_length=1, max_length=64)
+    pod: bool = False
+    delivery_otp: str = Field(default="", max_length=8)
+    empties_count: int = Field(ge=0, le=100, default=0)
+    cash: int = Field(ge=0, le=10_000_000, default=0)
+    cash_amount: int = Field(ge=0, le=10_000_000, default=0)
+    seal_ok: bool | None = None
+    lat: float | None = None
+    lng: float | None = None
+    fulls_given: int | None = Field(ge=0, le=100, default=None)
+    empties_back: int = Field(ge=0, le=100, default=0)
+    upi: int = Field(ge=0, le=10_000_000, default=0)
+    caps_missing: int = Field(ge=0, le=100, default=0)
+    tendered: int | None = Field(ge=0, le=10_000_000, default=None)
+    change_given: int | None = Field(ge=0, le=10_000_000, default=None)
+    damaged_empties: int = Field(ge=0, le=100, default=0)
+    empty_condition: str | None = Field(default=None, max_length=32)
+    version: int | None = Field(ge=0, default=None)
+    idempotency_key: str = Field(default="", max_length=128)
+    unpaid_today: bool = False
 
 
 class SyncIn(BaseModel):
     # Phase 8 §8.2: hard cap 200 items per flush; clients page at 100
     # (server processes per-stop txns — one giant batch would hold the
     # D1 single writer for the whole queue).
-    items: list[dict[str, Any]] = Field(max_length=200)
+    items: list[SyncItemIn] = Field(max_length=200)
 
 
 class VerifyIn(BaseModel):
@@ -155,7 +181,7 @@ async def post_cash(stop_id: str, payload: CashIn,
 
 @router.post("/vendor/sync")
 async def sync_batch(payload: SyncIn, conn=Depends(get_db_conn), user=Depends(_vendor)):
-    return await _svc(conn).sync_batch(_uid(user), payload.items)
+    return await _svc(conn).sync_batch(_uid(user), [i.model_dump(exclude_unset=True) for i in payload.items])
 
 
 @router.get("/vendor/earnings")
@@ -203,6 +229,8 @@ class VendorAddCustomerIn(BaseModel):
     schedule_type: str = Field(default="daily", max_length=16)
     sub_qty: int = Field(default=1, ge=1, le=10)
     sub_sku_mix: str = Field(default="refill", max_length=24)
+    billing_cycle: str = Field(default="monthly", max_length=16)
+    initial_paid_days: int = Field(default=0, ge=0, le=365)
 
 
 @router.post("/vendor/customers", status_code=201)
@@ -222,6 +250,49 @@ async def vendor_set_customer_rate(customer_id: str, payload: VendorCustomerRate
     return await _svc(conn).set_customer_rate(
         _uid(user), customer_id, payload.refill_paise, payload.container_paise,
     )
+
+
+class CollectDuesIn(BaseModel):
+    amount_paise: int | None = Field(default=None, ge=1, le=10000000)
+
+
+class DailyDeliveryMarkIn(BaseModel):
+    delivered: bool = True
+    fulls_given: int = Field(default=1, ge=0, le=50)
+    empties_returned: int = Field(default=0, ge=0, le=50)
+    paid_today: bool = True
+    cash_paise: int = Field(default=0, ge=0, le=10000000)
+
+
+class PaymentDaysIn(BaseModel):
+    days_paid: int = Field(default=0, ge=0, le=365)
+    cash_paise: int = Field(default=0, ge=0, le=10000000)
+    billing_cycle: str | None = Field(default=None, max_length=16)
+    settle_dues: bool = True
+
+
+@router.delete("/vendor/customers/{customer_id}")
+async def vendor_delete_customer(customer_id: str,
+                                 conn=Depends(get_db_conn), user=Depends(_vendor)):
+    return await _svc(conn).delete_customer(_uid(user), customer_id)
+
+
+@router.post("/vendor/customers/{customer_id}/collect-dues")
+async def vendor_collect_customer_dues(customer_id: str, payload: CollectDuesIn,
+                                       conn=Depends(get_db_conn), user=Depends(_vendor)):
+    return await _svc(conn).collect_customer_dues(_uid(user), customer_id, payload.amount_paise)
+
+
+@router.post("/vendor/customers/{customer_id}/daily-delivery")
+async def vendor_mark_daily_delivery(customer_id: str, payload: DailyDeliveryMarkIn,
+                                     conn=Depends(get_db_conn), user=Depends(_vendor)):
+    return await _svc(conn).mark_daily_delivery(_uid(user), customer_id, payload.model_dump(mode="json"))
+
+
+@router.post("/vendor/customers/{customer_id}/payment-days")
+async def vendor_record_payment_days(customer_id: str, payload: PaymentDaysIn,
+                                     conn=Depends(get_db_conn), user=Depends(_vendor)):
+    return await _svc(conn).record_payment_days(_uid(user), customer_id, payload.model_dump(mode="json"))
 
 
 @router.get("/vendor/complaints")

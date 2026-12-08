@@ -107,6 +107,8 @@ def validate_delivery_resolution(
     payment_status: str,
     is_subscription: bool = False,
     is_monthly_dues: bool = False,
+    is_advance_paid: bool = False,
+    unpaid_today: bool = False,
     cash_collected: bool = False,
     amount_due: int = 0,
 ) -> tuple[bool, str]:
@@ -117,9 +119,13 @@ def validate_delivery_resolution(
     if payment_status in ("paid_upi", "paid_cash"):
         return True, "payment_confirmed"
 
-    # Daily subscription delivery with ₹0 due today (monthly billing)
-    if is_subscription and not is_monthly_dues and amount_due == 0:
+    # Daily subscription delivery or advance-paid cycle with ₹0 due today
+    if (is_subscription and not is_monthly_dues and amount_due == 0) or is_advance_paid:
         return True, "subscription_refill_zero_due"
+
+    # Explicit "Customer did not pay today" (Udhaar) — allowed on COD, recorded in ledger.dues
+    if unpaid_today and payment_mode == "cod":
+        return True, "unpaid_udhaar_recorded"
 
     # Month-end dues or COD where cash was physically collected at the doorstep
     if cash_collected and amount_due >= 0:

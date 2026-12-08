@@ -288,7 +288,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       children: [
                         const Expanded(
                           child: Text(
-                            'Cash collections',
+                            'Cash collections (Today)',
                             style: TextStyle(
                               fontSize: 13,
                               color: ShodashaTheme.muted,
@@ -301,6 +301,54 @@ class _EarningsScreenState extends State<EarningsScreen> {
                             fontWeight: FontWeight.w700,
                             fontFeatures: [FontFeature.tabularFigures()],
                             color: ShodashaTheme.ink,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '  · Rider collected today',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          rupees(c.riderCashToday),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.inkSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            '  · Vendor collected today',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          rupees(c.vendorCashToday),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.inkSecondary,
                           ),
                         ),
                       ],

@@ -63,6 +63,7 @@ class ShiftScreen extends StatelessWidget {
     final total = summary['total'] as int? ?? 0;
     final delivered = summary['delivered'] as int? ?? 0;
     final pending = summary['pending'] as int? ?? 0;
+    final cashCollectedPaise = summary['cash_collected_today'] as int? ?? 0;
 
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
@@ -162,26 +163,56 @@ class ShiftScreen extends StatelessWidget {
 
                             const SectionHeader(title: "Today's progress"),
                             LiquidGlassCard(
-                              child: Row(
+                              child: Column(
                                 children: [
-                                  Expanded(
-                                    child: _StatCell(
-                                      label: 'Total stops',
-                                      value: '$total',
-                                    ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _StatCell(
+                                          label: 'Total stops',
+                                          value: '$total',
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _StatCell(
+                                          label: 'Delivered',
+                                          value: '$delivered',
+                                          accent: ShodashaTheme.blueDark,
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _StatCell(
+                                          label: 'Pending',
+                                          value: '$pending',
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  Expanded(
-                                    child: _StatCell(
-                                      label: 'Delivered',
-                                      value: '$delivered',
-                                      accent: ShodashaTheme.blueDark,
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: _StatCell(
-                                      label: 'Pending',
-                                      value: '$pending',
-                                    ),
+                                  const Divider(height: 20),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      const Text(
+                                        'Cash collected today',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: ShodashaTheme.muted,
+                                        ),
+                                      ),
+                                      Text(
+                                        '₹${(cashCollectedPaise / 100).toStringAsFixed(0)}',
+                                        style: const TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w700,
+                                          color: ShodashaTheme.ink,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),

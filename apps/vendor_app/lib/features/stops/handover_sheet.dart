@@ -25,6 +25,7 @@ class HandoverSheet extends StatefulWidget {
     this.collectPaise = 0,
     this.paymentMode = 'cod',
     this.isSubscription = false,
+    this.isOfflineCustomer = false,
     this.tripleAlreadyDone = false,
     this.onCompleted,
   });
@@ -38,6 +39,7 @@ class HandoverSheet extends StatefulWidget {
   final int collectPaise;
   final String paymentMode;
   final bool isSubscription;
+  final bool isOfflineCustomer;
   final bool tripleAlreadyDone;
   final VoidCallback? onCompleted;
 
@@ -61,6 +63,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
   // Step 2 state
   final TextEditingController _otp = TextEditingController();
   bool _sealOk = true;
+  bool _unpaidToday = false;
   bool _submitting = false;
   String? _errorMessage;
 
@@ -74,13 +77,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
         ? _HandoverStep.customerOtp
         : _HandoverStep.bottlesAndCash;
     _fulls = widget.fullsExp;
-    final held = widget.jarsHeld;
-    if (held != null) {
-      final cap = held < widget.fullsExp ? held : widget.fullsExp;
-      _maxEmpties = cap < 0 ? 0 : cap;
-    } else {
-      _maxEmpties = widget.emptiesExp < 0 ? 0 : widget.emptiesExp;
-    }
+    final held = widget.jarsHeld ?? 0;
+    final baseCap = held > widget.fullsExp ? held : widget.fullsExp;
+    _maxEmpties = baseCap < 0 ? 0 : baseCap;
     _empties = widget.emptiesExp.clamp(0, _maxEmpties);
 
     final initialCash =
@@ -194,7 +193,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
     if (_submitting) return;
     final c = widget.controller;
     final otpStr = _otp.text.trim();
-    if (otpStr.length < 4) {
+    if (!widget.isOfflineCustomer && otpStr.length < 4) {
       setState(
         () => _errorMessage = 'Enter the 4-digit delivery OTP from customer',
       );
@@ -206,7 +205,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
     });
 
     try {
-      final cashPaise = _allowCashCollection ? _rs(_cash) * 100 : 0;
+      final cashPaise = (_allowCashCollection && !_unpaidToday) ? _rs(_cash) * 100 : 0;
       final pos = await _position();
       final podBody = buildPodBody(
         deliveryOtp: otpStr,
@@ -221,6 +220,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
         emptyCondition: (!widget.tripleAlreadyDone && _damaged > 0)
             ? _damageReason
             : null,
+        unpaidToday: _allowCashCollection && _unpaidToday,
       );
 
       final podOk = await c.completePod(
@@ -237,6 +237,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
         emptyCondition: (!widget.tripleAlreadyDone && _damaged > 0)
             ? _damageReason
             : null,
+        unpaidToday: _allowCashCollection && _unpaidToday,
       );
 
       if (!podOk &&
@@ -463,21 +464,34 @@ class _HandoverSheetState extends State<HandoverSheet> {
           ),
         if (_allowCashCollection) ...[
           const SizedBox(height: 10),
-          TextField(
-            controller: _cash,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(6),
-            ],
-            style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-            decoration: InputDecoration(
-              labelText: vtr('कैश लिया (₹)', 'Cash Collected (₹)'),
-              counterText: '',
-              isDense: true,
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            value: _unpaidToday,
+            title: const Text(
+              'Customer did not pay today (Udhaar)',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
+            onChanged: (v) => setState(() {
+              _unpaidToday = v;
+              if (v) _cash.text = '0';
+            }),
           ),
+          if (!_unpaidToday)
+            TextField(
+              controller: _cash,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+              decoration: InputDecoration(
+                labelText: vtr('कैश लिया (₹)', 'Cash Collected (₹)'),
+                counterText: '',
+                isDense: true,
+              ),
+            ),
         ],
         const SizedBox(height: 20),
         AppGradientButton(
@@ -525,29 +539,46 @@ class _HandoverSheetState extends State<HandoverSheet> {
           ),
         ),
         const SizedBox(height: 16),
-        TextField(
-          controller: _otp,
-          keyboardType: TextInputType.number,
-          maxLength: 4,
-          autofocus: true,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(4),
-          ],
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 4,
-            fontFeatures: [FontFeature.tabularFigures()],
+        if (widget.isOfflineCustomer)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.blueTint,
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+            ),
+            child: const Text(
+              'Offline customer — no OTP required. Tap Complete Delivery below.',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+          )
+        else
+          TextField(
+            controller: _otp,
+            keyboardType: TextInputType.number,
+            maxLength: 4,
+            autofocus: true,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(4),
+            ],
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 4,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+            decoration: InputDecoration(
+              labelText: vtr('कस्टमर डिलीवरी OTP', 'Customer Delivery OTP'),
+              hintText: vtr('4 अंकों का OTP दर्ज करें', 'Enter 4-digit OTP'),
+              counterText: '',
+              prefixIcon: const Icon(Icons.pin_outlined),
+            ),
+            onChanged: (_) => setState(() {}),
           ),
-          decoration: InputDecoration(
-            labelText: vtr('कस्टमर डिलीवरी OTP', 'Customer Delivery OTP'),
-            hintText: vtr('4 अंकों का OTP दर्ज करें', 'Enter 4-digit OTP'),
-            counterText: '',
-            prefixIcon: const Icon(Icons.pin_outlined),
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
         const SizedBox(height: 8),
         CheckboxListTile(
           contentPadding: EdgeInsets.zero,

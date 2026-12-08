@@ -225,11 +225,15 @@ class UserRepo:
         ``subscriptions``, and ``ledger_events`` when the customer creates their
         own app account.
         """
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+
+        u_cols = await table_cols(self._conn, "users")
+        off_set = ", is_offline_customer = 0" if "is_offline_customer" in u_cols else ""
         with WRITE_LOCK:
             await self._conn.execute(
                 "UPDATE users SET name = ?,"
                 " email = CASE WHEN ? <> '' THEN ? ELSE COALESCE(email, '') END,"
-                " password_hash = ?, password_updated_at = ? WHERE id = ?",
+                f" password_hash = ?, password_updated_at = ?{off_set} WHERE id = ?",
                 (name, email, email, password_hash, _now(), user_id),
             )
             self._conn.commit()

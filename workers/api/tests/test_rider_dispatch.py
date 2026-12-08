@@ -284,7 +284,7 @@ def test_rider_unmasked_phone_and_empties_cap():
     stop = res.json()["stops"][0]
     assert stop["customer_phone"] == "+919876500002"
     assert stop["jars_held"] == 1
-    assert stop["max_empties"] == 1
+    assert stop["max_empties"] == 10
 
 
 def test_rider_active_sub_zero_cash_and_deduped_cancelled_dues():

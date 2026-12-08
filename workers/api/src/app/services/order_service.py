@@ -210,7 +210,17 @@ class OrderService:
                 message="Returned empties cannot exceed jars on hold.",
                 details={"e": e, "held": held_jars},
             )
-        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+            get_effective_rates,
+            vendor_supports_refill,
+        )
+
+        if any(i["sku"] == "refill" for i in items):
+            if not await vendor_supports_refill(self.orders._conn, user_id):
+                raise ValidationError(
+                    message="Your assigned vendor supplies 20L + New Jar only (no refills).",
+                    details={"code": "VENDOR_NO_REFILL"},
+                )
 
         eff_rates = await get_effective_rates(self.orders._conn, user_id, self.rates)
         try:

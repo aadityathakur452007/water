@@ -95,6 +95,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
 
   late _PlanBuilderPhase _phase;
   _PlanSku _sku = _PlanSku.refill;
+  bool _supportsRefill = true;
   int _qty = 1;
   bool _agreedToDamage = false;
   bool _alreadyAcceptedDamage = false;
@@ -122,9 +123,27 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         : _PlanBuilderPhase.signedOut;
     _loadDamageAcceptance();
     if (_phase != _PlanBuilderPhase.signedOut) {
+      _loadCatalogSupport();
       _loadAddresses();
       _refreshEstimate();
     }
+  }
+
+  Future<void> _loadCatalogSupport() async {
+    try {
+      final raw = await widget.api.catalog();
+      final skus = raw['skus'];
+      if (skus is List && mounted) {
+        final hasRefill = skus.any((e) => e is Map && e['id'] == 'refill');
+        if (!hasRefill) {
+          setState(() {
+            _supportsRefill = false;
+            _sku = _PlanSku.container;
+          });
+          unawaited(_refreshEstimate());
+        }
+      }
+    } catch (_) {}
   }
 
   void _signIn() {
@@ -583,20 +602,28 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           const SizedBox(height: 8),
           Row(
             children: [
-              for (var i = 0; i < _PlanSku.values.length; i++) ...[
-                if (i > 0) const SizedBox(width: 10),
-                Expanded(
-                  child: _SkuOptionCard(
-                    title: _PlanSku.values[i].title,
-                    price: _PlanSku.values[i].priceLabel,
-                    selected: _sku == _PlanSku.values[i],
-                    reduceMotion: reduceMotion,
-                    onTap: () => _setSku(_PlanSku.values[i]),
+              for (var i = 0; i < _PlanSku.values.length; i++)
+                if (_supportsRefill || _PlanSku.values[i] != _PlanSku.refill) ...[
+                  if (_supportsRefill && i > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: _SkuOptionCard(
+                      title: _PlanSku.values[i].title,
+                      price: _PlanSku.values[i].priceLabel,
+                      selected: _sku == _PlanSku.values[i],
+                      reduceMotion: reduceMotion,
+                      onTap: () => _setSku(_PlanSku.values[i]),
+                    ),
                   ),
-                ),
-              ],
+                ],
             ],
           ),
+          if (!_supportsRefill) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Your assigned vendor supplies 20L + New Jar only.',
+              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+            ),
+          ],
           const SizedBox(height: 16),
           _sectionLabel('Jars per delivery'),
           const SizedBox(height: 8),

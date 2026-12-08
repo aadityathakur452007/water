@@ -20,9 +20,16 @@ def _svc(conn=Depends(get_db_conn)) -> RiderService:
 
 
 class RiderPodIn(BaseModel):
-    delivery_otp: str = Field(min_length=4, max_length=8, pattern=r"^\d{4,8}$")
+    delivery_otp: str = Field(default="", max_length=8, pattern=r"^(\d{4,8})?$")
     empties_count: int = Field(ge=0, le=100, default=0)
     cash: int = Field(ge=0, le=10000000, default=0)
+    unpaid_today: bool = False
+
+
+class RiderPaymentDaysIn(BaseModel):
+    days_paid: int = Field(ge=0, le=365, default=0)
+    cash_paise: int = Field(ge=0, le=10000000, default=0)
+    settle_dues: bool = True
 
 
 class RiderFailIn(BaseModel):
@@ -96,5 +103,27 @@ async def rider_cancel_stop(
     user=Depends(_rider),
 ):
     return await _svc(conn).cancel_stop(_uid(user), stop_id, payload.cancel_otp, payload.reason)
+
+
+@router.post("/rider/customers/{customer_id}/payment-days")
+async def rider_record_payment_days(
+    customer_id: str,
+    payload: RiderPaymentDaysIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    from app.services.vendor_service import VendorService  # noqa: PLC0415
+    rider = await _svc(conn)._get_rider(_uid(user))
+    vendor_id = rider.get("assigned_vendor_id")
+    if not vendor_id:
+        from app.core.errors import ValidationError  # noqa: PLC0415
+        raise ValidationError("Rider is not assigned to a vendor.", {})
+    return await VendorService(conn).record_payment_days(
+        vendor_id,
+        customer_id,
+        payload.model_dump(mode="json"),
+        actor_id=_uid(user),
+        actor_role="rider",
+    )
 
 

@@ -19,23 +19,36 @@ from app.services.vendor._common import (
 
 class VendorFleetMixin:
     async def earnings(self, vendor_id: str, shift: str | None = None) -> dict:
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+
         day = shift or _today()
+        stop_cols = await table_cols(self._conn, "stops")
+        rid_sel = ", s.rider_id" if "rider_id" in stop_cols else ", NULL AS rider_id"
         rows = (await self._conn.execute(
-            "SELECT s.triple FROM stops s JOIN routes r ON r.id = s.route_id"
-            " WHERE r.vendor_id = ? AND r.date = ? AND s.status = 'done'",
-            (vendor_id, day),
+            f"SELECT s.triple{rid_sel} FROM stops s"
+            " JOIN routes r ON r.id = s.route_id"
+            " LEFT JOIN orders o ON o.id = s.order_id"
+            " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+            " AND s.status = 'done'",
+            (vendor_id, day, day),
         )).fetchall()
-        cash = upi = held_cash = held_upi = flagged = done = 0
+        cash = upi = rider_cash = vendor_cash = held_cash = held_upi = flagged = done = 0
         for r in rows:
             try:
                 t = json.loads(r["triple"]) if r["triple"] else {}
             except (ValueError, TypeError):
                 t = {}
             done += 1
-            c, u = int(t.get("cash", 0)), int(t.get("upi", 0))
+            pod_obj = t.get("pod") if isinstance(t.get("pod"), dict) else {}
+            c = int(pod_obj.get("cash") or t.get("cash") or 0)
+            u = int(t.get("upi") or 0)
             cash += c
             upi += u
-            if (t.get("pod") or {}).get("gps", {}).get("flagged"):
+            if r["rider_id"]:
+                rider_cash += c
+            else:
+                vendor_cash += c
+            if pod_obj.get("gps", {}).get("flagged"):
                 flagged += 1
                 held_cash += c
                 held_upi += u
@@ -51,6 +64,8 @@ class VendorFleetMixin:
             "shift": day,
             "stops_done": done,
             "cash_total": cash,
+            "rider_cash_today": rider_cash,
+            "vendor_cash_today": vendor_cash,
             "upi_total": upi,
             "in_hand": in_hand,
             "per_stop_fee": per_stop_fee,
@@ -208,20 +223,30 @@ class VendorFleetMixin:
         # (including migrated paper-register customers with no stop today).
         user_cols = await table_cols(self._conn, "users")
         if "assigned_vendor_id" in user_cols:
+            arch_filter = " AND COALESCE(is_archived, 0) = 0" if "is_archived" in user_cols else ""
+            pw_sel = ", password_hash" if "password_hash" in user_cols else ""
+            off_sel = ", is_offline_customer" if "is_offline_customer" in user_cols else ""
             bound_rows = (await self._conn.execute(
-                "SELECT id, name, phone FROM users"
-                " WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0"
+                f"SELECT id, name, phone{pw_sel}{off_sel} FROM users"
+                f" WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0{arch_filter}"
                 " ORDER BY created_at DESC",
                 (vendor_id,),
             )).fetchall()
             for br in bound_rows:
                 cid = str(br["id"])
-                grouped.setdefault(cid, {
+                if "is_offline_customer" in user_cols:
+                    is_offline = bool(int(br["is_offline_customer"] or 0))
+                elif "password_hash" in user_cols:
+                    is_offline = not bool((str(br["password_hash"] or "")).strip())
+                else:
+                    is_offline = False
+                entry = grouped.setdefault(cid, {
                     "customer_id": cid,
                     "customer_name": br["name"] or br["phone"] or cid,
                     "customer_phone": br["phone"],
                     "stops": [], "fulls_exp": 0, "empties_exp": 0, "done": 0,
                 })
+                entry["is_offline_customer"] = is_offline
 
         rates_by_cid: dict[str, tuple[int, int]] = {}
         try:
@@ -237,7 +262,25 @@ class VendorFleetMixin:
         except Exception:
             pass
 
+        sub_by_cid: dict[str, dict] = {}
+        try:
+            sub_cols = await table_cols(self._conn, "subscriptions")
+            bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
+            pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
+            pd_sel = "paid_days_count" if "paid_days_count" in sub_cols else "0 AS paid_days_count"
+            srows = (await self._conn.execute(
+                f"SELECT user_id, status, qty, sku_mix, {bc_sel}, {pt_sel}, {pd_sel} FROM subscriptions",  # noqa: S608
+            )).fetchall()
+            for sr in srows:
+                uid = str(sr["user_id"])
+                if uid not in sub_by_cid or sr["status"] == "active":
+                    sub_by_cid[uid] = dict(sr)
+        except Exception:
+            pass
+
         customers = list(grouped.values())
+        import datetime as _dt
+        today_d = _dt.date.fromisoformat(day)
         for g in customers:
             cid = g["customer_id"]
             if cid:
@@ -251,6 +294,19 @@ class VendorFleetMixin:
             g["refill_paise"] = custom[0] if custom else pricing.REFILL_PAISE
             g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE
             g["has_custom_rate"] = custom is not None
+            g.setdefault("is_offline_customer", False)
+            sub = sub_by_cid.get(cid)
+            g["billing_cycle"] = (sub.get("billing_cycle") or "monthly") if sub else "monthly"
+            pt = sub.get("paid_through_date") if sub else None
+            g["paid_through_date"] = pt
+            if pt:
+                try:
+                    rem = (_dt.date.fromisoformat(str(pt)) - today_d).days + 1
+                    g["paid_days_remaining"] = max(0, rem)
+                except ValueError:
+                    g["paid_days_remaining"] = 0
+            else:
+                g["paid_days_remaining"] = 0
         return {"date": day, "customers": customers}
 
     async def add_customer(self, vendor_id: str, payload: dict) -> dict:
@@ -325,7 +381,14 @@ class VendorFleetMixin:
         with WRITE_LOCK:
             try:
                 if is_new:
-                    if "assigned_vendor_id" in user_cols:
+                    is_off_val = 1 if payload.get("is_offline_customer", True) else 0
+                    if "assigned_vendor_id" in user_cols and "is_offline_customer" in user_cols:
+                        await self._conn.execute(
+                            "INSERT INTO users(id, phone, name, role, suspended, assigned_vendor_id, is_offline_customer, created_at)"
+                            " VALUES (?, ?, ?, 'user', 0, ?, ?, ?)",
+                            (customer_id, phone, name, vendor_id, is_off_val, now),
+                        )
+                    elif "assigned_vendor_id" in user_cols:
                         await self._conn.execute(
                             "INSERT INTO users(id, phone, name, role, suspended, assigned_vendor_id, created_at)"
                             " VALUES (?, ?, ?, 'user', 0, ?, ?)",
@@ -395,14 +458,33 @@ class VendorFleetMixin:
 
                 if start_sub and addr_id is not None:
                     sub_id = uuid.uuid4().hex
-                    nxt = (_dt.date.fromisoformat(ist_today_iso()) + _dt.timedelta(days=1)).isoformat()
-                    await self._conn.execute(
-                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                        " next_run, schedule_type, recurrence, payment_method, billing_mode,"
-                        " billing_status, credit_balance_paise, status)"
-                        " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active')",
-                        (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type),
+                    today_iso = ist_today_iso()
+                    nxt = (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=1)).isoformat()
+                    billing_cycle = str(payload.get("billing_cycle") or "monthly").strip().lower()
+                    if billing_cycle not in ("daily", "weekly", "15_days", "monthly"):
+                        billing_cycle = "monthly"
+                    init_paid_days = max(0, min(365, int(payload.get("initial_paid_days") or 0)))
+                    paid_through = (
+                        (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=init_paid_days - 1)).isoformat()
+                        if init_paid_days > 0 else None
                     )
+                    sub_cols = await table_cols(self._conn, "subscriptions")
+                    if "billing_cycle" in sub_cols and "paid_through_date" in sub_cols:
+                        await self._conn.execute(
+                            "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
+                            " next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                            " billing_status, credit_balance_paise, status, billing_cycle, paid_through_date, paid_days_count)"
+                            " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active', ?, ?, ?)",
+                            (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type, billing_cycle, paid_through, init_paid_days),
+                        )
+                    else:
+                        await self._conn.execute(
+                            "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
+                            " next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                            " billing_status, credit_balance_paise, status)"
+                            " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active')",
+                            (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type),
+                        )
 
                 await write_audit(
                     self._conn,
@@ -439,6 +521,348 @@ class VendorFleetMixin:
         return await set_customer_rates(
             self._conn, vendor_id, customer_id, refill_paise, container_paise,
         )
+
+    async def delete_customer(self, vendor_id: str, customer_id: str) -> dict:
+        """Archive a vendor's customer after verifying zero unpaid dues."""
+        from app.core.db_utils import table_cols, write_audit  # noqa: PLC0415
+
+        user_cols = await table_cols(self._conn, "users")
+        if "assigned_vendor_id" not in user_cols:
+            raise ValidationError(message="Customer ownership not supported.", details={})
+        row = (await self._conn.execute(
+            "SELECT id, assigned_vendor_id, name FROM users WHERE id = ? AND role = 'user'",
+            (customer_id,),
+        )).fetchone()
+        if row is None or str(row["assigned_vendor_id"] or "") != vendor_id:
+            raise NotFoundError(message="Customer not found.", details={"customer_id": customer_id})
+
+        led = await self.ledger.get(customer_id)
+        dues = max(0, int(led.get("dues") or 0))
+        if dues > 0:
+            raise ConflictError(
+                message=f"Collect ₹{dues // 100} pending dues before deleting this customer.",
+                details={"code": "DUES_PENDING", "dues_paise": dues, "customer_id": customer_id},
+            )
+
+        with WRITE_LOCK:
+            try:
+                if "is_archived" in user_cols:
+                    await self._conn.execute(
+                        "UPDATE users SET is_archived = 1, assigned_vendor_id = NULL WHERE id = ?",
+                        (customer_id,),
+                    )
+                else:
+                    await self._conn.execute(
+                        "UPDATE users SET suspended = 1, assigned_vendor_id = NULL WHERE id = ?",
+                        (customer_id,),
+                    )
+                await self._conn.execute(
+                    "UPDATE subscriptions SET status = 'canceled' WHERE user_id = ? AND status != 'canceled'",
+                    (customer_id,),
+                )
+                await write_audit(
+                    self._conn,
+                    actor=vendor_id,
+                    actor_role="vendor",
+                    action="vendor.customer.delete",
+                    entity="users",
+                    entity_id=customer_id,
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return {"deleted": True, "customer_id": customer_id}
+
+    async def collect_customer_dues(self, vendor_id: str, customer_id: str, amount_paise: int | None = None) -> dict:
+        """Collect pending customer dues in cash and credit vendor_profile.in_hand."""
+        from app.core.db_utils import write_audit  # noqa: PLC0415
+        from app.services.dispatch_service import ensure_profile  # noqa: PLC0415
+
+        row = (await self._conn.execute(
+            "SELECT id, assigned_vendor_id FROM users WHERE id = ? AND role = 'user'",
+            (customer_id,),
+        )).fetchone()
+        if row is None or str(row["assigned_vendor_id"] or "") != vendor_id:
+            raise NotFoundError(message="Customer not found.", details={"customer_id": customer_id})
+
+        led = await self.ledger.get(customer_id)
+        dues = max(0, int(led.get("dues") or 0))
+        if dues <= 0:
+            return {"customer_id": customer_id, "collected_paise": 0, "remaining_dues_paise": 0}
+        collect = dues if amount_paise is None else max(0, min(dues, int(amount_paise)))
+        if collect <= 0:
+            raise ValidationError(message="Collection amount must be > 0.", details={})
+
+        with WRITE_LOCK:
+            try:
+                await self.ledger.apply_event(
+                    customer_id,
+                    d_dues=-collect,
+                    ref=f"vendor_dues:{vendor_id}",
+                    actor=vendor_id,
+                    reason="vendor collected customer dues",
+                    commit=False,
+                )
+                await ensure_profile(self._conn, vendor_id)
+                await self._conn.execute(
+                    "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
+                    (collect, vendor_id),
+                )
+                await write_audit(
+                    self._conn,
+                    actor=vendor_id,
+                    actor_role="vendor",
+                    action="vendor.customer.collect_dues",
+                    entity="users",
+                    entity_id=customer_id,
+                    after=f"collected_paise={collect}",
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return {"customer_id": customer_id, "collected_paise": collect, "remaining_dues_paise": dues - collect}
+
+    async def mark_daily_delivery(self, vendor_id: str, customer_id: str, payload: dict) -> dict:
+        """Vendor directly marks daily jar delivery/return/payment for an added customer."""
+        import json as _json
+        import uuid as _uuid
+        from app.core.db_utils import table_cols, write_audit  # noqa: PLC0415
+        from app.core.time_utils import ist_today_iso, utc_now_iso  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+        from app.services.dispatch_service import ensure_profile  # noqa: PLC0415
+
+        row = (await self._conn.execute(
+            "SELECT id, assigned_vendor_id, name FROM users WHERE id = ? AND role = 'user'",
+            (customer_id,),
+        )).fetchone()
+        if row is None or str(row["assigned_vendor_id"] or "") != vendor_id:
+            raise NotFoundError(message="Customer not found.", details={"customer_id": customer_id})
+
+        delivered = bool(payload.get("delivered", True))
+        fulls_given = max(0, int(payload.get("fulls_given") or 0)) if delivered else 0
+        empties_returned = max(0, int(payload.get("empties_returned") or 0))
+        paid_today = bool(payload.get("paid_today", True))
+        cash_paise = max(0, int(payload.get("cash_paise") or 0)) if (delivered and paid_today) else 0
+        day = ist_today_iso()
+        now = utc_now_iso()
+
+        from app.api.deps import get_settings  # noqa: PLC0415
+
+        s = get_settings()
+        base = {"refill": int(s.rate_refill_paise), "container": int(s.rate_container_paise)}
+        rates = await get_effective_rates(self._conn, customer_id, base)
+        unit_rate = int(rates.get("refill") or s.rate_refill_paise)
+        charge_paise = fulls_given * unit_rate
+
+        with WRITE_LOCK:
+            try:
+                rrow = (await self._conn.execute(
+                    "SELECT id FROM routes WHERE vendor_id = ? AND date = ? LIMIT 1",
+                    (vendor_id, day),
+                )).fetchone()
+                if rrow is None:
+                    route_id = _uuid.uuid4().hex
+                    await self._conn.execute(
+                        "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, ?, '', 'active')",
+                        (route_id, day, vendor_id),
+                    )
+                else:
+                    route_id = str(rrow["id"])
+
+                stop_id = _uuid.uuid4().hex
+                triple_data = {
+                    "fulls_given": fulls_given,
+                    "empties_back": empties_returned,
+                    "cash": cash_paise,
+                    "unpaid_today": delivered and not paid_today,
+                    "pod": {
+                        "empties_count": empties_returned,
+                        "cash": cash_paise,
+                        "completed_at": now,
+                        "completed_by": vendor_id,
+                    },
+                }
+                status_val = "done" if delivered else "failed"
+                stop_cols = await table_cols(self._conn, "stops")
+                if "failure_reason" in stop_cols:
+                    await self._conn.execute(
+                        "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
+                        " status, triple, version, synced_at, failure_reason)"
+                        " VALUES (?, ?, ?, 99, ?, ?, ?, ?, 1, ?, ?)",
+                        (
+                            stop_id, route_id, customer_id, fulls_given, empties_returned,
+                            status_val, _json.dumps(triple_data), now,
+                            "" if delivered else "NOT_DELIVERED_BY_VENDOR",
+                        ),
+                    )
+                else:
+                    await self._conn.execute(
+                        "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
+                        " status, triple, version, synced_at)"
+                        " VALUES (?, ?, ?, 99, ?, ?, ?, ?, 1, ?)",
+                        (stop_id, route_id, customer_id, fulls_given, empties_returned, status_val, _json.dumps(triple_data), now),
+                    )
+
+                led = await self.ledger.get(customer_id)
+                cur_held = max(0, int(led.get("held") or 0))
+                d_held = max(-cur_held, fulls_given - empties_returned)
+                d_dues = 0
+                if delivered and not paid_today and charge_paise > 0:
+                    d_dues = charge_paise
+                if d_held != 0 or d_dues != 0:
+                    await self.ledger.apply_event(
+                        customer_id,
+                        d_held=d_held,
+                        d_dues=d_dues,
+                        ref=f"daily_mark:{stop_id}",
+                        actor=vendor_id,
+                        reason="vendor daily delivery mark",
+                        commit=False,
+                    )
+                if cash_paise > 0:
+                    await ensure_profile(self._conn, vendor_id)
+                    await self._conn.execute(
+                        "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
+                        (cash_paise, vendor_id),
+                    )
+                await write_audit(
+                    self._conn,
+                    actor=vendor_id,
+                    actor_role="vendor",
+                    action="vendor.customer.daily_delivery",
+                    entity="stops",
+                    entity_id=stop_id,
+                    after=f"delivered={delivered},fulls={fulls_given},empties={empties_returned},cash={cash_paise}",
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return {
+            "stop_id": stop_id,
+            "customer_id": customer_id,
+            "delivered": delivered,
+            "fulls_given": fulls_given,
+            "empties_returned": empties_returned,
+            "cash_paise": cash_paise,
+            "dues_added_paise": d_dues,
+        }
+
+    async def record_payment_days(
+        self,
+        vendor_id: str,
+        customer_id: str,
+        payload: dict,
+        *,
+        actor_id: str | None = None,
+        actor_role: str = "vendor",
+    ) -> dict:
+        """Record advance payment days and/or past-dues settlement + billing cycle."""
+        import datetime as _dt
+        from app.core.db_utils import table_cols, write_audit  # noqa: PLC0415
+        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
+        from app.services.dispatch_service import ensure_profile  # noqa: PLC0415
+
+        row = (await self._conn.execute(
+            "SELECT id, assigned_vendor_id FROM users WHERE id = ? AND role = 'user'",
+            (customer_id,),
+        )).fetchone()
+        if row is None or str(row["assigned_vendor_id"] or "") != vendor_id:
+            raise NotFoundError(message="Customer not found.", details={"customer_id": customer_id})
+
+        days_paid = max(0, min(365, int(payload.get("days_paid") or 0)))
+        cash_paise = max(0, int(payload.get("cash_paise") or 0))
+        settle_dues = bool(payload.get("settle_dues", True))
+        billing_cycle = payload.get("billing_cycle")
+        if billing_cycle is not None:
+            billing_cycle = str(billing_cycle).strip().lower()
+            if billing_cycle not in ("daily", "weekly", "15_days", "monthly"):
+                raise ValidationError(message="Invalid billing_cycle.", details={"billing_cycle": billing_cycle})
+
+        today_iso = ist_today_iso()
+        today_d = _dt.date.fromisoformat(today_iso)
+        sub_cols = await table_cols(self._conn, "subscriptions")
+        new_paid_through: str | None = None
+
+        with WRITE_LOCK:
+            try:
+                if "paid_through_date" in sub_cols or "billing_cycle" in sub_cols:
+                    srow = (await self._conn.execute(
+                        "SELECT id, paid_through_date, paid_days_count FROM subscriptions"
+                        " WHERE user_id = ? AND status = 'active' ORDER BY rowid DESC LIMIT 1",
+                        (customer_id,),
+                    )).fetchone()
+                    if srow is not None:
+                        sets: list[str] = []
+                        params: list[object] = []
+                        if billing_cycle and "billing_cycle" in sub_cols:
+                            sets.append("billing_cycle = ?")
+                            params.append(billing_cycle)
+                        if days_paid > 0 and "paid_through_date" in sub_cols:
+                            cur_pt = srow["paid_through_date"]
+                            start_d = today_d
+                            if cur_pt:
+                                try:
+                                    pt_d = _dt.date.fromisoformat(str(cur_pt))
+                                    if pt_d >= today_d:
+                                        start_d = pt_d + _dt.timedelta(days=1)
+                                except ValueError:
+                                    pass
+                            end_d = start_d + _dt.timedelta(days=days_paid - 1)
+                            new_paid_through = end_d.isoformat()
+                            sets.append("paid_through_date = ?")
+                            params.append(new_paid_through)
+                            if "paid_days_count" in sub_cols:
+                                sets.append("paid_days_count = COALESCE(paid_days_count, 0) + ?")
+                                params.append(days_paid)
+                        if sets:
+                            params.append(srow["id"])
+                            await self._conn.execute(
+                                f"UPDATE subscriptions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                                tuple(params),
+                            )
+
+                if settle_dues and cash_paise > 0:
+                    led = await self.ledger.get(customer_id)
+                    dues_now = max(0, int(led.get("dues") or 0))
+                    if dues_now > 0:
+                        clear_amt = min(cash_paise, dues_now)
+                        await self.ledger.apply_event(
+                            customer_id,
+                            d_dues=-clear_amt,
+                            ref=f"payment_days:{actor_id or vendor_id}",
+                            actor=actor_id or vendor_id,
+                            reason="payment days recorded",
+                            commit=False,
+                        )
+                if cash_paise > 0:
+                    await ensure_profile(self._conn, vendor_id)
+                    await self._conn.execute(
+                        "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
+                        (cash_paise, vendor_id),
+                    )
+                await write_audit(
+                    self._conn,
+                    actor=actor_id or vendor_id,
+                    actor_role=actor_role,
+                    action=f"{actor_role}.customer.payment_days",
+                    entity="users",
+                    entity_id=customer_id,
+                    after=f"days={days_paid},cash={cash_paise},cycle={billing_cycle},paid_through={new_paid_through}",
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return {
+            "customer_id": customer_id,
+            "days_paid": days_paid,
+            "cash_paise": cash_paise,
+            "billing_cycle": billing_cycle,
+            "paid_through_date": new_paid_through,
+        }
 
     # -- vendor complaint queue (011_port: ticket thread reads, verify writes) ---
 

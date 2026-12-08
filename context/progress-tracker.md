@@ -4,6 +4,25 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**SSDLC HARDENING, STATE MACHINE ALIGNMENT & CALCULATION FIXES (2026-12-08, ADR-280):** on `feat/ui-elevation` (`workers/api`, `apps/{vendor_app,rider_app,user_app_donor}`)
+- **1. SSDLC & Schema Hardening (`038_ssdlc_custody_and_fixes.sql`, `workers/api`):**
+  - Added explicit `users.is_offline_customer` flag (`038`), cleared on `UserRepo.claim_precreated_user()`, replacing empty-password OTP bypass inference.
+  - Replaced unvalidated `dict[str, Any]` in `SyncIn.items` with strict `SyncItemIn` (`ConfigDict(extra="forbid")`), wired `validate_delivery_resolution()` with `unpaid_today` & `is_advance_paid`, added `PATCH /admin/vendors/{id}/capabilities` (`supports_refill`), and fixed `vendor_duty` / `reconciliation_close` to use IST dates and `pod.cash`.
+- **2. Calculation & Double-Counting Fixes (`workers/api`, `apps/{vendor_app,rider_app,user_app_donor}`):**
+  - Fixed `RiderService.complete_stop()` double `in_hand` bug via `cash_posted` return flag from `pod_complete()`, fixed `SubscriptionService.cancel()` so `paid_through_date`-covered and `unpaid_stop` Udhaar orders are never double-billed, and replaced hardcoded `2800`/`3000` in `mark_daily_delivery()` with `get_settings()`.
+  - Fixed `VendorService.today_route()` (`amount_due = 0` on `is_subscription`, deduplicated `dues`) and `vendor_app` `RouteStop.remainingPaise` (`0` for `isSubscription || isAdvancePaid`), stopped labeling failed/cancelled stops as `Delivered` in `RouteScreen`, and fixed `StopDetailScreen` `"Cash collected"` vs `"Rider (Name) collected"`.
+  - Added `Cash collected today` (`summary['cash_collected_today']`) to Rider `ShiftScreen`, removed hardcoded `'196'` in `PodSheet`, and hid `20L Refill` in `user_app_donor` `PlanBuilderSheet` when `supportsRefill == false`.
+
+**VENDOR & RIDER OPS OVERHAUL — CUSTOMER DELETE/DUES, OFFLINE OTP BYPASS, EMPTY RETURNS, UDHAAR, PAYMENT CYCLES, CASH RECONCILIATION & NON-REFILL VENDORS (2026-12-08, ADR-279):** on `feat/ui-elevation` (`workers/api`, `apps/{vendor_app,rider_app,user_app_donor}`)
+- **1. D1 Migration & Backend (`037_vendor_ops_and_cycles.sql`, `workers/api`):**
+  - Added `users.is_archived`, `vendor_profile.supports_refill`, `subscriptions.billing_cycle`, `subscriptions.paid_through_date`, `subscriptions.paid_days_count`, and cached `user_columns` / `subscription_columns` in `db_schema.py`.
+  - Added `DELETE /v1/vendor/customers/{id}` (`409 DUES_PENDING` guard when `ledger.dues > 0`), `POST /v1/vendor/customers/{id}/collect-dues`, `POST /v1/vendor/customers/{id}/daily-delivery`, and `POST /v1/{vendor,rider}/customers/{id}/payment-days` (supporting `daily`/`weekly`/`15_days`/`monthly` cycles, advance days, and dues settlement).
+  - Enabled `is_offline_customer` OTP bypass (`password_hash` empty) on both Vendor and Rider PoD, unlocked `max_empties = max(jars_held, qty)` for ₹28 refill returns, added `unpaid_today` (Udhaar -> `ledger.dues`, zero `in_hand`), unified `VendorFleetMixin.earnings()` IST query + `rider_cash_today`/`vendor_cash_today` breakdown, and enforced `vendor_supports_refill` in `catalog.py`, `order_service.py`, and `subscription_service.py`.
+- **2. Vendor, Rider & Customer Flutter Apps (`apps/{vendor_app,rider_app,user_app_donor}`):**
+  - `vendor_app`: Added Delete Customer (with Collect Dues prompt), Mark Today's Jar, Mark Days Paid, Billing Cycle + Initial Paid Days on `AddCustomerSheet`, `isOfflineCustomer` OTP bypass + `Customer did not pay today` toggle + `max(held, fullsExp)` in `HandoverSheet`, and `Rider/Vendor collected today` breakdown in `EarningsScreen`.
+  - `rider_app`: Unlocked `max_empties` in `PodSheet`, added `isOfflineCustomer` OTP bypass, `Customer did not pay today (Udhaar)` toggle, and `Mark Days Paid` sheet.
+  - `user_app_donor`: Updated `CatalogRates.fromCatalog` + `FeaturedProductsShowcase` to hide `20L Refill` when assigned vendor has `supports_refill = 0`.
+
 **CODEBASE UNTANGLING, SHARED PACKAGES (`shodasha_core` / `shodasha_ui`) & BOUNDARY CLEANUP (2026-12-06, ADR-278):** on `feat/ui-elevation` (`packages/shodasha_core`, `packages/shodasha_ui`, `apps/{user_app_donor,vendor_app,rider_app}`, `workers/api`)
 - **1. Local Shared Dart Packages (`packages/shodasha_core`, `packages/shodasha_ui`):**
   - Extracted `packages/shodasha_core` (`SessionStore`/`SecureSessionStore`/`loadOrCreateDeviceId`/`newIdempotencyKey`, `ApiException`, `HttpTransport`, `formatInr`/`rupees`/`depositDueRs`/`capChargeRs`, `date_utils`, `validateIndianMobile`, `ShodashaSupport`) and `packages/shodasha_ui` (`ShodashaTheme` with WCAG AA `warning: #B45309`, `AppSpacing`, `AppMotion`, `AppleBouncingScrollBehavior`, `buildFriendlyErrorWidget`, `AppButton`, `AppGradientButton`, `AppIconButton`, `AppSheet`/`showAppSheet`/`showConfirmSheet`, `showAppToast`/`AppToastTone`, `SkyWaterBackdrop`, `LiquidGlassPageHeader`, `BubbleIconButton`, `LiquidGlassIcon`, `LiquidGlassCard`, `ShimmerSkeleton`, `BottomPadding`, `SectionHeader`, `LiquidGlassNavBar`).

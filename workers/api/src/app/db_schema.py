@@ -13,6 +13,8 @@ Conn = D1Conn | AsyncSqliteConn
 
 _stop_cols: frozenset[str] | None = None
 _order_cols: frozenset[str] | None = None
+_user_cols: frozenset[str] | None = None
+_sub_cols: frozenset[str] | None = None
 
 
 async def _table_cols(conn: Conn, table: str) -> frozenset[str] | None:
@@ -46,7 +48,29 @@ async def order_columns(conn: Conn) -> frozenset[str]:
     return _order_cols
 
 
+async def user_columns(conn: Conn) -> frozenset[str]:
+    global _user_cols
+    if _user_cols is None:
+        cols = await _table_cols(conn, "users")
+        if cols is not None:
+            _user_cols = cols
+        return cols or frozenset()
+    return _user_cols
+
+
+async def subscription_columns(conn: Conn) -> frozenset[str]:
+    global _sub_cols
+    if _sub_cols is None:
+        cols = await _table_cols(conn, "subscriptions")
+        if cols is not None:
+            _sub_cols = cols
+        return cols or frozenset()
+    return _sub_cols
+
+
 def reset_schema_cache() -> None:  # tests only
-    global _stop_cols, _order_cols
+    global _stop_cols, _order_cols, _user_cols, _sub_cols
     _stop_cols = None
     _order_cols = None
+    _user_cols = None
+    _sub_cols = None

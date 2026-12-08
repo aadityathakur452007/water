@@ -43,6 +43,11 @@ class RouteStop {
     this.cashCollectedPaise = 0,
     this.riderName = '',
     this.jarsHeld,
+    this.isSubscription = false,
+    this.isAdvancePaid = false,
+    this.amountDuePaise,
+    this.unpaidToday = false,
+    this.isOfflineCustomer = false,
   });
 
   final String id;
@@ -89,6 +94,11 @@ class RouteStop {
   final int cashCollectedPaise;
   final String riderName;
   final int? jarsHeld;
+  final bool isSubscription;
+  final bool isAdvancePaid;
+  final int? amountDuePaise;
+  final bool unpaidToday;
+  final bool isOfflineCustomer;
 
   bool get isDone => status == 'done';
   bool get isFailed => status == 'failed';
@@ -100,11 +110,11 @@ class RouteStop {
   bool get isPartial => paymentStatus == 'partial_dues';
   bool get isLinkSent => paymentStatus == 'link_sent';
 
-  /// Still collectable at the door: unpaid → full total; partial → the
-  /// remainder; paid/link_sent → 0 (a sent UPI link awaits the webhook —
-  /// demanding cash would double-collect).
+  /// Still collectable at the door: subscription/advance-paid/paid/link_sent → 0;
+  /// otherwise server-authoritative amountDuePaise (or total - paidSum fallback).
   int get remainingPaise {
-    if (isPaid || isLinkSent) return 0;
+    if (isPaid || isLinkSent || isSubscription || isAdvancePaid) return 0;
+    if (amountDuePaise != null) return amountDuePaise! < 0 ? 0 : amountDuePaise!;
     final due = totalPaise > 0 ? totalPaise : cashDuePaise;
     if (!isPartial) return due;
     final left = due - paidSum;
@@ -147,6 +157,11 @@ class RouteStop {
         cashCollectedPaise: (j['cash_collected'] as num?)?.toInt() ?? 0,
         riderName: (j['rider_name'] ?? '') as String,
         jarsHeld: (j['jars_held'] as num?)?.toInt(),
+        isSubscription: j['is_subscription'] == true,
+        isAdvancePaid: j['is_advance_paid'] == true,
+        amountDuePaise: (j['amount_due'] as num?)?.toInt(),
+        unpaidToday: j['unpaid_today'] == true,
+        isOfflineCustomer: j['is_offline_customer'] == true,
       );
 }
 

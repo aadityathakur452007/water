@@ -113,3 +113,27 @@ async def set_customer_rates(
         "container_paise": container,
         "updated_at": now,
     }
+
+
+async def vendor_supports_refill(conn: Any, user_id: str) -> bool:
+    """Return False when user's assigned vendor has supports_refill = 0."""
+    if not user_id:
+        return True
+    try:
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+
+        u_cols = await table_cols(conn, "users")
+        vp_cols = await table_cols(conn, "vendor_profile")
+        if "assigned_vendor_id" not in u_cols or "supports_refill" not in vp_cols:
+            return True
+        row = (await conn.execute(
+            "SELECT vp.supports_refill FROM users u"
+            " JOIN vendor_profile vp ON vp.user_id = u.assigned_vendor_id"
+            " WHERE u.id = ?",
+            (user_id,),
+        )).fetchone()
+        if row is not None and row["supports_refill"] is not None:
+            return bool(int(row["supports_refill"]))
+    except Exception:
+        pass
+    return True

@@ -423,10 +423,11 @@ class SubBillingMixin:
                 (sub_id, *guard[1]),
             ))
 
-            # Mid-cycle cancellation: calculate all unpaid delivered jars under this subscription
-            # so customer owes the money and vendor/rider will collect at doorstep.
+            # Mid-cycle cancellation: calculate unpaid delivered jars under this subscription,
+            # skipping deliveries already covered by paid_through_date (advance) or already posted as Udhaar.
+            paid_through = sub.get("paid_through_date")
             unpaid_orders = (await self._conn.execute(
-                "SELECT id, total FROM orders WHERE user_id = ? AND state = 'delivered'"
+                "SELECT id, total, window_start FROM orders WHERE user_id = ? AND state = 'delivered'"
                 " AND payment_status NOT IN ('paid_upi', 'paid_cash')"
                 " AND (idempotency_key LIKE ? OR idempotency_key LIKE ? OR idempotency_key LIKE ?)",
                 (user_id, f"%:sub:{sub_id}:%", f"sub:{sub_id}:%", f"%sub_{sub_id}%"),
@@ -434,9 +435,15 @@ class SubBillingMixin:
 
             unpaid_dues_posted = 0
             for uo in unpaid_orders:
+                win_day = str(uo["window_start"] or "")[:10]
+                if paid_through and win_day and win_day <= str(paid_through):
+                    continue
                 posted = (await self._conn.execute(
-                    "SELECT 1 FROM ledger_events WHERE customer_id = ? AND ref_type = 'order' AND ref_id = ? AND kind = 'dues' AND d_dues > 0 LIMIT 1",
-                    (user_id, uo["id"]),
+                    "SELECT 1 FROM ledger_events WHERE customer_id = ?"
+                    " AND ((ref_type = 'order' AND ref_id = ?) OR"
+                    "      (ref_type = 'unpaid_stop' AND ref_id IN (SELECT id FROM stops WHERE order_id = ?)))"
+                    " AND kind = 'dues' AND d_dues > 0 LIMIT 1",
+                    (user_id, uo["id"], uo["id"]),
                 )).fetchone()
                 if posted is None:
                     paid_res = (await self._conn.execute(
