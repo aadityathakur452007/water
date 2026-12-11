@@ -50,6 +50,29 @@ void main() {
       };
       expect(resolveHandoverMode(stop), equals(HandoverMode.prepaid));
     });
+
+    test('unpaid_today resolves to HandoverMode.unpaidUdhaar', () {
+      final stop = {
+        'is_subscription': false,
+        'is_monthly_dues': false,
+        'unpaid_today': true,
+        'status': 'done',
+        'amount_due': 2800,
+        'payment_mode': 'cod',
+      };
+      expect(resolveHandoverMode(stop), equals(HandoverMode.unpaidUdhaar));
+    });
+
+    test('advance paid day resolves to HandoverMode.dailySubscription', () {
+      final stop = {
+        'is_subscription': false,
+        'is_advance_paid': true,
+        'is_monthly_dues': false,
+        'amount_due': 0,
+        'payment_mode': 'cod',
+      };
+      expect(resolveHandoverMode(stop), equals(HandoverMode.dailySubscription));
+    });
   });
 
   group('PodSheet UI Mode Rendering', () {
@@ -113,8 +136,8 @@ void main() {
         ),
       );
 
-      // Verify monthly bill text and checkbox are present
-      expect(find.text('Collect ₹84 Monthly Bill'), findsOneWidget);
+      // Verify monthly dues text and checkbox are present
+      expect(find.text('Collect ₹84 Dues'), findsOneWidget);
       expect(find.byType(Checkbox), findsOneWidget);
     });
   });

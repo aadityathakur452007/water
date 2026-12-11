@@ -500,25 +500,41 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   icon: Icons.stairs_rounded,
                 ),
               switch (resolveHandoverMode(stop)) {
-                HandoverMode.dailySubscription => const _Badge(
-                    label: 'Monthly Plan (₹0 Cash)',
+                HandoverMode.dailySubscription => _Badge(
+                    label: stop['is_advance_paid'] == true
+                        ? 'Advance Paid (₹0 Cash)'
+                        : 'Monthly Plan (₹0 Cash)',
                     bg: ShodashaTheme.blueTint,
                     fg: ShodashaTheme.blueDark,
                     icon: Icons.calendar_month_rounded,
                   ),
-                HandoverMode.monthEndDues => _Badge(
-                    label:
-                        'Collect Month Dues: ₹${(amountDue / 100).toStringAsFixed(0)}',
-                    bg: ShodashaTheme.warningTint,
-                    fg: ShodashaTheme.warningDark,
-                    icon: Icons.payments_rounded,
-                  ),
+                HandoverMode.monthEndDues => () {
+                    final orderDue =
+                        (stop['order_amount_due'] as num?)?.toInt() ?? 0;
+                    final pastDues =
+                        (stop['past_dues'] as num?)?.toInt() ?? amountDue;
+                    final lbl = orderDue > 0 && pastDues > 0
+                        ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
+                        : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
+                    return _Badge(
+                      label: lbl,
+                      bg: ShodashaTheme.warningTint,
+                      fg: ShodashaTheme.warningDark,
+                      icon: Icons.payments_rounded,
+                    );
+                  }(),
                 HandoverMode.standardCod => _Badge(
                     label:
                         'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
                     bg: ShodashaTheme.warningTint,
                     fg: ShodashaTheme.warningDark,
                     icon: Icons.payments_rounded,
+                  ),
+                HandoverMode.unpaidUdhaar => const _Badge(
+                    label: 'Unpaid today (Udhaar)',
+                    bg: ShodashaTheme.warningTint,
+                    fg: ShodashaTheme.warningDark,
+                    icon: Icons.receipt_long_rounded,
                   ),
                 HandoverMode.paidCash => () {
                     final cashAmt =

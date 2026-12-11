@@ -49,6 +49,7 @@ class VendorCustomer {
     this.billingCycle = 'monthly',
     this.paidThroughDate,
     this.paidDaysRemaining = 0,
+    this.dailyRatePaise = 0,
   });
 
   final String id;
@@ -69,6 +70,7 @@ class VendorCustomer {
   final String billingCycle;
   final String? paidThroughDate;
   final int paidDaysRemaining;
+  final int dailyRatePaise;
 
   int get total => stops.length;
   int get pending => total - done;
@@ -94,6 +96,7 @@ class VendorCustomer {
         billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
         paidThroughDate: j['paid_through_date'] as String?,
         paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
+        dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt() ?? 0,
       );
 }
 

@@ -683,27 +683,42 @@ class _RouteScreenState extends State<RouteScreen> {
   Widget _stopCard(RouteStop s, {bool greyed = false}) {
     final failed = s.isFailed;
     final cancelled = s.isCancelled;
-    final amount = s.totalPaise > 0 ? s.totalPaise : s.cashDuePaise;
+    final collectDue = s.remainingPaise;
+    final orderDue = s.orderAmountDuePaise ?? collectDue;
+    final pastDues = s.pastDuesPaise ?? 0;
 
     String moneyLine;
     if (s.returnId.isNotEmpty) {
       moneyLine = 'Empty jar pickup · ${s.emptiesExpected} jars';
+    } else if (s.isDone && s.unpaidToday) {
+      moneyLine = '${s.fullsExpected} jars · Unpaid today (Udhaar)';
     } else if (s.isDone && s.cashCollectedPaise > 0) {
       moneyLine = s.riderName.isNotEmpty
           ? 'Rider (${s.riderName}) collected ${rupees(s.cashCollectedPaise)}'
-          : 'Rider collected ${rupees(s.cashCollectedPaise)}';
+          : 'Cash collected ${rupees(s.cashCollectedPaise)}';
     } else if (s.isPaid) {
       moneyLine = '${s.paymentMode.toUpperCase()} · Paid';
     } else if (s.isLinkSent) {
       moneyLine = '${s.paymentMode.toUpperCase()} · UPI link sent';
-    } else if (s.isPartial) {
-      moneyLine =
-          '${s.paymentMode.toUpperCase()} · Collect ${rupees(s.remainingPaise)}';
-    } else if (amount > 0) {
-      moneyLine =
-          '${s.fullsExpected} jars · ${s.paymentMode.toUpperCase()} ${rupees(amount)}';
-    } else {
+    } else if (s.isAdvancePaid) {
+      moneyLine = '${s.fullsExpected} jars · Advance paid (₹0 cash)';
+    } else if (s.isSubscription) {
       moneyLine = '${s.fullsExpected} jars · Monthly plan (₹0 cash)';
+    } else if (collectDue > 0) {
+      if (pastDues > 0 && orderDue > 0) {
+        moneyLine =
+            '${s.fullsExpected} jars · Collect ${rupees(collectDue)} (${rupees(orderDue)} + ${rupees(pastDues)} dues)';
+      } else if (pastDues > 0) {
+        moneyLine = '${s.fullsExpected} jars · Collect ${rupees(collectDue)} dues';
+      } else if (s.isPartial) {
+        moneyLine =
+            '${s.paymentMode.toUpperCase()} · Collect ${rupees(collectDue)}';
+      } else {
+        moneyLine =
+            '${s.fullsExpected} jars · ${s.paymentMode.toUpperCase()} ${rupees(collectDue)}';
+      }
+    } else {
+      moneyLine = '${s.fullsExpected} jars · ₹0 due';
     }
 
     return Opacity(

@@ -16,6 +16,7 @@ import '../../core/api_client.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'subscription_controller.dart';
+import '../booking/booking_controller.dart' show CatalogRates;
 part 'widgets/plan_builder_cards.dart';
 
 const Curve _kEaseOut = Cubic(0.23, 1.0, 0.32, 1.0);
@@ -27,22 +28,18 @@ enum _AsyncListState { loading, error, empty, ready }
 enum _EstimateState { loading, error, ready }
 
 enum _PlanSku {
-  refill('refill', '20L Refill', '₹28 / jar', 'Refill', 2800),
-  container('container', '20L + New Jar', '₹30 / jar', 'New Jar', 3000);
+  refill('refill', '20L Refill', 'Refill'),
+  container('container', '20L + New Jar', 'New Jar');
 
   const _PlanSku(
     this.apiValue,
     this.title,
-    this.priceLabel,
     this.shortLabel,
-    this.unitPaise,
   );
 
   final String apiValue;
   final String title;
-  final String priceLabel;
   final String shortLabel;
-  final int unitPaise;
 }
 
 /// Opens the 2-step plan builder; resolves with the server create response (or null).
@@ -88,6 +85,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
 
   late _PlanBuilderPhase _phase;
   _PlanSku _sku = _PlanSku.refill;
+  CatalogRates? _rates;
   bool _supportsRefill = true;
   int _qty = 1;
   bool _agreedToDamage = false;
@@ -125,18 +123,30 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   Future<void> _loadCatalogSupport() async {
     try {
       final raw = await widget.api.catalog();
-      final skus = raw['skus'];
-      if (skus is List && mounted) {
-        final hasRefill = skus.any((e) => e is Map && e['id'] == 'refill');
-        if (!hasRefill) {
-          setState(() {
-            _supportsRefill = false;
-            _sku = _PlanSku.container;
-          });
-          unawaited(_refreshEstimate());
+      final parsed = CatalogRates.fromCatalog(raw);
+      if (!mounted) return;
+      setState(() {
+        _rates = parsed;
+        _supportsRefill = parsed.supportsRefill;
+        if (!parsed.supportsRefill) {
+          _sku = _PlanSku.container;
         }
+      });
+      if (!parsed.supportsRefill) {
+        unawaited(_refreshEstimate());
       }
     } catch (_) {}
+  }
+
+  int? _unitPaiseFor(_PlanSku sku) {
+    final r = _rates;
+    if (r == null) return null;
+    return sku == _PlanSku.container ? r.containerPaise : r.refillPaise;
+  }
+
+  String _priceLabelFor(_PlanSku sku) {
+    final p = _unitPaiseFor(sku);
+    return p == null ? 'Loading…' : '${formatInr(p)} / jar';
   }
 
   void _signIn() {
@@ -583,8 +593,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   );
 
   Widget _stepOne(bool reduceMotion) {
-    final monthlyApprox =
-        _estimate?.monthlyEstimatePaise ?? (_qty * _sku.unitPaise * 30);
+    final unitPaise = _unitPaiseFor(_sku);
+    final int? monthlyApprox =
+        _estimate?.monthlyEstimatePaise ??
+        (unitPaise != null ? _qty * unitPaise * 30 : null);
 
     return KeyedSubtree(
       key: const ValueKey('plan-step-1'),
@@ -601,7 +613,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                   Expanded(
                     child: _SkuOptionCard(
                       title: _PlanSku.values[i].title,
-                      price: _PlanSku.values[i].priceLabel,
+                      price: _priceLabelFor(_PlanSku.values[i]),
                       selected: _sku == _PlanSku.values[i],
                       reduceMotion: reduceMotion,
                       onTap: () => _setSku(_PlanSku.values[i]),
@@ -731,7 +743,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                         ? Duration.zero
                         : const Duration(milliseconds: 140),
                     child: Text(
-                      '~${formatInr(monthlyApprox)} / month · Daily',
+                      monthlyApprox != null
+                          ? '~${formatInr(monthlyApprox)} / month · Daily'
+                          : 'Fetching price…',
                       style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,

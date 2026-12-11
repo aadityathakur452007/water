@@ -46,6 +46,9 @@ class RouteStop {
     this.isSubscription = false,
     this.isAdvancePaid = false,
     this.amountDuePaise,
+    this.orderAmountDuePaise,
+    this.pastDuesPaise,
+    this.dailyRatePaise,
     this.unpaidToday = false,
     this.isOfflineCustomer = false,
   });
@@ -97,6 +100,9 @@ class RouteStop {
   final bool isSubscription;
   final bool isAdvancePaid;
   final int? amountDuePaise;
+  final int? orderAmountDuePaise;
+  final int? pastDuesPaise;
+  final int? dailyRatePaise;
   final bool unpaidToday;
   final bool isOfflineCustomer;
 
@@ -110,10 +116,12 @@ class RouteStop {
   bool get isPartial => paymentStatus == 'partial_dues';
   bool get isLinkSent => paymentStatus == 'link_sent';
 
-  /// Still collectable at the door: subscription/advance-paid/paid/link_sent → 0;
+  /// Still collectable at the door: subscription/advance-paid/paid/link_sent/udhaar → 0;
   /// otherwise server-authoritative amountDuePaise (or total - paidSum fallback).
   int get remainingPaise {
-    if (isPaid || isLinkSent || isSubscription || isAdvancePaid) return 0;
+    if (isDone || isCancelled || isFailed || unpaidToday || isPaid || isLinkSent || isSubscription || isAdvancePaid) {
+      return 0;
+    }
     if (amountDuePaise != null) return amountDuePaise! < 0 ? 0 : amountDuePaise!;
     final due = totalPaise > 0 ? totalPaise : cashDuePaise;
     if (!isPartial) return due;
@@ -160,6 +168,9 @@ class RouteStop {
         isSubscription: j['is_subscription'] == true,
         isAdvancePaid: j['is_advance_paid'] == true,
         amountDuePaise: (j['amount_due'] as num?)?.toInt(),
+        orderAmountDuePaise: (j['order_amount_due'] as num?)?.toInt(),
+        pastDuesPaise: (j['past_dues'] as num?)?.toInt(),
+        dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt(),
         unpaidToday: j['unpaid_today'] == true,
         isOfflineCustomer: j['is_offline_customer'] == true,
       );

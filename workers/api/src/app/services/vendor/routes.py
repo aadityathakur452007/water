@@ -41,10 +41,18 @@ class VendorRoutesMixin:
         asnap = ", o.address_snapshot_json" if extra["address_snapshot_json"] else ""
         rid_col = ", s.rider_id, ru.name AS rider_name" if extra["rider_id"] else ""
         rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if extra["rider_id"] else ""
-        from app.db_schema import subscription_columns, user_columns  # noqa: PLC0415
+        from app.db_schema import (  # noqa: PLC0415
+            subscription_columns,
+            user_columns,
+            vendor_customer_rates_columns,
+        )
         u_cols = await user_columns(self._conn)
+        vcr_cols = await vendor_customer_rates_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
+        has_vcr = "refill_paise" in vcr_cols
+        vcr_col = ", vcr.refill_paise AS custom_refill_paise, vcr.container_paise AS custom_container_paise" if has_vcr else ""
+        vcr_join = " LEFT JOIN vendor_customer_rates vcr ON vcr.vendor_id = r.vendor_id AND vcr.customer_id = s.customer_id" if has_vcr else ""
         res_route, res_stops = await self._conn.batch([
             (
                 "SELECT id, date, vendor_id, zone, status FROM routes WHERE vendor_id = ? AND date = ?",
@@ -57,14 +65,14 @@ class VendorRoutesMixin:
                 " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
                 " a.label AS address_label, a.formatted AS address_text, a.pincode,"
                 f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}"
-                f"{rid_col}{ij}{ins}{fr}{asnap}"
+                f"{rid_col}{vcr_col}{ij}{ins}{fr}{asnap}"
                 " FROM stops s"
                 " JOIN routes r ON r.id = s.route_id"
                 " LEFT JOIN orders o ON o.id = s.order_id"
                 " LEFT JOIN returns ret ON ret.id = s.return_id"
                 " LEFT JOIN addresses a ON a.id = COALESCE(o.address_id, ret.address_id)"
                 " LEFT JOIN users u ON u.id = s.customer_id"
-                f"{rid_join}"
+                f"{rid_join}{vcr_join}"
                 " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
                 " ORDER BY s.seq",
                 (vendor_id, day, day),
@@ -86,6 +94,7 @@ class VendorRoutesMixin:
         held_by_customer: dict[str, int] = {}
         dues_by_customer: dict[str, int] = {}
         paid_by_order: dict[str, int] = {}
+        dues_posted_orders: set[str] = set()
         sub_meta_by_cust: dict[str, dict] = {}
         batch2: list[tuple[str, tuple]] = []
         if cust_ids:
@@ -104,8 +113,10 @@ class VendorRoutesMixin:
         if order_ids:
             oph = ",".join("?" for _ in order_ids)
             batch2.append((
-                f"SELECT order_id, COALESCE(SUM(amount), 0) AS s FROM payments"  # noqa: S608
-                f" WHERE order_id IN ({oph}) AND status IN ('paid', 'partial') GROUP BY order_id",
+                f"SELECT o.id AS order_id,"  # noqa: S608
+                f" COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id AND p.status IN ('paid', 'partial')), 0) AS s,"
+                f" EXISTS(SELECT 1 FROM ledger_events le WHERE le.ref_type = 'order' AND le.ref_id = o.id AND le.kind = 'dues' AND le.d_dues > 0) AS dues_posted"
+                f" FROM orders o WHERE o.id IN ({oph})",
                 tuple(order_ids),
             ))
         if batch2:
@@ -127,7 +138,15 @@ class VendorRoutesMixin:
                 idx += 1
             if order_ids:
                 for pr in b2_res[idx].fetchall():
-                    paid_by_order[str(pr["order_id"])] = int(pr["s"] or 0)
+                    oid_k = str(pr["order_id"])
+                    paid_by_order[oid_k] = int(pr["s"] or 0)
+                    if int(pr["dues_posted"] or 0):
+                        dues_posted_orders.add(oid_k)
+
+        from app.api.deps import get_settings  # noqa: PLC0415
+        _settings = get_settings()
+        base_refill = int(_settings.rate_refill_paise)
+        base_container = int(_settings.rate_container_paise)
 
         seen_dues_customers: set[str] = set()
         for s in stops:
@@ -166,24 +185,38 @@ class VendorRoutesMixin:
             s["paid_through_date"] = paid_through
             is_covered_advance = bool(paid_through and str(paid_through) >= day and s.get("is_subscription"))
             s["is_advance_paid"] = is_covered_advance
-            # Phase 5 §5.2: paid-to-date per stop (return/pickup stops have no
-            # order → 0). UI renders Collect total−paid_sum; never the full
-            # total on partial/link_sent rows.
             s["paid_sum"] = int(paid_by_order.get(s.get("order_id"), 0))
             cid_s = s.get("customer_id") or ""
             raw_dues = dues_by_customer.get(cid_s, 0)
             s["dues"] = raw_dues
-            is_sub = bool(s.get("is_subscription"))
-            order_rem = 0 if (is_sub or is_covered_advance) else max(0, int(s.get("total") or 0) - s["paid_sum"])
-            dues_for_stop = 0
-            if not is_sub and raw_dues > 0 and s.get("status") == "pending" and cid_s and cid_s not in seen_dues_customers:
-                dues_for_stop = raw_dues
-                seen_dues_customers.add(cid_s)
-            s["amount_due"] = max(order_rem, dues_for_stop)
+            raw_cr = s.pop("custom_refill_paise", None)
+            raw_cc = s.pop("custom_container_paise", None)
+            refill_p = int(raw_cr) if raw_cr is not None else base_refill
+            container_p = int(raw_cc) if raw_cc is not None else base_container
+            s["refill_paise"] = refill_p
+            s["container_paise"] = container_p
+            s["daily_rate_paise"] = self._calc_daily_rate_paise(s.get("items"), qty, refill_p, container_p)
             triple_obj = s.get("triple") if isinstance(s.get("triple"), dict) else {}
             pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
             s["cash_collected"] = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
             s["unpaid_today"] = bool(triple_obj.get("unpaid_today") or s.get("payment_status") == "unpaid_udhaar")
+            is_sub = bool(s.get("is_subscription"))
+            is_paid = (s.get("payment_status") or "").lower() in ("paid", "paid_upi", "paid_cash")
+            is_link_sent = (s.get("payment_status") or "").lower() == "link_sent"
+            is_closed = s.get("status") in ("cancelled", "failed") or s.get("order_state") == "cancelled"
+            oid_s = str(s.get("order_id") or "")
+            already_in_dues = oid_s in dues_posted_orders
+            if is_sub or is_covered_advance or is_paid or is_link_sent or s["unpaid_today"] or is_closed or already_in_dues:
+                order_rem = 0
+            else:
+                order_rem = max(0, int(s.get("total") or 0) - s["paid_sum"])
+            dues_for_stop = 0
+            if not is_sub and raw_dues > 0 and s.get("status") == "pending" and not s["unpaid_today"] and cid_s and cid_s not in seen_dues_customers:
+                dues_for_stop = raw_dues
+                seen_dues_customers.add(cid_s)
+            s["order_amount_due"] = order_rem
+            s["past_dues"] = dues_for_stop
+            s["amount_due"] = order_rem + dues_for_stop
         # TODO: SKIP list also covers paused subs / late skips once scheduler lands.
         active_stops = [
             s for s in stops
@@ -522,7 +555,29 @@ class VendorRoutesMixin:
                    "dist_m": round(dist, 1), "flagged": bool(pin) and dist > GPS_FLAG_M}
         if stop["order_id"]:
             order = (await self._conn.execute(
-                "SELECT state FROM orders WHERE id = ?", (stop["order_id"],))).fetchone()
+                "SELECT state, total, payment_mode, payment_status, idempotency_key, window_start"
+                " FROM orders WHERE id = ?", (stop["order_id"],))).fetchone()
+            cash_precheck = int(payload.get("cash", 0) or 0)
+            if cash_precheck < 0:
+                raise ValidationError(message="Cash amount must be >= 0.", details={"stop_id": stop_id})
+            if cash_precheck > 0 and order is not None:
+                from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415
+                idem_k = str(order["idempotency_key"] or "")
+                is_sub_o = ":sub:" in idem_k or idem_k.startswith("sub:")
+                paid_so_far = int(await PaymentRepo(self._conn).paid_sum_for_order(stop["order_id"]))
+                is_already_paid = (order["payment_status"] or "").lower() in ("paid", "paid_upi", "paid_cash")
+                order_rem_pre = 0 if (is_sub_o or is_already_paid) else max(0, int(order["total"] or 0) - paid_so_far)
+                dues_pre = 0
+                if not is_sub_o and stop.get("customer_id"):
+                    dues_pre = max(0, int((await self.ledger.get(stop["customer_id"])).get("dues") or 0))
+                already_dues = await PaymentRepo(self._conn)._dues_posted(stop["order_id"])
+                max_cap = max(order_rem_pre, dues_pre) if already_dues else (order_rem_pre + dues_pre)
+                if cash_precheck > max_cap:
+                    raise ValidationError(
+                        message=f"Cash collected (₹{cash_precheck // 100}) cannot exceed due amount (₹{max_cap // 100}).",
+                        details={"cash": cash_precheck, "max_collectable": max_cap,
+                                 "order_amount_due": order_rem_pre, "past_dues": dues_pre},
+                    )
             if order is not None and order["state"] in ("assigned", "dispatched"):
                 # Own txn inside OrderRepo (WRITE_LOCK is not reentrant — never nest it).
                 await OrderRepo(self._conn).transition(
@@ -585,39 +640,71 @@ class VendorRoutesMixin:
                     (json.dumps(current), _now(), stop_id),
                 )
                 cash_posted_in_pod = False
+                cust_id = fresh.get("customer_id")
+                idem_key_f = str(fresh.get("order_idempotency_key") or "")
+                is_sub_stop = ":sub:" in idem_key_f or idem_key_f.startswith("sub:")
                 if stop["order_id"] and unpaid_today:
-                    orow = (await self._conn.execute(
-                        "SELECT total, payment_mode FROM orders WHERE id = ?",
-                        (stop["order_id"],),
-                    )).fetchone()
-                    unpaid_amt = int(orow["total"] or 0) if orow else 0
-                    cust_for_dues = fresh["customer_id"]
-                    if unpaid_amt > 0 and cust_for_dues:
-                        await self.ledger.apply_event(
-                            cust_for_dues,
-                            d_dues=unpaid_amt,
-                            ref=f"unpaid_stop:{stop_id}",
-                            actor=vendor_id,
-                            reason="customer did not pay today (udhaar)",
-                            commit=False,
+                    if not is_sub_stop:
+                        orow = (await self._conn.execute(
+                            "SELECT total, payment_status FROM orders WHERE id = ?",
+                            (stop["order_id"],),
+                        )).fetchone()
+                        unpaid_amt = int(orow["total"] or 0) if orow else 0
+                        if unpaid_amt > 0 and cust_id:
+                            await self.ledger.apply_event(
+                                cust_id,
+                                d_dues=unpaid_amt,
+                                ref=f"unpaid_stop:{stop_id}",
+                                actor=vendor_id,
+                                reason="customer did not pay today (udhaar)",
+                                commit=False,
+                            )
+                elif cash_paise > 0:
+                    from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415
+                    from app.services.dispatch_service import ensure_profile  # noqa: PLC0415
+
+                    pay_repo = PaymentRepo(self._conn)
+                    order_rem_now = 0
+                    if stop["order_id"] and not is_sub_stop:
+                        orow = (await self._conn.execute(
+                            "SELECT total, payment_status FROM orders WHERE id = ?",
+                            (stop["order_id"],),
+                        )).fetchone()
+                        if orow is not None and (orow["payment_status"] or "").lower() not in ("paid", "paid_upi", "paid_cash"):
+                            paid_now = int(await pay_repo.paid_sum_for_order(stop["order_id"]))
+                            order_rem_now = max(0, int(orow["total"] or 0) - paid_now)
+                    order_pay = min(cash_paise, order_rem_now)
+                    if order_pay > 0 and stop["order_id"]:
+                        await pay_repo.mark_paid_cash_locked(
+                            stop["order_id"], order_pay, vendor_id
                         )
-                elif stop["order_id"] and cash_paise > 0:
-                    try:
-                        from app.repositories.payment_repo import PaymentRepo, OverpayError
-                        from app.services.dispatch_service import ensure_profile
-                        await PaymentRepo(self._conn).mark_paid_cash_locked(
-                            stop["order_id"], cash_paise, vendor_id
-                        )
+                    rem_after_order = cash_paise - order_pay
+                    dues_pay = 0
+                    if rem_after_order > 0 and cust_id:
+                        led_dues = (await self._conn.execute(
+                            "SELECT dues FROM ledger WHERE customer_id = ?",
+                            (cust_id,),
+                        )).fetchone()
+                        dues_now = max(0, int(led_dues["dues"] or 0)) if led_dues else 0
+                        dues_pay = min(rem_after_order, dues_now)
+                        if dues_pay > 0:
+                            await self.ledger.apply_event(
+                                cust_id,
+                                d_dues=-dues_pay,
+                                ref=f"stop:{stop_id}",
+                                actor=vendor_id,
+                                reason="vendor cash dues collected",
+                                commit=False,
+                            )
+                    total_posted_cash = order_pay + dues_pay
+                    if total_posted_cash > 0:
                         await ensure_profile(self._conn, vendor_id)
                         await self._conn.execute(
                             "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
-                            (cash_paise, vendor_id),
+                            (total_posted_cash, vendor_id),
                         )
                         cash_posted_in_pod = True
-                    except (ConflictError, OverpayError):
-                        pass
-                # Sync customer jar custody (held) and clear dues on PoD completion
-                cust_id = fresh.get("customer_id")
+                # Sync customer jar custody (held) on PoD completion
                 if cust_id and (has_atomic_handover or "fulls_given" not in current):
                     try:
                         fulls_deliv = fulls_given if has_atomic_handover else max(0, int(fresh.get("fulls_exp") or 1))
@@ -658,24 +745,6 @@ class VendorRoutesMixin:
                                 _now(),
                             ),
                         )
-                    except Exception:
-                        pass
-                if cust_id and cash_paise > 0:
-                    try:
-                        led_dues = (await self._conn.execute(
-                            "SELECT dues FROM ledger WHERE customer_id = ?",
-                            (cust_id,),
-                        )).fetchone()
-                        dues_now = max(0, int(led_dues["dues"] or 0)) if led_dues else 0
-                        if dues_now > 0:
-                            await self.ledger.apply_event(
-                                cust_id,
-                                d_dues=-min(cash_paise, dues_now),
-                                ref=f"stop:{stop_id}",
-                                actor=vendor_id,
-                                reason="vendor cash dues collected",
-                                commit=False,
-                            )
                     except Exception:
                         pass
                 await write_audit(self._conn, actor=vendor_id, action="vendor.pod",
@@ -765,23 +834,33 @@ class VendorRoutesMixin:
         return {"applied": applied, "replayed": replayed, "rejected": rejected}
 
     async def _owned_stop(self, vendor_id: str, stop_id: str) -> dict:
+        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.db_schema import subscription_columns, user_columns  # noqa: PLC0415
+
         extra = await _stop_field_cols(self._conn)
         ij = ", s.items_json" if extra["items_json"] else ""
         fr = ", s.failure_reason" if extra["failure_reason"] else ""
         ins = ", o.instructions" if extra["instructions"] else ""
         snap_col = ", o.address_snapshot_json" if extra["address_snapshot_json"] else ""
+        rid_col = ", s.rider_id, ru.name AS rider_name" if extra["rider_id"] else ""
+        rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if extra["rider_id"] else ""
+        u_cols = await user_columns(self._conn)
+        pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
+        off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
         row = (await self._conn.execute(
             "SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq,"
             " s.fulls_exp, s.empties_exp, s.version, s.triple, s.status, s.synced_at,"
             " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
             " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
             " a.label AS address_label, a.formatted AS address_text, a.pincode,"
-            " u.name AS customer_name, u.phone AS customer_phone"
-            f"{ij}{fr}{ins}{snap_col}"
+            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}"
+            f"{rid_col}{ij}{fr}{ins}{snap_col}"
             " FROM stops s JOIN routes r ON r.id = s.route_id"
             " LEFT JOIN orders o ON o.id = s.order_id"
-            " LEFT JOIN addresses a ON a.id = o.address_id"
+            " LEFT JOIN returns ret ON ret.id = s.return_id"
+            " LEFT JOIN addresses a ON a.id = COALESCE(o.address_id, ret.address_id)"
             " LEFT JOIN users u ON u.id = s.customer_id"
+            f"{rid_join}"
             " WHERE s.id = ? AND r.vendor_id = ?",
             (stop_id, vendor_id),
         )).fetchone()
@@ -804,18 +883,138 @@ class VendorRoutesMixin:
                         stop["customer_phone"] = snap.get("customer_phone") or snap.get("phone")
             except Exception:
                 pass
-        held = 0
-        if stop.get("customer_id"):
-            held = int((await self.ledger.get(stop["customer_id"])).get("held", 0))
-        stop["hold_blocked"] = False
-        # Phase 5 §5.2: same paid-to-date rule as the route list (single stop).
-        from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415 (lazy, lock-safe)
+        # Wait: ensure LEFT JOIN returns ret is present in query if COALESCE(o.address_id, ret.address_id) used!
+        # Let's include LEFT JOIN returns ret ON ret.id = s.return_id below!
+        raw_pw = stop.pop("password_hash", None)
+        raw_off = stop.pop("is_offline_customer", None)
+        if "is_offline_customer" in u_cols:
+            stop["is_offline_customer"] = bool(int(raw_off or 0))
+        else:
+            stop["is_offline_customer"] = not bool((str(raw_pw or "")).strip())
 
+        cust_id = stop.get("customer_id")
+        held = 0
+        raw_dues = 0
         paid = 0
+        paid_through: str | None = None
+        billing_cycle = "monthly"
+        _settings = get_settings()
+        refill_p = int(_settings.rate_refill_paise)
+        container_p = int(_settings.rate_container_paise)
+
+        batch_q: list[tuple[str, tuple]] = []
+        if cust_id:
+            batch_q.append(("SELECT held, dues FROM ledger WHERE customer_id = ?", (cust_id,)))
+            sub_cols = await subscription_columns(self._conn)
+            bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
+            pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
+            batch_q.append((
+                f"SELECT status, {bc_sel}, {pt_sel} FROM subscriptions WHERE user_id = ? ORDER BY rowid DESC",  # noqa: S608
+                (cust_id,),
+            ))
+            batch_q.append((
+                "SELECT refill_paise, container_paise FROM vendor_customer_rates"
+                " WHERE vendor_id = ? AND customer_id = ?",
+                (vendor_id, cust_id),
+            ))
         if stop.get("order_id"):
-            paid = int(await PaymentRepo(self._conn).paid_sum_for_order(stop["order_id"]))
+            batch_q.append((
+                "SELECT COALESCE(SUM(amount), 0) AS s FROM payments"
+                " WHERE order_id = ? AND status IN ('paid', 'partial')",
+                (stop["order_id"],),
+            ))
+        if batch_q:
+            try:
+                bq_res = await self._conn.batch(batch_q)
+            except Exception:
+                filtered = [b for b in batch_q if "vendor_customer_rates" not in b[0]]
+                bq_res = await self._conn.batch(filtered)
+                if cust_id:
+                    bq_res.insert(2, None)  # type: ignore[arg-type]
+            idx = 0
+            if cust_id:
+                lrow = bq_res[idx].fetchone()
+                if lrow is not None:
+                    held = max(0, int(lrow["held"] or 0))
+                    raw_dues = max(0, int(lrow["dues"] or 0))
+                idx += 1
+                for sr in bq_res[idx].fetchall():
+                    if sr["status"] == "active" or paid_through is None:
+                        billing_cycle = sr["billing_cycle"] or "monthly"
+                        paid_through = sr["paid_through_date"]
+                        if sr["status"] == "active":
+                            break
+                idx += 1
+                if bq_res[idx] is not None:
+                    rrow = bq_res[idx].fetchone()
+                    if rrow is not None:
+                        refill_p = int(rrow["refill_paise"])
+                        container_p = int(rrow["container_paise"])
+                idx += 1
+            if stop.get("order_id"):
+                prow = bq_res[idx].fetchone()
+                paid = int(prow["s"] or 0) if prow is not None else 0
+
+        qty = max(1, int(stop.get("fulls_exp") or 1))
+        stop["held"] = held
+        stop["jars_held"] = held
+        stop["max_empties"] = max(held, qty)
+        stop["dues"] = raw_dues
+        stop["hold_blocked"] = False
         stop["paid_sum"] = paid
+        stop["billing_cycle"] = billing_cycle
+        stop["paid_through_date"] = paid_through
+        stop["refill_paise"] = refill_p
+        stop["container_paise"] = container_p
+        parsed_items = _parse_items(stop.get("items_json")) or _parse_items(stop.get("order_items"))
+        stop["daily_rate_paise"] = self._calc_daily_rate_paise(parsed_items, qty, refill_p, container_p)
+
+        idem_key = str(stop.get("order_idempotency_key") or "")
+        is_sub = ":sub:" in idem_key or idem_key.startswith("sub:")
+        day = _today()
+        is_covered_advance = bool(paid_through and str(paid_through) >= day and is_sub)
+        stop["is_advance_paid"] = is_covered_advance
+
+        try:
+            triple_obj = json.loads(stop["triple"]) if isinstance(stop.get("triple"), str) and stop.get("triple") else (
+                stop.get("triple") if isinstance(stop.get("triple"), dict) else {}
+            )
+        except (ValueError, TypeError):
+            triple_obj = {}
+        pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
+        stop["cash_collected"] = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
+        stop["unpaid_today"] = bool(triple_obj.get("unpaid_today") or stop.get("payment_status") == "unpaid_udhaar")
+
+        is_paid = (stop.get("payment_status") or "").lower() in ("paid", "paid_upi", "paid_cash")
+        is_link_sent = (stop.get("payment_status") or "").lower() == "link_sent"
+        is_closed = stop.get("status") in ("cancelled", "failed") or stop.get("order_state") == "cancelled"
+        already_in_dues = False
+        if stop.get("order_id"):
+            from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415
+            already_in_dues = await PaymentRepo(self._conn)._dues_posted(stop["order_id"])
+        if is_sub or is_covered_advance or is_paid or is_link_sent or stop["unpaid_today"] or is_closed or already_in_dues:
+            order_rem = 0
+        else:
+            order_rem = max(0, int(stop.get("total") or 0) - paid)
+        past_dues = raw_dues if (not is_sub and raw_dues > 0 and stop.get("status") == "pending" and not stop["unpaid_today"]) else 0
+        stop["order_amount_due"] = order_rem
+        stop["past_dues"] = past_dues
+        stop["amount_due"] = order_rem + past_dues
         return stop
+
+    @staticmethod
+    def _calc_daily_rate_paise(items: object, qty: int, refill_p: int, container_p: int) -> int:
+        if isinstance(items, list) and items:
+            total = 0
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                q = max(0, int(it.get("qty") or 0))
+                sku = str(it.get("sku") or "refill").strip().lower()
+                total += q * (container_p if sku == "container" else refill_p)
+            if total > 0:
+                return total
+        return max(1, qty) * refill_p
 
     async def _stop_pin(self, stop: dict) -> tuple[float, float] | None:
         if not stop["order_id"]:

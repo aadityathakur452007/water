@@ -805,11 +805,16 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     var empties = 0;
     var paidToday = true;
     final cashCtrl = TextEditingController(text: '${c.refillPaise ~/ 100}');
+    String? sheetError;
     var busy = false;
     await showAppSheet<void>(
       context: ctx,
       builder: (sCtx) => StatefulBuilder(
-        builder: (sCtx, setS) => AppSheet(
+        builder: (sCtx, setS) {
+          final maxPaise = fulls * c.refillPaise + c.duesPaise;
+          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
+          final overCap = delivered && paidToday && (cashRs * 100) > maxPaise;
+          return AppSheet(
           title: "Mark today's delivery",
           onClose: () => Navigator.of(sCtx).pop(),
           child: Column(
@@ -820,15 +825,34 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 contentPadding: EdgeInsets.zero,
                 value: delivered,
                 title: const Text('Jar delivered today?', style: TextStyle(fontWeight: FontWeight.w600)),
-                onChanged: (v) => setS(() => delivered = v),
+                onChanged: (v) => setS(() {
+                  delivered = v;
+                  sheetError = null;
+                }),
               ),
               if (delivered) ...[
                 Row(
                   children: [
                     const Expanded(child: Text('Full jars delivered', style: TextStyle(fontWeight: FontWeight.w600))),
-                    IconButton(onPressed: fulls > 1 ? () => setS(() => fulls--) : null, icon: const Icon(Icons.remove_circle_outline)),
+                    IconButton(
+                      onPressed: fulls > 1
+                          ? () => setS(() {
+                                fulls--;
+                                cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
+                                sheetError = null;
+                              })
+                          : null,
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
                     Text('$fulls', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
-                    IconButton(onPressed: () => setS(() { fulls++; cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}'; }), icon: const Icon(Icons.add_circle_outline)),
+                    IconButton(
+                      onPressed: () => setS(() {
+                        fulls++;
+                        cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
+                        sheetError = null;
+                      }),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
                   ],
                 ),
                 Row(
@@ -844,46 +868,78 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   value: paidToday,
                   title: const Text('Customer paid today?', style: TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(paidToday ? 'Cash collected today' : 'Add to customer dues (Udhaar)'),
-                  onChanged: (v) => setS(() => paidToday = v),
+                  onChanged: (v) => setS(() {
+                    paidToday = v;
+                    sheetError = null;
+                  }),
                 ),
                 if (paidToday)
                   TextField(
                     controller: cashCtrl,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: const InputDecoration(labelText: 'Cash collected (₹)', prefixText: '₹ '),
+                    onChanged: (_) => setS(() => sheetError = null),
+                    decoration: InputDecoration(
+                      labelText: 'Cash collected (₹)',
+                      prefixText: '₹ ',
+                      helperText: 'Max ₹${maxPaise ~/ 100} (today + dues)',
+                      errorText: overCap ? 'Cannot exceed ₹${maxPaise ~/ 100}' : null,
+                    ),
                   ),
+              ],
+              if (sheetError != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  sheetError!,
+                  style: const TextStyle(color: ShodashaTheme.danger, fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
               ],
               const SizedBox(height: AppSpacing.lg),
               AppGradientButton(
                 label: 'Save delivery',
                 busy: busy,
-                enabled: !busy,
+                enabled: !busy && !overCap,
                 onTap: () async {
-                  setS(() => busy = true);
+                  if (overCap) return;
+                  setS(() {
+                    busy = true;
+                    sheetError = null;
+                  });
                   try {
-                    final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
                     await widget.controller.markDailyDelivery(
                       customerId: c.id,
                       delivered: delivered,
                       fullsGiven: fulls,
                       emptiesReturned: empties,
                       paidToday: paidToday,
-                      cashPaise: cashRs * 100,
+                      cashPaise: paidToday ? cashRs * 100 : 0,
                     );
                     if (sCtx.mounted) Navigator.of(sCtx).pop();
                     if (mounted) {
                       Navigator.of(context).pop();
                       showAppToast(context, 'Daily delivery saved', tone: AppToastTone.success);
                     }
+                  } on ApiException catch (e) {
+                    if (sCtx.mounted) {
+                      setS(() {
+                        busy = false;
+                        sheetError = e.message;
+                      });
+                    }
                   } catch (_) {
-                    if (sCtx.mounted) setS(() => busy = false);
+                    if (sCtx.mounted) {
+                      setS(() {
+                        busy = false;
+                        sheetError = 'Could not save delivery';
+                      });
+                    }
                   }
                 },
               ),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
     cashCtrl.dispose();
@@ -891,14 +947,21 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
 
   Future<void> _openPaymentDaysSheet(BuildContext ctx, VendorCustomer c) async {
     var cycle = c.billingCycle;
+    final unitPaise = c.dailyRatePaise > 0 ? c.dailyRatePaise : c.refillPaise;
     final daysCtrl = TextEditingController(text: '7');
-    final cashCtrl = TextEditingController(text: '${(7 * c.refillPaise) ~/ 100}');
+    final cashCtrl = TextEditingController(text: '${(7 * unitPaise) ~/ 100}');
     var settleDues = true;
+    String? sheetError;
     var busy = false;
     await showAppSheet<void>(
       context: ctx,
       builder: (sCtx) => StatefulBuilder(
-        builder: (sCtx, setS) => AppSheet(
+        builder: (sCtx, setS) {
+          final daysPaid = int.tryParse(daysCtrl.text.trim()) ?? 0;
+          final maxPaise = daysPaid * unitPaise + (settleDues ? c.duesPaise : 0);
+          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
+          final overCap = (cashRs * 100) > maxPaise;
+          return AppSheet(
           title: 'Payment cycle & days paid',
           onClose: () => Navigator.of(sCtx).pop(),
           child: Column(
@@ -929,6 +992,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       controller: daysCtrl,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      onChanged: (v) {
+                        final d = int.tryParse(v.trim()) ?? 0;
+                        setS(() {
+                          cashCtrl.text = '${(d * unitPaise + (settleDues ? c.duesPaise : 0)) ~/ 100}';
+                          sheetError = null;
+                        });
+                      },
                       decoration: const InputDecoration(labelText: 'Days paid'),
                     ),
                   ),
@@ -938,7 +1008,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       controller: cashCtrl,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(labelText: 'Cash received (₹)', prefixText: '₹ '),
+                      onChanged: (_) => setS(() => sheetError = null),
+                      decoration: InputDecoration(
+                        labelText: 'Cash received (₹)',
+                        prefixText: '₹ ',
+                        helperText: 'Max ₹${maxPaise ~/ 100}',
+                        errorText: overCap ? 'Max ₹${maxPaise ~/ 100}' : null,
+                      ),
                     ),
                   ),
                 ],
@@ -947,20 +1023,34 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 contentPadding: EdgeInsets.zero,
                 value: settleDues,
                 title: const Text('Also clear pending dues?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                onChanged: (v) => setS(() => settleDues = v),
+                onChanged: (v) => setS(() {
+                  settleDues = v;
+                  sheetError = null;
+                }),
               ),
+              if (sheetError != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  sheetError!,
+                  style: const TextStyle(color: ShodashaTheme.danger, fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ],
               const SizedBox(height: AppSpacing.md),
               AppGradientButton(
                 label: 'Save payment',
                 busy: busy,
-                enabled: !busy,
+                enabled: !busy && !overCap,
                 onTap: () async {
-                  setS(() => busy = true);
+                  if (overCap) return;
+                  setS(() {
+                    busy = true;
+                    sheetError = null;
+                  });
                   try {
                     await widget.controller.recordPaymentDays(
                       customerId: c.id,
-                      daysPaid: int.tryParse(daysCtrl.text.trim()) ?? 0,
-                      cashPaise: (int.tryParse(cashCtrl.text.trim()) ?? 0) * 100,
+                      daysPaid: daysPaid,
+                      cashPaise: cashRs * 100,
                       billingCycle: cycle,
                       settleDues: settleDues,
                     );
@@ -969,14 +1059,27 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       Navigator.of(context).pop();
                       showAppToast(context, 'Payment days updated', tone: AppToastTone.success);
                     }
+                  } on ApiException catch (e) {
+                    if (sCtx.mounted) {
+                      setS(() {
+                        busy = false;
+                        sheetError = e.message;
+                      });
+                    }
                   } catch (_) {
-                    if (sCtx.mounted) setS(() => busy = false);
+                    if (sCtx.mounted) {
+                      setS(() {
+                        busy = false;
+                        sheetError = 'Could not save payment';
+                      });
+                    }
                   }
                 },
               ),
             ],
           ),
-        ),
+        );
+        },
       ),
     );
     daysCtrl.dispose();

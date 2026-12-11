@@ -451,11 +451,18 @@ class OrderRepo:
         if ":sub:" not in key:
             return
         sub_id = key.split(":sub:", 1)[1].split(":", 1)[0]
+        from app.db_schema import subscription_columns  # noqa: PLC0415
+        sub_cols = await subscription_columns(self._conn)
+        pt_sel = ", paid_through_date" if "paid_through_date" in sub_cols else ""
         sub = (await self._conn.execute(
-            "SELECT billing_mode FROM subscriptions WHERE id = ? AND user_id = ?",
+            f"SELECT billing_mode{pt_sel} FROM subscriptions WHERE id = ? AND user_id = ?",  # noqa: S608
             (sub_id, order["user_id"]),
         )).fetchone()
         if sub is None or str(sub.get("billing_mode")) != "monthly_postpaid":
+            return []
+        paid_through = sub.get("paid_through_date")
+        win_day = str(order.get("window_start") or "")[:10]
+        if paid_through and win_day and win_day <= str(paid_through):
             return
         posted = (await self._conn.execute(
             "SELECT 1 FROM ledger_events WHERE ref_type='order' AND ref_id=?"
@@ -481,11 +488,18 @@ class OrderRepo:
         if ":sub:" not in key:
             return []
         sub_id = key.split(":sub:", 1)[1].split(":", 1)[0]
+        from app.db_schema import subscription_columns  # noqa: PLC0415
+        sub_cols = await subscription_columns(self._conn)
+        pt_sel = ", paid_through_date" if "paid_through_date" in sub_cols else ""
         sub = (await self._conn.execute(
-            "SELECT billing_mode FROM subscriptions WHERE id = ? AND user_id = ?",
+            f"SELECT billing_mode{pt_sel} FROM subscriptions WHERE id = ? AND user_id = ?",  # noqa: S608
             (sub_id, order["user_id"]),
         )).fetchone()
         if sub is None or str(sub.get("billing_mode")) != "monthly_postpaid":
+            return []
+        paid_through = sub.get("paid_through_date")
+        win_day = str(order.get("window_start") or "")[:10]
+        if paid_through and win_day and win_day <= str(paid_through):
             return []
         posted = (await self._conn.execute(
             "SELECT 1 FROM ledger_events WHERE ref_type='order' AND ref_id=?"

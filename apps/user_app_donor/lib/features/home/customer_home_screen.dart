@@ -68,7 +68,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
   void initState() {
     super.initState();
     widget.booking.ensureCatalog(HttpCatalogApi(widget.api));
-    if (!widget.booking.hasRates) {
+    if (!widget.booking.hasRates || widget.api.hasToken) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.booking.refreshRates();
       });

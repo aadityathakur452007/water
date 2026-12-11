@@ -97,6 +97,56 @@ async def get_effective_rates(conn: Any, customer_id: str, base_rates: dict[str,
     return out
 
 
+async def reprice_pending_orders(
+    conn: Any,
+    customer_id: str,
+    refill_paise: int,
+    container_paise: int,
+) -> int:
+    """Re-price pending unpaid COD orders for customer using updated rates.
+
+    Delivered, cancelled, failed, rejected, or already-paid/partial/link_sent
+    orders remain frozen. Runs inside caller's WRITE_LOCK transaction when called
+    from set_customer_rates or add_customer.
+    """
+    import json as _json  # noqa: PLC0415
+
+    rows = (await conn.execute(
+        "SELECT id, items, deposit_due FROM orders"
+        " WHERE user_id = ?"
+        "   AND state NOT IN ('delivered', 'cancelled', 'failed', 'rejected')"
+        "   AND payment_mode = 'cod'"
+        "   AND payment_status = 'unpaid'",
+        (customer_id,),
+    )).fetchall()
+    updated = 0
+    for r in rows:
+        try:
+            raw_items = r["items"]
+            items = _json.loads(raw_items) if isinstance(raw_items, str) else raw_items
+            if not isinstance(items, list) or not items:
+                continue
+            water = 0
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                qty = max(0, int(it.get("qty") or 0))
+                sku = str(it.get("sku") or "refill").strip().lower()
+                unit = container_paise if sku == "container" else refill_paise
+                water += qty * unit
+            if water <= 0:
+                continue
+            dep = max(0, int(r["deposit_due"] or 0))
+            await conn.execute(
+                "UPDATE orders SET water_bill = ?, total = ? WHERE id = ?",
+                (water, water + dep, r["id"]),
+            )
+            updated += 1
+        except Exception:
+            continue
+    return updated
+
+
 async def set_customer_rates(
     conn: Any,
     vendor_id: str,
@@ -129,6 +179,7 @@ async def set_customer_rates(
             " updated_at = excluded.updated_at",
             (vendor_id, customer_id, refill, container, now),
         )
+        repriced = await reprice_pending_orders(conn, customer_id, refill, container)
         await write_audit(
             conn,
             actor=vendor_id,
@@ -137,7 +188,7 @@ async def set_customer_rates(
             entity="vendor_customer_rates",
             entity_id=f"{vendor_id}:{customer_id}",
             before="",
-            after=f"refill={refill},container={container}",
+            after=f"refill={refill},container={container},repriced={repriced}",
         )
         conn.commit()
     return {
@@ -145,6 +196,7 @@ async def set_customer_rates(
         "customer_id": customer_id,
         "refill_paise": refill,
         "container_paise": container,
+        "repriced_orders": repriced,
         "updated_at": now,
     }
 

@@ -330,6 +330,8 @@ def test_rider_active_sub_zero_cash_and_deduped_cancelled_dues():
     assert res2.status_code == 200
     stops2 = res2.json()["stops"]
     assert stops2[0]["is_monthly_dues"] is True
-    assert stops2[0]["amount_due"] == 14000  # max(14000 order, 9000 dues)
+    assert stops2[0]["order_amount_due"] == 14000
+    assert stops2[0]["past_dues"] == 9000
+    assert stops2[0]["amount_due"] == 23000  # 14000 order + 9000 past dues
     assert stops2[1]["is_monthly_dues"] is False
     assert stops2[1]["amount_due"] == 7000  # only order_amt, NOT duplicated 9000 dues!

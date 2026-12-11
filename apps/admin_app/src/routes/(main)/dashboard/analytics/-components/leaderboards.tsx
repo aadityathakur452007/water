@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAdminQuery } from "@/hooks/use-admin-api";
 import type { UserRow as ApiUserRow, CustodyRow, Page } from "@/lib/admin-types";
-import { num, phoneMasked, rupees } from "@/lib/money";
+import { phoneMasked, rupees } from "@/lib/money";
 import { getInitials } from "@/lib/utils";
 
 /** FR-32-lite: who carries the business — vendors by duty load, customers by order count. */
@@ -27,7 +27,7 @@ export function Leaderboards() {
             <Award className="size-4" aria-hidden />
             Vendor load — today
           </CardTitle>
-          <CardDescription>On-duty first, then jars in hand — top 5 (capacity balance, F2)</CardDescription>
+          <CardDescription>On-duty first, then cash in hand — top 5 (capacity balance, F2)</CardDescription>
         </CardHeader>
         <CardContent className="px-0 pb-2">
           <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
@@ -35,7 +35,7 @@ export function Leaderboards() {
               <TableRow>
                 <TableHead className="py-3">Vendor</TableHead>
                 <TableHead className="py-3">On duty</TableHead>
-                <TableHead className="py-3">Jars in hand</TableHead>
+                <TableHead className="py-3">Cash in hand</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -45,8 +45,8 @@ export function Leaderboards() {
                     <TableCell className="px-3 py-3 font-medium text-sm">{v.name ?? v.vendor_id}</TableCell>
                     <TableCell className="px-3 py-3 text-sm">{v.on_duty ? "On duty" : "Off"}</TableCell>
                     <TableCell className="px-3 py-3 text-sm tabular-nums">
-                      {num(v.in_hand)}
-                      {v.in_hand > 30 ? (
+                      {rupees(v.in_hand)}
+                      {v.in_hand > 300000 ? (
                         <Badge variant="outline" className="ml-2 border-amber-500/20 bg-amber-500/10 text-amber-600">
                           custody watch
                         </Badge>

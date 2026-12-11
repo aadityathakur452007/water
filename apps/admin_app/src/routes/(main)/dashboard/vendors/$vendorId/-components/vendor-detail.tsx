@@ -235,8 +235,8 @@ export function VendorDetail() {
               <p className="font-medium text-xl tabular-nums">{num(data.jars_delivered)}</p>
             </div>
             <div>
-              <p className="text-muted-foreground text-xs">On duty / in hand</p>
-              <p className="font-medium text-sm tabular-nums">{`${num(p?.on_duty ?? 0)} / ${num(p?.in_hand ?? 0)}`}</p>
+              <p className="text-muted-foreground text-xs">On duty / Cash in hand</p>
+              <p className="font-medium text-sm tabular-nums">{`${num(p?.on_duty ?? 0)} / ${rupees(p?.in_hand ?? 0)}`}</p>
             </div>
             <div>
               <p className="text-muted-foreground text-xs">Per-stop fee</p>

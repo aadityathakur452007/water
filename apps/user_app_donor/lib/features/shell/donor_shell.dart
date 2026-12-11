@@ -107,6 +107,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.auth.isAuthenticated) {
       widget.orders.load(silent: true);
+      widget.booking.refreshRates();
       _refreshLedger();
     }
   }

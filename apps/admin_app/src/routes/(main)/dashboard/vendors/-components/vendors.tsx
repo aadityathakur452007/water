@@ -17,7 +17,7 @@ import { toast } from "@/components/ui/toast";
 import { errorMessage, useAdminQuery, useInvalidateAdmin } from "@/hooks/use-admin-api";
 import type { UserRow as ApiUserRow, CustodyRow, Page, VendorDetail } from "@/lib/admin-types";
 import { dataTableFeatures } from "@/lib/data-table-features";
-import { num, phoneMasked } from "@/lib/money";
+import { phoneMasked, rupees } from "@/lib/money";
 import { getInitials } from "@/lib/utils";
 import { adminPostServer } from "@/server/admin-api";
 
@@ -220,7 +220,7 @@ export function Vendors() {
             <TableRow>
               <TableHead className="py-4 font-normal">Vendor</TableHead>
               <TableHead className="py-4 font-normal">On duty</TableHead>
-              <TableHead className="py-4 font-normal">Jars in hand</TableHead>
+              <TableHead className="py-4 font-normal">Cash in hand</TableHead>
               <TableHead className="py-4 font-normal">KYC</TableHead>
               <TableHead className="py-4 font-normal">Status</TableHead>
               <TableHead className="py-4 text-right font-normal">Actions</TableHead>
@@ -239,7 +239,7 @@ export function Vendors() {
                   >
                     <TableCell className="px-3 py-3">{columns[0].cell({ row: { original: v } })}</TableCell>
                     <TableCell className="px-3 py-3 text-sm">{c?.on_duty ? "On duty" : "Off"}</TableCell>
-                    <TableCell className="px-3 py-3 text-sm tabular-nums">{num(c?.in_hand ?? 0)}</TableCell>
+                    <TableCell className="px-3 py-3 text-sm tabular-nums">{rupees(c?.in_hand ?? 0)}</TableCell>
                     <TableCell className="px-3 py-3">
                       <Badge variant="outline">{v.kyc}</Badge>
                     </TableCell>

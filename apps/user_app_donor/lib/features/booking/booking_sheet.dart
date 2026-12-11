@@ -138,8 +138,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   Timer? _quoteDebounce;
   int? _optimisticWaterPaise;
   int? _optimisticTotalPaise;
-  int? _cachedUnitWaterPaise;
-  int? _cachedUnitDepositPaise;
 
   /// Server first-cycle total for a recurring checkout.
   int? _subTotal;
@@ -337,19 +335,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         windowStart: _windowStart,
       );
       if (!mounted) return;
-      final totalQty = (c.refillQty + c.containerQty).clamp(1, kStepperMax);
-      final w = c.serverWaterPaise;
-      final d = c.serverDepositPaise;
       setState(() {
         _quote = quote;
         _quoteLoading = false;
         _optimisticWaterPaise = null;
         _optimisticTotalPaise = null;
-        if (w != null && w > 0) _cachedUnitWaterPaise = w ~/ totalQty;
-        if (d != null) {
-          _cachedUnitDepositPaise =
-              c.containerQty > 0 ? d ~/ c.containerQty : 0;
-        }
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -1430,12 +1420,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       } else {
         c.setRefill(next);
       }
-      final totalQty = c.refillQty + c.containerQty;
-      final unitWater = _cachedUnitWaterPaise;
-      if (unitWater != null) {
-        final unitDep = _cachedUnitDepositPaise ?? 0;
-        final nextWater = unitWater * totalQty;
-        final nextDep = unitDep * c.containerQty;
+      final rates = c.rates;
+      if (rates != null) {
+        final nextWater =
+            c.refillQty * rates.refillPaise +
+            c.containerQty * rates.containerPaise;
+        final nextDep = c.serverDepositPaise ?? 0;
         setState(() {
           _optimisticWaterPaise = nextWater;
           _optimisticTotalPaise = nextWater + nextDep;

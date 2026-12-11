@@ -118,6 +118,7 @@ class RiderService:
 
         cols = await stop_columns(self._conn)
         fr_col = ", s.failure_reason" if "failure_reason" in cols else ""
+        ij_col = ", s.items_json" if "items_json" in cols else ""
 
         # Fetch stops for this vendor on today's IST date (either route.date == day
         # or order window_start == day, so early-morning IST cron orders always surface)
@@ -126,8 +127,8 @@ class RiderService:
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
         query = (
             f"SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp, "
-            f" s.status, s.triple, s.rider_id{fr_col}, "
-            " o.payment_mode, o.payment_status, o.total, o.state AS order_state, o.instructions, o.idempotency_key, "
+            f" s.status, s.triple, s.rider_id{fr_col}{ij_col}, "
+            " o.payment_mode, o.payment_status, o.total, o.state AS order_state, o.instructions, o.idempotency_key, o.items AS order_items, "
             " a.formatted AS address_text, a.landmark, a.lift_flag, "
             f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col} "
             " FROM stops s "
@@ -146,11 +147,15 @@ class RiderService:
         rows = (await self._conn.execute(query, (vendor_id, day, day, rider_id, day))).fetchall()
         route_id = rows[0]["route_id"] if rows else None
 
-        # Batch-load subscriptions, ledger (held + dues), and rider profile in 1 roundtrip
+        # Batch-load subscriptions, ledger (held + dues), custom rates, payments, and rider profile in 1 roundtrip
         cust_ids = list({r["customer_id"] for r in rows if r["customer_id"]})
+        order_ids = list({r["order_id"] for r in rows if r["order_id"]})
         subs_by_customer: dict[str, tuple[str, str, str, str | None]] = {}
         held_by_customer: dict[str, int] = {}
         dues_by_customer: dict[str, int] = {}
+        rates_by_customer: dict[str, tuple[int, int]] = {}
+        paid_by_order: dict[str, int] = {}
+        dues_posted_orders: set[str] = set()
         batch_stmts: list[tuple[str, tuple]] = []
         if cust_ids:
             ph = ",".join("?" for _ in cust_ids)
@@ -167,6 +172,23 @@ class RiderService:
                 f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
                 tuple(cust_ids),
             ))
+            batch_stmts.append((
+                f"SELECT customer_id, refill_paise, container_paise FROM vendor_customer_rates"  # noqa: S608
+                f" WHERE vendor_id = ? AND customer_id IN ({ph})",
+                (vendor_id, *cust_ids),
+            ))
+        if order_ids:
+            oph = ",".join("?" for _ in order_ids)
+            batch_stmts.append((
+                f"SELECT order_id, COALESCE(SUM(amount), 0) AS s FROM payments"  # noqa: S608
+                f" WHERE order_id IN ({oph}) AND status IN ('paid', 'partial') GROUP BY order_id",
+                tuple(order_ids),
+            ))
+            batch_stmts.append((
+                f"SELECT DISTINCT ref_id FROM ledger_events WHERE ref_type = 'order'"  # noqa: S608
+                f" AND kind = 'dues' AND d_dues > 0 AND ref_id IN ({oph})",
+                tuple(order_ids),
+            ))
         batch_stmts.append((
             "SELECT user_id, duty_status, duty_on, duty_off, updated_at FROM rider_profile WHERE user_id = ?",
             (rider_id,),
@@ -174,8 +196,9 @@ class RiderService:
         prof_row = None
         try:
             batch_res = await self._conn.batch(batch_stmts)
+            idx = 0
             if cust_ids:
-                for sr in batch_res[0].fetchall():
+                for sr in batch_res[idx].fetchall():
                     uid = str(sr["user_id"])
                     st = str(sr["status"] or "")
                     bm = str(sr["billing_mode"] or "")
@@ -183,16 +206,29 @@ class RiderService:
                     pt = sr["paid_through_date"]
                     if uid not in subs_by_customer or st == "active":
                         subs_by_customer[uid] = (st, bm, bc, str(pt) if pt else None)
-                for lr in batch_res[1].fetchall():
+                idx += 1
+                for lr in batch_res[idx].fetchall():
                     cid = str(lr["customer_id"])
                     held_by_customer[cid] = max(0, int(lr["held"] or 0))
                     dues_by_customer[cid] = max(0, int(lr["dues"] or 0))
-                prof_row = batch_res[2].fetchone()
-            else:
-                prof_row = batch_res[0].fetchone()
+                idx += 1
+                for rr in batch_res[idx].fetchall():
+                    rates_by_customer[str(rr["customer_id"])] = (
+                        int(rr["refill_paise"]),
+                        int(rr["container_paise"]),
+                    )
+                idx += 1
+            if order_ids:
+                for pr in batch_res[idx].fetchall():
+                    paid_by_order[str(pr["order_id"])] = int(pr["s"] or 0)
+                idx += 1
+                for dr in batch_res[idx].fetchall():
+                    dues_posted_orders.add(str(dr["ref_id"]))
+                idx += 1
+            prof_row = batch_res[idx].fetchone()
         except Exception:
-            # Minimal test schemas may omit rider_profile, subscriptions, or ledger before lazy DDL
-            if cust_ids:
+            # Minimal test schemas may omit rider_profile, subscriptions, ledger, rates, or payments
+            if cust_ids or order_ids:
                 for stmt_sql, stmt_params in batch_stmts[:-1]:
                     try:
                         res = await self._conn.execute(stmt_sql, stmt_params)
@@ -205,14 +241,32 @@ class RiderService:
                                 pt = sr["paid_through_date"]
                                 if uid not in subs_by_customer or st == "active":
                                     subs_by_customer[uid] = (st, bm, bc, str(pt) if pt else None)
-                        else:
+                        elif "FROM ledger" in stmt_sql:
                             for lr in res.fetchall():
                                 cid = str(lr["customer_id"])
                                 held_by_customer[cid] = max(0, int(lr["held"] or 0))
                                 dues_by_customer[cid] = max(0, int(lr["dues"] or 0))
+                        elif "FROM vendor_customer_rates" in stmt_sql:
+                            for rr in res.fetchall():
+                                rates_by_customer[str(rr["customer_id"])] = (
+                                    int(rr["refill_paise"]),
+                                    int(rr["container_paise"]),
+                                )
+                        elif "FROM payments" in stmt_sql:
+                            for pr in res.fetchall():
+                                paid_by_order[str(pr["order_id"])] = int(pr["s"] or 0)
+                        elif "FROM ledger_events" in stmt_sql:
+                            for dr in res.fetchall():
+                                dues_posted_orders.add(str(dr["ref_id"]))
                     except Exception:
                         pass
             prof_row = await self.ensure_rider_profile(rider_id)
+
+        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.services.vendor._common import _parse_items  # noqa: PLC0415
+        _settings = get_settings()
+        base_refill = int(_settings.rate_refill_paise)
+        base_container = int(_settings.rate_container_paise)
 
         seen_dues_customers: set[str] = set()
         stops: list[dict[str, Any]] = []
@@ -235,32 +289,12 @@ class RiderService:
             else:
                 is_offline_customer = False
 
-            is_cod = (d.get("payment_mode") or "").lower() == "cod"
-            is_paid = (d.get("payment_status") or "").lower() in ("paid", "paid_upi", "paid_cash")
-            order_amt = int(d.get("total") or 0) if (is_cod and not is_paid and not is_advance_paid) else 0
-
             stop_status = d["status"]
             order_state = d.get("order_state") or ""
             failure_reason = d.get("failure_reason") or ""
             if order_state == "cancelled" or failure_reason.startswith("CANCELLED"):
                 stop_status = "cancelled"
 
-            # 3-case payment resolution (order-scoped, not customer-wide):
-            # 1. Active subscription scheduled refill (`sub:`) or advance-paid days: ₹0 daily cash
-            # 2. Cancelled/inactive subscription with pending dues: collect dues once + this order's COD
-            # 3. Extra jar or regular one-time order: collect order COD total (or ₹0 if prepaid)
-            is_monthly_dues = False
-            if is_sub_order or is_advance_paid:
-                amount_due = 0
-            elif not is_sub and dues_paise > 0 and stop_status == "pending" and cust_id and cust_id not in seen_dues_customers:
-                amount_due = max(order_amt, dues_paise)
-                is_monthly_dues = True
-                seen_dues_customers.add(cust_id)
-            else:
-                amount_due = order_amt
-
-            qty = int(d["fulls_exp"] or 1)
-            max_empties = max(jars_held, qty)
             cash_collected = 0
             unpaid_today = (d.get("payment_status") or "").lower() == "unpaid_udhaar"
             try:
@@ -274,6 +308,38 @@ class RiderService:
                     unpaid_today = True
             except Exception:
                 cash_collected = 0
+
+            is_cod = (d.get("payment_mode") or "").lower() == "cod"
+            pstatus = (d.get("payment_status") or "unpaid").lower()
+            is_paid = pstatus in ("paid", "paid_upi", "paid_cash")
+            is_link_sent = pstatus == "link_sent"
+            paid_sum = paid_by_order.get(str(d.get("order_id") or ""), 0)
+            is_closed = stop_status in ("cancelled", "failed") or order_state == "cancelled"
+            already_in_dues = str(d.get("order_id") or "") in dues_posted_orders
+
+            if not is_cod or is_paid or is_link_sent or is_sub_order or is_advance_paid or unpaid_today or is_closed or already_in_dues:
+                order_amt = 0
+            else:
+                order_amt = max(0, int(d.get("total") or 0) - paid_sum)
+
+            # 3-case payment resolution (separated order_amount_due + past_dues):
+            # 1. Active subscription scheduled refill (`sub:`) or advance-paid days: ₹0 daily cash
+            # 2. Cancelled/inactive subscription with pending dues: collect dues once + order COD
+            # 3. Extra jar or regular one-time order: collect order COD total (or ₹0 if prepaid)
+            past_dues = 0
+            if not is_sub_order and not is_sub and dues_paise > 0 and stop_status == "pending" and not unpaid_today and cust_id and cust_id not in seen_dues_customers:
+                past_dues = dues_paise
+                seen_dues_customers.add(cust_id)
+            is_monthly_dues = past_dues > 0
+            amount_due = order_amt + past_dues
+
+            qty = int(d["fulls_exp"] or 1)
+            max_empties = max(jars_held, qty)
+            cust_rates = rates_by_customer.get(cust_id) if cust_id else None
+            refill_p = cust_rates[0] if cust_rates else base_refill
+            container_p = cust_rates[1] if cust_rates else base_container
+            parsed_items = _parse_items(d.get("items_json")) or _parse_items(d.get("order_items"))
+            daily_rate_paise = self._vendor_svc._calc_daily_rate_paise(parsed_items, qty, refill_p, container_p)
 
             stops.append({
                 "id": d["id"],
@@ -291,18 +357,23 @@ class RiderService:
                 "max_empties": max_empties,
                 "empties_expected": max_empties,
                 "payment_mode": "cod" if is_cod else "prepaid",
-                "payment_status": (d.get("payment_status") or "unpaid").lower(),
+                "payment_status": pstatus,
                 "is_paid": is_paid,
                 "unpaid_today": unpaid_today,
                 "cash_collected": cash_collected,
+                "order_amount_due": order_amt,
+                "past_dues": past_dues,
                 "amount_due": amount_due,
                 "order_amount": order_amt,
+                "daily_rate_paise": daily_rate_paise,
+                "refill_paise": refill_p,
+                "container_paise": container_p,
                 "is_subscription": is_sub_order,
                 "billing_cycle": billing_cycle,
                 "paid_through_date": paid_through_date,
                 "is_advance_paid": is_advance_paid,
                 "is_monthly_dues": is_monthly_dues,
-                "monthly_dues": dues_paise if is_monthly_dues else 0,
+                "monthly_dues": past_dues,
                 "billing_mode": "monthly_postpaid" if is_sub_order else "one_time",
                 "address": {
                     "formatted": d["address_text"] or "Delivery address",

@@ -56,17 +56,17 @@ async def get_catalog(
         }
         uid = str(user.get("id") or "")
         eff, supports_refill = await get_catalog_context(conn, uid, base)
-        if not supports_refill or eff["refill"] != base["refill"] or eff["container"] != base["container"]:
-            skus = [SkuOut(id="container", price_paise=eff["container"])]
-            if supports_refill:
-                skus.insert(0, SkuOut(id="refill", price_paise=eff["refill"]))
-            return CatalogOut(
-                skus=skus,
-                deposit_per_jar=s.deposit_per_jar_paise,
-                cap_charge=s.cap_charge_paise,
-                hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
-                holidays=list(getattr(s, "holidays", None) or []),
-            ).model_dump(mode="json")
+        skus = [SkuOut(id="container", price_paise=eff["container"])]
+        if supports_refill:
+            skus.insert(0, SkuOut(id="refill", price_paise=eff["refill"]))
+        user_body = CatalogOut(
+            skus=skus,
+            deposit_per_jar=s.deposit_per_jar_paise,
+            cap_charge=s.cap_charge_paise,
+            hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
+            holidays=list(getattr(s, "holidays", None) or []),
+        ).model_dump(mode="json")
+        return cached(user_body, request, private=True)  # type: ignore[arg-type]
 
     # Phase 8 §8.5: cached 5 min + ETag (rates change via deploy/config,
     # not per request). Shape identical to the former response_model.

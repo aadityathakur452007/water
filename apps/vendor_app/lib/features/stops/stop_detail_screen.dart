@@ -404,23 +404,15 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final totalPaise = (s['total'] as num?)?.toInt() ??
         (s['cash_due'] as num?)?.toInt() ??
         0;
-    final cashDue = totalPaise;
     final paymentMode = (s['payment_mode'] ?? 'cod') as String;
     final paymentStatus = (s['payment_status'] ?? 'unpaid') as String;
     final isSubscription = (s['is_subscription'] as bool?) ?? false;
+    final isAdvancePaid = (s['is_advance_paid'] as bool?) ?? false;
     final isPaid =
         paymentStatus == 'paid_upi' || paymentStatus == 'paid_cash';
     final isPartial = paymentStatus == 'partial_dues';
     final isLinkSent = paymentStatus == 'link_sent';
     final paidSum = (s['paid_sum'] as num?)?.toInt() ?? 0;
-    int remaining() {
-      if (isPaid || isLinkSent) return 0;
-      if (!isPartial) return totalPaise;
-      final left = totalPaise - paidSum;
-      return left > 0 ? left : 0;
-    }
-
-    final remainingPaise = remaining();
     final tripleMap = s['triple'] is Map ? (s['triple'] as Map) : const {};
     final podMap =
         tripleMap['pod'] is Map ? (tripleMap['pod'] as Map) : const {};
@@ -428,12 +420,39 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
         ((podMap['cash'] ?? tripleMap['cash'] ?? s['cash_collected']) as num?)
                 ?.toInt() ??
             0;
-    final riderName = (s['rider_name'] ?? '').toString();
-    final tripleDone = s['triple'] is Map;
+    final unpaidToday = s['unpaid_today'] == true ||
+        tripleMap['unpaid_today'] == true ||
+        paymentStatus == 'unpaid_udhaar';
+    final serverAmountDue = (s['amount_due'] as num?)?.toInt();
+    final orderAmountDue = (s['order_amount_due'] as num?)?.toInt();
+    final pastDues = (s['past_dues'] as num?)?.toInt() ?? 0;
     final stopDone = (s['status'] ?? '') == 'done';
     final stopFailed = (s['status'] ?? '') == 'failed';
     final isCancelled = (s['order_state'] ?? '') == 'cancelled' ||
         (s['status'] ?? '') == 'cancelled';
+    int remaining() {
+      if (stopDone ||
+          stopFailed ||
+          isCancelled ||
+          unpaidToday ||
+          isPaid ||
+          isLinkSent ||
+          isSubscription ||
+          isAdvancePaid) {
+        return 0;
+      }
+      if (serverAmountDue != null) {
+        return serverAmountDue < 0 ? 0 : serverAmountDue;
+      }
+      if (!isPartial) return totalPaise;
+      final left = totalPaise - paidSum;
+      return left > 0 ? left : 0;
+    }
+
+    final remainingPaise = remaining();
+    final cashDue = remainingPaise;
+    final riderName = (s['rider_name'] ?? '').toString();
+    final tripleDone = s['triple'] is Map;
     final orderLabel = orderStateLabelHi((s['order_state'] ?? '') as String);
     final held = (s['held'] as num?)?.toInt();
     final deposit = (s['deposit_balance'] as num?)?.toInt();
@@ -481,7 +500,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    stopDone && tripleMap['unpaid_today'] == true
+                    stopDone && unpaidToday
                         ? 'Customer did not pay today (Udhaar)'
                         : stopDone && cashCollectedPaise > 0
                             ? (riderName.isNotEmpty
@@ -491,15 +510,17 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                             ? (totalPaise > 0
                                 ? '${paymentMode.toUpperCase()} · Paid ${rupees(totalPaise)}'
                                 : '${paymentMode.toUpperCase()} · Paid')
-                            : isSubscription
-                                ? 'Monthly plan · Billed at month-end'
-                                : isLinkSent
-                                ? '${paymentMode.toUpperCase()} · UPI link sent, verify'
-                                : isPartial
-                                    ? '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)} remaining'
-                                    : (totalPaise > 0
-                                        ? '${paymentMode.toUpperCase()} · Collect ${rupees(totalPaise)}'
-                                        : paymentMode.toUpperCase()),
+                            : isAdvancePaid
+                                ? 'Advance paid · ₹0 cash at door'
+                                : isSubscription
+                                    ? 'Monthly plan · Billed at month-end'
+                                    : isLinkSent
+                                        ? '${paymentMode.toUpperCase()} · UPI link sent, verify'
+                                        : remainingPaise > 0
+                                            ? (pastDues > 0 && (orderAmountDue ?? 0) > 0
+                                                ? '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)} (${rupees(orderAmountDue!)} + ${rupees(pastDues)} dues)'
+                                                : '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)}')
+                                            : '${paymentMode.toUpperCase()} · ₹0 due',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -795,8 +816,11 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     jarsHeld: widget.jarsHeld ?? held,
                     outbox: widget.outbox,
                     collectPaise: remainingPaise,
+                    orderDuePaise: orderAmountDue ?? remainingPaise,
+                    pastDuesPaise: pastDues,
                     paymentMode: paymentMode,
                     isSubscription: isSubscription,
+                    isAdvancePaid: isAdvancePaid,
                     isOfflineCustomer: s['is_offline_customer'] == true,
                     tripleAlreadyDone: tripleDone,
                     onCompleted: widget.onCompleted,
@@ -817,6 +841,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                 !isCancelled &&
                 returnId.isEmpty &&
                 !isSubscription &&
+                !isAdvancePaid &&
                 paymentMode != 'upi' &&
                 !isLinkSent &&
                 remainingPaise > 0) ...[

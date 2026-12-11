@@ -4,6 +4,24 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**DB-DRIVEN PAYMENT ACCURACY, DYNAMIC RATES, COLLECTION CAPS & CROSS-APP UI ALIGNMENT (2026-12-11, ADR-283):** on `047-payment-module-accuracy` (`workers/api`, `apps/{user_app_donor,vendor_app,rider_app,admin_app}`)
+- **1. Spec & Branch Hygiene:**
+  - Discarded uncommitted `.dart_tool` artifacts in `packages/{shodasha_core,shodasha_ui}` and created `047-payment-module-accuracy`.
+  - Authored `Feature_docs/payment-accuracy/spec.md` covering D1 payment truth, custom `vendor_customer_rates`, STRIDE threat model (`.agents/ssdlc`), and query batching budget (`.agents/performance_engineering`, `impeccable/reference/optimize.md`).
+- **2. Backend Dynamic Re-Pricing, Collection Caps & D1 Accuracy (`workers/api`):**
+  - `api/v1/catalog.py`: Authenticated `GET /v1/catalog` always returns `private=True` (`Cache-Control: private, no-store`), preventing stale edge/client caching when vendor rates change.
+  - `repositories/customer_rate_repo.py` + `services/vendor/fleet_and_profile.py`: Added `reprice_pending_orders()` invoked from `set_customer_rates()` and `add_customer()` to dynamically update pending unpaid COD orders (`water_bill`, `total`) while keeping delivered/cancelled/paid orders frozen.
+  - `repositories/order_repo.py`: Updated `_post_postpaid_dues()` & `_post_postpaid_dues_stmts()` to skip `d_dues` when `subscriptions.paid_through_date >= win_day`.
+  - `db_schema.py` + `services/vendor/routes.py` + `services/rider_service.py`: Added isolate-cached `vendor_customer_rates_columns()`, batch-loaded `vendor_customer_rates`, `payments`, and `ledger_events` (`dues_posted`) in `today_route()`, `_owned_stop()`, and `routes_today()` (preserving `today_route()`'s 5-query budget), and emitted separated `order_amount_due`, `past_dues`, `amount_due = order_amount_due + past_dues`, `daily_rate_paise`, `refill_paise`, and `container_paise`.
+  - `services/vendor/routes.py:pod_complete()` & `fleet_and_profile.py`: Enforced strict `0 <= cash <= max_cap` (`ValidationError` 422), split collection `order_pay` before `dues_pay`, set `cash_posted = True`, and respected `orders.payment_status` CHECK constraints (`unpaid_udhaar` never written to DB).
+- **3. Customer, Vendor, Rider & Admin UI Alignment (`apps/{user_app_donor,vendor_app,rider_app,admin_app}`):**
+  - `user_app_donor`: Refreshes `CatalogRates` on Home init & app resume (`customer_home_screen.dart`, `donor_shell.dart`), removed hardcoded `2800`/`3000` constants from `plan_builder_sheet.dart`, and fixed `booking_sheet.dart` optimistic estimates using `CatalogRates.refillPaise`/`containerPaise`.
+  - `vendor_app`: Added `orderAmountDuePaise`/`pastDuesPaise`/`dailyRatePaise` (`route_controller.dart`), updated `route_screen.dart` & `stop_detail_screen.dart` to show `remainingPaise` + order/dues breakdown + `Advance Paid` / `Unpaid today (Udhaar)`, bounded cash inputs in `handover_sheet.dart` & `customers_screen.dart` (`mark_daily_delivery`, `record_payment_days`).
+  - `rider_app`: Added `HandoverMode.unpaidUdhaar` (`handover_mode.dart`), `Advance Paid` & `order + dues` badges (`delivery_screen.dart`), and bounded editable cash input + dynamic `daily_rate_paise` dues math (`pod_sheet.dart`); updated `pod_sheet_test.dart`.
+  - `admin_app`: Fixed `in_hand` display in `leaderboards.tsx`, `vendors.tsx`, and `vendor-detail.tsx` from integer jar count (`num`) to currency (`rupees(...)` / `"Cash in hand"`).
+- **4. Verification & Production D1 Cleanup:**
+  - Verified all test suites after final edits: `workers/api` (`pytest -q`: `585 passed`), `packages/shodasha_core` & `shodasha_ui` (`flutter analyze`: 0), `apps/user_app_donor` (`flutter analyze`: 0, `flutter test`: `134/134`), `apps/vendor_app` (`flutter analyze`: 0, `flutter test`: `98/98`), `apps/rider_app` (`flutter analyze`: 0, `flutter test`: `11/11`), `apps/admin_app` (`biome check`: 0 errors on edited files, `tsc --noEmit` clean on edited files, `pnpm build` succeeded).
+
 **LIQUID GLASS (`g1455` + `kshv-dew`) COHESIVE UI REBUILD (2026-12-08, ADR-282):** (`packages/{shodasha_core,shodasha_ui}`, `apps/{user_app_donor,vendor_app,rider_app}`)
 - **1. Toolchain & Skill Upgrade:**
   - Installed `.agents/skills/g1455`, upgraded Flutter SDK `3.44.9 -> 3.50.2` (Dart `3.14.2`), updated `environment: sdk: ^3.13.0` across all 5 packages/apps, added `g1455: ^0.5.0` to `packages/shodasha_ui`, and migrated `package:flutter/{material,cupertino}.dart` imports to `package:material_ui/material_ui.dart` / `package:cupertino_ui/cupertino_ui.dart` across all 5 workspaces (0 deprecation/lint issues).

@@ -318,6 +318,10 @@ class VendorFleetMixin:
             g.setdefault("is_offline_customer", False)
             sub = sub_by_cid.get(cid)
             g["billing_cycle"] = (sub.get("billing_cycle") or "monthly") if sub else "monthly"
+            sub_qty = max(1, int((sub.get("qty") if sub else None) or g.get("fulls_exp") or 1))
+            sub_sku = str((sub.get("sku_mix") if sub else None) or "refill").strip().lower()
+            unit_p = g["container_paise"] if sub_sku == "container" else g["refill_paise"]
+            g["daily_rate_paise"] = sub_qty * unit_p
             pt = sub.get("paid_through_date") if sub else None
             g["paid_through_date"] = pt
             if pt:
@@ -336,7 +340,7 @@ class VendorFleetMixin:
         from app.core.phone_utils import normalize_indian_phone  # noqa: PLC0415
         from app.core.time_utils import ist_today_iso, utc_now_iso  # noqa: PLC0415
         from app.repositories.customer_rate_repo import (  # noqa: PLC0415
-            ensure_rates_table, validate_rate_paise,
+            ensure_rates_table, reprice_pending_orders, validate_rate_paise,
         )
         from app.services import pricing  # noqa: PLC0415
 
@@ -459,6 +463,8 @@ class VendorFleetMixin:
                     " updated_at = excluded.updated_at",
                     (vendor_id, customer_id, refill_paise, container_paise, now),
                 )
+                if not is_new:
+                    await reprice_pending_orders(self._conn, customer_id, refill_paise, container_paise)
 
                 # Opening register balance: only on new customers or accounts with zero prior ledger events
                 if opening_held > 0 or opening_dues > 0:
@@ -677,6 +683,16 @@ class VendorFleetMixin:
         unit_rate = int(rates.get("refill") or s.rate_refill_paise)
         charge_paise = fulls_given * unit_rate
 
+        led_pre = await self.ledger.get(customer_id)
+        cur_held = max(0, int(led_pre.get("held") or 0))
+        cur_dues = max(0, int(led_pre.get("dues") or 0))
+        max_collectable = charge_paise + cur_dues
+        if delivered and paid_today and cash_paise > max_collectable:
+            raise ValidationError(
+                message=f"Cash collected (₹{cash_paise // 100}) cannot exceed delivery + dues (₹{max_collectable // 100}).",
+                details={"cash_paise": cash_paise, "charge_paise": charge_paise, "dues": cur_dues},
+            )
+
         with WRITE_LOCK:
             try:
                 rrow = (await self._conn.execute(
@@ -726,12 +742,15 @@ class VendorFleetMixin:
                         (stop_id, route_id, customer_id, fulls_given, empties_returned, status_val, _json.dumps(triple_data), now),
                     )
 
-                led = await self.ledger.get(customer_id)
-                cur_held = max(0, int(led.get("held") or 0))
                 d_held = max(-cur_held, fulls_given - empties_returned)
                 d_dues = 0
-                if delivered and not paid_today and charge_paise > 0:
-                    d_dues = charge_paise
+                if delivered:
+                    if not paid_today:
+                        d_dues = charge_paise
+                    elif cash_paise < charge_paise:
+                        d_dues = charge_paise - cash_paise
+                    elif cash_paise > charge_paise and cur_dues > 0:
+                        d_dues = -min(cur_dues, cash_paise - charge_paise)
                 if d_held != 0 or d_dues != 0:
                     await self.ledger.apply_event(
                         customer_id,
@@ -806,6 +825,32 @@ class VendorFleetMixin:
         today_d = _dt.date.fromisoformat(today_iso)
         sub_cols = await table_cols(self._conn, "subscriptions")
         new_paid_through: str | None = None
+
+        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+
+        _s = get_settings()
+        eff_rates = await get_effective_rates(
+            self._conn,
+            customer_id,
+            {"refill": int(_s.rate_refill_paise), "container": int(_s.rate_container_paise)},
+        )
+        sub_for_limit = (await self._conn.execute(
+            "SELECT qty, sku_mix FROM subscriptions WHERE user_id = ? AND status = 'active' ORDER BY rowid DESC LIMIT 1",
+            (customer_id,),
+        )).fetchone()
+        sub_qty_l = max(1, int(sub_for_limit["qty"] or 1)) if sub_for_limit is not None else 1
+        sub_sku_l = str(sub_for_limit["sku_mix"] or "refill").strip().lower() if sub_for_limit is not None else "refill"
+        unit_p_l = int(eff_rates.get("container") if sub_sku_l == "container" else eff_rates.get("refill") or _s.rate_refill_paise)
+        daily_rate_l = sub_qty_l * unit_p_l
+        dues_pre = max(0, int((await self.ledger.get(customer_id)).get("dues") or 0))
+        max_cash = days_paid * daily_rate_l + (dues_pre if settle_dues else 0)
+        if cash_paise > max_cash:
+            raise ValidationError(
+                message=f"Cash received (₹{cash_paise // 100}) cannot exceed ₹{max_cash // 100} ({days_paid} days + dues).",
+                details={"cash_paise": cash_paise, "max_cash_paise": max_cash,
+                         "daily_rate_paise": daily_rate_l, "dues": dues_pre},
+            )
 
         with WRITE_LOCK:
             try:
