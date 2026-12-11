@@ -136,8 +136,13 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 out["first_cycle_estimate"] = await self.estimate_first_cycle(
                     user_id, qty, payload.get("sku_mix"), schedule)
                 return out
+        await _ensure_billing_mode(self._conn)
+        from app.db_schema import subscription_columns  # noqa: PLC0415
+
+        sub_cols = await subscription_columns(self._conn)
+        cancel_filter = " AND canceled_at IS NULL" if "canceled_at" in sub_cols else ""
         active_row = (await self._conn.execute(
-            "SELECT COUNT(*) AS n FROM subscriptions WHERE user_id=? AND status != 'canceled'",
+            f"SELECT COUNT(*) AS n FROM subscriptions WHERE user_id=? AND status != 'canceled'{cancel_filter}",  # noqa: S608
             (user_id,),
         )).fetchone()
         if active_row is not None and int(active_row["n"] or 0) >= 1:
@@ -282,11 +287,12 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         )).fetchone()
         if row is None:
             return None
+        from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
         from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
-        from app.services import pricing  # noqa: PLC0415
 
+        cfg = await ConfigRepo(self._conn).runtime_config()
         eff = await get_effective_rates(
-            self._conn, user_id, {"refill": pricing.REFILL_PAISE, "container": pricing.CONTAINER_PAISE},
+            self._conn, user_id, {"refill": cfg["refill"], "container": cfg["container"]},
         )
         sub = self._decorate_sub(_row(row), eff["refill"], eff["container"])
         from app.core.time_utils import ist_today_iso  # noqa: PLC0415
@@ -324,12 +330,12 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         refill_paise: int | None = None,
         container_paise: int | None = None,
     ) -> dict:
-        if d.get("canceled_at"):
+        if d.get("canceled_at") or d.get("status") == "canceled":
             d["status"] = "canceled"
-        d["billing_mode"] = "monthly_postpaid"
-        d["payment_method"] = "cod"
-        d["billing_status"] = "canceled" if d.get("canceled_at") else "active"
-        d["credit_balance_paise"] = 0
+        d["billing_mode"] = str(d.get("billing_mode") or "monthly_postpaid")
+        d["payment_method"] = str(d.get("payment_method") or "cod")
+        d["billing_status"] = "canceled" if d.get("canceled_at") or d.get("status") == "canceled" else str(d.get("billing_status") or "active")
+        d["credit_balance_paise"] = int(d.get("credit_balance_paise") or 0)
         due_today = _due_today(
             d.get("qty"), d.get("sku_mix"),
             refill_paise=refill_paise, container_paise=container_paise,

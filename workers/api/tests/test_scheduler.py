@@ -223,13 +223,23 @@ async def test_due_backoff_grows_and_caps_at_24h():
 # -- reminders ----------------------------------------------------------
 
 async def test_reminder_payloads_dues_low_balance_resume_no_sending():
+    from app.repositories.config_repo import ConfigRepo
+
     c = _conn()
-    led = LedgerRepo(AsyncSqliteConn(c))
+    ac = AsyncSqliteConn(c)
+    led = LedgerRepo(ac)
     await led.apply_event("u1", d_dues=5000, ref="order:o1", reason="dues carried")
     await led.apply_event("u2", d_held=2, ref="stop:s1", reason="2 jars out, no deposit")
     s = await _sub(c, user="u3", next_run="2026-10-10")
-    await SubscriptionService(AsyncSqliteConn(c)).pause("u3", s["id"], DAY, "2026-09-30")  # hold_to = today+1
-    out = await collect_reminders(AsyncSqliteConn(c), DAY)
+    await SubscriptionService(ac).pause("u3", s["id"], DAY, "2026-09-30")  # hold_to = today+1
+
+    # Default deposit is ₹0 -> zero phantom ₹150 deposit shortfall reminders
+    out_zero = await collect_reminders(ac, DAY)
+    assert out_zero["low_balance"] == []
+
+    # When Admin configures deposit=15000, shortfall reminder computes 2 * 15000 = 30000
+    await ConfigRepo(ac).set("deposit", "15000", updated_by="admin")
+    out = await collect_reminders(ac, DAY)
     assert [(d["user_id"], d["dues_paise"]) for d in out["dues"]] == [("u1", 5000)]
     assert out["dues"][0]["kind"] == "dues_reminder" and "fcm" in out["dues"][0]["channels"]
     assert [(low["user_id"], low["shortfall_paise"]) for low in out["low_balance"]] == [("u2", 30000)]

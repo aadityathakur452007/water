@@ -78,12 +78,16 @@ class _HandoverSheetState extends State<HandoverSheet> {
       widget.paymentMode.toLowerCase() == 'cod' &&
       widget.collectPaise > 0;
 
-  int get _maxCashRupees => widget.collectPaise ~/ 100;
+  int? get _parsedCashPaise =>
+      _cash.text.trim().isEmpty ? 0 : parseRupeesToPaise(_cash.text);
+
+  bool get _cashInvalidFormat =>
+      _allowCashCollection && !_unpaidToday && _parsedCashPaise == null;
 
   bool get _cashExceedsCap =>
       _allowCashCollection &&
       !_unpaidToday &&
-      (_rs(_cash) * 100) > widget.collectPaise;
+      (_cashInvalidFormat || (_parsedCashPaise ?? 0) > widget.collectPaise);
 
   @override
   void initState() {
@@ -99,7 +103,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
 
     final initialCash =
         (_allowCashCollection && widget.collectPaise > 0)
-            ? _maxCashRupees.toString()
+            ? formatPaiseForInput(widget.collectPaise)
             : '0';
     _cash = TextEditingController(text: initialCash);
   }
@@ -111,7 +115,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
     super.dispose();
   }
 
-  int _rs(TextEditingController t) => int.tryParse(t.text.trim()) ?? 0;
+  int _cashPaise() => _parsedCashPaise ?? 0;
 
   Future<Position?> _position() async {
     try {
@@ -226,7 +230,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
 
     try {
       final rawCashPaise = (_allowCashCollection && !_unpaidToday)
-          ? (_rs(_cash) * 100).clamp(0, widget.collectPaise)
+          ? _cashPaise().clamp(0, widget.collectPaise)
           : 0;
       final cashPaise = rawCashPaise;
       final pos = await _position();
@@ -508,26 +512,32 @@ class _HandoverSheetState extends State<HandoverSheet> {
             ),
             onChanged: (v) => setState(() {
               _unpaidToday = v;
-              if (v) _cash.text = '0';
+              if (v) {
+                _cash.text = '0';
+              } else if ((_parsedCashPaise ?? 0) == 0 && widget.collectPaise > 0) {
+                _cash.text = formatPaiseForInput(widget.collectPaise);
+              }
             }),
           ),
           if (!_unpaidToday)
             TextField(
               controller: _cash,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              maxLength: 9,
               inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
+                FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}(\.\d{0,2})?$')),
+                LengthLimitingTextInputFormatter(9),
               ],
               onChanged: (_) => setState(() {}),
               style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
               decoration: InputDecoration(
                 labelText: vtr('कैश लिया (₹)', 'Cash Collected (₹)'),
-                helperText: 'Max ${rupees(widget.collectPaise)} (cannot exceed DB bill + dues)',
-                errorText: _cashExceedsCap
-                    ? 'Cannot exceed ${rupees(widget.collectPaise)}'
-                    : null,
+                helperText: 'Max ${formatInr(widget.collectPaise)} (cannot exceed DB bill + dues)',
+                errorText: _cashInvalidFormat
+                    ? 'Enter a valid rupee amount (up to 2 decimals)'
+                    : _cashExceedsCap
+                        ? 'Cannot exceed ${formatInr(widget.collectPaise)}'
+                        : null,
                 counterText: '',
                 isDense: true,
               ),
@@ -577,7 +587,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
                   label: vtr('रकम', 'Collected'),
                   value: _unpaidToday
                       ? 'Udhaar'
-                      : rupees(_rs(_cash) * 100),
+                      : formatInr(_cashPaise()),
                   highlight: true,
                 ),
             ],

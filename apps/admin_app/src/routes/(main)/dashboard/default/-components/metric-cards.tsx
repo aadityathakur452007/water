@@ -98,7 +98,7 @@ export function MetricCards() {
           <div className="font-medium text-3xl tabular-nums leading-none tracking-tight">
             <CountUp value={money.deposit_liability_paise} format={rupees} />
           </div>
-          <p className="text-muted-foreground text-sm">Refundable ₹150 per jar liability</p>
+          <p className="text-muted-foreground text-sm">Refundable jar deposit liability</p>
         </CardContent>
       </Card>
 

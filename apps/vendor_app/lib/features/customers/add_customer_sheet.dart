@@ -43,9 +43,9 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   }
 
   String? _validateRate(String? raw, String label) {
-    final v = int.tryParse((raw ?? '').trim());
-    if (v == null || v < 20 || v > 100) {
-      return '$label must be ₹20–₹100';
+    final paise = parseRupeesToPaise(raw ?? '');
+    if (paise == null || paise < 2500 || paise > 10000) {
+      return '$label must be ₹25–₹100';
     }
     return null;
   }
@@ -57,19 +57,31 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
       _error = null;
     });
     try {
-      final refillRupees = int.parse(_refill.text.trim());
-      final containerRupees = int.parse(_container.text.trim());
+      final refillPaise = parseRupeesToPaise(_refill.text);
+      final containerPaise = parseRupeesToPaise(_container.text);
+      if (refillPaise == null ||
+          refillPaise < 2500 ||
+          refillPaise > 10000 ||
+          containerPaise == null ||
+          containerPaise < 2500 ||
+          containerPaise > 10000) {
+        setState(() {
+          _saving = false;
+          _error = 'Rates must be between ₹25 and ₹100';
+        });
+        return;
+      }
       final heldCount = int.tryParse(_held.text.trim()) ?? 0;
-      final duesRupees = int.tryParse(_dues.text.trim()) ?? 0;
+      final duesPaise = parseRupeesToPaise(_dues.text) ?? 0;
       await widget.controller.addCustomer(
         name: _name.text.trim(),
         phone: _phone.text.trim(),
         address: _address.text.trim(),
         pincode: _pincode.text.trim(),
-        refillPaise: refillRupees * 100,
-        containerPaise: containerRupees * 100,
+        refillPaise: refillPaise,
+        containerPaise: containerPaise,
         openingHeld: heldCount.clamp(0, 50),
-        openingDuesPaise: (duesRupees * 100).clamp(0, 500000),
+        openingDuesPaise: duesPaise.clamp(0, 500000),
         startSubscription: _startSub,
         scheduleType: _schedule,
         subQty: _subQty,
@@ -175,6 +187,13 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                     decoration: const InputDecoration(labelText: 'Pincode'),
+                    validator: (v) {
+                      final p = (v ?? '').trim();
+                      if (p.isNotEmpty && !RegExp(r'^[1-9]\d{5}$').hasMatch(p)) {
+                        return '6-digit pincode';
+                      }
+                      return null;
+                    },
                   ),
                 ),
               ],
@@ -182,8 +201,8 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
             const SizedBox(height: AppSpacing.xl),
             Text(
               vtr(
-                'कस्टम जार रेट (₹20 – ₹100)',
-                'Custom jar rate (₹20 – ₹100)',
+                'कस्टम जार रेट (₹25 – ₹100)',
+                'Custom jar rate (₹25 – ₹100)',
               ),
               style: const TextStyle(
                 fontSize: 13.5,
@@ -198,8 +217,8 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                 Expanded(
                   child: TextFormField(
                     controller: _refill,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,4}(\.\d{0,2})?$'))],
                     style: const TextStyle(
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
@@ -214,8 +233,8 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                 Expanded(
                   child: TextFormField(
                     controller: _container,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,4}(\.\d{0,2})?$'))],
                     style: const TextStyle(
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),

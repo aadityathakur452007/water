@@ -1,4 +1,4 @@
-"""Per-customer custom jar rates repository (vendor-scoped, bounded ₹20–₹100)."""
+"""Per-customer custom jar rates repository (vendor-scoped, bounded ₹25–₹100)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.time_utils import utc_now_iso
 from app.db import WRITE_LOCK
 
-MIN_RATE_PAISE = 2000   # ₹20
+MIN_RATE_PAISE = 2500   # ₹25
 MAX_RATE_PAISE = 10000  # ₹100
 
 
@@ -29,8 +29,8 @@ async def ensure_rates_table(conn: Any) -> None:
             "CREATE TABLE IF NOT EXISTS vendor_customer_rates ("
             " vendor_id TEXT NOT NULL,"
             " customer_id TEXT NOT NULL,"
-            " refill_paise INTEGER NOT NULL,"
-            " container_paise INTEGER NOT NULL,"
+            " refill_paise INTEGER NOT NULL CHECK (refill_paise >= 2500 AND refill_paise <= 10000),"
+            " container_paise INTEGER NOT NULL CHECK (container_paise >= 2500 AND container_paise <= 10000),"
             " updated_at TEXT NOT NULL,"
             " PRIMARY KEY (vendor_id, customer_id))"
         )

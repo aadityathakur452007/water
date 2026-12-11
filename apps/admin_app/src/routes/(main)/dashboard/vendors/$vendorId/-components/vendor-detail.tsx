@@ -135,9 +135,38 @@ export function VendorDetail() {
 
   async function saveCapacity() {
     const body: Record<string, number> = {};
-    if (maxStops.trim()) body.max_stops = Number(maxStops);
-    if (maxJars.trim()) body.max_jars = Number(maxJars);
-    if (feePaise.trim()) body.per_stop_fee = Number(feePaise);
+    if (maxStops.trim()) {
+      const s = Number(maxStops);
+      if (!Number.isInteger(s) || s < 1 || s > 500) {
+        toast.add({
+          title: "Invalid capacity",
+          description: "Max stops must be an integer between 1 and 500",
+          type: "error",
+        });
+        return;
+      }
+      body.max_stops = s;
+    }
+    if (maxJars.trim()) {
+      const j = Number(maxJars);
+      if (!Number.isInteger(j) || j < 1 || j > 5000) {
+        toast.add({
+          title: "Invalid capacity",
+          description: "Max jars must be an integer between 1 and 5000",
+          type: "error",
+        });
+        return;
+      }
+      body.max_jars = j;
+    }
+    if (feePaise.trim()) {
+      const f = Number(feePaise);
+      if (!Number.isInteger(f) || f < 0 || f > 100000) {
+        toast.add({ title: "Invalid fee", description: "Per-stop fee must be 0–100000 paise", type: "error" });
+        return;
+      }
+      body.per_stop_fee = f;
+    }
     if (!Object.keys(body).length) return;
     setBusy(true);
     try {
@@ -366,7 +395,7 @@ export function VendorDetail() {
                   inputMode="numeric"
                   value={maxJars}
                   onChange={(e) => setMaxJars(e.target.value)}
-                  placeholder="60"
+                  placeholder="250"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -380,7 +409,8 @@ export function VendorDetail() {
                 />
               </div>
             </div>
-          ) : !(dialog === "block" && blocked) && !(dialog === "hold" && hold) ? (
+          ) : null}
+          {dialog !== "capacity" && !(dialog === "block" && blocked) && !(dialog === "hold" && hold) ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="vd-note">Note {dialog === "block" ? "(reason, min 3 chars)" : "(optional)"}</Label>
               <Input id="vd-note" value={text} onChange={(e) => setText(e.target.value)} placeholder="Reason" />

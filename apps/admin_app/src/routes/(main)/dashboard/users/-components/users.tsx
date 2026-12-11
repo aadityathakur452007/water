@@ -47,8 +47,14 @@ function confirmLabel(busy: boolean, target: UserRow | null): string {
 }
 
 function statusFor(u: ApiUserRow): UserStatus {
-  if (u.suspended) return u.suspended_reason ? "Suspended" : "Restricted";
-  return u.kyc_status === "pending" ? "Pending KYC" : "Active";
+  if (u.is_archived === 1 || u.access_level === "deactivated") return "Deactivated";
+  if (u.access_level === "restricted") return "Restricted";
+  if (u.suspended) {
+    return (u.suspended_reason ?? "").startsWith("[restrict]") ? "Restricted" : "Suspended";
+  }
+  return u.kyc_status === "pending" || u.kyc_status === "rejected" || u.kyc_status === "unverified"
+    ? "Pending KYC"
+    : "Active";
 }
 
 function adapt(u: ApiUserRow): UserRow {

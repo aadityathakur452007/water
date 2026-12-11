@@ -30,16 +30,16 @@ class DutyIn(BaseModel):
 
 
 class TripleIn(BaseModel):
-    fulls_given: int = Field(ge=0)
-    empties_back: int = Field(ge=0)
-    cash: int = Field(ge=0, default=0)
-    upi: int = Field(ge=0, default=0)
-    caps_missing: int = Field(ge=0, default=0)
-    tendered: int | None = Field(ge=0, default=None)
-    change_given: int | None = Field(ge=0, default=None)
+    fulls_given: int = Field(ge=0, le=100)
+    empties_back: int = Field(ge=0, le=100)
+    cash: int = Field(ge=0, le=10_000_000, default=0)
+    upi: int = Field(ge=0, le=10_000_000, default=0)
+    caps_missing: int = Field(ge=0, le=100, default=0)
+    tendered: int | None = Field(ge=0, le=10_000_000, default=None)
+    change_given: int | None = Field(ge=0, le=10_000_000, default=None)
     seal_ok: bool | None = None
-    damaged_empties: int = Field(ge=0, default=0)
-    empty_condition: str | None = None
+    damaged_empties: int = Field(ge=0, le=100, default=0)
+    empty_condition: str | None = Field(default=None, max_length=64)
     version: int
 
 
@@ -49,16 +49,16 @@ class FailStopIn(BaseModel):
 
 
 class PodIn(BaseModel):
-    delivery_otp: str = ""
-    empties_count: int = Field(ge=0, default=0)
-    cash: int = Field(ge=0, default=0)
+    delivery_otp: str = Field(default="", max_length=16)
+    empties_count: int = Field(ge=0, le=100, default=0)
+    cash: int = Field(ge=0, le=10_000_000, default=0)
     seal_ok: bool | None = None
     lat: float | None = None
     lng: float | None = None
-    fulls_given: int | None = Field(ge=0, default=None)
-    damaged_empties: int = Field(ge=0, default=0)
-    caps_missing: int = Field(ge=0, default=0)
-    empty_condition: str | None = None
+    fulls_given: int | None = Field(ge=0, le=100, default=None)
+    damaged_empties: int = Field(ge=0, le=100, default=0)
+    caps_missing: int = Field(ge=0, le=100, default=0)
+    empty_condition: str | None = Field(default=None, max_length=64)
     unpaid_today: bool = False
 
 
@@ -168,7 +168,7 @@ async def fail_stop(stop_id: str, payload: FailStopIn, conn=Depends(get_db_conn)
 
 
 class CashIn(BaseModel):
-    amount: int = Field(ge=0)
+    amount: int = Field(ge=0, le=10_000_000)
 
 
 # F2: doorstep cash → money truth (mark_paid_cash + dues reconcile).
@@ -221,8 +221,8 @@ class VendorAddCustomerIn(BaseModel):
     phone: str = Field(min_length=10, max_length=16)
     address: str = Field(default="", max_length=300)
     pincode: str = Field(default="", max_length=10)
-    refill_paise: int = Field(default=2800, ge=2000, le=10000)
-    container_paise: int = Field(default=3000, ge=2000, le=10000)
+    refill_paise: int = Field(default=2800, ge=2500, le=10000)
+    container_paise: int = Field(default=3000, ge=2500, le=10000)
     opening_held: int = Field(default=0, ge=0, le=50)
     opening_dues_paise: int = Field(default=0, ge=0, le=500000)
     start_subscription: bool = False
@@ -240,8 +240,8 @@ async def vendor_add_customer(payload: VendorAddCustomerIn,
 
 
 class VendorCustomerRateIn(BaseModel):
-    refill_paise: int = Field(ge=2000, le=10000)
-    container_paise: int = Field(ge=2000, le=10000)
+    refill_paise: int = Field(ge=2500, le=10000)
+    container_paise: int = Field(ge=2500, le=10000)
 
 
 @router.patch("/vendor/customers/{customer_id}/rate")

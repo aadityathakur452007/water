@@ -236,6 +236,8 @@ class Order {
     if (paymentStatus == 'paid_cash') return 'Paid in cash';
     if (paymentStatus == 'partial_dues') return 'Partly paid';
     if (paymentStatus == 'refund_pending') return 'Refund pending';
+    if (paymentStatus == 'unpaid_udhaar') return 'Added to dues (Udhaar)';
+    if (paymentStatus == 'link_sent') return 'Payment link sent';
     if (state == OrderState.delivered && paymentMode == 'cod') {
       return 'Cash due';
     }

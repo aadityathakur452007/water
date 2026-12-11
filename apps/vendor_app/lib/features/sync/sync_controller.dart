@@ -10,7 +10,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart' show formatInr, newIdempotencyKey;
 
 import '../../core/api_client.dart';
 
@@ -227,13 +227,12 @@ class SyncController extends ChangeNotifier {
         final item = Map<String, dynamic>.from(r);
         final queued = queueByStop[sid];
         if (queued != null && queued.cashAmountPaise > 0) {
-          final rupees = (queued.cashAmountPaise / 100).toStringAsFixed(0);
           item['cash_amount'] = queued.cashAmountPaise;
           item['cash_warning'] =
-              '₹$rupees cash collected offline — hand over to admin';
+              '${formatInr(queued.cashAmountPaise)} cash collected offline — hand over to admin';
         }
         newRejected.add(item);
-        if (terminalRejectionCodes.contains(code) || code.isNotEmpty) {
+        if (terminalRejectionCodes.contains(code)) {
           terminalRejectedIds.add(sid);
         }
       }

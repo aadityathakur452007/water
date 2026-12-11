@@ -31,8 +31,10 @@ class SubScheduleMixin:
         sub = await self.get_owned(user_id, sub_id)
         if sub is None:
             raise SubNotFoundError(message="Subscription not found.", details={"id": sub_id})
-        if sub.get("canceled_at"):
+        if sub.get("canceled_at") or sub.get("status") == "canceled":
             raise SubValidationError(message="Cannot modify a canceled subscription.", details={"id": sub_id})
+        if sub.get("status") != "active":
+            raise SubValidationError(message="Only active subscriptions can be paused.", details={"status": sub.get("status")})
         dfrom, dto = _parse_day(hold_from), _parse_day(hold_to)
         if dfrom is None or dto is None or dfrom > dto:
             raise SubValidationError(
@@ -59,8 +61,10 @@ class SubScheduleMixin:
         sub = await self.get_owned(user_id, sub_id)
         if sub is None:
             raise SubNotFoundError(message="Subscription not found.", details={"id": sub_id})
-        if sub.get("canceled_at"):
+        if sub.get("canceled_at") or sub.get("status") == "canceled":
             raise SubValidationError(message="Cannot modify a canceled subscription.", details={"id": sub_id})
+        if sub.get("status") != "paused":
+            raise SubValidationError(message="Only paused subscriptions can be resumed.", details={"status": sub.get("status")})
         now = now or _now()
         pref = _parse_dt(preferred_date)
         if pref is None:

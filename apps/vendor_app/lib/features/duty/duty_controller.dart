@@ -18,17 +18,20 @@ class DutyController extends ChangeNotifier {
   bool _onDuty = false;
   String? _since;
   int _stopsToday = 0;
-  final int maxStops = 25;
+  int _maxStops = 25;
   int _jarsAllocated = 0;
-  final int maxJars = 60;
-  final int cashInHand = 0;
+  int _maxJars = 250;
+  int _cashInHand = 0;
 
   DutyState get state => _state;
   String? get error => _error;
   bool get onDuty => _onDuty;
   String? get since => _since;
   int get stopsToday => _stopsToday;
+  int get maxStops => _maxStops;
   int get jarsAllocated => _jarsAllocated;
+  int get maxJars => _maxJars;
+  int get cashInHand => _cashInHand;
 
   /// Phase 5 §5.3: stops returned to the pool by the last duty-off
   /// (server `repooled` count). Shown once, cleared on next load.
@@ -45,6 +48,9 @@ class DutyController extends ChangeNotifier {
       // route no longer implies duty (off-duty vendors keep stale routes).
       final profile = await _api.vendorProfile();
       _onDuty = (profile['on_duty'] as bool?) ?? false;
+      _maxStops = (profile['max_stops_per_shift'] as num?)?.toInt() ?? _maxStops;
+      _maxJars = (profile['max_jars_per_shift'] as num?)?.toInt() ?? _maxJars;
+      _cashInHand = (profile['in_hand'] as num?)?.toInt() ?? 0;
       try {
         final route = await _api.todayRoute();
         _applyRoute(route);

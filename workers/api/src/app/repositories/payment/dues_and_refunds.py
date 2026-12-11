@@ -320,6 +320,11 @@ class PaymentDuesRefundsMixin:
         if int(amount) < 0:
             raise ValidationError(message="Invalid cash amount.", details={})
         order = await self._order(order_id)
+        if str(order.get("payment_mode") or "cod").lower() != "cod":
+            raise ConflictError(
+                message="Only COD orders can be marked paid in cash.",
+                details={"id": order_id, "payment_mode": order.get("payment_mode")},
+            )
         if order["payment_status"] in ("paid_upi", "paid_cash"):
             raise ConflictError(message="Order is already paid.", details={"id": order_id})
         paid_before = await self.paid_sum_for_order(order_id)
@@ -397,8 +402,8 @@ class PaymentDuesRefundsMixin:
                 self._conn.rollback()
                 raise RefundClaimError(message="Refund must be claimed before closing.",
                                         details={"id": refund_id})
-            if actor_id and str(row["claimed_by"] or "") == str(actor_id):
-                # Maker-checker: the claimer never closes their own claim.
+            if not actor_id or str(row["claimed_by"] or "") == str(actor_id):
+                # Maker-checker: actor is required and the claimer never closes their own claim.
                 self._conn.rollback()
                 raise RefundClaimError(message="Claimer cannot close their own refund.",
                                         details={"id": refund_id})

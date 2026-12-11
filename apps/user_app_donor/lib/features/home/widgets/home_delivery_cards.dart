@@ -487,7 +487,7 @@ class _StaleDeliveryReconciliationCardState
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Total amount: ₹${(widget.order.totalPaise / 100).toStringAsFixed(0)}',
+                    'Total amount: ${formatInr(widget.order.totalPaise)}',
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,

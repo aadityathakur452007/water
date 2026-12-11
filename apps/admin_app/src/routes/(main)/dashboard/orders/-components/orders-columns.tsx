@@ -11,9 +11,13 @@ export const STATE_BADGE: Record<string, string> = {
   delivered: "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   dispatched: "border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400",
   assigned: "border-sky-500/20 bg-sky-500/10 text-sky-600 dark:text-sky-400",
+  packed: "border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+  picked: "border-indigo-500/20 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400",
+  accepted: "border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400",
   placed: "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400",
   cancelled: "border-destructive/20 bg-destructive/10 text-destructive",
   failed: "border-destructive/20 bg-destructive/10 text-destructive",
+  rejected: "border-destructive/20 bg-destructive/10 text-destructive",
 };
 
 export const ordersColumns: ColumnDef<DataTableFeatures, OrderRow>[] = [

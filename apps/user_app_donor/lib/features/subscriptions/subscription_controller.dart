@@ -294,9 +294,9 @@ class SubscriptionEntry {
   final String? todayRiderName;
   final String? todayStopStatus;
 
-  bool get isPrepaid => false;
+  bool get isPrepaid => billingMode == 'monthly_prepaid';
 
-  bool get awaitingPayment => false;
+  bool get awaitingPayment => isPrepaid && billingStatus == 'pending_payment';
 
   /// Deterministic lifecycle state (active / paused / canceled).
   SubscriptionLifecycle get lifecycle {
@@ -332,11 +332,13 @@ class SubscriptionEntry {
       nextRun: optional(j['next_run']),
       dueTodayPaise: (j['due_today_paise'] as num?)?.toInt(),
       monthlyEstimatePaise: (j['monthly_estimate_paise'] as num?)?.toInt(),
-      billingMode: 'monthly_postpaid',
-      paymentMethod: 'cod',
-      billingStatus: canceled ? 'canceled' : 'active',
-      creditBalancePaise: 0,
-      lowBalance: false,
+      billingMode: (j['billing_mode'] ?? 'monthly_postpaid').toString(),
+      paymentMethod: (j['payment_method'] ?? 'cod').toString(),
+      billingStatus: canceled
+          ? 'canceled'
+          : (j['billing_status'] ?? 'active').toString(),
+      creditBalancePaise: (j['credit_balance_paise'] as num?)?.toInt() ?? 0,
+      lowBalance: j['low_balance'] == true,
       todayOrderId: j['today_order'] is Map ? optional(j['today_order']['order_id']) : null,
       todayOrderState: j['today_order'] is Map ? optional(j['today_order']['state']) : null,
       todayDeliveryOtp: j['today_order'] is Map ? optional(j['today_order']['delivery_otp']) : null,

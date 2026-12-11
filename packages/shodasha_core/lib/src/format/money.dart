@@ -39,17 +39,73 @@ String rupees(int paise) {
   return '${neg ? '-' : ''}Rs $body';
 }
 
-/// Deposit display: container-only once-only (server truth).
+/// Deposit display helper (legacy default 150 Rs if unconfigured). Prefer
+/// [depositDuePaise] with live server [depositPerJarPaise].
 int depositDueRs(
   int containersOrdered,
   int emptiesDeclared, {
   bool walletHoldsDeposit = false,
+  int depositPerJarRs = 150,
 }) {
-  if (containersOrdered <= 0 || walletHoldsDeposit) return 0;
+  if (containersOrdered <= 0 || walletHoldsDeposit || depositPerJarRs <= 0) {
+    return 0;
+  }
   final short = containersOrdered - emptiesDeclared.clamp(0, containersOrdered);
-  return (short > 0 ? short : 0) * 150;
+  return (short > 0 ? short : 0) * depositPerJarRs;
 }
 
-/// Cap-missing charge display: M x Rs 3.
-int capChargeRs(int capsMissing) => capsMissing * 3;
+/// Exact integer-paise deposit formula (no truncating `~/` division).
+int depositDuePaise(
+  int containersOrdered,
+  int emptiesDeclared, {
+  required int depositPerJarPaise,
+  int depositHeldPaise = 0,
+}) {
+  if (containersOrdered <= 0 || depositPerJarPaise <= 0) return 0;
+  final covered = emptiesDeclared.clamp(0, containersOrdered);
+  final gross = (containersOrdered - covered) * depositPerJarPaise;
+  final credit = depositHeldPaise < 0 ? 0 : depositHeldPaise;
+  final due = gross - credit;
+  return due > 0 ? due : 0;
+}
+
+/// Exact integer-paise missing-cap charge from live server `cap_charge`.
+int capChargePaise(int capsMissing, {required int capChargePerJarPaise}) =>
+    capsMissing <= 0 || capChargePerJarPaise <= 0
+        ? 0
+        : capsMissing * capChargePerJarPaise;
+
+/// Cap-missing charge display helper (legacy 3 Rs/cap). Prefer [capChargePaise].
+int capChargeRs(int capsMissing, {int perCapRs = 3}) =>
+    capsMissing <= 0 || perCapRs <= 0 ? 0 : capsMissing * perCapRs;
+
+/// Parses a rupee string with up to 2 decimal places (`"28"` or `"28.50"`)
+/// into exact integer paise without floating-point or `~/` truncation.
+int? parseRupeesToPaise(String raw) {
+  final s = raw.trim();
+  if (s.isEmpty) return null;
+  if (!RegExp(r'^\d+(?:\.\d{0,2})?$').hasMatch(s)) return null;
+  final dot = s.indexOf('.');
+  if (dot == -1) {
+    final whole = int.tryParse(s);
+    return whole == null ? null : whole * 100;
+  }
+  final wholePart = s.substring(0, dot);
+  final fracPart = s.substring(dot + 1);
+  final whole = int.tryParse(wholePart.isEmpty ? '0' : wholePart);
+  if (whole == null) return null;
+  final padded = fracPart.padRight(2, '0');
+  final frac = int.tryParse(padded);
+  if (frac == null) return null;
+  return whole * 100 + frac;
+}
+
+/// Formats integer paise for editable rupee inputs (`2800` -> `'28'`, `2850` -> `'28.50'`).
+String formatPaiseForInput(int paise) {
+  final abs = paise < 0 ? 0 : paise;
+  final whole = abs ~/ 100;
+  final frac = abs % 100;
+  if (frac == 0) return '$whole';
+  return '$whole.${frac.toString().padLeft(2, '0')}';
+}
 

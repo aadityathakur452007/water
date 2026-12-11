@@ -242,7 +242,6 @@ async def _check_capacity(conn: Conn, vendor_id: str, need_jars: int, date: str)
     max_stops = int(raw_stops) if raw_stops is not None else DEFAULT_MAX_STOPS_PER_SHIFT
     raw_jars = prof.get("max_jars_per_shift")
     max_jars = int(raw_jars) if raw_jars is not None else DEFAULT_MAX_JARS_PER_SHIFT
-    # If legacy default 60 is present on an uncustomized profile, elevate to mindful baseline (250)
     if max_jars == 60:
         max_jars = DEFAULT_MAX_JARS_PER_SHIFT
     if stops + 1 > max_stops:
@@ -342,7 +341,9 @@ async def least_loaded_vendor(conn: Conn, zone_id: str, date: str | None = None)
         stops, jars = await _load(conn, str(c["vid"]), date)
         raw_stops = prof.get("max_stops_per_shift")
         max_stops = int(raw_stops) if raw_stops is not None else DEFAULT_MAX_STOPS_PER_SHIFT
-        if stops >= max_stops:
+        raw_jars = prof.get("max_jars_per_shift")
+        max_jars = int(raw_jars) if raw_jars is not None else DEFAULT_MAX_JARS_PER_SHIFT
+        if stops >= max_stops or jars >= max_jars:
             continue
         key = (stops, jars, int(c["pri"] or 0), str(prof.get("duty_on") or ""))
         if best is None or key < best:
@@ -689,8 +690,15 @@ async def auto_repool(conn: Conn, vendor_id: str, actor: object = "system") -> d
                 " WHERE r.vendor_id = ? AND r.date = ? AND s.status = 'pending'",
                 (vendor_id, _today()),
             )).fetchall()
+            from app.db_schema import stop_columns  # noqa: PLC0415
+
+            s_cols = await stop_columns(conn)
+            otp_clear = ", pod_otp = NULL, pod_attempts = 0" if "pod_otp" in s_cols else ""
             for r in rows:
-                await conn.execute("UPDATE stops SET status = 'failed' WHERE id = ?", (r["id"],))
+                await conn.execute(
+                    f"UPDATE stops SET status = 'failed', version = version + 1{otp_clear} WHERE id = ?",  # noqa: S608
+                    (r["id"],),
+                )
                 if r["order_id"]:
                     await _event(conn, r["order_id"], "assigned", "assigned", actor,
                            f"repooled from {vendor_id} (off-duty)")

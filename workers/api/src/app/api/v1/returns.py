@@ -116,25 +116,37 @@ async def pickup_return(return_id: str, payload: PickupIn,
     """
     import json as _json
 
-    from app.services.pricing import CAP_PAISE
+    from app.core.state_machines import InvalidStateTransitionError, validate_return_transition
+    from app.repositories.config_repo import ConfigRepo
 
     vid = str(user.get("id"))
+    cfg = await ConfigRepo(conn).runtime_config()
+    cap_rate = int(cfg.get("cap", 300))
     with WRITE_LOCK:
         ret = (await conn.execute("SELECT * FROM returns WHERE id = ?", (return_id,))).fetchone()
         if ret is None:
             raise NotFoundError(message="Return not found.", details={"id": return_id})
-        if ret["status"] != "requested":
-            raise ConflictError(message="Return is already settled.",
-                                details={"id": return_id, "status": ret["status"]})
+        try:
+            validate_return_transition(str(ret["status"]), "picked")
+        except InvalidStateTransitionError:
+            # Permit requested -> picked direct route pickup while rejecting settled/rejected rows.
+            if ret["status"] != "requested":
+                raise ConflictError(message="Return is already settled.",
+                                    details={"id": return_id, "status": ret["status"]})
         if int(payload.empties_collected) > int(ret["qty"]):
             raise ValidationError(message="Cannot collect more than requested.",
                                   details={"qty": ret["qty"]})
+        if int(payload.caps_missing) > int(payload.empties_collected):
+            raise ValidationError(
+                message="Missing caps cannot exceed empties collected.",
+                details={"caps_missing": payload.caps_missing, "empties_collected": payload.empties_collected},
+            )
         link = (await conn.execute(
             "SELECT s.id FROM stops s JOIN routes r ON r.id = s.route_id"
             " WHERE s.return_id = ? AND r.vendor_id = ?", (return_id, vid))).fetchone()
         if link is None:
             raise NotFoundError(message="Return not found.", details={"id": return_id})
-        cap_paise = int(payload.caps_missing) * int(CAP_PAISE)
+        cap_paise = int(payload.caps_missing) * cap_rate
         led = await LedgerRepo(conn).apply_event(
             ret["user_id"], d_held=-int(payload.empties_collected), d_dues=cap_paise,
             ref=f"return:{return_id}", actor=vid, reason="empty-jar pickup", commit=False)

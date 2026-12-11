@@ -191,6 +191,22 @@ async def payout_approve(payout_id: str, conn=Depends(get_db_conn), user=Admin):
     return after
 
 
+@router.post("/admin/payouts/{payout_id}/pay")
+async def payout_mark_paid(payout_id: str, conn=Depends(get_db_conn), user=Admin):
+    from app.core.state_machines import validate_payout_transition  # noqa: PLC0415
+
+    with WRITE_LOCK:
+        row = (await conn.execute("SELECT * FROM payouts WHERE id = ?", (payout_id,))).fetchone()
+        if row is None:
+            raise NotFoundError(message="Payout not found.", details={"id": payout_id})
+        validate_payout_transition(str(row["status"]), "paid")
+        await conn.execute("UPDATE payouts SET status = 'paid' WHERE id = ?", (payout_id,))
+        after = dict((await conn.execute("SELECT * FROM payouts WHERE id = ?", (payout_id,))).fetchone())
+        await _audit(conn, user, "payout.pay", "payouts", payout_id, dict(row), after)
+        conn.commit()
+    return after
+
+
 class CustodyConfirmIn(BaseModel):
     vendor_id: str = Field(min_length=1)
     amount: int = Field(ge=1)

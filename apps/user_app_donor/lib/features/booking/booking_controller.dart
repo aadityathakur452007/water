@@ -76,6 +76,12 @@ class CatalogRates {
     required this.containerPaise,
     required this.depositPaise,
     required this.capPaise,
+    this.damageChargePaise = 65000,
+    this.codMaxPaise = kCodCapPaise,
+    this.holdBlockLimit = kHoldBlockLimit,
+    this.dailyJarLimit = kMaxHouseholdJars,
+    this.rateMinPaise = 2500,
+    this.rateMaxPaise = 10000,
     this.supportsRefill = true,
   });
 
@@ -83,6 +89,12 @@ class CatalogRates {
   final int containerPaise;
   final int depositPaise;
   final int capPaise;
+  final int damageChargePaise;
+  final int codMaxPaise;
+  final int holdBlockLimit;
+  final int dailyJarLimit;
+  final int rateMinPaise;
+  final int rateMaxPaise;
   final bool supportsRefill;
 
   /// Parses GET /catalog. Throws [CatalogUnavailable] when any priced
@@ -124,6 +136,12 @@ class CatalogRates {
       containerPaise: containerPrice,
       depositPaise: deposit,
       capPaise: cap,
+      damageChargePaise: (res['damage_charge'] as num?)?.toInt() ?? 65000,
+      codMaxPaise: (res['cod_max_paise'] as num?)?.toInt() ?? kCodCapPaise,
+      holdBlockLimit: (res['hold_block_limit'] as num?)?.toInt() ?? kHoldBlockLimit,
+      dailyJarLimit: (res['daily_jar_limit'] as num?)?.toInt() ?? kMaxHouseholdJars,
+      rateMinPaise: (res['rate_min_paise'] as num?)?.toInt() ?? 2500,
+      rateMaxPaise: (res['rate_max_paise'] as num?)?.toInt() ?? 10000,
       supportsRefill: refillPrice != null,
     );
   }
@@ -144,7 +162,7 @@ class HttpCatalogApi implements CatalogApi {
 
   @override
   Future<CatalogRates> fetchRates() async =>
-      CatalogRates.fromCatalog(await _api.catalog());
+      CatalogRates.fromCatalog(await _api.catalog(forceRefresh: true));
 }
 
 // ── Quote math (server rates passed in; no local price constants) ────────
@@ -156,16 +174,18 @@ int computeWaterBillPaise({
   required CatalogRates rates,
 }) => refill * rates.refillPaise + container * rates.containerPaise;
 
-/// Container-only, once-only deposit. Refill never deposits.
+/// Container-only, once-only deposit using exact paise subtraction.
 int computeDepositDuePaise({
   required int container,
   required int empties,
   required CatalogRates rates,
   int depositPaidPaise = 0,
-}) {
-  // Security deposit waived for instant orders per owner requirement
-  return 0;
-}
+}) => depositDuePaise(
+  container,
+  empties,
+  depositPerJarPaise: rates.depositPaise,
+  depositHeldPaise: depositPaidPaise,
+);
 
 /// Full quote total: water + once-only container deposit + missing caps.
 /// Used only for the on-screen estimate from server rates; checkout uses
@@ -193,10 +213,12 @@ bool isCodAllowed({
   required int quoteTotalPaise,
   required int duesPaise,
   required int heldJars,
+  int codMaxPaise = kCodCapPaise,
+  int holdLimit = kHoldBlockLimit,
 }) {
-  if (heldJars > kHoldBlockLimit) return false;
-  if (duesPaise > kCodCapPaise) return false;
-  if (quoteTotalPaise > kCodCapPaise) return false;
+  if (heldJars > holdLimit) return false;
+  if (duesPaise > codMaxPaise) return false;
+  if (quoteTotalPaise > codMaxPaise) return false;
   return true;
 }
 
@@ -468,6 +490,8 @@ class BookingController extends ChangeNotifier {
         quoteTotalPaise: serverTotalPaise!,
         duesPaise: duesPaise,
         heldJars: heldJars,
+        codMaxPaise: rates?.codMaxPaise ?? kCodCapPaise,
+        holdLimit: rates?.holdBlockLimit ?? kHoldBlockLimit,
       );
 
   bool get serverQuoteExpired {

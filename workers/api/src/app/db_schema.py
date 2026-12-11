@@ -12,6 +12,7 @@ from app.db_d1 import AsyncSqliteConn, D1Conn
 Conn = D1Conn | AsyncSqliteConn
 
 _cols_cache: dict[tuple[int, str], frozenset[str]] = {}
+_sub_canceled_cache: dict[int, bool] = {}
 _rates_table_ready: bool = False
 
 
@@ -65,6 +66,27 @@ async def vendor_customer_rates_columns(conn: Conn) -> frozenset[str]:
     return await _table_cols(conn, "vendor_customer_rates")
 
 
+async def subscriptions_allows_canceled(conn: Conn) -> bool:
+    """Return True if the schema's subscriptions.status CHECK permits 'canceled' (040+)."""
+    scope = _conn_scope(conn)
+    cached_val = _sub_canceled_cache.get(scope)
+    if cached_val is not None:
+        return cached_val
+    allowed = False
+    try:
+        row = (
+            await conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='subscriptions'"
+            )
+        ).fetchone()
+        sql_txt = str(row["sql"] or "") if row else ""
+        allowed = "'canceled'" in sql_txt
+    except Exception:
+        allowed = False
+    _sub_canceled_cache[scope] = allowed
+    return allowed
+
+
 def is_rates_table_ready() -> bool:
     return _rates_table_ready
 
@@ -77,4 +99,5 @@ def mark_rates_table_ready() -> None:
 def reset_schema_cache() -> None:  # tests only
     global _rates_table_ready
     _cols_cache.clear()
+    _sub_canceled_cache.clear()
     _rates_table_ready = False

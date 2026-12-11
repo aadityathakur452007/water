@@ -52,9 +52,11 @@ export type UserRow = {
   id: string;
   phone: string | null;
   name: string | null;
-  role: "user" | "vendor" | "admin";
+  role: "user" | "vendor" | "admin" | "rider";
   kyc_status: string;
   suspended: number;
+  access_level?: string | null;
+  is_archived?: number | null;
   suspended_reason: string | null;
   suspended_at: string | null;
   created_at: string;

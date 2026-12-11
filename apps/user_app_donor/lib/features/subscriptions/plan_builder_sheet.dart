@@ -1171,21 +1171,21 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             ),
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'I agree to pay ₹650 if the jar is damaged or lost.',
-                  style: TextStyle(
+                  'I agree to pay ${formatInr(_rates?.damageChargePaise ?? 65000)} if the jar is damaged or lost.',
+                  style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                     color: ShodashaTheme.ink,
                     height: 1.3,
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
+                const SizedBox(height: 4),
+                const Text(
                   '20L water jars are reusable assets delivered without advance deposit. You agree to return jars in good condition.',
                   style: TextStyle(
                     fontSize: 11,

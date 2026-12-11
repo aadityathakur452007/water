@@ -88,7 +88,9 @@ class _PickupCardState extends State<_PickupCard> {
                 iconSize: 32,
                 constraints:
                     const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () => setState(() => _caps++),
+                onPressed: _caps < _empties
+                    ? () => setState(() => _caps++)
+                    : null,
               ),
             ],
           ),

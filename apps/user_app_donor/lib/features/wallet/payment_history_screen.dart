@@ -41,7 +41,7 @@ class PaymentRecord {
   static PaymentRecord fromApi(Map<String, dynamic> p) => PaymentRecord(
     amountPaise: _int(p['amount']),
     method: (p['method'] ?? 'upi').toString().toUpperCase(),
-    status: (p['status'] ?? 'paid').toString().toLowerCase(),
+    status: (p['status'] ?? 'pending').toString().toLowerCase(),
     jarsCount: _int(p['jars_count']),
     depositPaise: _int(p['deposit_due']),
     dateIso: (p['verified_at'] ?? p['created_at']) as String?,

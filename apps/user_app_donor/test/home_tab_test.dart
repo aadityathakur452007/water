@@ -92,7 +92,10 @@ class _FakeHomeApi extends ApiClient {
       );
 
   @override
-  Future<Map<String, dynamic>> catalog({bool allowStale = false}) async => {
+  Future<Map<String, dynamic>> catalog({
+    bool allowStale = false,
+    bool forceRefresh = false,
+  }) async => {
     'skus': [
       {'id': 'refill', 'price_paise': 2800},
       {'id': 'container', 'price_paise': 3000},

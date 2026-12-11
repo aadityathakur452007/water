@@ -74,8 +74,22 @@ def _rates() -> dict:
                 "deposit": pricing.DEPOSIT_PAISE}
 
 
-def _order_service(conn: Conn) -> OrderService:
-    return OrderService(OrderRepo(conn), LedgerRepo(conn), pricing, _rates())
+async def _live_rates(conn: Conn) -> dict[str, int]:
+    try:
+        from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
+
+        cfg = await ConfigRepo(conn).runtime_config()
+        return {
+            "refill": int(cfg["refill"]),
+            "container": int(cfg["container"]),
+            "deposit": int(cfg["deposit"]),
+        }
+    except Exception:
+        return _rates()
+
+
+def _order_service(conn: Conn, rates: dict[str, int] | None = None) -> OrderService:
+    return OrderService(OrderRepo(conn), LedgerRepo(conn), pricing, rates or _rates())
 
 
 async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
@@ -90,7 +104,8 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
     due_backlog = await sub_svc.due_backlog(today)
     due = await sub_svc.process_due(today, limit=_DUE_LIMIT)
     date = due["date"]
-    svc = _order_service(conn)
+    live_rates = await _live_rates(conn)
+    svc = _order_service(conn, live_rates)
     created: list[dict] = []
     failed: list[dict] = []
     low_balance: list[dict] = list(due.get("low_balance") or [])
@@ -120,8 +135,8 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
                 from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
                 from app.repositories.ledger_repo import LedgerRepo
                 led = await LedgerRepo(conn).get(str(d["user_id"]))
-                dep_paid = int(led.get("deposit_paid", 0) or 0)
-                eff_rates = await get_effective_rates(conn, str(d["user_id"]), _rates())
+                dep_paid = max(0, int(led.get("deposit_paid", 0) or 0) - int(led.get("deposit_refunded", 0) or 0))
+                eff_rates = await get_effective_rates(conn, str(d["user_id"]), live_rates)
                 q = pricing.compute_quote(items, 0, eff_rates, address_id=d["address_id"],
                                           window_start=window_start, rate_version=pricing.RATE_VERSION,
                                           deposit_already_paid_paise=dep_paid)
@@ -134,7 +149,10 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
                     "quote_expires_at": (_now() + _dt.timedelta(minutes=QUOTE_TTL_MIN)).isoformat(),
                     "payment_mode": payment_mode,
                 }
-                order = await svc.create(str(d["user_id"]), payload, f"sub:{d['sub_id']}:{date}")
+                order = await svc.create(
+                    str(d["user_id"]), payload, f"sub:{d['sub_id']}:{date}",
+                    is_scheduled_subscription=True,
+                )
                 if billing_mode == "monthly_prepaid":
                     await sub_svc.settle_prepaid_order(
                         str(d["sub_id"]), str(order["id"]), int(q["water_bill"]))
@@ -179,9 +197,11 @@ async def collect_reminders(conn: Conn, today: object = None) -> dict:
     Phase 8 §8.2: ledger reads page by customer_id keyset (500/page) — never
     a full-table load into one list.
     """
+    from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
+
     tday = str(today) if today is not None else _now().date().isoformat()
     horizon = (_dt.date.fromisoformat(tday) + _dt.timedelta(days=2)).isoformat()
-    deposit = _rates()["deposit"] or 15000
+    deposit = int((await ConfigRepo(conn).runtime_config()).get("deposit", 0))
     dues: list[dict] = []
     low: list[dict] = []
     last = ""

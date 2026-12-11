@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { errorMessage, useInvalidateAdmin } from "@/hooks/use-admin-api";
 import type { LedgerRow } from "@/lib/admin-types";
+import { parseRupeesToPaise, rupees } from "@/lib/money";
 import { adminPostServer } from "@/server/admin-api";
 
 /**
@@ -38,17 +39,29 @@ export function AdjustSheet({ row, onClose }: { row: LedgerRow | null; onClose: 
     }
   }, [row]);
 
+  const heldTrim = dHeld.trim();
+  let heldDelta: number | null = null;
+  if (heldTrim === "") {
+    heldDelta = 0;
+  } else if (/^-?\d+$/.test(heldTrim)) {
+    heldDelta = Number.parseInt(heldTrim, 10);
+  }
+  const depositDelta = parseRupeesToPaise(dDeposit, { allowNegative: true, allowEmpty: true });
+  const duesDelta = parseRupeesToPaise(dDues, { allowNegative: true, allowEmpty: true });
+  const inputInvalid = heldDelta == null || depositDelta == null || duesDelta == null;
+  const allZero = !inputInvalid && heldDelta === 0 && depositDelta === 0 && duesDelta === 0;
+
   async function submit() {
-    if (!row || reason.trim().length < 1) return;
+    if (!row || reason.trim().length < 1 || inputInvalid || allZero) return;
     setBusy(true);
     try {
       await adminPostServer({
         data: {
           path: `/v1/admin/ledger/${row.customer_id}/adjust`,
           body: {
-            d_held: Number(dHeld || 0),
-            d_deposit: Math.round(Number(dDeposit || 0) * 100),
-            d_dues: Math.round(Number(dDues || 0) * 100),
+            d_held: heldDelta,
+            d_deposit: depositDelta,
+            d_dues: duesDelta,
             reason: reason.trim(),
           },
         },
@@ -63,16 +76,14 @@ export function AdjustSheet({ row, onClose }: { row: LedgerRow | null; onClose: 
     }
   }
 
-  const allZero = Number(dHeld || 0) === 0 && Number(dDeposit || 0) === 0 && Number(dDues || 0) === 0;
-
   return (
     <Dialog open={row != null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Adjust ledger — {row?.customer_name ?? row?.customer_id}</DialogTitle>
           <DialogDescription>
-            Deltas apply on top of the current position (held {row?.held ?? 0}, dues{" "}
-            {`₹${((row?.dues ?? 0) / 100).toFixed(0)}`}). Every adjustment is audit-logged.
+            Deltas apply on top of the current position (held {row?.held ?? 0}, dues {rupees(row?.dues ?? 0)}). Every
+            adjustment is audit-logged.
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-3 gap-3">
@@ -116,11 +127,16 @@ export function AdjustSheet({ row, onClose }: { row: LedgerRow | null; onClose: 
             placeholder="e.g. jar broken at delivery — evidence in quality incident q_7"
           />
         </div>
+        {inputInvalid ? (
+          <p className="text-destructive text-xs">
+            Enter whole integer jars and rupee amounts with up to 2 decimal places.
+          </p>
+        ) : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || allZero || reason.trim().length < 1} onClick={() => void submit()}>
+          <Button disabled={busy || inputInvalid || allZero || reason.trim().length < 1} onClick={() => void submit()}>
             {busy ? "Working…" : "Confirm adjust"}
           </Button>
         </DialogFooter>

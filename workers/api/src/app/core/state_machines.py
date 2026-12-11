@@ -41,7 +41,7 @@ LEGAL_ORDER_TRANSITIONS: Final[dict[str, set[str]]] = {
 }
 
 OVERRIDE_FROM: Final[set[str]] = {"assigned", "dispatched"}
-OVERRIDE_ROLES: Final[set[str]] = {"dispatcher", "admin", "vendor", "rider", "user"}
+OVERRIDE_ROLES: Final[set[str]] = {"dispatcher", "admin", "vendor", "rider"}
 
 TERMINAL_ORDER_STATES: Final[set[str]] = {"delivered", "cancelled", "rejected"}
 DEAD_ORDER_STATES: Final[set[str]] = {"cancelled", "rejected"}
@@ -220,6 +220,62 @@ def validate_rider_duty_transition(from_state: str, to_state: str) -> None:
     if to_state not in legal_next:
         raise InvalidStateTransitionError(
             message=f"Illegal rider duty transition {from_state} -> {to_state}.",
+            details={"from": from_state, "to": to_state},
+        )
+
+
+# -- Stop, Complaint & Payout State Machines ------------------------------------
+
+LEGAL_STOP_TRANSITIONS: Final[dict[str, set[str]]] = {
+    "pending": {"done", "skipped", "failed"},
+    "done": set(),
+    "skipped": set(),
+    "failed": set(),
+}
+
+
+def validate_stop_transition(from_state: str, to_state: str) -> None:
+    """Validate route stop status transitions."""
+    legal_next = LEGAL_STOP_TRANSITIONS.get(from_state, set())
+    if to_state not in legal_next:
+        raise InvalidStateTransitionError(
+            message=f"Illegal stop transition {from_state} -> {to_state}.",
+            details={"from": from_state, "to": to_state},
+        )
+
+
+LEGAL_COMPLAINT_TRANSITIONS: Final[dict[str, set[str]]] = {
+    "open": {"vendor_confirmed", "under_review", "resolved"},
+    "vendor_confirmed": {"under_review", "resolved"},
+    "under_review": {"vendor_confirmed", "resolved"},
+    "resolved": set(),
+}
+
+
+def validate_complaint_transition(from_state: str, to_state: str) -> None:
+    """Validate complaint lifecycle transitions (resolved is terminal)."""
+    legal_next = LEGAL_COMPLAINT_TRANSITIONS.get(from_state, set())
+    if to_state not in legal_next:
+        raise InvalidStateTransitionError(
+            message=f"Illegal complaint transition {from_state} -> {to_state}.",
+            details={"from": from_state, "to": to_state},
+        )
+
+
+LEGAL_PAYOUT_TRANSITIONS: Final[dict[str, set[str]]] = {
+    "pending": {"approved", "paid", "failed"},
+    "approved": {"paid", "failed"},
+    "paid": set(),
+    "failed": {"pending"},
+}
+
+
+def validate_payout_transition(from_state: str, to_state: str) -> None:
+    """Validate vendor payout settlement lifecycle."""
+    legal_next = LEGAL_PAYOUT_TRANSITIONS.get(from_state, set())
+    if to_state not in legal_next:
+        raise InvalidStateTransitionError(
+            message=f"Illegal payout transition {from_state} -> {to_state}.",
             details={"from": from_state, "to": to_state},
         )
 

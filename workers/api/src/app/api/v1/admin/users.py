@@ -65,12 +65,23 @@ async def admin_suspend_user(user_id: str, payload: SuspendIn,
             raise NotFoundError(message="User not found.", details={"id": user_id})
         if row["role"] == "admin":
             raise ValidationError(message="Admin accounts cannot be suspended from the panel.")
+        from app.db_schema import user_columns  # noqa: PLC0415
+
+        u_cols = await user_columns(conn)
         now = _now()
-        await conn.execute(
-            "UPDATE users SET suspended = 1, suspended_reason = ?, suspended_by = ?,"
-            " suspended_at = ? WHERE id = ?",
-            (f"[{payload.level}] {payload.reason}", _uid(user), now, user_id),
-        )
+        access_val = "restricted" if payload.level == "restrict" else "suspended"
+        if "access_level" in u_cols:
+            await conn.execute(
+                "UPDATE users SET suspended = 1, access_level = ?, suspended_reason = ?, suspended_by = ?,"
+                " suspended_at = ? WHERE id = ?",
+                (access_val, f"[{payload.level}] {payload.reason}", _uid(user), now, user_id),
+            )
+        else:
+            await conn.execute(
+                "UPDATE users SET suspended = 1, suspended_reason = ?, suspended_by = ?,"
+                " suspended_at = ? WHERE id = ?",
+                (f"[{payload.level}] {payload.reason}", _uid(user), now, user_id),
+            )
         revoked = 0
         if payload.level == "suspend":
             cur = await conn.execute(
@@ -82,9 +93,9 @@ async def admin_suspend_user(user_id: str, payload: SuspendIn,
         repooled_stops = 0
         detached_riders = 0
         if row["role"] == "vendor":
-            # 1. Deactivate vendor profile
+            # 1. Deactivate vendor profile and take off duty
             await conn.execute(
-                "UPDATE vendor_profile SET active = 0, review_hold = 1, updated_at = ? WHERE user_id = ?",
+                "UPDATE vendor_profile SET active = 0, on_duty = 0, review_hold = 1, updated_at = ? WHERE user_id = ?",
                 (now, user_id),
             )
             # 2. Auto-repool active/pending stops
@@ -129,12 +140,22 @@ async def admin_unsuspend_user(user_id: str, conn=Depends(get_db_conn), user=Adm
         row = (await conn.execute("SELECT * FROM users WHERE id = ?", (user_id,))).fetchone()
         if row is None:
             raise NotFoundError(message="User not found.", details={"id": user_id})
+        from app.db_schema import user_columns  # noqa: PLC0415
+
+        u_cols = await user_columns(conn)
         now = _now()
-        await conn.execute(
-            "UPDATE users SET suspended = 0, suspended_reason = NULL, suspended_by = NULL,"
-            " suspended_at = NULL WHERE id = ?",
-            (user_id,),
-        )
+        if "access_level" in u_cols:
+            await conn.execute(
+                "UPDATE users SET suspended = 0, access_level = 'active', suspended_reason = NULL,"
+                " suspended_by = NULL, suspended_at = NULL WHERE id = ?",
+                (user_id,),
+            )
+        else:
+            await conn.execute(
+                "UPDATE users SET suspended = 0, suspended_reason = NULL, suspended_by = NULL,"
+                " suspended_at = NULL WHERE id = ?",
+                (user_id,),
+            )
         if row["role"] == "vendor":
             await conn.execute(
                 "UPDATE vendor_profile SET active = 1, review_hold = 0, updated_at = ? WHERE user_id = ?",
@@ -222,9 +243,12 @@ async def admin_assign_user_vendor(
                 oid = str(p_order["id"])
                 try:
                     if str(p_order["state"]) == "assigned":
-                        await conn.execute("UPDATE orders SET state = 'packed' WHERE id = ?", (oid,))
-                        conn.commit()
-                    await assign_order(conn, oid, vendor_id, actor)
+                        # Orphaned assigned order without active stop: fail then repool through assign_order.
+                        from app.services.dispatch_service import reassign_order  # noqa: PLC0415
+
+                        await reassign_order(conn, oid, vendor_id, "re-routed on vendor assignment", actor)
+                    else:
+                        await assign_order(conn, oid, vendor_id, actor)
                     routed_orders.append(oid)
                 except Exception as exc:
                     routing_warnings.append({"order_id": oid, "reason": str(exc)})
@@ -255,7 +279,7 @@ async def admin_set_user_daily_limit(
     with WRITE_LOCK:
         return await JarLimitRepo(conn).set_daily_limit(
             customer_id=user_id,
-            daily_limit=raw_limit,
+            limit=raw_limit,
         )
 
 

@@ -9,18 +9,21 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from app.api.auth_deps import get_current_user, require_role  # noqa: F401
 from app.api.caching import cached
 from app.api.deps import get_db_conn
+from app.core import memo
 from app.core.http_utils import user_id as _uid
 from app.core.time_utils import utc_now_iso as _now
 from app.db import WRITE_LOCK
 from app.repositories.admin_read_repo import AdminReadRepo, ist_today
+from app.repositories.config_repo import invalidate_runtime_config_cache, validate_config_patch
 from app.api.v1.admin._common import *  # noqa: F401, F403
 
 router = APIRouter(tags=["admin"])
 
 @router.patch("/admin/config")
 async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=Admin):
+    key, value = validate_config_patch(payload.key, payload.value)
     with WRITE_LOCK:
-        before = (await conn.execute("SELECT * FROM config WHERE key = ?", (payload.key,))).fetchone()
+        before = (await conn.execute("SELECT * FROM config WHERE key = ?", (key,))).fetchone()
         now = _now()
         await conn.execute(
             "INSERT INTO config(key, value, effective_from, updated_by, updated_at)"
@@ -28,12 +31,14 @@ async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=A
             " ON CONFLICT(key) DO UPDATE SET value = excluded.value,"
             " effective_from = excluded.effective_from, updated_by = excluded.updated_by,"
             " updated_at = excluded.updated_at",
-            (payload.key.strip(), payload.value, now, _uid(user), now),
+            (key, value, now, _uid(user), now),
         )
-        await _audit(conn, user, "config.set", "config", payload.key,
-               dict(before) if before else {}, {"value": payload.value, "effective_from": now})
+        await _audit(conn, user, "config.set", "config", key,
+               dict(before) if before else {}, {"value": value, "effective_from": now})
         conn.commit()
-    return {"key": payload.key, "value": payload.value, "effective_from": now}
+    invalidate_runtime_config_cache(conn)
+    memo.clear()
+    return {"key": key, "value": value, "effective_from": now}
 
 
 @router.get("/admin/config")

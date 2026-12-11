@@ -80,7 +80,16 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       final data = await widget.api.getTodayRoute();
       final stopsRaw = data['stops'] as List<dynamic>? ?? [];
       final summaryRaw = data['summary'] as Map<String, dynamic>? ?? {};
-      final dutyStatus = (data['duty_status'] as String?) ?? 'on_duty';
+      var dutyStatus = data['duty_status'] as String?;
+      if (dutyStatus == null || dutyStatus.isEmpty) {
+        try {
+          final dutyData = await widget.api.getDuty();
+          dutyStatus = dutyData['duty_status'] as String?;
+        } catch (_) {}
+      }
+      final resolvedDuty = (dutyStatus == null || dutyStatus.isEmpty)
+          ? 'off_duty'
+          : dutyStatus;
       final stops =
           stopsRaw.map((s) => Map<String, dynamic>.from(s as Map)).toList();
 
@@ -88,7 +97,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         setState(() {
           _stops = stops;
           _summary = summaryRaw;
-          _dutyStatus = dutyStatus;
+          _dutyStatus = resolvedDuty;
           _errorMessage = null;
           _loadState =
               stops.isEmpty ? RouteLoadState.empty : RouteLoadState.ready;

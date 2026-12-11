@@ -47,9 +47,9 @@ def compute_quote(items, e, rates=None, address_id="", window_start="", rate_ver
         deposit_due = 0
     else:
         e_vs_containers = max(0, min(int(e), n_container))
-        covered_jars = max(0, int(deposit_already_paid_paise or 0) // deposit) if deposit > 0 else 0
-        net_uncovered = max(0, n_container - e_vs_containers - covered_jars)
-        deposit_due = net_uncovered * deposit
+        gross_deposit = max(0, n_container - e_vs_containers) * deposit
+        paid_credit = max(0, int(deposit_already_paid_paise or 0))
+        deposit_due = max(0, gross_deposit - paid_credit)
     total = water_bill + deposit_due
     canonical = json.dumps(
         {

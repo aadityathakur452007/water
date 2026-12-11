@@ -566,27 +566,42 @@ class VendorFleetMixin:
         led = await self.ledger.get(customer_id)
         dues = max(0, int(led.get("dues") or 0))
         if dues > 0:
+            dues_str = f"₹{dues / 100:.2f}" if dues % 100 else f"₹{dues // 100}"
             raise ConflictError(
-                message=f"Collect ₹{dues // 100} pending dues before deleting this customer.",
+                message=f"Collect {dues_str} pending dues before deleting this customer.",
                 details={"code": "DUES_PENDING", "dues_paise": dues, "customer_id": customer_id},
             )
 
+        from app.db_schema import subscriptions_allows_canceled  # noqa: PLC0415
+        from app.core.time_utils import utc_now_iso  # noqa: PLC0415
+
+        sub_cancel_status = "canceled" if await subscriptions_allows_canceled(self._conn) else "paused"
+        now_iso = utc_now_iso()
         with WRITE_LOCK:
             try:
+                sets = ["assigned_vendor_id = NULL"]
                 if "is_archived" in user_cols:
+                    sets.append("is_archived = 1")
+                else:
+                    sets.append("suspended = 1")
+                if "access_level" in user_cols:
+                    sets.append("access_level = 'deactivated'")
+                await self._conn.execute(
+                    f"UPDATE users SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                    (customer_id,),
+                )
+                sub_cols = await table_cols(self._conn, "subscriptions")
+                if "canceled_at" in sub_cols:
                     await self._conn.execute(
-                        "UPDATE users SET is_archived = 1, assigned_vendor_id = NULL WHERE id = ?",
-                        (customer_id,),
+                        "UPDATE subscriptions SET status = ?, canceled_at = COALESCE(canceled_at, ?),"
+                        " billing_status = 'canceled' WHERE user_id = ? AND status != 'canceled' AND canceled_at IS NULL",
+                        (sub_cancel_status, now_iso, customer_id),
                     )
                 else:
                     await self._conn.execute(
-                        "UPDATE users SET suspended = 1, assigned_vendor_id = NULL WHERE id = ?",
-                        (customer_id,),
+                        "UPDATE subscriptions SET status = ? WHERE user_id = ? AND status != 'canceled'",
+                        (sub_cancel_status, customer_id),
                     )
-                await self._conn.execute(
-                    "UPDATE subscriptions SET status = 'canceled' WHERE user_id = ? AND status != 'canceled'",
-                    (customer_id,),
-                )
                 await write_audit(
                     self._conn,
                     actor=vendor_id,
@@ -675,12 +690,12 @@ class VendorFleetMixin:
         day = ist_today_iso()
         now = utc_now_iso()
 
-        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
 
-        s = get_settings()
-        base = {"refill": int(s.rate_refill_paise), "container": int(s.rate_container_paise)}
+        cfg = await ConfigRepo(self._conn).runtime_config()
+        base = {"refill": cfg["refill"], "container": cfg["container"]}
         rates = await get_effective_rates(self._conn, customer_id, base)
-        unit_rate = int(rates.get("refill") or s.rate_refill_paise)
+        unit_rate = int(rates.get("refill") or cfg["refill"])
         charge_paise = fulls_given * unit_rate
 
         led_pre = await self.ledger.get(customer_id)
@@ -688,8 +703,10 @@ class VendorFleetMixin:
         cur_dues = max(0, int(led_pre.get("dues") or 0))
         max_collectable = charge_paise + cur_dues
         if delivered and paid_today and cash_paise > max_collectable:
+            c_str = f"₹{cash_paise / 100:.2f}" if cash_paise % 100 else f"₹{cash_paise // 100}"
+            m_str = f"₹{max_collectable / 100:.2f}" if max_collectable % 100 else f"₹{max_collectable // 100}"
             raise ValidationError(
-                message=f"Cash collected (₹{cash_paise // 100}) cannot exceed delivery + dues (₹{max_collectable // 100}).",
+                message=f"Cash collected ({c_str}) cannot exceed delivery + dues ({m_str}).",
                 details={"cash_paise": cash_paise, "charge_paise": charge_paise, "dues": cur_dues},
             )
 
@@ -826,31 +843,46 @@ class VendorFleetMixin:
         sub_cols = await table_cols(self._conn, "subscriptions")
         new_paid_through: str | None = None
 
-        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
         from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
 
-        _s = get_settings()
+        cfg = await ConfigRepo(self._conn).runtime_config()
         eff_rates = await get_effective_rates(
             self._conn,
             customer_id,
-            {"refill": int(_s.rate_refill_paise), "container": int(_s.rate_container_paise)},
+            {"refill": cfg["refill"], "container": cfg["container"]},
         )
         sub_for_limit = (await self._conn.execute(
-            "SELECT qty, sku_mix FROM subscriptions WHERE user_id = ? AND status = 'active' ORDER BY rowid DESC LIMIT 1",
+            "SELECT qty, sku_mix, schedule_type FROM subscriptions WHERE user_id = ? AND status = 'active' ORDER BY rowid DESC LIMIT 1",
             (customer_id,),
         )).fetchone()
         sub_qty_l = max(1, int(sub_for_limit["qty"] or 1)) if sub_for_limit is not None else 1
         sub_sku_l = str(sub_for_limit["sku_mix"] or "refill").strip().lower() if sub_for_limit is not None else "refill"
-        unit_p_l = int(eff_rates.get("container") if sub_sku_l == "container" else eff_rates.get("refill") or _s.rate_refill_paise)
+        sub_sched = str(sub_for_limit["schedule_type"] or "daily").strip().lower() if sub_for_limit is not None else "daily"
+        unit_p_l = int(eff_rates.get("container") if sub_sku_l == "container" else eff_rates.get("refill") or cfg["refill"])
         daily_rate_l = sub_qty_l * unit_p_l
         dues_pre = max(0, int((await self.ledger.get(customer_id)).get("dues") or 0))
         max_cash = days_paid * daily_rate_l + (dues_pre if settle_dues else 0)
-        if cash_paise > max_cash:
+        if days_paid > 0 and cash_paise == 0:
             raise ValidationError(
-                message=f"Cash received (₹{cash_paise // 100}) cannot exceed ₹{max_cash // 100} ({days_paid} days + dues).",
+                message="Cash collected must be > ₹0 when recording advance paid days.",
+                details={"days_paid": days_paid, "cash_paise": cash_paise},
+            )
+        if cash_paise > max_cash:
+            c_str = f"₹{cash_paise / 100:.2f}" if cash_paise % 100 else f"₹{cash_paise // 100}"
+            m_str = f"₹{max_cash / 100:.2f}" if max_cash % 100 else f"₹{max_cash // 100}"
+            raise ValidationError(
+                message=f"Cash received ({c_str}) cannot exceed {m_str} ({days_paid} days + dues).",
                 details={"cash_paise": cash_paise, "max_cash_paise": max_cash,
                          "daily_rate_paise": daily_rate_l, "dues": dues_pre},
             )
+
+        # Allocate cash to advance days first, then settle past dues with remainder (never double-count).
+        advance_expected = days_paid * daily_rate_l
+        days_cash_used = min(cash_paise, advance_expected)
+        dues_cash_available = max(0, cash_paise - days_cash_used)
+        # Span accounts for daily (+1 day/delivery) vs alternate (+2 days/delivery).
+        step_days = 2 if sub_sched == "alternate" else 1
 
         with WRITE_LOCK:
             try:
@@ -873,10 +905,11 @@ class VendorFleetMixin:
                                 try:
                                     pt_d = _dt.date.fromisoformat(str(cur_pt))
                                     if pt_d >= today_d:
-                                        start_d = pt_d + _dt.timedelta(days=1)
+                                        start_d = pt_d + _dt.timedelta(days=step_days)
                                 except ValueError:
                                     pass
-                            end_d = start_d + _dt.timedelta(days=days_paid - 1)
+                            span_days = (days_paid - 1) * step_days
+                            end_d = start_d + _dt.timedelta(days=span_days)
                             new_paid_through = end_d.isoformat()
                             sets.append("paid_through_date = ?")
                             params.append(new_paid_through)
@@ -890,17 +923,17 @@ class VendorFleetMixin:
                                 tuple(params),
                             )
 
-                if settle_dues and cash_paise > 0:
+                if settle_dues and dues_cash_available > 0:
                     led = await self.ledger.get(customer_id)
                     dues_now = max(0, int(led.get("dues") or 0))
                     if dues_now > 0:
-                        clear_amt = min(cash_paise, dues_now)
+                        clear_amt = min(dues_cash_available, dues_now)
                         await self.ledger.apply_event(
                             customer_id,
                             d_dues=-clear_amt,
                             ref=f"payment_days:{actor_id or vendor_id}",
                             actor=actor_id or vendor_id,
-                            reason="payment days recorded",
+                            reason="payment days dues settlement",
                             commit=False,
                         )
                 if cash_paise > 0:
@@ -1004,8 +1037,11 @@ class VendorFleetMixin:
                     message="Vendor note must explain the confirmation (at least 10 characters).",
                     details={"id": complaint_id})
             # agree → vendor_confirmed (admin releases to resolved);
-            # disagree → frozen, 48h admin triage.
+            # disagree → under_review, 48h admin triage. Resolved complaints cannot reopen.
+            from app.core.state_machines import validate_complaint_transition  # noqa: PLC0415
+
             status = "vendor_confirmed" if agree else "under_review"
+            validate_complaint_transition(str(row["status"] or "open"), status)
             try:
                 await self._conn.execute(
                     "UPDATE complaints SET vendor_agree = ?, vendor_note = ?, status = ?,"
@@ -1034,6 +1070,11 @@ class VendorFleetMixin:
                 "SELECT * FROM quality_incidents WHERE id = ?", (incident_id,))).fetchone()
             if row is None:
                 raise NotFoundError(message="Quality incident not found.", details={"id": incident_id})
+            if str(row["status"]) != "open":
+                raise ConflictError(
+                    message=f"Quality incident is already {row['status']}.",
+                    details={"id": incident_id, "status": row["status"]},
+                )
             link = (await self._conn.execute(
                 "SELECT 1 FROM stops s JOIN routes r ON r.id = s.route_id"
                 " WHERE s.order_id = ? AND r.vendor_id = ?",
@@ -1146,14 +1187,34 @@ class VendorFleetMixin:
 
     async def assign_rider_to_stop(self, vendor_id: str, stop_id: str, rider_id: str | None) -> dict:
         from app.db import WRITE_LOCK
-        from app.core.errors import NotFoundError
+        from app.core.errors import ConflictError, NotFoundError
 
         stop = (await self._conn.execute(
-            "SELECT s.id, r.vendor_id FROM stops s JOIN routes r ON s.route_id = r.id WHERE s.id = ?",
+            "SELECT s.id, s.status, r.vendor_id FROM stops s JOIN routes r ON s.route_id = r.id WHERE s.id = ?",
             (stop_id,),
         )).fetchone()
         if stop is None or stop["vendor_id"] != vendor_id:
             raise NotFoundError("Stop not found.", {"stop_id": stop_id})
+        if str(stop["status"]) != "pending":
+            raise ConflictError(
+                message=f"Only pending stops can assign a rider (now {stop['status']}).",
+                details={"stop_id": stop_id, "status": stop["status"]},
+            )
+        if rider_id is not None:
+            rider_row = (await self._conn.execute(
+                "SELECT id, role, assigned_vendor_id, suspended FROM users WHERE id = ?",
+                (rider_id,),
+            )).fetchone()
+            if (
+                rider_row is None
+                or str(rider_row["role"]) != "rider"
+                or str(rider_row["assigned_vendor_id"] or "") != str(vendor_id)
+                or int(rider_row["suspended"] or 0) == 1
+            ):
+                raise ValidationError(
+                    message="Rider is invalid, suspended, or not assigned to you.",
+                    details={"rider_id": rider_id},
+                )
 
         with WRITE_LOCK:
             await self._conn.execute(

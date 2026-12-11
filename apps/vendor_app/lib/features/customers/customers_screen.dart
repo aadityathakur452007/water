@@ -237,8 +237,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, i) {
                     final v = items[i];
-                    final refillRupees = v.refillPaise ~/ 100;
-                    final duesRupees = v.duesPaise ~/ 100;
+                    final refillStr = formatInr(v.refillPaise);
+                    final duesStr = formatInr(v.duesPaise);
                     final initial = v.name.trim().isNotEmpty
                         ? v.name.trim()[0].toUpperCase()
                         : 'C';
@@ -309,7 +309,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                   BorderRadius.circular(999),
                                             ),
                                             child: Text(
-                                              '₹$refillRupees/jar',
+                                              '$refillStr/jar',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w700,
@@ -352,9 +352,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                               ],
                                             ),
                                           ),
-                                          if (duesRupees > 0)
+                                          if (v.duesPaise > 0)
                                             Text(
-                                              '₹$duesRupees due',
+                                              '$duesStr due',
                                               style: const TextStyle(
                                                 color: ShodashaTheme.warning,
                                                 fontWeight: FontWeight.w600,
@@ -426,10 +426,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   void initState() {
     super.initState();
     _refillCtrl = TextEditingController(
-      text: '${widget.customer.refillPaise ~/ 100}',
+      text: formatPaiseForInput(widget.customer.refillPaise),
     );
     _containerCtrl = TextEditingController(
-      text: '${widget.customer.containerPaise ~/ 100}',
+      text: formatPaiseForInput(widget.customer.containerPaise),
     );
     _limitCtrl = TextEditingController(text: '${widget.customer.dailyLimit}');
   }
@@ -443,15 +443,15 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   }
 
   Future<void> _saveRate() async {
-    final refill = int.tryParse(_refillCtrl.text.trim());
-    final container = int.tryParse(_containerCtrl.text.trim());
-    if (refill == null ||
-        refill < 20 ||
-        refill > 100 ||
-        container == null ||
-        container < 20 ||
-        container > 100) {
-      setState(() => _error = 'Rates must be between ₹20 and ₹100');
+    final refillPaise = parseRupeesToPaise(_refillCtrl.text);
+    final containerPaise = parseRupeesToPaise(_containerCtrl.text);
+    if (refillPaise == null ||
+        refillPaise < 2500 ||
+        refillPaise > 10000 ||
+        containerPaise == null ||
+        containerPaise < 2500 ||
+        containerPaise > 10000) {
+      setState(() => _error = 'Rates must be between ₹25 and ₹100');
       return;
     }
     setState(() {
@@ -461,8 +461,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     try {
       await widget.controller.updateRate(
         customerId: widget.customer.id,
-        refillPaise: refill * 100,
-        containerPaise: container * 100,
+        refillPaise: refillPaise,
+        containerPaise: containerPaise,
       );
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -590,7 +590,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '₹${c.duesPaise ~/ 100}',
+                      formatInr(c.duesPaise),
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -607,21 +607,39 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           ),
           const SizedBox(height: AppSpacing.xl),
           const Text(
-            'Custom jar rates (₹20 – ₹100)',
+            'Custom jar rates (₹25 – ₹100)',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
               color: ShodashaTheme.ink,
             ),
           ),
+          if (c.refillPaise < 2500 || c.containerPaise < 2500) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: ShodashaTheme.warningTint,
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              ),
+              child: Text(
+                'Legacy rate (${formatInr(c.refillPaise < 2500 ? c.refillPaise : c.containerPaise)}) is below the ₹25 minimum. Update to ₹25–₹100 to save.',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.warningDark,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _refillCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,4}(\.\d{0,2})?$'))],
                   style: const TextStyle(
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
@@ -635,8 +653,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               Expanded(
                 child: TextField(
                   controller: _containerCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,4}(\.\d{0,2})?$'))],
                   style: const TextStyle(
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
@@ -804,16 +822,19 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     var fulls = 1;
     var empties = 0;
     var paidToday = true;
-    final cashCtrl = TextEditingController(text: '${c.refillPaise ~/ 100}');
+    final cashCtrl = TextEditingController(text: formatPaiseForInput(c.refillPaise));
     String? sheetError;
     var busy = false;
+    final maxEmpties = (c.held + 10).clamp(10, 50);
     await showAppSheet<void>(
       context: ctx,
       builder: (sCtx) => StatefulBuilder(
         builder: (sCtx, setS) {
           final maxPaise = fulls * c.refillPaise + c.duesPaise;
-          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
-          final overCap = delivered && paidToday && (cashRs * 100) > maxPaise;
+          final parsedCash = parseRupeesToPaise(cashCtrl.text);
+          final invalidFormat = paidToday && delivered && cashCtrl.text.trim().isNotEmpty && parsedCash == null;
+          final cashPaise = parsedCash ?? 0;
+          final overCap = delivered && paidToday && (invalidFormat || cashPaise > maxPaise);
           return AppSheet(
           title: "Mark today's delivery",
           onClose: () => Navigator.of(sCtx).pop(),
@@ -838,7 +859,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       onPressed: fulls > 1
                           ? () => setS(() {
                                 fulls--;
-                                cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
+                                cashCtrl.text = formatPaiseForInput(fulls * c.refillPaise);
                                 sheetError = null;
                               })
                           : null,
@@ -846,11 +867,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                     Text('$fulls', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
                     IconButton(
-                      onPressed: () => setS(() {
-                        fulls++;
-                        cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
-                        sheetError = null;
-                      }),
+                      onPressed: fulls < c.dailyLimit.clamp(1, 50)
+                          ? () => setS(() {
+                                fulls++;
+                                cashCtrl.text = formatPaiseForInput(fulls * c.refillPaise);
+                                sheetError = null;
+                              })
+                          : null,
                       icon: const Icon(Icons.add_circle_outline),
                     ),
                   ],
@@ -860,7 +883,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     const Expanded(child: Text('Empty jars returned', style: TextStyle(fontWeight: FontWeight.w600))),
                     IconButton(onPressed: empties > 0 ? () => setS(() => empties--) : null, icon: const Icon(Icons.remove_circle_outline)),
                     Text('$empties', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
-                    IconButton(onPressed: () => setS(() => empties++), icon: const Icon(Icons.add_circle_outline)),
+                    IconButton(
+                      onPressed: empties < maxEmpties ? () => setS(() => empties++) : null,
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
                   ],
                 ),
                 SwitchListTile.adaptive(
@@ -876,14 +902,18 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 if (paidToday)
                   TextField(
                     controller: cashCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,5}(\.\d{0,2})?$'))],
                     onChanged: (_) => setS(() => sheetError = null),
                     decoration: InputDecoration(
                       labelText: 'Cash collected (₹)',
                       prefixText: '₹ ',
-                      helperText: 'Max ₹${maxPaise ~/ 100} (today + dues)',
-                      errorText: overCap ? 'Cannot exceed ₹${maxPaise ~/ 100}' : null,
+                      helperText: 'Max ${formatInr(maxPaise)} (today + dues)',
+                      errorText: invalidFormat
+                          ? 'Enter a valid rupee amount (up to 2 decimals)'
+                          : overCap
+                              ? 'Cannot exceed ${formatInr(maxPaise)}'
+                              : null,
                     ),
                   ),
               ],
@@ -912,7 +942,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       fullsGiven: fulls,
                       emptiesReturned: empties,
                       paidToday: paidToday,
-                      cashPaise: paidToday ? cashRs * 100 : 0,
+                      cashPaise: paidToday ? cashPaise : 0,
                     );
                     if (sCtx.mounted) Navigator.of(sCtx).pop();
                     if (mounted) {
@@ -948,9 +978,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   Future<void> _openPaymentDaysSheet(BuildContext ctx, VendorCustomer c) async {
     var cycle = c.billingCycle;
     final unitPaise = c.dailyRatePaise > 0 ? c.dailyRatePaise : c.refillPaise;
+    final settleDuesInitial = c.duesPaise > 0;
+    var settleDues = settleDuesInitial;
     final daysCtrl = TextEditingController(text: '7');
-    final cashCtrl = TextEditingController(text: '${(7 * unitPaise) ~/ 100}');
-    var settleDues = true;
+    final cashCtrl = TextEditingController(
+      text: formatPaiseForInput(7 * unitPaise + (settleDuesInitial ? c.duesPaise : 0)),
+    );
     String? sheetError;
     var busy = false;
     await showAppSheet<void>(
@@ -958,9 +991,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       builder: (sCtx) => StatefulBuilder(
         builder: (sCtx, setS) {
           final daysPaid = int.tryParse(daysCtrl.text.trim()) ?? 0;
+          final daysOutOfRange = daysPaid < 0 || daysPaid > 365;
           final maxPaise = daysPaid * unitPaise + (settleDues ? c.duesPaise : 0);
-          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
-          final overCap = (cashRs * 100) > maxPaise;
+          final parsedCash = parseRupeesToPaise(cashCtrl.text);
+          final invalidCash = cashCtrl.text.trim().isEmpty || parsedCash == null;
+          final cashPaise = parsedCash ?? 0;
+          final zeroPaidForDays = daysPaid > 0 && cashPaise <= 0;
+          final overCap = invalidCash || daysOutOfRange || zeroPaidForDays || cashPaise > maxPaise;
           return AppSheet(
           title: 'Payment cycle & days paid',
           onClose: () => Navigator.of(sCtx).pop(),
@@ -991,29 +1028,42 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     child: TextField(
                       controller: daysCtrl,
                       keyboardType: TextInputType.number,
+                      maxLength: 3,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       onChanged: (v) {
-                        final d = int.tryParse(v.trim()) ?? 0;
+                        final d = (int.tryParse(v.trim()) ?? 0).clamp(0, 365);
                         setS(() {
-                          cashCtrl.text = '${(d * unitPaise + (settleDues ? c.duesPaise : 0)) ~/ 100}';
+                          cashCtrl.text = formatPaiseForInput(
+                            d * unitPaise + (settleDues ? c.duesPaise : 0),
+                          );
                           sheetError = null;
                         });
                       },
-                      decoration: const InputDecoration(labelText: 'Days paid'),
+                      decoration: InputDecoration(
+                        labelText: 'Days paid',
+                        counterText: '',
+                        errorText: daysOutOfRange ? '0–365 days' : null,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: TextField(
                       controller: cashCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}(\.\d{0,2})?$'))],
                       onChanged: (_) => setS(() => sheetError = null),
                       decoration: InputDecoration(
                         labelText: 'Cash received (₹)',
                         prefixText: '₹ ',
-                        helperText: 'Max ₹${maxPaise ~/ 100}',
-                        errorText: overCap ? 'Max ₹${maxPaise ~/ 100}' : null,
+                        helperText: 'Max ${formatInr(maxPaise)}',
+                        errorText: invalidCash
+                            ? 'Enter valid cash amount'
+                            : zeroPaidForDays
+                                ? 'Cash required for >0 days'
+                                : (cashPaise > maxPaise)
+                                    ? 'Max ${formatInr(maxPaise)}'
+                                    : null,
                       ),
                     ),
                   ),
@@ -1025,6 +1075,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 title: const Text('Also clear pending dues?', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 onChanged: (v) => setS(() {
                   settleDues = v;
+                  cashCtrl.text = formatPaiseForInput(
+                    daysPaid.clamp(0, 365) * unitPaise + (settleDues ? c.duesPaise : 0),
+                  );
                   sheetError = null;
                 }),
               ),
@@ -1050,7 +1103,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     await widget.controller.recordPaymentDays(
                       customerId: c.id,
                       daysPaid: daysPaid,
-                      cashPaise: cashRs * 100,
+                      cashPaise: cashPaise,
                       billingCycle: cycle,
                       settleDues: settleDues,
                     );
@@ -1088,12 +1141,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
 
   Future<void> _confirmDeleteCustomer(BuildContext ctx, VendorCustomer c) async {
     if (c.duesPaise > 0) {
-      final duesRs = c.duesPaise ~/ 100;
+      final duesStr = formatInr(c.duesPaise);
       final ok = await showConfirmSheet(
         context: ctx,
-        title: 'Collect ₹$duesRs dues first',
-        message: '${c.name} has ₹$duesRs pending dues. Collect cash now before deleting?',
-        confirmLabel: 'Collect ₹$duesRs & Delete',
+        title: 'Collect $duesStr dues first',
+        message: '${c.name} has $duesStr pending dues. Collect cash now before deleting?',
+        confirmLabel: 'Collect $duesStr & Delete',
         destructive: true,
       );
       if (ok != true || !mounted) return;
@@ -1102,7 +1155,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         await widget.controller.deleteCustomer(c.id);
         if (mounted) {
           Navigator.of(context).pop();
-          showAppToast(context, 'Collected ₹$duesRs & deleted ${c.name}', tone: AppToastTone.success);
+          showAppToast(context, 'Collected $duesStr & deleted ${c.name}', tone: AppToastTone.success);
         }
       } catch (e) {
         if (mounted) setState(() => _error = 'Could not delete customer');

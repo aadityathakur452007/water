@@ -16,6 +16,12 @@ class CatalogOut(BaseModel):
     skus: list[SkuOut]
     deposit_per_jar: int = Field(ge=0)
     cap_charge: int = Field(ge=0)
+    damage_charge: int = Field(default=65000, ge=0)
+    cod_max_paise: int = Field(default=200000, ge=0)
+    hold_block_limit: int = Field(default=3, ge=1)
+    rate_min_paise: int = Field(default=2500, ge=0)
+    rate_max_paise: int = Field(default=10000, ge=0)
+    daily_jar_limit: int = Field(default=10, ge=1)
     hours: str = ""
     holidays: list[str] = Field(default_factory=list)
 

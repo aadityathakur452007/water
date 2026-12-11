@@ -296,7 +296,7 @@ class RiderService:
                 stop_status = "cancelled"
 
             cash_collected = 0
-            unpaid_today = (d.get("payment_status") or "").lower() == "unpaid_udhaar"
+            unpaid_today = False
             try:
                 triple_raw = d.get("triple")
                 triple_obj = json.loads(triple_raw) if isinstance(triple_raw, str) and triple_raw else (
@@ -311,7 +311,7 @@ class RiderService:
 
             is_cod = (d.get("payment_mode") or "").lower() == "cod"
             pstatus = (d.get("payment_status") or "unpaid").lower()
-            is_paid = pstatus in ("paid", "paid_upi", "paid_cash")
+            is_paid = pstatus in ("paid_upi", "paid_cash")
             is_link_sent = pstatus == "link_sent"
             paid_sum = paid_by_order.get(str(d.get("order_id") or ""), 0)
             is_closed = stop_status in ("cancelled", "failed") or order_state == "cancelled"

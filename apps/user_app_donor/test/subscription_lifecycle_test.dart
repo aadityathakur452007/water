@@ -39,17 +39,29 @@ void main() {
       expect(entry.lifecycle, SubscriptionLifecycle.paused);
     });
 
-    test('normalizes legacy billing modes to monthly_postpaid COD', () {
-      final entry = SubscriptionEntry.fromApi({
+    test('preserves server billingMode and prepaid credit without overriding', () {
+      final postpaid = SubscriptionEntry.fromApi({
         'id': 'sub_4',
         'status': 'active',
-        'billing_mode': 'weekly_postpaid',
-        'payment_method': 'upi',
+        'billing_mode': 'monthly_postpaid',
+        'payment_method': 'cod',
       });
-      expect(entry.lifecycle, SubscriptionLifecycle.active);
-      expect(entry.billingMode, 'monthly_postpaid');
-      expect(entry.paymentMethod, 'cod');
-      expect(entry.isPrepaid, isFalse);
+      expect(postpaid.lifecycle, SubscriptionLifecycle.active);
+      expect(postpaid.billingMode, 'monthly_postpaid');
+      expect(postpaid.paymentMethod, 'cod');
+      expect(postpaid.isPrepaid, isFalse);
+
+      final prepaid = SubscriptionEntry.fromApi({
+        'id': 'sub_5',
+        'status': 'active',
+        'billing_mode': 'monthly_prepaid',
+        'payment_method': 'upi',
+        'credit_balance_paise': 45000,
+      });
+      expect(prepaid.billingMode, 'monthly_prepaid');
+      expect(prepaid.paymentMethod, 'upi');
+      expect(prepaid.creditBalancePaise, 45000);
+      expect(prepaid.isPrepaid, isTrue);
     });
 
     testWidgets('displays Today\'s delivery OTP and rider name from today_order', (

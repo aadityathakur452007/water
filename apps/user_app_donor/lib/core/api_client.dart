@@ -250,16 +250,20 @@ class ApiClient {
     String path, {
     Map<String, String>? query,
     required bool allowStale,
+    bool forceRefresh = false,
+    bool sendAuth = false,
   }) async {
-    final key = 'GET ${_uri(path, query)}';
+    final authedCall = sendAuth && hasToken;
+    final key = '${authedCall ? 'auth' : 'anon'}:GET ${_uri(path, query)}';
     final cached = _readCache[key];
-    if (cached != null &&
+    if (!forceRefresh &&
+        cached != null &&
         DateTime.now().difference(cached.storedAt) <= readCacheTtl) {
       return Map<String, dynamic>.from(cached.value);
     }
     try {
       final value =
-          (await send('GET', path, query: query, authed: false, maxAttempts: 1))
+          (await send('GET', path, query: query, authed: authedCall, maxAttempts: 1))
               as Map<String, dynamic>;
       final now = DateTime.now();
       _readCache.removeWhere(
@@ -584,11 +588,16 @@ class ApiClient {
   Future<Map<String, dynamic>> patchMe(Map<String, dynamic> body) async =>
       (await send('PATCH', '/auth/me', body: body)) as Map<String, dynamic>;
 
-  // ── Catalog (§4.2 — guest-callable, prices never walled) ─────────────────
-  /// 300s TTL. [allowStale] is only for a screen that renders "Showing last
-  /// update"; the default never hides a failed refresh behind old prices.
-  Future<Map<String, dynamic>> catalog({bool allowStale = false}) =>
-      _cachedMapGet('/catalog', allowStale: allowStale);
+  // ── Catalog (§4.2 — guest-callable or authenticated for custom customer rates)
+  Future<Map<String, dynamic>> catalog({
+    bool allowStale = false,
+    bool forceRefresh = false,
+  }) => _cachedMapGet(
+    '/catalog',
+    allowStale: allowStale,
+    forceRefresh: forceRefresh,
+    sendAuth: true,
+  );
 
   // ── Windows / quotes / orders (§4.2/§4.4 — 005-home-ux live checkout) ────
   /// GET /windows?date=YYYY-MM-DD&pincode= → {date, windows, serviceable}.
@@ -597,6 +606,7 @@ class ApiClient {
     String? date,
     String? pincode,
     bool allowStale = false,
+    bool forceRefresh = false,
   }) => _cachedMapGet(
     '/windows',
     query: {
@@ -604,6 +614,7 @@ class ApiClient {
       ...?pincode == null ? null : {'pincode': pincode},
     },
     allowStale: allowStale,
+    forceRefresh: forceRefresh,
   );
 
   /// POST /quotes {items:[{sku,qty}], e, address_id, window_start}.

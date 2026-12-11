@@ -53,10 +53,10 @@ async def test_vendor_add_customer_rates_and_ssdlc_guards():
         with pytest.raises(ValidationError):
             await svc.add_customer("v1", {"name": "Bad Phone", "phone": bad_phone})
 
-    # Reject out-of-bounds rates (< ₹20 or > ₹100)
+    # Reject out-of-bounds rates (< ₹25 or > ₹100)
     with pytest.raises(ValidationError):
         await svc.add_customer("v1", {
-            "name": "Low Rate", "phone": "9826054321", "refill_paise": 1900,
+            "name": "Low Rate", "phone": "9826054321", "refill_paise": 2400,
         })
     with pytest.raises(ValidationError):
         await svc.add_customer("v1", {

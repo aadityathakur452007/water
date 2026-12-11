@@ -108,6 +108,7 @@ class RouteStop {
 
   bool get isDone => status == 'done';
   bool get isFailed => status == 'failed';
+  bool get isSkipped => status == 'skipped';
   bool get isCancelled => status == 'cancelled' || orderState == 'cancelled';
   bool get isPaid => paymentStatus == 'paid_upi' || paymentStatus == 'paid_cash';
 
@@ -119,7 +120,7 @@ class RouteStop {
   /// Still collectable at the door: subscription/advance-paid/paid/link_sent/udhaar → 0;
   /// otherwise server-authoritative amountDuePaise (or total - paidSum fallback).
   int get remainingPaise {
-    if (isDone || isCancelled || isFailed || unpaidToday || isPaid || isLinkSent || isSubscription || isAdvancePaid) {
+    if (isDone || isCancelled || isFailed || isSkipped || unpaidToday || isPaid || isLinkSent || isSubscription || isAdvancePaid) {
       return 0;
     }
     if (amountDuePaise != null) return amountDuePaise! < 0 ? 0 : amountDuePaise!;

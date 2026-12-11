@@ -15,7 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast, useInvalidateVendor, vendorErrorMessage } from "@/hooks/use-vendor-api";
-import { num, rupees } from "@/lib/money";
+import { num, parseRupeesToPaise, rupees, sanitizeDecimalInput } from "@/lib/money";
 import type { VendorStop } from "@/lib/vendor-types";
 import { vendorPostServer } from "@/server/vendor-api";
 
@@ -99,11 +99,11 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
   }, []);
 
   const prev = React.useMemo(() => parsedTriple(stop.triple), [stop.triple]);
-  const [fulls, setFulls] = React.useState(prev.fulls ?? 0);
-  const [empties, setEmpties] = React.useState(prev.empties ?? 0);
+  const [fulls, setFulls] = React.useState(prev.fulls);
+  const [empties, setEmpties] = React.useState(prev.empties);
   // Wire money is integer paise (vendor_app triple_sheet: whole-Rs inputs × 100).
-  const [cashRs, setCashRs] = React.useState(Math.round((prev.cash ?? 0) / 100));
-  const [upiRs, setUpiRs] = React.useState(Math.round((prev.upi ?? 0) / 100));
+  const [cashRs, setCashRs] = React.useState(Math.round(prev.cash / 100));
+  const [upiRs, setUpiRs] = React.useState(Math.round(prev.upi / 100));
   const [caps, setCaps] = React.useState(0);
   const [sealOk, setSealOk] = React.useState(true);
   const [cashAmount, setCashAmount] = React.useState("");
@@ -118,8 +118,11 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
   const isPaid = stop.payment_status === "paid_upi" || stop.payment_status === "paid_cash";
   const isPartial = stop.payment_status === "partial_dues";
   const isLinkSent = stop.payment_status === "link_sent";
-  const remaining = !isPaid && !isLinkSent ? Math.max(0, (stop.total ?? 0) - (isPartial ? paidSum : 0)) : 0;
+  const remaining = !isPaid && !isLinkSent ? Math.max(0, stop.total - (isPartial ? paidSum : 0)) : 0;
   const codUnpaid = stop.payment_mode !== "upi" && remaining > 0;
+  const stopBlocked = stop.status === "failed" || stop.status === "skipped";
+  const stopLocked = stop.status === "done" || stopBlocked;
+  const cashPaise = parseRupeesToPaise(cashAmount);
 
   async function submitTriple() {
     if (!idemKey) return;
@@ -157,13 +160,11 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
   }
 
   async function submitCash() {
-    const amountRs = Number(cashAmount);
-    if (!Number.isFinite(amountRs) || amountRs <= 0) return;
-    const amount = amountRs * 100; // whole-Rs input → paise on the wire
+    if (stopBlocked || cashPaise == null || cashPaise <= 0) return;
     setBusy(true);
     try {
-      await vendorPostServer({ data: { path: `/v1/vendor/stops/${stop.id}/cash`, body: { amount } } });
-      toast.add({ title: "Cash jama", description: rupees(amount) });
+      await vendorPostServer({ data: { path: `/v1/vendor/stops/${stop.id}/cash`, body: { amount: cashPaise } } });
+      toast.add({ title: "Cash jama", description: rupees(cashPaise) });
       setCashAmount("");
       invalidate("/v1/vendor");
       onDone();
@@ -202,10 +203,18 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Stepper id="sa-fulls" label="Full diye" value={fulls} onChange={setFulls} />
-        <Stepper id="sa-empties" label="Khaali wapas" value={empties} onChange={setEmpties} />
+        <Stepper
+          id="sa-empties"
+          label="Khaali wapas"
+          value={empties}
+          onChange={(v) => {
+            setEmpties(v);
+            if (caps > v) setCaps(v);
+          }}
+        />
         <Stepper id="sa-cash" label="Cash (rupaye)" value={cashRs} onChange={setCashRs} />
         <Stepper id="sa-upi" label="UPI (rupaye)" value={upiRs} onChange={setUpiRs} />
-        <Stepper id="sa-caps" label="Caps missing" value={caps} onChange={setCaps} />
+        <Stepper id="sa-caps" label="Caps missing" value={caps} onChange={(v) => setCaps(Math.min(v, empties))} />
         <div className="flex flex-col gap-1.5">
           <Label>Seal</Label>
           <Button
@@ -219,27 +228,32 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !idemKey} onClick={() => void submitTriple()}>
+        <Button disabled={busy || !idemKey || stopLocked} onClick={() => void submitTriple()}>
           {busy ? "Jama ho raha…" : "Triple jama karo"}
         </Button>
-        <Button variant="outline" disabled={busy || stop.status === "done"} onClick={() => setPodOpen(true)}>
+        <Button variant="outline" disabled={busy || stopLocked} onClick={() => setPodOpen(true)}>
           PoD (OTP)
         </Button>
       </div>
 
-      {codUnpaid ? (
+      {codUnpaid && !stopBlocked ? (
         <div className="flex flex-col gap-1.5 rounded-lg border p-3">
           <Label htmlFor="sa-cash-amount">{`Cash lo — baaki ${rupees(remaining)}${isPartial ? " (partial)" : ""}`}</Label>
           <div className="flex items-center gap-2">
             <Input
               id="sa-cash-amount"
               className="w-32 tabular-nums"
-              inputMode="numeric"
-              placeholder="Rupaye"
+              inputMode="decimal"
+              placeholder="Rupaye (e.g. 28.50)"
               value={cashAmount}
-              onChange={(e) => setCashAmount(e.target.value.replace(/\D/g, ""))}
+              onChange={(e) => setCashAmount(sanitizeDecimalInput(e.target.value))}
             />
-            <Button variant="outline" size="sm" disabled={busy || !cashAmount} onClick={() => void submitCash()}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy || cashPaise == null || cashPaise <= 0}
+              onClick={() => void submitCash()}
+            >
               Cash jama
             </Button>
           </div>
@@ -249,11 +263,9 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
         </div>
       ) : (
         <p className="text-muted-foreground text-xs">
-          {isLinkSent
-            ? "UPI link bheja — cash na lein, payment verify karein."
-            : stop.payment_mode === "cod"
-              ? "COD already paid hai."
-              : "UPI/prepaid stop — cash lene ki zaroorat nahi."}
+          {isLinkSent ? "UPI link bheja — cash na lein, payment verify karein." : null}
+          {!isLinkSent && stop.payment_mode === "cod" ? "COD already paid hai." : null}
+          {!isLinkSent && stop.payment_mode !== "cod" ? "UPI/prepaid stop — cash lene ki zaroorat nahi." : null}
         </p>
       )}
 

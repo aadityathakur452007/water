@@ -88,6 +88,17 @@ export function VendorDetailPanels({
                           Approve
                         </Button>
                       ) : null}
+                      {o.status === "approved" ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7"
+                          disabled={busy}
+                          onClick={() => onMutate(`/v1/admin/payouts/${o.id}/pay`, {}, "Payout marked paid")}
+                        >
+                          Mark paid
+                        </Button>
+                      ) : null}
                     </TableCell>
                   </TableRow>
                 ))

@@ -234,15 +234,17 @@ async def test_double_cancel_new_key_already_cancelled_same_outcome():
     assert e.value.details["bill_total"] == 0  # same outcome, no new writes
 
 
-async def test_cancel_assigned_succeeds_for_user():
+async def test_cancel_assigned_requires_override_for_user():
     c = _conn()
     s = _svc(c)
     o = await s.create("u1", _payload(), "k1")
     r = OrderRepo(_w(c))
     for to in ("accepted", "picked", "packed", "assigned"):
         await r.transition(o["id"], to, {"id": "admin", "role": "admin"}, "ops")
-    res = await s.cancel("u1", o["id"], "customer cancelled post assign", "c1")
-    assert res["state"] == "cancelled"
+    with pytest.raises(NeedDispatchOverrideError):
+        await s.cancel("u1", o["id"], "customer cancelled post assign", "c1")
+    out = await r.cancel_settle(o["id"], {"id": "admin", "role": "admin"})
+    assert out["state"] == "cancelled"
 
 
 # -- machine + reschedule ---------------------------------------------------

@@ -17,8 +17,20 @@ import { dateTime, rupees } from "@/lib/money";
 
 import { STATE_BADGE } from "./orders-columns";
 
-const STATES = ["All", "placed", "assigned", "dispatched", "delivered", "cancelled", "failed"];
-const PAYMENT = ["All", "paid", "unpaid", "refunded"];
+const STATES = [
+  "All",
+  "placed",
+  "accepted",
+  "picked",
+  "packed",
+  "assigned",
+  "dispatched",
+  "delivered",
+  "cancelled",
+  "failed",
+  "rejected",
+];
+const PAYMENT = ["All", "unpaid", "link_sent", "paid_upi", "paid_cash", "partial_dues"];
 
 /** Client-side CSV export of the currently loaded (filtered) rows. */
 function exportOrdersCsv(rows: OrderRow[]) {

@@ -45,45 +45,73 @@ async def get_catalog(
     conn=Depends(get_db_conn),
     user: dict | None = Depends(get_optional_user),
 ) -> object:
+    if not isinstance(user, dict):
+        body = memo.get("catalog")
+        if body is not None:
+            return cached(body, request)  # type: ignore[arg-type]
+
+    from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
+
+    s = get_settings()
+    cfg = await ConfigRepo(conn).runtime_config()
     if isinstance(user, dict):
         from app.repositories.customer_rate_repo import get_catalog_context  # noqa: PLC0415
 
-        s = get_settings()
         base = {
-            "refill": s.rate_refill_paise,
-            "container": s.rate_container_paise,
-            "deposit": s.deposit_per_jar_paise,
+            "refill": cfg["refill"],
+            "container": cfg["container"],
+            "deposit": cfg["deposit"],
         }
         uid = str(user.get("id") or "")
         eff, supports_refill = await get_catalog_context(conn, uid, base)
+        daily_limit = cfg["daily_jar_limit"]
+        try:
+            from app.db_schema import user_columns  # noqa: PLC0415
+
+            if "daily_jar_limit" in await user_columns(conn):
+                urow = (await conn.execute(
+                    "SELECT daily_jar_limit FROM users WHERE id = ?", (uid,)
+                )).fetchone()
+                if urow is not None and urow["daily_jar_limit"] is not None:
+                    daily_limit = int(urow["daily_jar_limit"])
+        except Exception:
+            pass
         skus = [SkuOut(id="container", price_paise=eff["container"])]
         if supports_refill:
             skus.insert(0, SkuOut(id="refill", price_paise=eff["refill"]))
         user_body = CatalogOut(
             skus=skus,
-            deposit_per_jar=s.deposit_per_jar_paise,
-            cap_charge=s.cap_charge_paise,
+            deposit_per_jar=cfg["deposit"],
+            cap_charge=cfg["cap"],
+            damage_charge=cfg["damage"],
+            cod_max_paise=cfg["cod_max"],
+            hold_block_limit=cfg["hold_block_limit"],
+            rate_min_paise=cfg["rate_min"],
+            rate_max_paise=cfg["rate_max"],
+            daily_jar_limit=daily_limit,
             hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
             holidays=list(getattr(s, "holidays", None) or []),
         ).model_dump(mode="json")
         return cached(user_body, request, private=True)  # type: ignore[arg-type]
 
-    # Phase 8 §8.5: cached 5 min + ETag (rates change via deploy/config,
-    # not per request). Shape identical to the former response_model.
-    body = memo.get("catalog")
-    if body is None:
-        s = get_settings()
-        body = CatalogOut(
-            skus=[
-                SkuOut(id="refill", price_paise=s.rate_refill_paise),
-                SkuOut(id="container", price_paise=s.rate_container_paise),
-            ],
-            deposit_per_jar=s.deposit_per_jar_paise,
-            cap_charge=s.cap_charge_paise,
-            hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
-            holidays=list(getattr(s, "holidays", None) or []),
-        ).model_dump(mode="json")
-        memo.set("catalog", body, _PUBLIC_TTL_S)
+    # Phase 8 §8.5: cached 5 min + ETag, invalidated on admin config patch.
+    body = CatalogOut(
+        skus=[
+            SkuOut(id="refill", price_paise=cfg["refill"]),
+            SkuOut(id="container", price_paise=cfg["container"]),
+        ],
+        deposit_per_jar=cfg["deposit"],
+        cap_charge=cfg["cap"],
+        damage_charge=cfg["damage"],
+        cod_max_paise=cfg["cod_max"],
+        hold_block_limit=cfg["hold_block_limit"],
+        rate_min_paise=cfg["rate_min"],
+        rate_max_paise=cfg["rate_max"],
+        daily_jar_limit=cfg["daily_jar_limit"],
+        hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
+        holidays=list(getattr(s, "holidays", None) or []),
+    ).model_dump(mode="json")
+    memo.set("catalog", body, _PUBLIC_TTL_S)
     return cached(body, request)  # type: ignore[arg-type]
 
 

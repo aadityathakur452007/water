@@ -62,15 +62,19 @@ def test_cancellation_role_override_guard():
     # Placed order can be cancelled by user
     validate_order_transition("placed", "cancelled", "user")
 
-    # Assigned or Dispatched order can now also be self-cancelled by user (ADR-214)
-    validate_order_transition("assigned", "cancelled", "user")
-    validate_order_transition("dispatched", "cancelled", "user")
+    # Post-assign cancel requires dispatcher/admin/vendor override (SSDLC guard)
+    with pytest.raises(NeedDispatchOverrideError):
+        validate_order_transition("assigned", "cancelled", "user")
+    with pytest.raises(NeedDispatchOverrideError):
+        validate_order_transition("dispatched", "cancelled", "user")
 
-    # Assigned or Dispatched can be cancelled by dispatcher or admin
+    # Assigned or Dispatched can be cancelled by dispatcher, admin, or vendor
     validate_order_transition("assigned", "cancelled", "dispatcher")
     validate_order_transition("assigned", "cancelled", "admin")
+    validate_order_transition("assigned", "cancelled", "vendor")
     validate_order_transition("dispatched", "cancelled", "dispatcher")
     validate_order_transition("dispatched", "cancelled", "admin")
+    validate_order_transition("dispatched", "cancelled", "vendor")
 
 
 def test_late_capture_action():

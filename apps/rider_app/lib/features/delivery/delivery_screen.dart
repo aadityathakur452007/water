@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -514,8 +515,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     final pastDues =
                         (stop['past_dues'] as num?)?.toInt() ?? amountDue;
                     final lbl = orderDue > 0 && pastDues > 0
-                        ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
-                        : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
+                        ? 'Collect ${formatInr(amountDue)} (${formatInr(orderDue)} + ${formatInr(pastDues)} dues)'
+                        : 'Collect Dues: ${formatInr(amountDue)}';
                     return _Badge(
                       label: lbl,
                       bg: ShodashaTheme.warningTint,
@@ -524,8 +525,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     );
                   }(),
                 HandoverMode.standardCod => _Badge(
-                    label:
-                        'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
+                    label: 'Collect ${formatInr(amountDue)} Cash',
                     bg: ShodashaTheme.warningTint,
                     fg: ShodashaTheme.warningDark,
                     icon: Icons.payments_rounded,
@@ -543,7 +543,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             0;
                     return _Badge(
                       label: cashAmt > 0
-                          ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
+                          ? 'Paid in Cash (${formatInr(cashAmt)})'
                           : 'Paid in Cash',
                       bg: ShodashaTheme.successTint,
                       fg: ShodashaTheme.successDark,
@@ -638,6 +638,28 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                       ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else if (stop['status'] == 'skipped')
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: ShodashaTheme.bg,
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.skip_next_rounded, color: ShodashaTheme.muted, size: 16),
+                  SizedBox(width: AppSpacing.xs),
+                  Text(
+                    'Skipped',
+                    style: TextStyle(
+                      color: ShodashaTheme.muted,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
                     ),
                   ),
                 ],

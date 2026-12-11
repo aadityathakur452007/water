@@ -55,12 +55,14 @@ _user = require_role("user")
 from app.core.http_utils import require_idempotency_key as _require_idem, user_id as _uid
 
 
-def _service(conn) -> OrderService:
-    s = get_settings()
+async def _service(conn) -> OrderService:
+    from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
+
+    cfg = await ConfigRepo(conn).runtime_config()
     rates = {
-        "refill": s.rate_refill_paise,
-        "container": s.rate_container_paise,
-        "deposit": s.deposit_per_jar_paise,
+        "refill": cfg["refill"],
+        "container": cfg["container"],
+        "deposit": cfg["deposit"],
     }
     return OrderService(OrderRepo(conn), LedgerRepo(conn), pricing, rates)
 
@@ -72,7 +74,8 @@ async def create_order(
     user=Depends(_user),
     idem: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
-    return await _service(conn).create(_uid(user), payload.model_dump(mode="json"), _require_idem(idem))
+    svc = await _service(conn)
+    return await svc.create(_uid(user), payload.model_dump(mode="json"), _require_idem(idem))
 
 
 @router.get("/orders", response_model=OrderListOut)
@@ -82,7 +85,7 @@ async def list_orders(
     limit: int = Query(default=20, ge=1, le=50),
     cursor: str | None = Query(default=None),
 ):
-    return await _service(conn).list(_uid(user), limit, cursor)
+    return await (await _service(conn)).list(_uid(user), limit, cursor)
 
 
 class ExtraJarRequestIn(BaseModel):
@@ -127,12 +130,12 @@ async def get_order_stats(
 
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
 async def get_order(order_id: str, conn=Depends(get_db_conn), user=Depends(get_current_user)):
-    return await _service(conn).detail(_uid(user), order_id)
+    return await (await _service(conn)).detail(_uid(user), order_id)
 
 
 @router.get("/orders/{order_id}/tracking")
 async def get_tracking(order_id: str, conn=Depends(get_db_conn), user=Depends(get_current_user)):
-    return await _service(conn).tracking(_uid(user), order_id)
+    return await (await _service(conn)).tracking(_uid(user), order_id)
 
 
 @router.post("/orders/{order_id}/delivery-code/reissue")
@@ -140,7 +143,7 @@ async def reissue_delivery_code(
     order_id: str, conn=Depends(get_db_conn), user=Depends(require_active_user)
 ):
     """Owner-only reissue for expired/locked/unavailable; 3 per 24h."""
-    return await _service(conn).reissue_delivery_code(_uid(user), order_id)
+    return await (await _service(conn)).reissue_delivery_code(_uid(user), order_id)
 
 
 class InstructionsIn(BaseModel):
@@ -150,7 +153,7 @@ class InstructionsIn(BaseModel):
 @router.patch("/orders/{order_id}/instructions")
 async def set_instructions(order_id: str, payload: InstructionsIn,
                      conn=Depends(get_db_conn), user=Depends(require_active_user)):
-    return await _service(conn).set_instructions(_uid(user), order_id, payload.instructions)
+    return await (await _service(conn)).set_instructions(_uid(user), order_id, payload.instructions)
 
 
 @router.post("/orders/{order_id}/cancel", response_model=CancelOut)
@@ -161,7 +164,7 @@ async def cancel_order(
     user=Depends(require_active_user),
     idem: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
-    return await _service(conn).cancel(_uid(user), order_id, payload.reason, _require_idem(idem))
+    return await (await _service(conn)).cancel(_uid(user), order_id, payload.reason, _require_idem(idem))
 
 
 @router.post("/orders/{order_id}/reschedule", response_model=OrderOut)
@@ -172,7 +175,7 @@ async def reschedule_order(
     user=Depends(require_active_user),
     idem: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
-    return await _service(conn).reschedule(
+    return await (await _service(conn)).reschedule(
         _uid(user), order_id, payload.window_start, (idem or "").strip())
 
 
@@ -183,7 +186,7 @@ async def confirm_delivery(
     conn=Depends(get_db_conn),
     user=Depends(require_active_user),
 ):
-    return await _service(conn).confirm_delivery(
+    return await (await _service(conn)).confirm_delivery(
         _uid(user),
         order_id,
         received=payload.received,

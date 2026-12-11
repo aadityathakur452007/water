@@ -34,18 +34,24 @@ def _make_order_service(conn):
     return OrderService(OrderRepo(conn), LedgerRepo(conn), pricing, rates)
 
 
-def test_state_machine_allows_user_override():
-    # User can now transition from assigned and dispatched to cancelled
-    validate_order_transition("assigned", "cancelled", actor_role="user")
-    validate_order_transition("dispatched", "cancelled", actor_role="user")
+def test_state_machine_requires_override_for_user_post_assign():
+    from app.core.state_machines import NeedDispatchOverrideError
+
+    with pytest.raises(NeedDispatchOverrideError):
+        validate_order_transition("assigned", "cancelled", actor_role="user")
+    with pytest.raises(NeedDispatchOverrideError):
+        validate_order_transition("dispatched", "cancelled", actor_role="user")
+    validate_order_transition("assigned", "cancelled", actor_role="admin")
+    validate_order_transition("dispatched", "cancelled", actor_role="vendor")
 
 
 @pytest.mark.asyncio
-async def test_customer_can_cancel_assigned_order_and_alerts_rider():
+async def test_customer_cannot_self_cancel_assigned_order_without_override():
+    from app.core.state_machines import NeedDispatchOverrideError
+
     conn = _setup_db()
     c = AsyncSqliteConn(conn)
     order_svc = _make_order_service(c)
-    rider_svc = RiderService(c)
 
     # 1. Setup user, vendor, rider, route, order, stop
     await c.execute(
@@ -73,32 +79,14 @@ async def test_customer_can_cancel_assigned_order_and_alerts_rider():
     )
     c.commit()
 
-    # 2. Customer cancels order while in 'assigned' state
-    res = await order_svc.cancel(
-        user_id='u1',
-        order_id='ord1',
-        reason='Changed mind, cancel order',
-        idempotency_key='cancel-key-1',
-    )
-    assert res['state'] == 'cancelled'
-
-    # 3. Check order is cancelled in DB
-    ord_row = (await c.execute("SELECT state FROM orders WHERE id = 'ord1'")).fetchone()
-    assert ord_row['state'] == 'cancelled'
-
-    # 4. Check stop status is marked failed with failure_reason = 'CANCELLED_BY_CUSTOMER'
-    stop_row = (await c.execute("SELECT status, failure_reason FROM stops WHERE id = 'stop1'")).fetchone()
-    assert stop_row['status'] == 'failed'
-    assert stop_row['failure_reason'] == 'CANCELLED_BY_CUSTOMER'
-
-    # 5. Check rider routes_today reports stop as 'cancelled' and order_state as 'cancelled'
-    routes = await rider_svc.routes_today('r1', '2026-11-22')
-    assert len(routes['stops']) == 1
-    rider_stop = routes['stops'][0]
-    assert rider_stop['status'] == 'cancelled'
-    assert rider_stop['order_state'] == 'cancelled'
-    assert rider_stop['failure_reason'] == 'CANCELLED_BY_CUSTOMER'
-    assert routes['summary']['pending'] == 0
+    # 2. Customer cancel on 'assigned' requires dispatcher/admin/vendor override
+    with pytest.raises(NeedDispatchOverrideError):
+        await order_svc.cancel(
+            user_id='u1',
+            order_id='ord1',
+            reason='Changed mind, cancel order',
+            idempotency_key='cancel-key-1',
+        )
 
 
 @pytest.mark.asyncio

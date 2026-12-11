@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/toast";
 import { errorMessage, useAdminQuery, useInvalidateAdmin } from "@/hooks/use-admin-api";
 import type { CustodyRow, OrderRow, Page, ReconResponse } from "@/lib/admin-types";
-import { num, rupees } from "@/lib/money";
+import { num, parseRupeesToPaise, rupees, sanitizeDecimalInput } from "@/lib/money";
 import { adminPostServer } from "@/server/admin-api";
 
 const FUNNEL: Array<{ state: string; label: string }> = [
@@ -52,14 +52,17 @@ export function Dispatch() {
   const [handoverRs, setHandoverRs] = React.useState("");
   const [confirming, setConfirming] = React.useState(false);
 
+  const selectedCustody = (custody?.data ?? []).find((c) => c.vendor_id === confirmVendor);
+  const handoverPaise = parseRupeesToPaise(handoverRs);
+  const maxInHandPaise = selectedCustody?.in_hand ?? null;
+  const exceedsInHand = handoverPaise != null && maxInHandPaise != null && handoverPaise > maxInHandPaise;
+
   async function confirmHandover() {
-    if (!confirmVendor) return;
-    const paise = Math.round(Number(handoverRs) * 100);
-    if (!Number.isFinite(paise) || paise <= 0) return;
+    if (!confirmVendor || handoverPaise == null || handoverPaise <= 0 || exceedsInHand) return;
     setConfirming(true);
     try {
       const res = (await adminPostServer({
-        data: { path: "/v1/admin/custody/confirm", body: { vendor_id: confirmVendor, amount: paise } },
+        data: { path: "/v1/admin/custody/confirm", body: { vendor_id: confirmVendor, amount: handoverPaise } },
       })) as unknown as { in_hand?: number };
       toast.add({ title: "Handover confirmed", description: `In hand now ${rupees(Number(res.in_hand ?? 0))}` });
       setConfirmVendor(null);
@@ -181,7 +184,7 @@ export function Dispatch() {
               <Truck className="size-4" aria-hidden />
               Vendor custody
             </CardTitle>
-            <CardDescription>Jars on the street right now (F2 integrity)</CardDescription>
+            <CardDescription>Cash in vendor pocket right now (F2 integrity)</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {(custody?.data ?? []).map((c) => (
@@ -194,12 +197,12 @@ export function Dispatch() {
                   <Badge
                     variant="outline"
                     className={
-                      c.in_hand > 30
+                      c.in_hand >= 300000
                         ? "border-amber-500/20 bg-amber-500/10 text-amber-600"
                         : "border-emerald-500/20 bg-emerald-500/10 text-emerald-600"
                     }
                   >
-                    {`${num(c.in_hand)} jars`}
+                    {rupees(c.in_hand)}
                   </Badge>
                   <Button
                     variant="outline"
@@ -290,20 +293,30 @@ export function Dispatch() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="dispatch-handover">Amount (Rs)</Label>
+            <Label htmlFor="dispatch-handover">
+              Amount (Rs){maxInHandPaise != null ? ` — max ${rupees(maxInHandPaise)}` : ""}
+            </Label>
             <Input
               id="dispatch-handover"
               inputMode="decimal"
               value={handoverRs}
-              onChange={(e) => setHandoverRs(e.target.value)}
+              onChange={(e) => setHandoverRs(sanitizeDecimalInput(e.target.value))}
               placeholder="0"
             />
+            {exceedsInHand ? (
+              <p className="text-destructive text-xs">
+                Exceeds cash currently held by this vendor ({rupees(maxInHandPaise)}).
+              </p>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmVendor(null)}>
               Cancel
             </Button>
-            <Button disabled={confirming || !(Number(handoverRs) > 0)} onClick={() => void confirmHandover()}>
+            <Button
+              disabled={confirming || handoverPaise == null || handoverPaise <= 0 || exceedsInHand}
+              onClick={() => void confirmHandover()}
+            >
               {confirming ? "Confirming…" : "Confirm"}
             </Button>
           </DialogFooter>

@@ -342,7 +342,8 @@ class SubBillingMixin:
         if sub.get("canceled_at") or sub.get("status") == "canceled":
             raise SubValidationError(message="Subscription is already canceled.", details={"id": sub_id})
 
-        from app.services import pricing
+        from app.db_schema import subscriptions_allows_canceled  # noqa: PLC0415
+        from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
 
         is_prepaid = str(sub.get("billing_mode") or "per_delivery") == "monthly_prepaid"
         remaining = max(0, int(sub.get("credit_balance_paise") or 0)) if is_prepaid else 0
@@ -351,8 +352,18 @@ class SubBillingMixin:
         held_jars = max(0, int(led.get("held", 0)))
         return_id = None
         deposit_paid = max(0, int(led.get("deposit_paid", 0)) - int(led.get("deposit_refunded", 0)))
-        deposit_rate = pricing.DEPOSIT_PAISE or (deposit_paid // held_jars if held_jars > 0 and deposit_paid > 0 else 0)
+        cfg_deposit = int((await ConfigRepo(self._conn).runtime_config()).get("deposit", 0))
         jars_to_return = min(held_jars, int(sub.get("qty", 1))) if held_jars > 0 else 0
+        # Derive per-jar rate rationally or from live config without integer truncation.
+        if cfg_deposit > 0:
+            deposit_rate = cfg_deposit
+            expected_deposit_refund = min(jars_to_return * cfg_deposit, deposit_paid)
+        elif held_jars > 0 and deposit_paid > 0:
+            deposit_rate = round(deposit_paid / held_jars)
+            expected_deposit_refund = round(deposit_paid * jars_to_return / held_jars)
+        else:
+            deposit_rate = 0
+            expected_deposit_refund = 0
         now_str = _dt.datetime.now(_dt.timezone.utc).isoformat()
         refund = None
         if remaining > 0:
@@ -374,13 +385,14 @@ class SubBillingMixin:
         has_return_upi = "upi_id" in returns_cols
         guard = ("EXISTS (SELECT 1 FROM subscriptions WHERE id = ? AND canceled_at = ?)",
                  (sub_id, now_str))
+        target_status = "canceled" if await subscriptions_allows_canceled(self._conn) else "paused"
         with WRITE_LOCK:
             stmts: list[tuple[str, tuple]] = [
                 (
-                    "UPDATE subscriptions SET status = 'paused', canceled_at = ?,"
+                    "UPDATE subscriptions SET status = ?, canceled_at = ?,"
                     " cancel_reason = ?, refund_amount_paise = ?, billing_status = 'canceled',"
                     " refund_upi = ? WHERE id = ? AND canceled_at IS NULL",
-                    (now_str, reason or "Customer canceled subscription", remaining,
+                    (target_status, now_str, reason or "Customer canceled subscription", remaining,
                      (upi_id or "").strip(), sub_id),
                 ),
             ]
@@ -477,6 +489,7 @@ class SubBillingMixin:
 
         led_after = await LedgerRepo(self._conn).get(user_id)
         total_dues_paise = max(0, int(led_after.get("dues", 0)))
+        dues_fmt = f"₹{total_dues_paise / 100:.2f}" if total_dues_paise % 100 else f"₹{total_dues_paise // 100}"
 
         return {
             "id": sub_id,
@@ -489,10 +502,10 @@ class SubBillingMixin:
             "jars_to_return": jars_to_return,
             "unpaid_dues_posted_paise": unpaid_dues_posted,
             "total_dues_paise": total_dues_paise,
-            "deposit_refund_expected_paise": jars_to_return * deposit_rate,
+            "deposit_refund_expected_paise": expected_deposit_refund,
             "message": (
                 f"Subscription canceled. Future deliveries are stopped. "
-                f"Pending doorstep COD bill: ₹{total_dues_paise / 100:.0f}."
+                f"Pending doorstep COD bill: {dues_fmt}."
                 if total_dues_paise > 0
                 else "Subscription canceled. Future deliveries are stopped. No pending dues."
             ),

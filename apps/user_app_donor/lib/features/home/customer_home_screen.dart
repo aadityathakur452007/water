@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+import 'package:shodasha_core/shodasha_core.dart' show formatInr;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/incoming_order_sheet.dart';

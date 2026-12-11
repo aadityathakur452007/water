@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -63,7 +64,8 @@ class _PodSheetState extends State<PodSheet> {
     final expected = widget.stop['empties_expected'] as int? ?? _maxEmpties;
     _emptiesCount = expected.clamp(0, _maxEmpties);
     final amountDue = (widget.stop['amount_due'] as num?)?.toInt() ?? 0;
-    _cashController.text = amountDue > 0 ? '${amountDue ~/ 100}' : '0';
+    _cashController.text =
+        amountDue > 0 ? formatPaiseForInput(amountDue) : '0';
   }
 
   @override
@@ -106,14 +108,22 @@ class _PodSheetState extends State<PodSheet> {
       );
       return;
     }
-    final cashEnteredRs = int.tryParse(_cashController.text.trim()) ?? 0;
+    final parsedPaise = _cashController.text.trim().isEmpty
+        ? 0
+        : parseRupeesToPaise(_cashController.text);
+    if (requiresCash && _cashReceived && !_unpaidToday && parsedPaise == null) {
+      setState(
+        () => _errorMessage = 'Enter a valid rupee amount (up to 2 decimals)',
+      );
+      return;
+    }
     final cashPaise = (requiresCash && _cashReceived && !_unpaidToday)
-        ? cashEnteredRs * 100
+        ? (parsedPaise ?? 0)
         : 0;
     if (requiresCash && _cashReceived && !_unpaidToday && cashPaise > amountDue) {
       setState(
         () => _errorMessage =
-            'Cash collected cannot exceed ₹${(amountDue / 100).toStringAsFixed(0)}',
+            'Cash collected cannot exceed ${formatInr(amountDue)}',
       );
       return;
     }
@@ -620,13 +630,16 @@ class _PodSheetState extends State<PodSheet> {
                   (stop['order_amount_due'] as num?)?.toInt() ?? 0;
               final pastDues =
                   (stop['past_dues'] as num?)?.toInt() ?? 0;
-              final cashRs = int.tryParse(_cashController.text.trim()) ?? 0;
-              final overCap = _cashReceived && !_unpaidToday && (cashRs * 100) > amountDue;
+              final parsedCash = _cashController.text.trim().isEmpty
+                  ? 0
+                  : parseRupeesToPaise(_cashController.text);
+              final invalidFormat = _cashReceived && !_unpaidToday && parsedCash == null;
+              final overCap = _cashReceived && !_unpaidToday && (invalidFormat || (parsedCash ?? 0) > amountDue);
               final titleText = isMonthlyDues && orderDue > 0 && pastDues > 0
-                  ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
+                  ? 'Collect ${formatInr(amountDue)} (${formatInr(orderDue)} + ${formatInr(pastDues)} dues)'
                   : isMonthlyDues
-                      ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Dues'
-                      : 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash';
+                      ? 'Collect ${formatInr(amountDue)} Dues'
+                      : 'Collect ${formatInr(amountDue)} Cash';
               return Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
@@ -649,7 +662,8 @@ class _PodSheetState extends State<PodSheet> {
                                       _unpaidToday = false;
                                       if (_cashController.text.trim().isEmpty ||
                                           _cashController.text.trim() == '0') {
-                                        _cashController.text = '${amountDue ~/ 100}';
+                                        _cashController.text =
+                                            formatPaiseForInput(amountDue);
                                       }
                                     }
                                   }),
@@ -685,11 +699,11 @@ class _PodSheetState extends State<PodSheet> {
                       TextField(
                         controller: _cashController,
                         enabled: !busy,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        maxLength: 9,
                         inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(6),
+                          FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}(\.\d{0,2})?$')),
+                          LengthLimitingTextInputFormatter(9),
                         ],
                         onChanged: (_) => setState(() => _errorMessage = null),
                         style: const TextStyle(
@@ -699,10 +713,12 @@ class _PodSheetState extends State<PodSheet> {
                         decoration: InputDecoration(
                           labelText: 'Cash collected (₹)',
                           prefixText: '₹ ',
-                          helperText: 'Max ₹${amountDue ~/ 100}',
-                          errorText: overCap
-                              ? 'Cannot exceed ₹${amountDue ~/ 100}'
-                              : null,
+                          helperText: 'Max ${formatInr(amountDue)}',
+                          errorText: invalidFormat
+                              ? 'Enter a valid rupee amount (up to 2 decimals)'
+                              : overCap
+                                  ? 'Cannot exceed ${formatInr(amountDue)}'
+                                  : null,
                           counterText: '',
                           isDense: true,
                         ),
@@ -944,13 +960,13 @@ class _PodSheetState extends State<PodSheet> {
         (widget.stop['order_amount'] as num?)?.toInt() ??
         0;
     final pastDuesPaise = (widget.stop['past_dues'] as num?)?.toInt() ?? 0;
+    var settleDues = true;
     final daysCtrl = TextEditingController(text: '7');
     final cashCtrl = TextEditingController(
       text: dailyRatePaise > 0
-          ? '${(dailyRatePaise * 7 + pastDuesPaise) ~/ 100}'
+          ? formatPaiseForInput(dailyRatePaise * 7 + pastDuesPaise)
           : '',
     );
-    var settleDues = true;
     String? sheetError;
     var busy = false;
     await showAppSheet<void>(
@@ -958,10 +974,14 @@ class _PodSheetState extends State<PodSheet> {
       builder: (sCtx) => StatefulBuilder(
         builder: (sCtx, setS) {
           final daysPaid = int.tryParse(daysCtrl.text.trim()) ?? 0;
+          final daysInvalid = daysPaid < 0 || daysPaid > 365;
           final maxPaise =
               daysPaid * dailyRatePaise + (settleDues ? pastDuesPaise : 0);
-          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
-          final overCap = maxPaise > 0 && (cashRs * 100) > maxPaise;
+          final parsedCash = parseRupeesToPaise(cashCtrl.text);
+          final cashInvalid = cashCtrl.text.trim().isEmpty || parsedCash == null;
+          final cashPaise = parsedCash ?? 0;
+          final zeroForDays = daysPaid > 0 && cashPaise <= 0;
+          final overCap = cashInvalid || daysInvalid || zeroForDays || (maxPaise > 0 && cashPaise > maxPaise);
           return AppSheet(
           title: 'Mark days paid',
           onClose: () => Navigator.of(sCtx).pop(),
@@ -975,36 +995,46 @@ class _PodSheetState extends State<PodSheet> {
                     child: TextField(
                       controller: daysCtrl,
                       keyboardType: TextInputType.number,
+                      maxLength: 3,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       onChanged: (v) {
-                        final d = int.tryParse(v.trim()) ?? 0;
+                        final d = (int.tryParse(v.trim()) ?? 0).clamp(0, 365);
                         setS(() {
                           if (dailyRatePaise > 0) {
-                            cashCtrl.text =
-                                '${(d * dailyRatePaise + (settleDues ? pastDuesPaise : 0)) ~/ 100}';
+                            cashCtrl.text = formatPaiseForInput(
+                              d * dailyRatePaise + (settleDues ? pastDuesPaise : 0),
+                            );
                           }
                           sheetError = null;
                         });
                       },
-                      decoration: const InputDecoration(labelText: 'Days paid'),
+                      decoration: InputDecoration(
+                        labelText: 'Days paid',
+                        counterText: '',
+                        errorText: daysInvalid ? '0–365 days' : null,
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: TextField(
                       controller: cashCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,6}(\.\d{0,2})?$'))],
                       onChanged: (_) => setS(() => sheetError = null),
                       decoration: InputDecoration(
                         labelText: 'Cash received (₹)',
                         prefixText: '₹ ',
                         helperText: maxPaise > 0
-                            ? 'Max ₹${maxPaise ~/ 100}'
+                            ? 'Max ${formatInr(maxPaise)}'
                             : null,
-                        errorText: overCap
-                            ? 'Max ₹${maxPaise ~/ 100}'
-                            : null,
+                        errorText: cashInvalid
+                            ? 'Enter valid cash amount'
+                            : zeroForDays
+                                ? 'Cash required for >0 days'
+                                : (maxPaise > 0 && cashPaise > maxPaise)
+                                    ? 'Max ${formatInr(maxPaise)}'
+                                    : null,
                       ),
                     ),
                   ),
@@ -1016,6 +1046,11 @@ class _PodSheetState extends State<PodSheet> {
                 title: const Text('Also clear pending dues?', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                 onChanged: (v) => setS(() {
                   settleDues = v;
+                  if (dailyRatePaise > 0) {
+                    cashCtrl.text = formatPaiseForInput(
+                      daysPaid.clamp(0, 365) * dailyRatePaise + (settleDues ? pastDuesPaise : 0),
+                    );
+                  }
                   sheetError = null;
                 }),
               ),
@@ -1042,7 +1077,7 @@ class _PodSheetState extends State<PodSheet> {
                           await widget.api.recordPaymentDays(
                             customerId: customerId,
                             daysPaid: daysPaid,
-                            cashPaise: cashRs * 100,
+                            cashPaise: cashPaise,
                             settleDues: settleDues,
                           );
                           if (sCtx.mounted) Navigator.of(sCtx).pop();

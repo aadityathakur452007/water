@@ -282,10 +282,10 @@ class _RouteScreenState extends State<RouteScreen> {
     }
 
     final pendingStops =
-        c.stops.where((s) => !s.isDone && !s.isFailed && !s.isCancelled).toList();
+        c.stops.where((s) => !s.isDone && !s.isFailed && !s.isCancelled && !s.isSkipped).toList();
     final deliveredStops = c.stops.where((s) => s.isDone).toList();
     final closedOtherStops =
-        c.stops.where((s) => s.isFailed || s.isCancelled).toList();
+        c.stops.where((s) => s.isFailed || s.isCancelled || s.isSkipped).toList();
 
     return RefreshIndicator(
       color: ShodashaTheme.emerald,

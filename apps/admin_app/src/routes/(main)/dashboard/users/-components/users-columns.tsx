@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { DataTableFeatures } from "@/lib/data-table-features";
+import { rupees } from "@/lib/money";
 import { getInitials } from "@/lib/utils";
 
 import { statusMeta, type UserRow } from "./data";
@@ -176,8 +177,14 @@ export const usersColumns: ColumnDef<DataTableFeatures, UserRow>[] = [
             {vName}
           </Badge>
           {rPaise != null ? (
-            <span className="text-emerald-600 text-xs tabular-nums">
-              {`Custom: ₹${Math.round(rPaise / 100)} / ₹${Math.round((cPaise ?? 3000) / 100)}`}
+            <span
+              className={
+                rPaise < 2500 || (cPaise != null && cPaise < 2500)
+                  ? "text-amber-600 text-xs tabular-nums"
+                  : "text-emerald-600 text-xs tabular-nums"
+              }
+            >
+              {`Custom: ${rupees(rPaise)} / ${cPaise != null ? rupees(cPaise) : "—"}`}
             </span>
           ) : null}
         </div>

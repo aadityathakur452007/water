@@ -158,8 +158,8 @@ async def test_override_cancel_post_dispatch():
     ac = AsyncSqliteConn(c)
     await assign_order(ac, "o1", "v1", ADM)
     await OrderRepo(ac).transition("o1", "dispatched", ADM, "ops")
-    out = await OrderRepo(ac).cancel_settle("o1", {"id": "u1", "role": "user"})
-    assert out["state"] == "cancelled" and out["bill_total"] == 0
+    with pytest.raises(NeedDispatchOverrideError):
+        await OrderRepo(ac).cancel_settle("o1", {"id": "u1", "role": "user"})
     client = _client(c)  # router-level override path
     _order(c, "o2")
     await assign_order(ac, "o2", "v2", ADM)

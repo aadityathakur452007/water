@@ -27,9 +27,13 @@ class _MockRiderApi extends ApiClient {
       : null;
 
   @override
+  Future<Map<String, dynamic>> getDuty() async => {'duty_status': 'on_duty'};
+
+  @override
   Future<Map<String, dynamic>> getTodayRoute() async {
     return {
       'rider': riderUser,
+      'duty_status': 'on_duty',
       'route_id': 'rt-1',
       'date': '2026-11-02',
       'summary': {'total': 1, 'delivered': 0, 'pending': 1},

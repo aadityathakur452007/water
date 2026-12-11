@@ -104,13 +104,17 @@ export function OrderDetail() {
             {`${order.n} full / ${order.e} empty · window ${order.window_start.slice(11, 16)} · placed ${dateTime(order.created_at)}`}
           </CardDescription>
           <CardAction className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAssignOpen(true)}>
-              {order.state === "assigned" ? "Reassign" : "Assign vendor"}
-              <ArrowRight />
-            </Button>
-            <Button variant="destructive" size="sm" onClick={() => setCancelOpen(true)}>
-              Cancel override
-            </Button>
+            {!["delivered", "cancelled", "rejected"].includes(order.state) ? (
+              <>
+                <Button variant="outline" size="sm" onClick={() => setAssignOpen(true)}>
+                  {["assigned", "dispatched", "failed"].includes(order.state) ? "Reassign" : "Assign vendor"}
+                  <ArrowRight />
+                </Button>
+                <Button variant="destructive" size="sm" onClick={() => setCancelOpen(true)}>
+                  Cancel override
+                </Button>
+              </>
+            ) : null}
           </CardAction>
         </CardHeader>
         <CardContent>

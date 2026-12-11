@@ -4,6 +4,21 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**STATE MACHINE HARDENING, ₹25–₹100 RATE BOUNDS, LIVE CONFIG TRUTH & EXACT PAISE MATH (2026-12-11, ADR-284):** on `048-state-machines-and-bounds` (`workers/api`, `packages/shodasha_core`, `apps/{user_app_donor,vendor_app,rider_app,admin_app}`)
+- **1. Spec, Approval & D1 Schema Triggers (`040_state_machines_and_bounds.sql`):**
+  - Audited implicit state machines, bounds, and truncation bugs across all workspaces and authored `Feature_docs/state-machines-and-bounds/spec.md` (approved by user).
+  - Created `040_state_machines_and_bounds.sql`: added `users.access_level` (backfilled from `suspended`/`role`), SQLite triggers guarding `users.access_level`, `users.kyc_status`, `vendor_customer_rates` (`2500..10000` on INSERT/UPDATE while keeping legacy rows readable), `routes.status`, `complaints.status`, `payouts.status`, and `rider_profile.duty_status`; rebuilt `subscriptions` (`CHECK status IN ('active','paused','canceled')`) and `returns` (`CHECK status IN ('requested','assigned','picked','refunded','rejected')`); seeded live `config` keys (`refill`, `container`, `deposit`, `cap`, `damage`, `cod_max`, `hold_block_limit`, `rate_min`, `rate_max`, `daily_jar_limit`, `custody_watch_paise`).
+- **2. Backend Hardening (`workers/api`):**
+  - `repositories/config_repo.py` + `api/v1/admin/system.py`: added `INT_CONFIG_BOUNDS`, `validate_config_patch()`, `runtime_config()` cache, and `PATCH /admin/config` cache + `memo` invalidation; removed `or 15000` phantom deposit fallbacks across `order_service.py`, `returns.py`, `subscription_service.py`, `pricing.py`, and `scheduler.py`.
+  - `repositories/customer_rate_repo.py` + `api/v1/vendor.py`: tightened `MIN_RATE_PAISE = 2500` (`₹25–₹100` bounds) and bounded request DTOs (`TripleIn`, `PodIn`, `CashIn`, customer rates).
+  - `core/state_machines.py` + `services/{order_service,subscription_service,dispatch_service,rider_service}.py` + `services/vendor/{fleet_and_profile,routes}.py` + `api/v1/{orders,quotes,returns,admin/*}.py`: removed `"user"` from `OVERRIDE_ROLES`, locked `confirm_delivery()` to `assigned`/`dispatched` with settlement validation, eliminated `//` truncation in `pricing.py` & `subscription/billing.py`, fixed `record_payment_days()` dues/advance cash split + zero-cash guard, fixed `admin_set_user_daily_limit` (`limit=raw_limit`), checked `jars >= max_jars` in `least_loaded_vendor`, cleared OTP + bumped version in `auto_repool()`, and added `POST /admin/payouts/{id}/pay`.
+  - Added `tests/test_state_machines_and_bounds.py` (`8 passed`) and updated existing regression fixtures (`593 passed` full `pytest -q`).
+- **3. Shared Core & Client Alignment (`packages/shodasha_core`, `apps/{user_app_donor,vendor_app,rider_app,admin_app}`):**
+  - `shodasha_core/lib/src/format/money.dart`: added `depositDuePaise()`, `capChargePaise()`, `parseRupeesToPaise()`, `formatPaiseForInput()` + unit tests (`packages/shodasha_core/test/money_test.dart`, `5/5`).
+  - `user_app_donor`: fixed `_cachedMapGet` Bearer token forwarding + `forceRefresh` on `/catalog`, wired live damage/COD/hold/rate bounds in `booking_controller.dart`/`booking_sheet.dart`/`plan_builder_sheet.dart`, preserved server subscription billing fields in `subscription_controller.dart`, and handled `unpaid_udhaar`/`link_sent` status pills.
+  - `vendor_app` & `rider_app`: enforced `₹25–₹100` rate bounds + legacy `< ₹25` warnings, 2-decimal rupee inputs (`parseRupeesToPaise`), accurate `skipped` stop states, and live `maxStops`/`maxJars`/`duty_status` reads.
+  - `admin_app`: added shared `parseRupeesToPaise`/`sanitizeDecimalInput` (`src/lib/money.ts`), typed config validation, decimal rupee cash/adjust inputs, `custody.in_hand` handover cap, `access_level` badges, and `Mark paid` payout transition.
+
 **DB-DRIVEN PAYMENT ACCURACY, DYNAMIC RATES, COLLECTION CAPS & CROSS-APP UI ALIGNMENT (2026-12-11, ADR-283):** on `047-payment-module-accuracy` (`workers/api`, `apps/{user_app_donor,vendor_app,rider_app,admin_app}`)
 - **1. Spec & Branch Hygiene:**
   - Discarded uncommitted `.dart_tool` artifacts in `packages/{shodasha_core,shodasha_ui}` and created `047-payment-module-accuracy`.

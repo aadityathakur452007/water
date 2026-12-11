@@ -199,9 +199,9 @@ class VendorRoutesMixin:
             triple_obj = s.get("triple") if isinstance(s.get("triple"), dict) else {}
             pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
             s["cash_collected"] = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
-            s["unpaid_today"] = bool(triple_obj.get("unpaid_today") or s.get("payment_status") == "unpaid_udhaar")
+            s["unpaid_today"] = bool(triple_obj.get("unpaid_today"))
             is_sub = bool(s.get("is_subscription"))
-            is_paid = (s.get("payment_status") or "").lower() in ("paid", "paid_upi", "paid_cash")
+            is_paid = (s.get("payment_status") or "").lower() in ("paid_upi", "paid_cash")
             is_link_sent = (s.get("payment_status") or "").lower() == "link_sent"
             is_closed = s.get("status") in ("cancelled", "failed") or s.get("order_state") == "cancelled"
             oid_s = str(s.get("order_id") or "")
@@ -316,6 +316,11 @@ class VendorRoutesMixin:
                 if scoped:
                     await self._idem_put(vendor_id, scoped, stop_id, phash, out)
                 return {**out, "replay": True}
+            if stop["status"] in ("failed", "skipped"):
+                raise ConflictError(
+                    message=f"Closed/failed stop ({stop['status']}) cannot commit handover.",
+                    details={"stop_id": stop_id, "status": stop["status"]},
+                )
             if int(stop["version"]) != int(version):
                 raise StaleStopError(
                     message="Stop was reassigned. Pull the fresh route.",
@@ -469,6 +474,11 @@ class VendorRoutesMixin:
             # Completed-close replay (offline outbox flush after success): the
             # code is already deleted, so the previous outcome is the proof.
             return {**self._stop_out(stop), "replay": True}
+        if stop["status"] in ("failed", "skipped"):
+            raise ConflictError(
+                message=f"Cannot complete a {stop['status']} stop.",
+                details={"stop_id": stop_id, "status": stop["status"]},
+            )
         if stop["order_id"]:
             is_offline = False
             if stop.get("customer_id"):
@@ -565,16 +575,18 @@ class VendorRoutesMixin:
                 idem_k = str(order["idempotency_key"] or "")
                 is_sub_o = ":sub:" in idem_k or idem_k.startswith("sub:")
                 paid_so_far = int(await PaymentRepo(self._conn).paid_sum_for_order(stop["order_id"]))
-                is_already_paid = (order["payment_status"] or "").lower() in ("paid", "paid_upi", "paid_cash")
+                is_already_paid = (order["payment_status"] or "").lower() in ("paid_upi", "paid_cash")
                 order_rem_pre = 0 if (is_sub_o or is_already_paid) else max(0, int(order["total"] or 0) - paid_so_far)
                 dues_pre = 0
                 if not is_sub_o and stop.get("customer_id"):
                     dues_pre = max(0, int((await self.ledger.get(stop["customer_id"])).get("dues") or 0))
                 already_dues = await PaymentRepo(self._conn)._dues_posted(stop["order_id"])
-                max_cap = max(order_rem_pre, dues_pre) if already_dues else (order_rem_pre + dues_pre)
+                max_cap = (0 if already_dues else order_rem_pre) + dues_pre
                 if cash_precheck > max_cap:
+                    c_str = f"₹{cash_precheck / 100:.2f}" if cash_precheck % 100 else f"₹{cash_precheck // 100}"
+                    m_str = f"₹{max_cap / 100:.2f}" if max_cap % 100 else f"₹{max_cap // 100}"
                     raise ValidationError(
-                        message=f"Cash collected (₹{cash_precheck // 100}) cannot exceed due amount (₹{max_cap // 100}).",
+                        message=f"Cash collected ({c_str}) cannot exceed due amount ({m_str}).",
                         details={"cash": cash_precheck, "max_collectable": max_cap,
                                  "order_amount_due": order_rem_pre, "past_dues": dues_pre},
                     )
@@ -670,7 +682,7 @@ class VendorRoutesMixin:
                             "SELECT total, payment_status FROM orders WHERE id = ?",
                             (stop["order_id"],),
                         )).fetchone()
-                        if orow is not None and (orow["payment_status"] or "").lower() not in ("paid", "paid_upi", "paid_cash"):
+                        if orow is not None and (orow["payment_status"] or "").lower() not in ("paid_upi", "paid_cash"):
                             paid_now = int(await pay_repo.paid_sum_for_order(stop["order_id"]))
                             order_rem_now = max(0, int(orow["total"] or 0) - paid_now)
                     order_pay = min(cash_paise, order_rem_now)
@@ -704,10 +716,29 @@ class VendorRoutesMixin:
                             (total_posted_cash, vendor_id),
                         )
                         cash_posted_in_pod = True
-                # Sync customer jar custody (held) on PoD completion
+                # Sync customer jar custody (held) + missing-cap charge on PoD completion
+                if has_atomic_handover and caps_missing > 0 and cust_id:
+                    from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
+
+                    cap_unit = int((await ConfigRepo(self._conn).runtime_config()).get("cap", 300))
+                    cap_paise = caps_missing * cap_unit
+                    if cap_paise > 0:
+                        await self.ledger.apply_event(
+                            cust_id,
+                            d_dues=cap_paise,
+                            ref=f"caps:{stop_id}",
+                            actor=vendor_id,
+                            reason="missing jar caps",
+                            commit=False,
+                        )
+                        if stop.get("order_id"):
+                            await self._conn.execute(
+                                "UPDATE orders SET cap_charge = COALESCE(cap_charge, 0) + ? WHERE id = ?",
+                                (cap_paise, stop["order_id"]),
+                            )
                 if cust_id and (has_atomic_handover or "fulls_given" not in current):
                     try:
-                        fulls_deliv = fulls_given if has_atomic_handover else max(0, int(fresh.get("fulls_exp") or 1))
+                        fulls_deliv = fulls_given if has_atomic_handover else max(0, int(fresh.get("fulls_exp") or 0))
                         usable_empties = max(0, empties_ret - damaged_empties) if has_atomic_handover else empties_ret
                         d_held = fulls_deliv - usable_empties
                         led_row = (await self._conn.execute(
@@ -983,9 +1014,9 @@ class VendorRoutesMixin:
             triple_obj = {}
         pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
         stop["cash_collected"] = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
-        stop["unpaid_today"] = bool(triple_obj.get("unpaid_today") or stop.get("payment_status") == "unpaid_udhaar")
+        stop["unpaid_today"] = bool(triple_obj.get("unpaid_today"))
 
-        is_paid = (stop.get("payment_status") or "").lower() in ("paid", "paid_upi", "paid_cash")
+        is_paid = (stop.get("payment_status") or "").lower() in ("paid_upi", "paid_cash")
         is_link_sent = (stop.get("payment_status") or "").lower() == "link_sent"
         is_closed = stop.get("status") in ("cancelled", "failed") or stop.get("order_state") == "cancelled"
         already_in_dues = False

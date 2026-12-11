@@ -173,7 +173,14 @@ class OrderService:
 
     # -- create -----------------------------------------------------------
 
-    async def create(self, user_id: str, payload: dict, idempotency_key: str) -> dict:
+    async def create(
+        self,
+        user_id: str,
+        payload: dict,
+        idempotency_key: str,
+        *,
+        is_scheduled_subscription: bool = False,
+    ) -> dict:
         if not idempotency_key or not str(idempotency_key).strip():
             raise ValidationError(message="Idempotency-Key header required.", details={})
         scoped = f"{CREATE_ENDPOINT}:{idempotency_key}"
@@ -222,7 +229,16 @@ class OrderService:
                     details={"code": "VENDOR_NO_REFILL"},
                 )
 
-        eff_rates = await get_effective_rates(self.orders._conn, user_id, self.rates)
+        from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
+
+        cfg = await ConfigRepo(self.orders._conn).runtime_config()
+        cod_max = int(cfg.get("cod_max", COD_MAX_PAISE))
+        base_rates = {
+            "refill": int(self.rates.get("refill", cfg["refill"])),
+            "container": int(self.rates.get("container", cfg["container"])),
+            "deposit": int(self.rates.get("deposit", cfg["deposit"])),
+        }
+        eff_rates = await get_effective_rates(self.orders._conn, user_id, base_rates)
         try:
             q = self.pricing.compute_quote(
                 items, e, eff_rates,
@@ -249,18 +265,20 @@ class OrderService:
         if expires is None or expires <= _now():
             raise StaleQuoteError(message="Quote expired. Please re-quote.", details={})
 
-        if q["n_total"] > MAX_JARS_PER_ORDER:
+        from app.repositories.jar_limit_repo import JarLimitRepo
+
+        allowance = await JarLimitRepo(self.orders._conn).get_daily_allowance(
+            user_id,
+            payload.get("address_id"),
+            str(payload.get("window_start") or "")[:10] or None,
+        )
+        effective_order_max = max(MAX_JARS_PER_ORDER, int(allowance["daily_limit"]))
+        if q["n_total"] > effective_order_max:
             raise OverLimitError(
-                message="Maximum 10 jars per order. For larger (tanker) requirements, please contact support.",
-                details={"n": q["n_total"], "max": MAX_JARS_PER_ORDER},
+                message=f"Maximum {effective_order_max} jars per order. For larger (tanker) requirements, please contact support.",
+                details={"n": q["n_total"], "max": effective_order_max},
             )
-        if not str(idempotency_key).startswith("sub:"):
-            from app.repositories.jar_limit_repo import JarLimitRepo
-            allowance = await JarLimitRepo(self.orders._conn).get_daily_allowance(
-                user_id,
-                payload.get("address_id"),
-                str(payload.get("window_start") or "")[:10] or None,
-            )
+        if not is_scheduled_subscription:
             if allowance["used_today"] + q["n_total"] > allowance["daily_limit"]:
                 raise OverLimitError(
                     message=(
@@ -275,25 +293,31 @@ class OrderService:
                         "reason": "DAILY_JAR_LIMIT_REACHED",
                     },
                 )
-        if payment_mode == "cod" and int(q["total"]) > COD_MAX_PAISE:
+        if payment_mode == "cod" and int(q["total"]) > cod_max:
             raise CodNotAllowedError(
-                message="Cash on Delivery is available only up to Rs 2,000. "
+                message=f"Cash on Delivery is available only up to Rs {cod_max // 100:,}. "
                         "Choose UPI for this order.",
-                details={"total": int(q["total"]), "max": COD_MAX_PAISE},
+                details={"total": int(q["total"]), "max": cod_max},
             )
-        if payment_mode == "cod" and int(led_now.get("dues", 0)) > COD_MAX_PAISE:
+        if payment_mode == "cod" and int(led_now.get("dues", 0)) > cod_max:
             raise CodNotAllowedError(
-                message="Cash on Delivery is unavailable with dues over Rs 2,000. "
+                message=f"Cash on Delivery is unavailable with dues over Rs {cod_max // 100:,}. "
                         "Pay your dues or choose UPI.",
-                details={"dues": int(led_now.get("dues", 0)), "max": COD_MAX_PAISE},
+                details={"dues": int(led_now.get("dues", 0)), "max": cod_max},
             )
 
-        # Freeze address snapshot so subsequent edits to the address book
-        # never change the destination of active in-flight or dispatched orders.
+        # Freeze address snapshot & block IDOR access to another user's address.
         addr_snapshot = None
         try:
             from app.repositories.address_repo import AddressRepo
             addr_row = await AddressRepo(self.orders._conn).get_owned(payload["address_id"], user_id)
+            if addr_row is None:
+                other = (await self.orders._conn.execute(
+                    "SELECT 1 FROM addresses WHERE id = ? AND user_id != ?",
+                    (payload["address_id"], user_id),
+                )).fetchone()
+                if other is not None:
+                    raise NotFoundError(message="Address not found.", details={"id": payload["address_id"]})
             if addr_row:
                 addr_snapshot = json.dumps({
                     "id": addr_row.get("id"),
@@ -619,23 +643,37 @@ class OrderService:
         notes: str = "",
         reschedule_today: bool = False,
     ) -> dict:
-        """Customer self-confirmation for deliveries (forgotten OTP fallback / stale recovery)."""
+        """Customer self-confirmation for assigned/dispatched deliveries with settlement guard."""
         import uuid
+
+        from app.core.state_machines import (
+            RESCHEDULABLE_ORDER_STATES,
+            validate_delivery_resolution,
+            validate_order_transition,
+        )
+        from app.core.time_utils import ist_today_iso
 
         order = await self.orders.find_owned(order_id, user_id)
         if order is None:
             raise NotFoundError(message="Order not found.", details={"id": order_id})
 
-        state = order["state"]
+        state = str(order["state"])
         if state == "delivered":
             return await self.detail(user_id, order_id)
-        if state == "cancelled":
-            raise ConflictError(message="Order is already cancelled.", details={"state": state})
+        if state not in ("assigned", "dispatched"):
+            raise ConflictError(
+                message=f"Cannot confirm delivery while order is {state}.",
+                details={"state": state},
+            )
 
         if not received:
             if reschedule_today:
-                now_dt = _dt.datetime.now(_dt.timezone.utc)
-                today_str = now_dt.strftime("%Y-%m-%d")
+                if state not in RESCHEDULABLE_ORDER_STATES:
+                    raise ConflictError(
+                        message="Dispatched orders cannot be self-rescheduled to today.",
+                        details={"state": state},
+                    )
+                today_str = ist_today_iso()
                 new_start = f"{today_str}T07:00:00+05:30"
                 with WRITE_LOCK:
                     await self.orders._conn.execute(
@@ -655,38 +693,61 @@ class OrderService:
                 idempotency_key=f"self_confirm_cancel:{order_id}",
             )
 
-        # received is True: Customer self-confirms handover
+        # Validate state transition and payment settlement before touching ledger/orders.
+        validate_order_transition(state, "delivered", actor_role="vendor")
+        pmode = str(order.get("payment_mode") or "cod").lower()
+        pstatus = str(order.get("payment_status") or "unpaid").lower()
+        is_sub = "sub:" in str(order.get("idempotency_key") or "")
+        total_amount = int(order.get("total") or 0)
+        ok, reason = validate_delivery_resolution(
+            payment_mode=pmode,
+            payment_status=pstatus,
+            is_subscription=is_sub,
+            cash_collected=(pmode == "cod" and cash_paid),
+            unpaid_today=(pmode == "cod" and not cash_paid),
+            amount_due=total_amount,
+        )
+        if not ok:
+            raise ConflictError(
+                message=f"Cannot confirm delivery: {reason}.",
+                details={"reason": reason, "payment_mode": pmode, "payment_status": pstatus},
+            )
+
         raw_items = order.get("items")
         try:
             items = json.loads(raw_items) if isinstance(raw_items, str) else (raw_items or [])
-            refill_qty = sum(int(it.get("qty", 1)) for it in items if "container" not in str(it.get("sku", ""))) if items else 1
+            delivered_jars = sum(max(0, int(it.get("qty", 0))) for it in items) if items else max(1, int(order.get("n") or 1))
         except Exception:
-            refill_qty = 1
-        total_amount = int(order.get("total") or 0)
+            delivered_jars = max(1, int(order.get("n") or 1))
+        returned_empties = max(0, int(order.get("e") or 0))
+        led_now = await self.ledger.get(user_id)
+        cur_held = int(led_now.get("held", 0) or 0)
+        d_held = max(-cur_held, delivered_jars - returned_empties)
         now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
 
         with WRITE_LOCK:
-            # 1. Update order state to delivered
-            await self.orders._conn.execute(
-                "UPDATE orders SET state = 'delivered' WHERE id = ? AND state != 'delivered'",
+            upd = await self.orders._conn.execute(
+                "UPDATE orders SET state = 'delivered' WHERE id = ? AND state IN ('assigned', 'dispatched')",
                 (order_id,),
             )
-            # 2. Update stops to done
+            if not getattr(upd, "rowcount", 0):
+                self.orders._conn.rollback()
+                raise ConflictError(message="Order state changed concurrently.", details={"id": order_id})
+
             await self.orders._conn.execute(
-                "UPDATE stops SET status = 'done', synced_at = ? WHERE order_id = ? AND status != 'done'",
+                "UPDATE stops SET status = 'done', synced_at = ? WHERE order_id = ? AND status = 'pending'",
                 (now_iso, order_id),
             )
-            # 3. Update customer jar custody (+refill_qty)
-            await LedgerRepo(self.orders._conn).apply_event(
-                customer_id=user_id,
-                d_held=refill_qty,
-                ref=f"order:{order_id}",
-                actor=user_id,
-                reason="customer self-confirmed delivery (+jar custody)",
-                commit=False,
-            )
-            # 4. Cash handling
-            if (order.get("payment_mode") or "").lower() == "cod":
+            if d_held != 0:
+                await LedgerRepo(self.orders._conn).apply_event(
+                    customer_id=user_id,
+                    d_held=d_held,
+                    ref=f"order:{order_id}",
+                    actor=user_id,
+                    reason="customer self-confirmed delivery (+jar custody)",
+                    commit=False,
+                )
+            if pmode == "cod":
                 if cash_paid:
                     await self.orders._conn.execute(
                         "UPDATE orders SET payment_status = 'paid_cash' WHERE id = ?",
@@ -701,6 +762,17 @@ class OrderService:
                             "INSERT INTO payments (id, order_id, user_id, amount, status, method, created_at) VALUES (?, ?, ?, ?, 'paid', 'cod', ?)",
                             (uuid.uuid4().hex, order_id, user_id, total_amount, now_iso),
                         )
+                        if total_amount > 0:
+                            stop_v = (await self.orders._conn.execute(
+                                "SELECT r.vendor_id FROM stops s JOIN routes r ON r.id = s.route_id"
+                                " WHERE s.order_id = ? LIMIT 1",
+                                (order_id,),
+                            )).fetchone()
+                            if stop_v is not None and stop_v["vendor_id"]:
+                                await self.orders._conn.execute(
+                                    "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
+                                    (total_amount, stop_v["vendor_id"]),
+                                )
                 else:
                     await self.orders._conn.execute(
                         "UPDATE orders SET payment_status = 'unpaid' WHERE id = ?",
@@ -716,10 +788,9 @@ class OrderService:
                             commit=False,
                         )
 
-            # 5. Incident event log
             await self.orders._event(
                 order_id, state, "delivered", user_id, "user",
-                f"delivered: customer self-attestation without rider OTP (cash_paid={cash_paid}, notes={notes})"
+                f"delivered: customer self-attestation (cash_paid={cash_paid}, notes={notes})"
             )
             self.orders._conn.commit()
 

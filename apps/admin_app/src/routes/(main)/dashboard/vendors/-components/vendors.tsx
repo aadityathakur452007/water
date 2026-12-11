@@ -33,6 +33,13 @@ type VendorView = {
   reviewHold: number;
 };
 
+function deriveVendorStatus(v: { suspended?: unknown; review_hold?: unknown; kyc_status?: string }): string {
+  if (v.suspended) return "Blocked";
+  if (Number(v.review_hold ?? 0) > 0) return "Review hold";
+  if (v.kyc_status === "pending") return "Pending KYC";
+  return "Active";
+}
+
 const VENDOR_COUNT = 50;
 
 /** Crash-proof date: one bad created_at must never take down the page. */
@@ -64,11 +71,8 @@ export function Vendors() {
           name: v.name ?? v.phone ?? v.id,
           phone: v.phone,
           kyc: v.kyc_status,
-          status: v.suspended ? "Blocked" : "Active",
+          status: deriveVendorStatus(v),
           joinedDate: joinedLabel(v.created_at),
-          // Phase 6 S6.3: live review_hold from the vendors list join
-          // (was hardcoded 0 — Release-hold never showed). Duty/in-hand
-          // render live from the custody join below.
           reviewHold: Number(v.review_hold ?? 0),
         }),
       ),
@@ -133,7 +137,10 @@ export function Vendors() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate({ to: "/dashboard/vendors/$vendorId", params: { vendorId: row.original.id } })}
+            onClick={(e) => {
+              e.stopPropagation();
+              void navigate({ to: "/dashboard/vendors/$vendorId", params: { vendorId: row.original.id } });
+            }}
           >
             Open
           </Button>
@@ -141,7 +148,10 @@ export function Vendors() {
             variant={row.original.reviewHold ? "default" : "outline"}
             size="sm"
             disabled={busyId === row.original.id}
-            onClick={() => void toggleHold(row.original)}
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleHold(row.original);
+            }}
           >
             {holdLabel(busyId === row.original.id, row.original.reviewHold > 0)}
           </Button>

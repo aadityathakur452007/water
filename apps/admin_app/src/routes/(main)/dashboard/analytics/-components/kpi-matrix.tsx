@@ -33,8 +33,10 @@ export function KpiMatrix() {
   const cancelled14 = series.reduce((a, p) => a + p.cancelled, 0);
   const aov = orders14 > 0 ? Math.round(gmv14 / orders14) : 0;
   const fulfilRate = orders14 > 0 ? (delivered14 / orders14) * 100 : null;
-  const onTime = series.filter((p) => p.on_time_pct != null);
-  const onTimeAvg = onTime.length ? onTime.reduce((a, p) => a + (p.on_time_pct ?? 0), 0) / onTime.length : null;
+  const onTime = series.filter((p) => p.on_time_pct != null && p.delivered > 0);
+  const onTimeWeight = onTime.reduce((a, p) => a + p.delivered, 0);
+  const onTimeAvg =
+    onTimeWeight > 0 ? onTime.reduce((a, p) => a + (p.on_time_pct ?? 0) * p.delivered, 0) / onTimeWeight : null;
 
   const cards = [
     {

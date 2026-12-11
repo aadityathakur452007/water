@@ -15,9 +15,10 @@ import { adminPostServer } from "@/server/admin-api";
 import { Dunning } from "./-components/dunning";
 import { MoneyCards } from "./-components/money-cards";
 
-function CloseCell({ leak, cash }: { leak: number; cash: number }) {
-  if (cash === 0) return <span className="text-muted-foreground">—</span>;
-  if (leak > 0) return <span className="font-medium text-amber-600">{`${leak} jars with vendor`}</span>;
+function CloseCell({ leak, delivered }: { leak: number; delivered: number }) {
+  if (delivered === 0 && leak === 0) return <span className="text-muted-foreground">—</span>;
+  if (leak > 0) return <span className="font-medium text-amber-600">{`${leak} jars unreturned`}</span>;
+  if (leak < 0) return <span className="font-medium text-sky-600">{`${Math.abs(leak)} extra empties`}</span>;
   return <span className="font-medium text-emerald-600">balanced</span>;
 }
 
@@ -75,7 +76,7 @@ function FinancePage() {
         </CardHeader>
         {closed ? (
           <CardContent>
-            <p className="text-sm tabular-nums">{`Jama cash ${rupees(Number(closed.collected_cash ?? 0))} · UPI ${rupees(Number(closed.collected_upi ?? 0))} · custody ${rupees(Number(closed.custody_in_hand ?? 0))} · dues ${rupees(Number(closed.dues_receivable ?? 0))}`}</p>
+            <p className="text-sm tabular-nums">{`Jama cash ${rupees(Number(closed.collected_cash))} · UPI ${rupees(Number(closed.collected_upi))} · custody ${rupees(Number(closed.custody_in_hand))} · dues ${rupees(Number(closed.dues_receivable))}`}</p>
             {closed.cash_mismatch === true || closed.upi_mismatch === true ? (
               <p className="mt-1 text-amber-600 text-xs">
                 Declared vs posted money differs — see the route table cross-check before trusting this close.
@@ -124,7 +125,7 @@ function FinancePage() {
                       <TableCell className="px-3 py-3 text-sm tabular-nums">{rupees(r.upi)}</TableCell>
                       <TableCell className="px-3 py-3 text-sm tabular-nums">{`${num(r.jars_out)} / ${num(r.empties_expected)}`}</TableCell>
                       <TableCell className="px-3 py-3 text-sm">
-                        <CloseCell leak={leak} cash={r.cash} />
+                        <CloseCell leak={leak} delivered={r.delivered} />
                       </TableCell>
                     </TableRow>
                   );

@@ -67,6 +67,12 @@ async def return_assign(return_id: str, payload: ReturnAssignIn,
             " VALUES (?, ?, ?, ?, ?, 0, ?, 1, 'pending')",
             (sid, route_id, return_id, ret["user_id"], int(seq), int(ret["qty"])),
         )
+        try:
+            await conn.execute(
+                "UPDATE returns SET status = 'assigned' WHERE id = ?", (return_id,),
+            )
+        except Exception:
+            pass  # pre-040 schema CHECK omits 'assigned'
         await _audit(conn, user, "return.assign", "returns", return_id, "",
                {"route_id": route_id, "vendor_id": payload.vendor_id})
         conn.commit()
@@ -82,8 +88,9 @@ class ReturnRefundIn(BaseModel):
 async def return_refund(return_id: str, payload: ReturnRefundIn,
                   conn=Depends(get_db_conn), user=Admin):
     """F8: refund deposit for collected empties (picked only, audited)."""
-    from app.api.deps import get_settings
+    from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
 
+    cfg = await ConfigRepo(conn).runtime_config()
     with WRITE_LOCK:
         ret = (await conn.execute("SELECT * FROM returns WHERE id = ?", (return_id,))).fetchone()
         if ret is None:
@@ -92,17 +99,31 @@ async def return_refund(return_id: str, payload: ReturnRefundIn,
         if int(payload.qty) > int(ret["qty"]):
             raise ValidationError(message="Refund qty exceeds requested.",
                                   details={"qty": ret["qty"]})
-        rate = int(get_settings().deposit_per_jar_paise) or 15000
+        led_now = await LedgerRepo(conn).get(ret["user_id"])
+        held_deposit_cap = max(
+            0, int(led_now.get("deposit_paid") or 0) - int(led_now.get("deposit_refunded") or 0),
+        )
+        rate = max(0, int(cfg.get("deposit", 0)))
+        if rate == 0 and held_deposit_cap > 0 and int(ret["qty"]) > 0:
+            held_jars = max(int(ret["qty"]), int(led_now.get("held") or 0))
+            refund_amt = min(held_deposit_cap, round(held_deposit_cap * int(payload.qty) / max(1, held_jars)))
+        else:
+            refund_amt = min(held_deposit_cap, int(payload.qty) * rate)
+        if refund_amt <= 0:
+            raise ValidationError(
+                message="Customer has ₹0 refundable deposit remaining.",
+                details={"deposit_available_paise": held_deposit_cap, "deposit_rate_paise": rate},
+            )
         after = await LedgerRepo(conn).apply_event(
-            ret["user_id"], d_deposit=-(int(payload.qty) * rate),
+            ret["user_id"], d_deposit=-refund_amt,
             ref=f"return-refund:{return_id}", actor=_uid(user),
             reason=f"deposit refund via {payload.method}", commit=False)
         await conn.execute("UPDATE returns SET status = 'refunded' WHERE id = ?", (return_id,))
         await _audit(conn, user, "return.refund", "returns", return_id, dict(ret),
-               {"qty": int(payload.qty), "method": payload.method})
+               {"qty": int(payload.qty), "method": payload.method, "refunded": refund_amt})
         conn.commit()
     return {"id": return_id, "status": "refunded",
-            "refunded": int(payload.qty) * rate, "ledger": after}
+            "refunded": refund_amt, "ledger": after}
 
 
 @router.get("/admin/complaints")
@@ -117,10 +138,13 @@ async def complaints_queue(conn=Depends(get_db_conn), user=Admin):
 @router.post("/admin/complaints/{complaint_id}/resolve")
 async def complaint_resolve(complaint_id: str, payload: ComplaintResolveIn,
                       conn=Depends(get_db_conn), user=Admin):
+    from app.core.state_machines import validate_complaint_transition  # noqa: PLC0415
+
     with WRITE_LOCK:
         row = (await conn.execute("SELECT * FROM complaints WHERE id = ?", (complaint_id,))).fetchone()
         if row is None:
             raise NotFoundError(message="Complaint not found.", details={"id": complaint_id})
+        validate_complaint_transition(str(row["status"] or "open"), "resolved")
         before = dict(row)
         await conn.execute("UPDATE complaints SET status = 'resolved', resolved_at = ? WHERE id = ?",
                      (_now(), complaint_id))
@@ -153,6 +177,11 @@ async def quality_confirm(incident_id: str, payload: QualityDecisionIn,
         row = (await conn.execute("SELECT * FROM quality_incidents WHERE id = ?", (incident_id,))).fetchone()
         if row is None:
             raise NotFoundError(message="Quality incident not found.", details={"id": incident_id})
+        if str(row["status"]) != "open":
+            raise ConflictError(
+                message=f"Quality incident is already {row['status']}.",
+                details={"id": incident_id, "status": row["status"]},
+            )
         inc = dict(row)
         await conn.execute("UPDATE quality_incidents SET status = 'confirmed', resolution = ? WHERE id = ?",
                      (payload.resolution, incident_id))
@@ -175,6 +204,11 @@ async def quality_reject(incident_id: str, payload: QualityDecisionIn,
         row = (await conn.execute("SELECT * FROM quality_incidents WHERE id = ?", (incident_id,))).fetchone()
         if row is None:
             raise NotFoundError(message="Quality incident not found.", details={"id": incident_id})
+        if str(row["status"]) != "open":
+            raise ConflictError(
+                message=f"Quality incident is already {row['status']}.",
+                details={"id": incident_id, "status": row["status"]},
+            )
         await conn.execute("UPDATE quality_incidents SET status = 'rejected', resolution = ? WHERE id = ?",
                      (payload.resolution, incident_id))
         await _audit(conn, user, "quality.reject", "quality_incidents", incident_id,
@@ -248,6 +282,11 @@ async def review_vendor_leave(
         leave = (await conn.execute("SELECT * FROM vendor_leaves WHERE id = ?", (leave_id,))).fetchone()
         if leave is None:
             raise NotFoundError(message="Leave request not found.", details={"id": leave_id})
+        if str(leave["status"]) != "pending":
+            raise ConflictError(
+                message=f"Leave request is already {leave['status']}.",
+                details={"id": leave_id, "status": leave["status"]},
+            )
         now = _now()
         cover_id = (payload.cover_vendor_id or "").strip() or None
         if payload.action == "approved" and cover_id:
