@@ -4,6 +4,9 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**`.gitignore` CLEANUP FOR GENERATED CACHE & BUILD ARTIFACTS (`051-gitignore-cleanup`, 2026-12-14, ADR-285):** on `051-gitignore-cleanup` off `main`
+- Cherry-picked `d961d7a` (`chore: ignore generated Dart, Python, Vite/Nitro, and SQLite build/cache files`) into `.gitignore` (`.dart_tool/`, `.pytest_cache/`, `.ruff_cache/`, `*.pyc`, `*.apk`/`*.aab`/`*.dill`, `.output/`/`.nitro/`/`.tanstack/`/`.vite/`, `*.db`/`*.sqlite*`) and untracked the 6 previously tracked `packages/{shodasha_core,shodasha_ui}/.dart_tool/{package_config.json,package_graph.json,version}` files.
+
 **PURE 0-OPACITY LIQUID GLASS & MOTION — NAVIGATION BAR ONLY (`050-pure-liquid-navbar`, 2026-12-14, ADR-284):** on `050-pure-liquid-navbar` branched from `main` + `047-payment-module-accuracy` (`packages/shodasha_ui`, `apps/{user_app_donor,vendor_app,rider_app}`)
 - **1. Branch Alignment (`main` + `047` only):**
   - Fast-forward merged `047-payment-module-accuracy` (`ee135d4`, ADR-283) onto `main`, excluded `048-state-machines-and-bounds` and `049-liquid-glass-redesign`, and created `050-pure-liquid-navbar` + `Feature_docs/pure-liquid-navbar/spec.md`.

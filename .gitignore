@@ -24,7 +24,37 @@ pylock.toml
 .freebuff/
 .utim_tmp/
 .mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+*.pyo
+.coverage
+htmlcov/
 scratch/
+
+# Flutter / Dart generated artifacts & packages
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+*.apk
+*.aab
+*.dill
+
+# Vite / Nitro / TanStack build outputs
+.output/
+.nitro/
+.tanstack/
+.vite/
+
+# Local SQLite DBs & backups
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.tmp
 
 # Isolated pentest tooling checkout (not part of the app)
 .pentest/
