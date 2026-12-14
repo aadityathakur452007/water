@@ -43,16 +43,16 @@ jobs:
           java-version: "17"
 
       # Pinned to the Flutter version the apps are developed and
-      # release-verified with locally (flutter doctor: 3.44.9 stable).
+      # release-verified with locally (flutter doctor: 3.50.2 stable / Dart 3.14.2).
       # Per-app cache keys: the pubspec.locks differ, so a shared key
       # would let the legs overwrite each other's cache.
-      - name: Set up Flutter 3.44.9
+      - name: Set up Flutter 3.50.2
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: "3.44.9"
+          flutter-version: "3.50.2"
           cache: true
-          cache-key: ${{ matrix.app }}-${{ hashFiles(format('{0}/pubspec.lock', matrix.dir)) }}
+          cache-key: ${{ matrix.app }}-3.50.2-${{ hashFiles(format('{0}/pubspec.lock', matrix.dir)) }}
 
       - name: Flutter version
         run: flutter --version

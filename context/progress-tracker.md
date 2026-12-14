@@ -4,6 +4,10 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**CI/CD FLUTTER SDK PIN ALIGNMENT (`052-ci-flutter-sdk-pin`, 2026-12-14, ADR-286):** on `052-ci-flutter-sdk-pin` off `main`
+- Diagnosed `ci` (`49247897464`, `49247065582`) and `release` (`49247907886`, `49247075047`) failures via `gh run view --log-failed`: both workflows pinned Flutter `3.44.9` (Dart `3.12.2`), failing `flutter pub get` against `sdk: ^3.13.0` (`g1455 ^0.5.0` / Flutter `>= 3.47.0`).
+- Updated `.github/workflows/ci.yml` and `.github/workflows/release.yml` to `flutter-version: "3.50.2"` (with versioned `cache-key` per app), matching the local Flutter `3.50.2` / Dart `3.14.2` SDK.
+
 **`.gitignore` CLEANUP FOR GENERATED CACHE & BUILD ARTIFACTS (`051-gitignore-cleanup`, 2026-12-14, ADR-285):** on `051-gitignore-cleanup` off `main`
 - Cherry-picked `d961d7a` (`chore: ignore generated Dart, Python, Vite/Nitro, and SQLite build/cache files`) into `.gitignore` (`.dart_tool/`, `.pytest_cache/`, `.ruff_cache/`, `*.pyc`, `*.apk`/`*.aab`/`*.dill`, `.output/`/`.nitro/`/`.tanstack/`/`.vite/`, `*.db`/`*.sqlite*`) and untracked the 6 previously tracked `packages/{shodasha_core,shodasha_ui}/.dart_tool/{package_config.json,package_graph.json,version}` files.
 

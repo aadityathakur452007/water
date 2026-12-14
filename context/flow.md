@@ -12,6 +12,9 @@
 
 ## Overview
 
+- CI/CD Flutter SDK Pin Alignment (`052-ci-flutter-sdk-pin`, 2026-12-14, ADR-286):
+  1. `.github/workflows/ci.yml` (non-`main` pushes & PRs) and `.github/workflows/release.yml` (`main` pushes): `subosito/flutter-action@v2` now pins `flutter-version: "3.50.2"` (Dart `3.14.2`) with `cache-key: ${{ matrix.app }}-3.50.2-...` so `flutter pub get`, `flutter analyze`, `flutter test`, and APK builds match the workspace's `sdk: ^3.13.0` / `flutter >= 3.47.0` constraint across `user_app_donor`, `vendor_app`, and `rider_app`.
+
 - Pure 0-Opacity Liquid Glass & Motion — Navigation Bar Only (`050-pure-liquid-navbar`, 2026-12-14, ADR-284):
   1. `packages/shodasha_ui`: `glass_host.dart` (`ShodashaGlassHost`, `kPureClearLiquidFinish`, `kShodashaWaterRipple`) -> `liquid_glass_nav_bar.dart` (`LiquidGlassNavBar`) renders a full-width docked `GlassSurface(borderRadius: BorderRadius.zero, labelled: false, finish: kPureClearLiquidFinish, ripple: kShodashaWaterRipple)` with horizontal pointer-scrubbing and pure spring-eased `_AnimatedWaterFillIcon` / `AnimatedScale` / `AnimatedSlide` motion (no pill, no `GlassTravel`).
   2. `packages/shodasha_ui`: `app_gradient_button.dart`, `app_controls.dart` (`AppSwitch` -> `Switch.adaptive`, `AppStepper` -> `-`/`+` `InkWell` + `DewFlow`), `app_toast.dart`, `app_sheet.dart` (`showAppSheet` -> `showModalBottomSheet`, `showAppDialog` -> `showDialog` `AlertDialog`), and `liquid_glass.dart` (`BubbleIconButton`, `BubbleIconGroup`, passthrough `DewScrollEdge`) render zero `g1455` glass.
