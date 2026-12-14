@@ -259,39 +259,32 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
           ),
         ],
       ),
-      bottomNavigationBar: DewScrollEdge(
-        side: DewEdgeSide.bottom,
-        extent: MediaQuery.viewPaddingOf(context).bottom + 94,
-        child: SafeArea(
-          top: false,
-          child: LiquidGlassNavBar(
-            selectedIndex: _tab,
-            onDestinationSelected: _selectTab,
-            items: [
-              const LiquidNavItem(
-                icon: Icons.route_outlined,
-                selectedIcon: Icons.route_rounded,
-                label: 'Route',
-              ),
-              const LiquidNavItem(
-                icon: Icons.payments_outlined,
-                selectedIcon: Icons.payments_rounded,
-                label: 'Earnings',
-              ),
-              const LiquidNavItem(
-                icon: Icons.support_agent_outlined,
-                selectedIcon: Icons.support_agent_rounded,
-                label: 'Support',
-              ),
-              LiquidNavItem(
-                icon: Icons.grid_view_outlined,
-                selectedIcon: Icons.grid_view_rounded,
-                label: 'More',
-                badgeCount: pending,
-              ),
-            ],
+      bottomNavigationBar: LiquidGlassNavBar(
+        selectedIndex: _tab,
+        onDestinationSelected: _selectTab,
+        items: [
+          const LiquidNavItem(
+            icon: Icons.route_outlined,
+            selectedIcon: Icons.route_rounded,
+            label: 'Route',
           ),
-        ),
+          const LiquidNavItem(
+            icon: Icons.payments_outlined,
+            selectedIcon: Icons.payments_rounded,
+            label: 'Earnings',
+          ),
+          const LiquidNavItem(
+            icon: Icons.support_agent_outlined,
+            selectedIcon: Icons.support_agent_rounded,
+            label: 'Support',
+          ),
+          LiquidNavItem(
+            icon: Icons.grid_view_outlined,
+            selectedIcon: Icons.grid_view_rounded,
+            label: 'More',
+            badgeCount: pending,
+          ),
+        ],
       ),
     );
   }

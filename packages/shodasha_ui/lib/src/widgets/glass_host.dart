@@ -6,16 +6,25 @@ import '../theme/shodasha_theme.dart';
 /// Compiles `g1455` GPU fragment shaders before frame 1 so there is no cold hitch.
 Future<void> precacheShodashaGlass() => GlassHost.precache();
 
-/// Subtle water-ripple tactile impulse for Sky-Water primary glass actions.
+/// Viscous water touch-wave impulse applied exclusively to [LiquidGlassNavBar].
 const GlassRipple kShodashaWaterRipple = GlassRipple(
-  viscosity: 0.72,
-  amplitude: 3.5,
-  press: 0.25,
+  viscosity: 0.42,
+  amplitude: 5.5,
+  speed: 360,
+  width: 14,
+  press: 0.55,
+  pressRadius: 28,
   light: 0.04,
 );
 
+/// Pure 0-opacity clear liquid glass finish (`tint` alpha = 0, `blur` = 0,
+/// measured `clear` optics + `kCalibratedRim` specular edge).
+final GlassFinish kPureClearLiquidFinish = GlassFinish.clear.copyWith(
+  tint: const Color(0x00FFFFFF),
+);
+
 /// Single root GPU Liquid Glass host wrapping an app's `Navigator` inside
-/// `MaterialApp.builder`.
+/// `MaterialApp.builder` solely to drive [LiquidGlassNavBar].
 class ShodashaGlassHost extends StatelessWidget {
   const ShodashaGlassHost({
     super.key,
@@ -30,7 +39,6 @@ class ShodashaGlassHost extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final highContrast = MediaQuery.highContrastOf(context);
     final resolvedTier = tier ??
         GlassTierPolicy(
@@ -41,21 +49,18 @@ class ShodashaGlassHost extends StatelessWidget {
       backdrop: backdrop,
       richBackdrop: true,
       appearance: Brightness.light,
-      finish: GlassFinish.regularLight,
-      minLabelContrast: kTextContrastAA,
+      finish: kPureClearLiquidFinish,
+      minLabelContrast: null,
       highContrast: highContrast,
       tier: resolvedTier,
-      dropMotion: reduceMotion
-          ? GlassDropMotion.none
-          : const GlassDropMotion(maxStretch: 0.22),
-      press: reduceMotion ? GlassPress.none : const GlassPress(grow: 8),
+      dropMotion: GlassDropMotion.none,
+      press: GlassPress.none,
       child: child,
     );
   }
 }
 
-/// Marks a dynamically updating subtree (such as scrolling lists beneath bars)
-/// so the static-painter fast path refreshes smoothly during motion.
+/// Passthrough wrapper retained for backwards compatibility.
 class AppLiveGlassRegion extends StatelessWidget {
   const AppLiveGlassRegion({
     super.key,
@@ -65,7 +70,5 @@ class AppLiveGlassRegion extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return GlassBackdrop.live(child: child);
-  }
+  Widget build(BuildContext context) => child;
 }

@@ -12,6 +12,11 @@
 
 ## Overview
 
+- Pure 0-Opacity Liquid Glass & Motion — Navigation Bar Only (`050-pure-liquid-navbar`, 2026-12-14, ADR-284):
+  1. `packages/shodasha_ui`: `glass_host.dart` (`ShodashaGlassHost`, `kPureClearLiquidFinish`, `kShodashaWaterRipple`) -> `liquid_glass_nav_bar.dart` (`LiquidGlassNavBar`) renders a full-width docked `GlassSurface(borderRadius: BorderRadius.zero, labelled: false, finish: kPureClearLiquidFinish, ripple: kShodashaWaterRipple)` with horizontal pointer-scrubbing and pure spring-eased `_AnimatedWaterFillIcon` / `AnimatedScale` / `AnimatedSlide` motion (no pill, no `GlassTravel`).
+  2. `packages/shodasha_ui`: `app_gradient_button.dart`, `app_controls.dart` (`AppSwitch` -> `Switch.adaptive`, `AppStepper` -> `-`/`+` `InkWell` + `DewFlow`), `app_toast.dart`, `app_sheet.dart` (`showAppSheet` -> `showModalBottomSheet`, `showAppDialog` -> `showDialog` `AlertDialog`), and `liquid_glass.dart` (`BubbleIconButton`, `BubbleIconGroup`, passthrough `DewScrollEdge`) render zero `g1455` glass.
+  3. `apps/{user_app_donor,vendor_app,rider_app}`: `DonorShell`, `VendorShell`, and `RiderShell` mount `bottomNavigationBar: LiquidGlassNavBar(...)` directly without outer `DewScrollEdge` / `SafeArea(top: false)` so the 0-opacity liquid glass bar spans the full bottom edge across all 3 apps.
+
 - DB-Driven Payment Accuracy, Dynamic Rates & Collection Caps (`047-payment-module-accuracy`, 2026-12-11, ADR-283):
   1. `workers/api/src/app/api/v1/catalog.py`: authenticated `GET /v1/catalog` always returns `private=True` -> `apps/user_app_donor` (`customer_home_screen.dart`, `donor_shell.dart`, `plan_builder_sheet.dart`, `booking_sheet.dart`) refreshes live `CatalogRates` on Home init/resume and pricing sheets without hardcoded `2800`/`3000`.
   2. `workers/api/src/app/repositories/customer_rate_repo.py:set_customer_rates()` -> `reprice_pending_orders()` dynamically updates pending unpaid COD `orders` when vendor custom rates change; `order_repo.py:_post_postpaid_dues()` skips `d_dues` while `paid_through_date >= win_day`.

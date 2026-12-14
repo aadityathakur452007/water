@@ -1,9 +1,7 @@
 import 'package:flutter/services.dart';
-import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
-import 'glass_host.dart';
 
 enum _ButtonVisualState { idle, pressed, busy, disabled }
 
@@ -121,22 +119,6 @@ class _AppGradientButtonState extends State<AppGradientButton> {
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
-                        if (activeSurface)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: GlassSurface(
-                                borderRadius: radius,
-                                labelled: false,
-                                ripple: interactive && !reduceMotion
-                                    ? kShodashaWaterRipple
-                                    : null,
-                                finish: GlassFinish.clear.copyWith(
-                                  tint: spec.glassTint.withValues(alpha: 0.16),
-                                ),
-                                child: const SizedBox.expand(),
-                              ),
-                            ),
-                          ),
                         // Dew upper specular gloss highlight; softens while pressed.
                         if (activeSurface)
                           Positioned(

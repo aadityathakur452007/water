@@ -499,49 +499,36 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
             ),
           ),
         ),
-        bottomNavigationBar: DewScrollEdge(
-          side: DewEdgeSide.bottom,
-          extent: MediaQuery.viewPaddingOf(context).bottom + 94,
-          child: SafeArea(
-            top: false,
-            child: Align(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _maxWidth),
-                child: LiquidGlassNavBar(
-                  selectedIndex: _tab.index,
-                  onDestinationSelected: (i) => _selectTab(DonorTab.values[i]),
-                  items: const [
-                    LiquidNavItem(
-                      icon: Icons.home_outlined,
-                      selectedIcon: Icons.home_rounded,
-                      label: 'Home',
-                    ),
-                    LiquidNavItem(
-                      icon: Icons.receipt_long_outlined,
-                      selectedIcon: Icons.receipt_long_rounded,
-                      label: 'Orders',
-                    ),
-                    LiquidNavItem(
-                      icon: Icons.calendar_month_outlined,
-                      selectedIcon: Icons.calendar_month_rounded,
-                      label: 'Plans',
-                    ),
-                    LiquidNavItem(
-                      icon: Icons.account_balance_wallet_outlined,
-                      selectedIcon: Icons.account_balance_wallet_rounded,
-                      label: 'Wallet',
-                    ),
-                    LiquidNavItem(
-                      icon: Icons.person_outline_rounded,
-                      selectedIcon: Icons.person_rounded,
-                      label: 'Profile',
-                    ),
-                  ],
-                ),
-              ),
+        bottomNavigationBar: LiquidGlassNavBar(
+          selectedIndex: _tab.index,
+          onDestinationSelected: (i) => _selectTab(DonorTab.values[i]),
+          items: const [
+            LiquidNavItem(
+              icon: Icons.home_outlined,
+              selectedIcon: Icons.home_rounded,
+              label: 'Home',
             ),
-          ),
+            LiquidNavItem(
+              icon: Icons.receipt_long_outlined,
+              selectedIcon: Icons.receipt_long_rounded,
+              label: 'Orders',
+            ),
+            LiquidNavItem(
+              icon: Icons.calendar_month_outlined,
+              selectedIcon: Icons.calendar_month_rounded,
+              label: 'Plans',
+            ),
+            LiquidNavItem(
+              icon: Icons.account_balance_wallet_outlined,
+              selectedIcon: Icons.account_balance_wallet_rounded,
+              label: 'Wallet',
+            ),
+            LiquidNavItem(
+              icon: Icons.person_outline_rounded,
+              selectedIcon: Icons.person_rounded,
+              label: 'Profile',
+            ),
+          ],
         ),
       ),
     );

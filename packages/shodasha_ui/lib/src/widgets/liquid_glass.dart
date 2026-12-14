@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:g1455/g1455.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 
@@ -18,34 +17,7 @@ const LinearGradient kSkyWaterHeaderGradient = LinearGradient(
   stops: [0.0, 0.34, 0.72, 1.0],
 );
 
-/// Static sky-water background painter declared to `GlassHost` so idle
-/// screens cost zero backdrop captures.
-class SkyWaterProxyPainter extends GlassProxyPainter {
-  const SkyWaterProxyPainter({this.height = 240});
-
-  final double height;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = ShodashaTheme.bg,
-    );
-    final bandHeight = math.min(size.height, height + 64);
-    final rect = Rect.fromLTWH(0, 0, size.width, bandHeight);
-    canvas.drawRect(
-      rect,
-      Paint()..shader = kSkyWaterHeaderGradient.createShader(rect),
-    );
-  }
-
-  @override
-  bool shouldRepaint(SkyWaterProxyPainter oldDelegate) =>
-      oldDelegate.height != height;
-}
-
-/// Declares the static Sky-Water backdrop gradient for an entire static screen
-/// so glass surfaces sample the cached texture without GPU captures.
+/// Passthrough wrapper retained for backwards compatibility (no glass backdrop capture).
 class SkyWaterBackdropRegion extends StatelessWidget {
   const SkyWaterBackdropRegion({
     super.key,
@@ -57,13 +29,7 @@ class SkyWaterBackdropRegion extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final topPad = MediaQuery.paddingOf(context).top;
-    return GlassBackdrop.painter(
-      SkyWaterProxyPainter(height: height + topPad),
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 /// Shared sky-water upper backdrop used inside `Stack`-based screens.
@@ -91,7 +57,8 @@ class SkyWaterBackdrop extends StatelessWidget {
 
 typedef EmeraldGlassBackdrop = SkyWaterBackdrop;
 
-/// Soft progressive scroll-edge fade + blur behind pinned headers or floating bars.
+/// Passthrough wrapper retained for backwards compatibility (the bottom bar
+/// itself owns the pure 0-opacity liquid glass effect).
 enum DewEdgeSide { top, bottom }
 
 class DewScrollEdge extends StatelessWidget {
@@ -107,17 +74,7 @@ class DewScrollEdge extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) {
-    return GlassScrollEdge(
-      side: side == DewEdgeSide.top
-          ? GlassScrollEdgeSide.top
-          : GlassScrollEdgeSide.bottom,
-      extent: extent,
-      style: GlassScrollEdgeStyle.soft,
-      appearance: GlassScrollEdgeAppearance.light,
-      child: child,
-    );
-  }
+  Widget build(BuildContext context) => child ?? const SizedBox.shrink();
 }
 
 /// Dew circular icon bead with specular top gloss rim and soft sky glow.
@@ -278,8 +235,8 @@ typedef SkyWaterPageHeader = LiquidGlassPageHeader;
 typedef VendorPageHeader = LiquidGlassPageHeader;
 typedef RiderPageHeader = LiquidGlassPageHeader;
 
-/// Circular `g1455` GPU glass icon button used across page headers & controls.
-class BubbleIconButton extends StatelessWidget {
+/// Crisp circular icon button used across page headers & controls (no glass).
+class BubbleIconButton extends StatefulWidget {
   const BubbleIconButton({
     super.key,
     required this.icon,
@@ -300,44 +257,102 @@ class BubbleIconButton extends StatelessWidget {
   final double iconSize;
 
   @override
+  State<BubbleIconButton> createState() => _BubbleIconButtonState();
+}
+
+class _BubbleIconButtonState extends State<BubbleIconButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    final showBadge = badge != null && badge! > 0;
-    final target = math.max(kGlassMinTapTarget.width, size);
-    final button = GlassButton(
-      onPressed: onPressed == null
-          ? null
-          : () {
-              HapticFeedback.selectionClick();
-              onPressed!();
-            },
-      semanticLabel: showBadge ? '$tooltip, $badge new' : tooltip,
-      borderRadius: kGlassCapsule,
-      padding: EdgeInsets.zero,
-      minSize: Size.square(target),
-      finish: GlassFinish.regularLight,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: Center(
-          child: Icon(
-            icon,
-            size: iconSize,
-            color: onPressed == null ? ShodashaTheme.muted : color,
+    final showBadge = widget.badge != null && widget.badge! > 0;
+    final target = math.max(44.0, widget.size);
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final enabled = widget.onPressed != null;
+
+    Widget core = Semantics(
+      button: true,
+      enabled: enabled,
+      label: showBadge ? '${widget.tooltip}, ${widget.badge} new' : widget.tooltip,
+      child: ExcludeSemantics(
+        child: Tooltip(
+          message: widget.tooltip,
+          child: Listener(
+            onPointerDown: enabled ? (_) => setState(() => _pressed = true) : null,
+            onPointerUp: enabled ? (_) => setState(() => _pressed = false) : null,
+            onPointerCancel: enabled ? (_) => setState(() => _pressed = false) : null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: enabled
+                  ? () {
+                      HapticFeedback.selectionClick();
+                      widget.onPressed!();
+                    }
+                  : null,
+              child: AnimatedScale(
+                scale: _pressed && !reduce ? 0.94 : 1.0,
+                duration: reduce ? Duration.zero : AppMotion.press,
+                curve: AppMotion.spring,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: target, minHeight: target),
+                  child: Center(
+                    child: Container(
+                      width: widget.size,
+                      height: widget.size,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: ShodashaTheme.surface,
+                        border: Border.all(color: ShodashaTheme.border),
+                        boxShadow: ShodashaTheme.subtleCardShadow,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        widget.icon,
+                        size: widget.iconSize,
+                        color: enabled ? widget.color : ShodashaTheme.muted,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
 
-    return Tooltip(
-      message: tooltip,
-      child: GlassBadge(
-        count: badge,
-        isVisible: showBadge,
-        color: ShodashaTheme.solar,
-        textColor: ShodashaTheme.ink,
-        offset: const Offset(-2, 2),
-        child: button,
-      ),
+    if (!showBadge) return core;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        core,
+        Positioned(
+          top: -2,
+          right: -2,
+          child: IgnorePointer(
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: ShodashaTheme.solar,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.white, width: 1.5),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '${widget.badge}',
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: ShodashaTheme.ink,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -361,8 +376,8 @@ class BubbleIconAction {
   final Color color;
 }
 
-/// Groups multiple adjacent icon actions into one shared `g1455` GPU glass
-/// capsule (`GlassButtonGroup`) so N toolbar buttons cost only one surface.
+/// Groups multiple adjacent icon actions into one clean white Dew capsule
+/// (no glass).
 class BubbleIconGroup extends StatelessWidget {
   const BubbleIconGroup({
     super.key,
@@ -374,35 +389,71 @@ class BubbleIconGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (actions.isEmpty) return const SizedBox.shrink();
-    return GlassButtonGroup(
-      finish: GlassFinish.regularLight,
-      items: [
-        for (final a in actions)
-          GlassToolbarItem(
-            icon: Tooltip(
-              message: a.tooltip,
-              excludeFromSemantics: true,
-              child: Icon(
-                a.icon,
-                size: 20,
-                color: a.onPressed == null ? ShodashaTheme.muted : a.color,
+    return Container(
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: ShodashaTheme.border),
+        boxShadow: ShodashaTheme.subtleCardShadow,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < actions.length; i++) ...[
+            if (i > 0)
+              Container(
+                width: 1,
+                height: 20,
+                color: ShodashaTheme.border,
               ),
-            ),
-            label: a.tooltip,
-            onPressed: a.onPressed == null
-                ? null
-                : () {
-                    HapticFeedback.selectionClick();
-                    a.onPressed!();
-                  },
-          ),
-      ],
+            _GroupActionButton(action: actions[i]),
+          ],
+        ],
+      ),
     );
   }
 }
 
-/// Calm Dew content card (`#FFFFFF` matte surface, hairline border, soft depth,
-/// zero backdrop blur so scrolling feeds cost 0 GPU captures and stay crisp).
+class _GroupActionButton extends StatelessWidget {
+  const _GroupActionButton({required this.action});
+
+  final BubbleIconAction action;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = action.onPressed != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: action.tooltip,
+      child: ExcludeSemantics(
+        child: Tooltip(
+          message: action.tooltip,
+          child: InkResponse(
+            onTap: enabled
+                ? () {
+                    HapticFeedback.selectionClick();
+                    action.onPressed!();
+                  }
+                : null,
+            radius: 22,
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                action.icon,
+                size: 20,
+                color: enabled ? action.color : ShodashaTheme.muted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Calm Dew content card (`#FFFFFF` matte surface, hairline border, soft depth).
 class LiquidGlassCard extends StatelessWidget {
   const LiquidGlassCard({
     super.key,

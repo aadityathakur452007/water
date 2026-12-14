@@ -1,12 +1,10 @@
 import 'package:flutter/services.dart';
-import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 import 'dew_flow.dart';
 
-/// Shared `g1455` GPU Liquid Glass switch with stretchable clear drop and Dew
-/// brand blue active tint.
+/// Shared Dew switch with clean platform semantics and haptic feedback.
 class AppSwitch extends StatelessWidget {
   const AppSwitch({
     super.key,
@@ -23,23 +21,33 @@ class AppSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    return GlassSwitch(
+    final control = Switch.adaptive(
       value: value,
+      activeTrackColor: activeColor,
+      activeThumbColor: Colors.white,
+      inactiveThumbColor: Colors.white,
+      inactiveTrackColor: ShodashaTheme.border,
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       onChanged: onChanged == null
           ? null
           : (next) {
               HapticFeedback.selectionClick();
               onChanged!(next);
             },
-      activeColor: activeColor,
-      dropMotion: reduce ? GlassDropMotion.none : null,
-      semanticLabel: semanticLabel,
+    );
+
+    if (semanticLabel == null || semanticLabel!.isEmpty) {
+      return control;
+    }
+    return Semantics(
+      label: semanticLabel,
+      toggled: value,
+      child: control,
     );
   }
 }
 
-/// Tactile stepper pairing `g1455` `GlassStepper` with a crisp animated
+/// Tactile stepper pairing crisp `44dp` `-` / `+` buttons with an animated
 /// [DewFlow] readout capsule.
 class AppStepper extends StatelessWidget {
   const AppStepper({
@@ -64,46 +72,111 @@ class AppStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final formatted = unitLabel == null ? '$value' : '$value $unitLabel';
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          constraints: const BoxConstraints(minWidth: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            color: ShodashaTheme.blueTint.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: ShodashaTheme.blue.withValues(alpha: 0.22),
+    final canDecrement = onChanged != null && value > min;
+    final canIncrement = onChanged != null && value < max;
+
+    return Semantics(
+      label: semanticLabel,
+      value: formatted,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            constraints: const BoxConstraints(minWidth: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.blueTint.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: ShodashaTheme.blue.withValues(alpha: 0.22),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: DewFlow(
+              value: value,
+              format: (_) => formatted,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: ShodashaTheme.ink,
+              ),
             ),
           ),
-          alignment: Alignment.center,
-          child: DewFlow(
-            value: value,
-            format: (_) => formatted,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: ShodashaTheme.ink,
+          const SizedBox(width: 10),
+          Container(
+            decoration: BoxDecoration(
+              color: ShodashaTheme.surface,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: ShodashaTheme.border),
+              boxShadow: ShodashaTheme.subtleCardShadow,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _StepperIconButton(
+                  icon: Icons.remove_rounded,
+                  tooltip: 'Decrease',
+                  onTap: canDecrement
+                      ? () {
+                          HapticFeedback.selectionClick();
+                          final next = (value - step).clamp(min, max);
+                          onChanged!(next);
+                        }
+                      : null,
+                ),
+                Container(
+                  width: 1,
+                  height: 20,
+                  color: ShodashaTheme.border,
+                ),
+                _StepperIconButton(
+                  icon: Icons.add_rounded,
+                  tooltip: 'Increase',
+                  onTap: canIncrement
+                      ? () {
+                          HapticFeedback.selectionClick();
+                          final next = (value + step).clamp(min, max);
+                          onChanged!(next);
+                        }
+                      : null,
+                ),
+              ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepperIconButton extends StatelessWidget {
+  const _StepperIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Icon(
+            icon,
+            size: 19,
+            color: onTap == null ? ShodashaTheme.muted : ShodashaTheme.ink,
+          ),
         ),
-        const SizedBox(width: 10),
-        GlassStepper(
-          value: value.toDouble(),
-          min: min.toDouble(),
-          max: max.toDouble(),
-          step: step.toDouble(),
-          finish: GlassFinish.regularLight,
-          semanticLabel: semanticLabel,
-          onChanged: onChanged == null
-              ? null
-              : (next) {
-                  HapticFeedback.selectionClick();
-                  onChanged!(next.round());
-                },
-        ),
-      ],
+      ),
     );
   }
 }

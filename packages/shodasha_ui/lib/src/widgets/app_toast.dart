@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
@@ -58,8 +57,8 @@ void showAppToast(
     MediaQuery.viewPaddingOf(context).bottom,
     MediaQuery.viewInsetsOf(context).bottom,
   );
-  // Clears the floating 74dp home bar + 12dp gap so it never overlaps nav tabs.
-  final bottomOffset = bottomInset + 96.0;
+  // Clears the docked 64dp bottom bar + 16dp gap so it never overlaps nav tabs.
+  final bottomOffset = bottomInset + 80.0;
 
   late final OverlayEntry entry;
   entry = OverlayEntry(
@@ -184,71 +183,61 @@ class _DewToastOverlayState extends State<_DewToastOverlay>
                       label: widget.message,
                       child: Material(
                         type: MaterialType.transparency,
-                        child: GlassAbove(
-                          lift: kGlassModalLift,
-                          child: GlassSurface(
-                            borderRadius: kGlassCapsule,
-                            labelled: false,
-                            finish: GlassFinish.regularLight.copyWith(
-                              tint: widget.spec.glassTint,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                widget.spec.top.withValues(alpha: 0.94),
+                                widget.spec.bottom.withValues(alpha: 0.98),
+                              ],
                             ),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: kGlassCapsule,
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    widget.spec.top.withValues(alpha: 0.88),
-                                    widget.spec.bottom.withValues(alpha: 0.94),
-                                  ],
-                                ),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.45),
-                                  width: 0.9,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: widget.spec.shadow,
-                                    blurRadius: 18,
-                                    offset: const Offset(0, 8),
-                                  ),
-                                ],
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.45),
+                              width: 0.9,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: widget.spec.shadow,
+                                blurRadius: 18,
+                                offset: const Offset(0, 8),
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
+                            ],
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  widget.icon,
+                                  size: 19,
+                                  color: Colors.white,
+                                  shadows: widget.spec.inkShadow != null
+                                      ? [widget.spec.inkShadow!]
+                                      : null,
                                 ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      widget.icon,
-                                      size: 19,
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    widget.message,
+                                    style: TextStyle(
                                       color: Colors.white,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.35,
                                       shadows: widget.spec.inkShadow != null
                                           ? [widget.spec.inkShadow!]
                                           : null,
                                     ),
-                                    const SizedBox(width: 10),
-                                    Flexible(
-                                      child: Text(
-                                        widget.message,
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          height: 1.35,
-                                          shadows: widget.spec.inkShadow != null
-                                              ? [widget.spec.inkShadow!]
-                                              : null,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
                         ),

@@ -169,36 +169,23 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
           ),
         ],
       ),
-      bottomNavigationBar: DewScrollEdge(
-        side: DewEdgeSide.bottom,
-        extent: MediaQuery.viewPaddingOf(context).bottom + 94,
-        child: SafeArea(
-          top: false,
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-              child: LiquidGlassNavBar(
-                selectedIndex: _selectedIndex,
-                onDestinationSelected: (i) =>
-                    setState(() => _selectedIndex = i),
-                items: [
-                  LiquidNavItem(
-                    icon: Icons.route_outlined,
-                    selectedIcon: Icons.route_rounded,
-                    label: 'Route',
-                    badgeCount: pendingCount,
-                  ),
-                  const LiquidNavItem(
-                    icon: Icons.badge_outlined,
-                    selectedIcon: Icons.badge_rounded,
-                    label: 'Shift',
-                  ),
-                ],
-              ),
-            ),
+      bottomNavigationBar: LiquidGlassNavBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (i) =>
+            setState(() => _selectedIndex = i),
+        items: [
+          LiquidNavItem(
+            icon: Icons.route_outlined,
+            selectedIcon: Icons.route_rounded,
+            label: 'Route',
+            badgeCount: pendingCount,
           ),
-        ),
+          const LiquidNavItem(
+            icon: Icons.badge_outlined,
+            selectedIcon: Icons.badge_rounded,
+            label: 'Shift',
+          ),
+        ],
       ),
     );
   }

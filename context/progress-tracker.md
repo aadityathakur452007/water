@@ -4,6 +4,17 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**PURE 0-OPACITY LIQUID GLASS & MOTION — NAVIGATION BAR ONLY (`050-pure-liquid-navbar`, 2026-12-14, ADR-284):** on `050-pure-liquid-navbar` branched from `main` + `047-payment-module-accuracy` (`packages/shodasha_ui`, `apps/{user_app_donor,vendor_app,rider_app}`)
+- **1. Branch Alignment (`main` + `047` only):**
+  - Fast-forward merged `047-payment-module-accuracy` (`ee135d4`, ADR-283) onto `main`, excluded `048-state-machines-and-bounds` and `049-liquid-glass-redesign`, and created `050-pure-liquid-navbar` + `Feature_docs/pure-liquid-navbar/spec.md`.
+- **2. Navigation-Only 0-Opacity Liquid Glass (`packages/shodasha_ui`):**
+  - `glass_host.dart`: added `kPureClearLiquidFinish = GlassFinish.clear.copyWith(tint: const Color(0x00FFFFFF))` (`0.0` tint opacity, `0` blur), updated `kShodashaWaterRipple`, and configured `ShodashaGlassHost` with `finish: kPureClearLiquidFinish`, `minLabelContrast: null`, `press: GlassPress.none`, and `dropMotion: GlassDropMotion.none`.
+  - `liquid_glass_nav_bar.dart`: removed the floating capsule padding, `BorderRadius.circular(38)`, `GlassBar`, `GlassTravel`, `GlassDropStretchDriver`, and circular droplet pill; rebuilt `LiquidGlassNavBar` as a full-width docked default bar (`BorderRadius.zero`, absorbing `MediaQuery.viewPaddingOf(context).bottom`) wrapped in one `GlassSurface(labelled: false, finish: kPureClearLiquidFinish, ripple: kShodashaWaterRipple)` with horizontal pointer-scrubbing and pure spring-eased `_AnimatedWaterFillIcon` / `AnimatedScale` (`1.12x`) / `AnimatedSlide` motion.
+  - `app_gradient_button.dart`, `app_controls.dart`, `app_toast.dart`, `app_sheet.dart`, `liquid_glass.dart`: removed all non-nav-bar `g1455` glass surfaces (`GlassSurface`, `GlassButton`, `GlassButtonGroup`, `GlassSwitch`, `GlassStepper`, `GlassScrollEdge`, `GlassAbove`, `showGlassSheet`, `showGlassDialog`), replacing them with crisp Dew/Material primitives (`Switch.adaptive`, `-`/`+` stepper buttons, `showModalBottomSheet`, `AlertDialog`, and passthrough `DewScrollEdge`).
+- **3. Cross-App Full-Width Nav Wiring & Verification (`apps/{user_app_donor,vendor_app,rider_app}`):**
+  - Removed outer `DewScrollEdge` + `SafeArea(top: false)` + width constraints around `bottomNavigationBar` in `DonorShell`, `VendorShell`, and `RiderShell` so the 0-opacity liquid glass bar fills the entire bottom navigation bar edge-to-edge across all 3 apps.
+  - Added pure 0-opacity nav-only assertions in `packages/shodasha_ui/test/shodasha_ui_test.dart`; verified `flutter analyze` (0 issues) and `flutter test` across `shodasha_ui` (`5/5`), `rider_app` (`11/11`), `vendor_app` (`98/98`), and `user_app_donor` (`134/134`).
+
 **DB-DRIVEN PAYMENT ACCURACY, DYNAMIC RATES, COLLECTION CAPS & CROSS-APP UI ALIGNMENT (2026-12-11, ADR-283):** on `047-payment-module-accuracy` (`workers/api`, `apps/{user_app_donor,vendor_app,rider_app,admin_app}`)
 - **1. Spec & Branch Hygiene:**
   - Discarded uncommitted `.dart_tool` artifacts in `packages/{shodasha_core,shodasha_ui}` and created `047-payment-module-accuracy`.

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
@@ -60,6 +61,19 @@ void main() {
     expect(find.text('Orders'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
+
+    final navGlass = tester.widget<GlassSurface>(
+      find.descendant(
+        of: find.byType(LiquidGlassNavBar),
+        matching: find.byType(GlassSurface),
+      ),
+    );
+    expect(navGlass.labelled, isFalse);
+    expect(navGlass.borderRadius, BorderRadius.zero);
+    expect(navGlass.finish?.tint.a, 0.0);
+    expect(navGlass.ripple, kShodashaWaterRipple);
+    expect(find.byType(GlassTravel), findsNothing);
+    expect(find.byType(GlassBar), findsNothing);
 
     await tester.tap(find.text('Profile'));
     await tester.pump();
@@ -209,6 +223,10 @@ void main() {
       ),
     );
     await tester.pump();
+    expect(find.byType(GlassSurface), findsNothing);
+    expect(find.byType(GlassButton), findsNothing);
+    expect(find.byType(GlassSwitch), findsNothing);
+    expect(find.byType(GlassStepper), findsNothing);
 
     expect(find.text('Open dialog'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Open dialog'));
