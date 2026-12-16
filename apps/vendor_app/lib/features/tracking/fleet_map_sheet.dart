@@ -190,7 +190,8 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                       )
                 : Stack(
                     children: [
-                      FlutterMap(
+                      RepaintBoundary(
+                        child: FlutterMap(
                         mapController: _mapCtrl,
                         options: MapOptions(
                           initialCenter: _initialCenter(riders),
@@ -245,6 +246,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                             }).toList(growable: false),
                           ),
                         ],
+                      ),
                       ),
                       if (located.isEmpty)
                         Positioned(

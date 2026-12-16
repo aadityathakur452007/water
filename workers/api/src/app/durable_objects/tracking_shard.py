@@ -165,7 +165,13 @@ class TrackingShardDO(DurableObject):
         except Exception:
             pass
 
-    def _broadcast(self, vendor_id: str, payload: dict[str, Any]) -> None:
+    def _broadcast(
+        self,
+        vendor_id: str,
+        payload: dict[str, Any],
+        *,
+        order_id: str | None = None,
+    ) -> None:
         raw = json.dumps(payload)
         sent: set[int] = set()
         for tag in ("admin", f"vendor:{vendor_id}"):
@@ -182,6 +188,31 @@ class TrackingShardDO(DurableObject):
                     ws.send(raw)
                 except Exception:
                     pass
+        if order_id:
+            try:
+                order_sockets = self.ctx.getWebSockets(f"order:{order_id}")
+            except Exception:
+                order_sockets = []
+            if order_sockets:
+                rider_obj = payload.get("rider") if isinstance(payload.get("rider"), dict) else {}
+                order_msg = json.dumps(
+                    payload
+                    if payload.get("type") == "order_state"
+                    else {
+                        "type": "order_location",
+                        "order_id": order_id,
+                        "rider_assigned": True,
+                        "freshness": "live",
+                        "age_seconds": 0,
+                        "server_ts": rider_obj.get("server_ts") or utc_now_iso(),
+                        "tracking_active": True,
+                    }
+                )
+                for ws in order_sockets:
+                    try:
+                        ws.send(order_msg)
+                    except Exception:
+                        pass
 
     async def _process_ping(
         self,
@@ -210,7 +241,11 @@ class TrackingShardDO(DurableObject):
             self._last_ping_ms[rider_id] = now_ms
             self._persist_state(normalized, dirty=True)
             await self._ensure_alarm()
-            self._broadcast(vendor_id, {"type": "rider_location", "rider": normalized})
+            self._broadcast(
+                vendor_id,
+                {"type": "rider_location", "rider": normalized},
+                order_id=normalized.get("active_order_id"),
+            )
         return {"status": status, "event": normalized}
 
     async def fetch(self, request) -> Response:
@@ -224,15 +259,25 @@ class TrackingShardDO(DurableObject):
             role = (qs.get("role") or [""])[0]
             user_id = (qs.get("user_id") or [""])[0]
             vendor_id = (qs.get("vendor_id") or [""])[0]
+            order_id = (qs.get("order_id") or [""])[0]
             min_interval_s = int((qs.get("min_interval_s") or ["5"])[0] or 5)
-            if role not in ("admin", "vendor", "rider") or not user_id:
+            if role not in ("admin", "vendor", "rider", "user") or not user_id:
                 return _json_response({"error": "Invalid WS context"}, status=403)
             if role in ("vendor", "rider") and not vendor_id:
                 return _json_response({"error": "Vendor context missing"}, status=403)
+            if role == "user" and not order_id:
+                return _json_response({"error": "Order context missing"}, status=403)
 
             pair = WebSocketPair.new()
             client, server = pair[0], pair[1]
-            tags = ["admin"] if role == "admin" else ([f"vendor:{vendor_id}"] if role == "vendor" else [f"rider:{user_id}"])
+            if role == "admin":
+                tags = ["admin"]
+            elif role == "vendor":
+                tags = [f"vendor:{vendor_id}"]
+            elif role == "user":
+                tags = [f"order:{order_id}"]
+            else:
+                tags = [f"rider:{user_id}"]
             self.ctx.acceptWebSocket(server, tags)
             server.serializeAttachment(
                 json.dumps({
@@ -280,6 +325,23 @@ class TrackingShardDO(DurableObject):
                 await self._ensure_alarm()
             if vid:
                 self._broadcast(vid, {"type": ev_type, "rider_id": rid, "vendor_id": vid})
+            return _json_response({"ok": True})
+
+        if path == "/internal/order-event":
+            body = json.loads(await request.text())
+            oid = str(body.get("order_id") or "")
+            vid = str(body.get("vendor_id") or "")
+            if oid:
+                self._broadcast(
+                    vid or "__none__",
+                    {
+                        "type": "order_state",
+                        "order_id": oid,
+                        "state": str(body.get("state") or ""),
+                        "server_ts": utc_now_iso(),
+                    },
+                    order_id=oid,
+                )
             return _json_response({"ok": True})
 
         return _json_response({"error": "Not found"}, status=404)

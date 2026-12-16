@@ -6,6 +6,7 @@ import sqlite3
 import uuid
 from typing import Any
 
+from app.core.ids import new_uuid7
 from app.core.time_utils import utc_now_iso
 
 
@@ -70,7 +71,7 @@ async def build_audit_stmt(
             "INSERT INTO audit_log(id, actor_id, actor_role, action, entity, entity_id,"
             " before, after, trace_id, created_at)"
             f" SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?{suffix}",
-            (uuid.uuid4().hex, actor, role, action, entity, entity_id,
+            (new_uuid7(), actor, role, action, entity, entity_id,
              before, after, tid, now, *params),
         )]
     return [(

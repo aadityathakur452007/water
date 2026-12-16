@@ -34,10 +34,12 @@ from app.services.tracking_service import (
 rider_tracking_router = APIRouter(tags=["rider-tracking"])
 vendor_tracking_router = APIRouter(tags=["vendor-tracking"])
 admin_tracking_router = APIRouter(tags=["admin-tracking"])
+customer_tracking_router = APIRouter(tags=["customer-tracking"])
 
 _rider = require_role("rider")
 _vendor = require_role("vendor")
 _admin = require_role("admin")
+_customer = require_role("user")
 
 # Per-isolate HTTP fallback rate limiter (30 req/min per key)
 _HTTP_LIMIT_WINDOW_S = 60.0
@@ -152,12 +154,23 @@ async def post_rider_tracking_ping(
     )
 
 
+@rider_tracking_router.post("/rider/tracking/ws-ticket")
+async def issue_rider_ws_ticket(user=Depends(_rider)):
+    _enforce_http_rate(f"rider_ticket:{_uid(user)}")
+    ticket = mint_ws_ticket(user, ttl_s=60)
+    return {**ticket, "ws_origin": env_get("TRACK_WS_ORIGIN") or ""}
+
+
 @rider_tracking_router.websocket("/rider/tracking/ws")
 async def rider_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
-    auth = websocket.headers.get("authorization", "")
-    _, _, bearer = auth.partition(" ")
-    token = bearer.strip() or websocket.query_params.get("token", "").strip()
-    user = await _auth_ws_bearer(conn, token, {"rider"})
+    ticket = websocket.query_params.get("ticket", "").strip()
+    ticket_user = verify_ws_ticket(ticket, expected_role="rider") if ticket else None
+    if ticket_user is not None:
+        user = {"id": ticket_user["uid"], "role": "rider"}
+    else:
+        auth = websocket.headers.get("authorization", "")
+        _, _, bearer = auth.partition(" ")
+        user = await _auth_ws_bearer(conn, bearer.strip(), {"rider"})
     if user is None:
         await websocket.close(code=4401)
         return
@@ -231,12 +244,23 @@ async def get_vendor_live_tracking(
     )
 
 
+@vendor_tracking_router.post("/vendor/tracking/ws-ticket")
+async def issue_vendor_ws_ticket(user=Depends(_vendor)):
+    _enforce_http_rate(f"vendor_ticket:{_uid(user)}")
+    ticket = mint_ws_ticket(user, ttl_s=60)
+    return {**ticket, "ws_origin": env_get("TRACK_WS_ORIGIN") or ""}
+
+
 @vendor_tracking_router.websocket("/vendor/tracking/ws")
 async def vendor_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
-    auth = websocket.headers.get("authorization", "")
-    _, _, bearer = auth.partition(" ")
-    token = bearer.strip() or websocket.query_params.get("token", "").strip()
-    user = await _auth_ws_bearer(conn, token, {"vendor"})
+    ticket = websocket.query_params.get("ticket", "").strip()
+    ticket_user = verify_ws_ticket(ticket, expected_role="vendor") if ticket else None
+    if ticket_user is not None:
+        user = {"id": ticket_user["uid"], "role": "vendor"}
+    else:
+        auth = websocket.headers.get("authorization", "")
+        _, _, bearer = auth.partition(" ")
+        user = await _auth_ws_bearer(conn, bearer.strip(), {"vendor"})
     if user is None:
         await websocket.close(code=4401)
         return
@@ -351,3 +375,72 @@ async def admin_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
 
 def compute_ws_shard_for_rider(vendor_id: str, shard_count: int) -> int:
     return shard_for_vendor(vendor_id, shard_count)
+
+
+# -- Customer Order Tracking Routes (strictly owner-scoped) --------------------
+
+@customer_tracking_router.get("/orders/{order_id}/tracking")
+async def get_customer_order_tracking(
+    order_id: str,
+    request: Request,
+    conn=Depends(get_db_conn),
+    user=Depends(_customer),
+):
+    uid = _uid(user)
+    _enforce_http_rate(f"cust_track:{uid}")
+    return await TrackingService(conn).get_customer_order_tracking(
+        uid, order_id, do_namespace=_do_namespace(request)
+    )
+
+
+@customer_tracking_router.post("/orders/{order_id}/tracking/ws-ticket")
+async def issue_customer_order_ws_ticket(
+    order_id: str,
+    request: Request,
+    conn=Depends(get_db_conn),
+    user=Depends(_customer),
+):
+    uid = _uid(user)
+    _enforce_http_rate(f"cust_ticket:{uid}")
+    snap = await TrackingService(conn).get_customer_order_tracking(
+        uid, order_id, do_namespace=_do_namespace(request)
+    )
+    ticket = mint_ws_ticket(user, ttl_s=60, vendor_id=snap.get("vendor_id"), order_id=order_id)
+    return {**ticket, "ws_origin": env_get("TRACK_WS_ORIGIN") or "", "shard_id": snap["shard_id"]}
+
+
+@customer_tracking_router.websocket("/orders/{order_id}/tracking/ws")
+async def customer_order_tracking_ws(order_id: str, websocket: WebSocket, conn=Depends(get_db_conn)):
+    ticket = websocket.query_params.get("ticket", "").strip()
+    ticket_user = verify_ws_ticket(ticket, expected_role="user", expected_order_id=order_id) if ticket else None
+    if ticket_user is not None:
+        uid = str(ticket_user["uid"])
+    else:
+        auth = websocket.headers.get("authorization", "")
+        _, _, bearer = auth.partition(" ")
+        authed = await _auth_ws_bearer(conn, bearer.strip(), {"user"})
+        if authed is None:
+            await websocket.close(code=4401)
+            return
+        uid = str(authed["id"])
+
+    try:
+        snapshot = await TrackingService(conn).get_customer_order_tracking(uid, order_id)
+    except Exception:
+        await websocket.close(code=4404)
+        return
+
+    await websocket.accept()
+    hub = local_shard_hub()
+    tag = f"order:{order_id}"
+    hub.subscribe(tag, websocket)
+    try:
+        await websocket.send_text(json.dumps({"type": "order_snapshot", **snapshot}))
+        while True:
+            msg = await websocket.receive_text()
+            if msg.strip() == "ping":
+                await websocket.send_text('{"type":"pong"}')
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.unsubscribe(tag, websocket)

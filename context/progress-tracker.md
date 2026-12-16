@@ -4,6 +4,20 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**CROSS-PLATFORM SQL, UUIDv7, SSDLC, REAL-TIME & NAVIGATION OPTIMIZATION (`feature/perf-ssdlc-nav`, 2026-12-16, ADR-288):**
+- **Backend & D1 (`workers/api`) — Verified (`uv run pytest -q` -> `589 passed, 1 skipped`) + Deployed:**
+  - Migration `041_perf_uuid7_and_indexes.sql` applied on remote D1 `shodasha` (`Executed 7 commands in 1.27ms`): composite indexes (`idx_order_events_to_state_created`, `idx_users_role_active`, `idx_routes_date`, `idx_stops_route_rider_status`, `idx_stops_rider_route_seq`, `idx_payments_status_created`); `EXPLAIN QUERY PLAN` verified zero `SCAN e`/`SCAN u`/`SCAN s` in `tracking_repo.list_admin_fleet_snapshot`.
+  - Monotonic RFC 9562 `new_uuid7()` (`app/core/ids.py`) adopted across repos & services (`order_repo`, `ledger_repo`, `payment_repo`, `dues_and_refunds`, `session_repo`, `user_repo`, `dispatch_service`, `auth_service`, `tracking_service`, `db_utils`).
+  - N+1 batching & warm isolate caching: single-query `admin_dispatch_route`, batched `suspend`/`reactivate` order cancellation `UPDATE`, `paid_sums_for_orders` + `dues_posted_for_orders`, grouped `least_loaded_vendor`, batched subscription renewals, parallel `asyncio.gather` DO hydration, and 30s TTL `memo.py` cache on `get_tracking_policy()`.
+  - SSDLC & Customer `order:<id>` WS: single-use 60s HMAC tickets (`POST /v1/rider/tracking/ws-ticket`, `POST /v1/vendor/tracking/ws-ticket`, `POST /v1/orders/{order_id}/tracking`, `POST /v1/orders/{order_id}/tracking/ws-ticket`, `WS /v1/orders/{order_id}/tracking/ws`); raw `?token=` WS auth rejected; `TrackingShardDO` supports `order:<id>` tags & `/internal/order-event`.
+- **Cross-App UI, `RepaintBoundary` & Navigation — Verified & Deployed:**
+  - `apps/admin_app` (`biome check` 0 errors, `NITRO_PRESET=cloudflare_module pnpm build` exited 0): `<Link>` deep links in `RiderDetailPanel`, live fleet badge in `nav-main.tsx` + mobile drawer auto-close.
+  - `apps/vendor_app` (`flutter analyze` 0 issues, `flutter test --reporter compact` `101 passed`): signed `?ticket=` WS auth, `RidersScreen` header live map + freshness badges + `RepaintBoundary`.
+  - `apps/rider_app` (`flutter analyze` 0 issues, `flutter test --reporter compact` `14 passed`): signed `?ticket=` WS auth, coordinate-first navigation launch.
+  - `apps/user_app_donor` (`flutter analyze` 0 issues, `flutter test --reporter compact` `134 passed`): `order:<id>` WS live updates via `?ticket=` + 60s fallback poll, `RepaintBoundary` tracking cards, live GPS freshness indicator.
+- **Live Cloudflare Deployment (`200 OK` verified across all endpoints):**
+  - `water-track` (`1465cca9-a11d-4a23-9c31-3fafdcac0f91`), `water-ops` (`65b30960-bf5e-41db-8c0b-582278e64c9e`), `water-admin` (`152e37e8-5e5e-4cf0-9f71-9b47460449e8`), `water-vendor` (`db07e4ee-c4e3-401f-8c9c-290083fdee57`), `water-rider` (`52d9f9ed-20b3-4e85-8b7c-fd34ca7ff1a4`), `water` (`29ec7b8c-0f6d-4bed-8fde-2c2524e53f5a`), `water-gateway` (`46136d54-989b-4089-b2de-684312672a39`), `shodasha-admin` (`e6dfc0df-e1b2-4273-9c31-3fafdcac0f91`).
+
 **RELIABLE LIVE RIDER TRACKING ACROSS ALL APPLICATIONS (`feature/live-rider-tracking`, 2026-12-16, ADR-287):** on `feature/live-rider-tracking` off `main` (`workers/api`, `apps/admin_app`, `apps/vendor_app`, `apps/rider_app`)
 - **1. Architecture, Spec & Free-Plan Worker Split (`Feature_docs/live-rider-tracking/spec.md`, `workers/api`):**
   - Authored `Feature_docs/live-rider-tracking/spec.md` covering mapping/tile provider evaluation (no-card OpenFreeMap vector tiles on Web + configurable OSM raster/List fallback on Flutter Vendor), Rule 1A eligibility (`07:45–12:30` IST + grace, `on_duty`, `tracking_armed`, `>=1` pending stop), STRIDE security, capacity estimates (100/300/500 riders), and failure/recovery matrix.

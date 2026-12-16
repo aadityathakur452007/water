@@ -14,9 +14,9 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import sqlite3
-import uuid
 
 from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
+from app.core.ids import new_uuid7
 from app.core.state_machines import (
     LEGAL_ORDER_TRANSITIONS,
     OVERRIDE_FROM,
@@ -65,7 +65,7 @@ def build_restore_order_credit_stmts(
             " user_id, delta, kind, ref, created_at)"
             " SELECT ?, id, user_id, ?, 'order_refund', ?, ? FROM subscriptions"
             f" WHERE id=? AND {active}{suffix}",
-            (uuid.uuid4().hex, int(total), f"order:{order_id}", now, sub_id,
+            (new_uuid7(), int(total), f"order:{order_id}", now, sub_id,
              *guard_params),
         ),
         (
@@ -270,7 +270,7 @@ class OrderRepo:
     async def insert(self, order: dict, deposit_event: dict | None = None) -> dict:
         """Insert order + placed event + deposit ledger entry in ONE transaction/roundtrip."""
         order = {
-            "id": order.get("id") or uuid.uuid4().hex,
+            "id": order.get("id") or new_uuid7(),
             "m": 0,
             "cap_charge": 0,
             "payment_status": "unpaid",
@@ -318,7 +318,7 @@ class OrderRepo:
             "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id, actor_role, reason, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                uuid.uuid4().hex, order["id"], None, "placed",
+                new_uuid7(), order["id"], None, "placed",
                 order.get("_actor", "system"), "user", "order placed", _now(),
             ),
         ))
@@ -400,7 +400,7 @@ class OrderRepo:
             order = _row(row)
             from_state = order["state"]
             validate_order_transition(from_state, to_state, _role(actor))
-            token = uuid.uuid4().hex
+            token = new_uuid7()
             guard = _order_guard(order_id, token)
             stmts: list[tuple[str, tuple]] = [
                 (
@@ -412,7 +412,7 @@ class OrderRepo:
                     "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id,"
                     " actor_role, reason, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?"
                     f" WHERE {guard[0]}",
-                    (uuid.uuid4().hex, order_id, from_state, to_state, _actor_id(actor),
+                    (new_uuid7(), order_id, from_state, to_state, _actor_id(actor),
                      _role(actor), reason, _now(), *guard[1]),
                 ),
             ]
@@ -620,7 +620,7 @@ class OrderRepo:
                 parts = str(credit_rows[0].get("provider_ref") or "").split(":")
                 sub_id = parts[1] if len(parts) > 1 else ""
 
-            token = uuid.uuid4().hex
+            token = new_uuid7()
             credit_claim = f"credit:{token}"
             guard = _order_guard(order_id, token)
             now = _now()
@@ -657,7 +657,7 @@ class OrderRepo:
                 "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id,"
                 " actor_role, reason, created_at) SELECT ?, ?, ?, ?, ?, ?, ?, ?"
                 f" WHERE {guard[0]}",
-                (uuid.uuid4().hex, order_id, from_state, "cancelled", _actor_id(actor),
+                (new_uuid7(), order_id, from_state, "cancelled", _actor_id(actor),
                  _role(actor), "cancel settled", now, *guard[1]),
             ))
             if int(order["deposit_due"]) > 0:  # compensating reversal of the deposit entry
@@ -710,7 +710,7 @@ class OrderRepo:
         await self._conn.execute(
             "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id,"
             " actor_role, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (uuid.uuid4().hex, order_id, from_state, to_state, actor_id, actor_role, reason, _now()),
+            (new_uuid7(), order_id, from_state, to_state, actor_id, actor_role, reason, _now()),
         )
 
     async def _outcome(self, order: dict) -> dict:

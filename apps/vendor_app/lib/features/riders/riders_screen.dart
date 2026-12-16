@@ -7,13 +7,17 @@ import 'package:flutter/services.dart';
 import '../../core/api_client.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
+import '../tracking/fleet_map_sheet.dart';
+import '../tracking/rider_live_card.dart';
+import '../tracking/tracking_controller.dart';
 
 enum _RidersLoadState { loading, error, ready }
 
 class RidersScreen extends StatefulWidget {
-  const RidersScreen({super.key, required this.api});
+  const RidersScreen({super.key, required this.api, this.tracking});
 
   final ApiClient? api;
+  final VendorTrackingController? tracking;
 
   @override
   State<RidersScreen> createState() => _RidersScreenState();
@@ -334,12 +338,28 @@ class _RidersScreenState extends State<RidersScreen> {
                 VendorPageHeader(
                   title: vtr('डिलीवरी राइडर', 'Delivery Riders'),
                   showBack: true,
-                  trailing: EmeraldBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh',
-                    onPressed: _loadState == _RidersLoadState.loading
-                        ? () {}
-                        : _loadRiders,
+                  trailing: BubbleIconGroup(
+                    actions: [
+                      if (widget.tracking != null)
+                        BubbleIconAction(
+                          icon: Icons.map_outlined,
+                          tooltip: vtr('लाइव मैप', 'Live fleet map'),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => VendorFleetMapScreen(
+                                controller: widget.tracking!,
+                              ),
+                            ),
+                          ),
+                        ),
+                      BubbleIconAction(
+                        icon: Icons.refresh_rounded,
+                        tooltip: 'Refresh',
+                        onPressed: _loadState == _RidersLoadState.loading
+                            ? () {}
+                            : _loadRiders,
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(child: _body()),
@@ -516,37 +536,55 @@ class _RidersScreenState extends State<RidersScreen> {
   }
 
   Widget _riderTile(Map<String, dynamic> r) {
+    final rid = (r['id'] ?? r['rider_id'] ?? '').toString();
     final name = r['name']?.toString() ?? 'Rider';
     final phone = r['phone']?.toString() ?? '';
     final isSuspended = r['suspended'] == 1 || r['suspended'] == true;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: ShodashaTheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-          side: const BorderSide(color: ShodashaTheme.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          leading: CircleAvatar(
-            backgroundColor: isSuspended
-                ? ShodashaTheme.border
-                : ShodashaTheme.emeraldTint,
-            child: Icon(
-              Icons.two_wheeler_rounded,
-              color: isSuspended
-                  ? ShodashaTheme.muted
-                  : ShodashaTheme.emeraldDark,
-              size: 20,
+    final live = widget.tracking?.riderById(rid);
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: ShodashaTheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+            side: const BorderSide(color: ShodashaTheme.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: isSuspended
+                  ? ShodashaTheme.border
+                  : ShodashaTheme.emeraldTint,
+              child: Icon(
+                Icons.two_wheeler_rounded,
+                color: isSuspended
+                    ? ShodashaTheme.muted
+                    : ShodashaTheme.emeraldDark,
+                size: 20,
+              ),
             ),
-          ),
-          title: Text(
-            name,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
-          ),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                ),
+                if (live != null) ...[
+                  const SizedBox(width: 8),
+                  RiderFreshnessBadge(freshness: live.freshness),
+                ],
+              ],
+            ),
           subtitle: Text(
-            phone,
+            live != null ? '$phone · ${live.ageLabel}' : phone,
             style: const TextStyle(
               fontSize: 12.5,
               fontFeatures: [FontFeature.tabularFigures()],
@@ -593,6 +631,7 @@ class _RidersScreenState extends State<RidersScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 }

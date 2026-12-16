@@ -5,6 +5,7 @@ import sqlite3
 import uuid
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.ids import new_uuid7
 from app.db import WRITE_LOCK
 from app.repositories.ledger_repo import LedgerRepo
 from app.repositories.payment._common import (  # noqa: F401
@@ -215,7 +216,7 @@ class PaymentRepo(PaymentDuesRefundsMixin):
                         (order["user_id"], scoped, order_id, phash, json.dumps(result), _now()))
                     self._conn.commit()
                     return result
-            pid = uuid.uuid4().hex
+            pid = new_uuid7()
             try:
                 await self._conn.execute(
                     "INSERT INTO payments(id, order_id, user_id, amount, method, provider_ref,"
@@ -380,8 +381,8 @@ class PaymentRepo(PaymentDuesRefundsMixin):
                                           details={"expected": int(order["total"])})
 
             now = _now()
-            token = uuid.uuid4().hex
-            refund_id = uuid.uuid4().hex
+            token = new_uuid7()
+            refund_id = new_uuid7()
             pay_guard = _payment_guard(existing["id"], token)
             refund_guard = _refund_worthy(order["id"])
             paid_guard = _can_mark_paid(order["id"])

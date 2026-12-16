@@ -150,14 +150,16 @@ class SubScheduleMixin:
                     " ORDER BY id LIMIT ?",
                     (tday, int(limit)),
                 )).fetchall()
-                for p in paused:
-                    cur = await self._conn.execute(
+                if paused:
+                    pids = [str(p["id"]) for p in paused]
+                    marks = ",".join("?" * len(pids))
+                    await self._conn.execute(
                         "UPDATE subscriptions SET status = 'active',"
                         " hold_from = NULL, hold_to = NULL"
-                        " WHERE id = ? AND status = 'paused'",
-                        (p["id"],),
+                        f" WHERE status = 'paused' AND id IN ({marks})",
+                        tuple(pids),
                     )
-                    if cur.rowcount:
+                    for p in paused:
                         resumed.append({"sub_id": p["id"], "user_id": p["user_id"]})
                 due = (await self._conn.execute(
                     "SELECT * FROM subscriptions"

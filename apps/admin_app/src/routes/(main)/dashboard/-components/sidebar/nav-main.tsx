@@ -152,6 +152,26 @@ function NavItem({ item, isItemActive, isSubItemActive, isSubmenuOpen }: NavItem
 
 function NavLinkItem({ item, isActive, showIconFallback }: NavLinkItemProps) {
   const trustCount = useTrustCountFor(item.id);
+  const liveFleetCount = useLiveFleetCountFor(item.id);
+  const { isMobile, setOpenMobile } = useSidebar();
+
+  const badgeNode = (() => {
+    if (item.id === "trust" && trustCount > 0) {
+      return (
+        <SidebarMenuBadge className="rounded-full border-destructive/20 bg-destructive/10 text-destructive">
+          {trustCount}
+        </SidebarMenuBadge>
+      );
+    }
+    if (item.id === "live-fleet" && liveFleetCount > 0) {
+      return (
+        <SidebarMenuBadge className="rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+          {liveFleetCount} live
+        </SidebarMenuBadge>
+      );
+    }
+    return <NavItemBadge badge={item.badge} />;
+  })();
 
   return (
     <SidebarMenuItem>
@@ -161,6 +181,9 @@ function NavLinkItem({ item, isActive, showIconFallback }: NavLinkItemProps) {
             to={item.url}
             target={item.newTab ? "_blank" : undefined}
             rel={item.newTab ? "noreferrer" : undefined}
+            onClick={() => {
+              if (isMobile) setOpenMobile(false);
+            }}
           />
         }
         aria-disabled={item.disabled}
@@ -170,13 +193,7 @@ function NavLinkItem({ item, isActive, showIconFallback }: NavLinkItemProps) {
         <NavLinkIcon item={item} showFallback={showIconFallback} />
         <span>{item.title}</span>
       </SidebarMenuButton>
-      {item.id === "trust" && trustCount > 0 ? (
-        <SidebarMenuBadge className="rounded-full border-destructive/20 bg-destructive/10 text-destructive">
-          {trustCount}
-        </SidebarMenuBadge>
-      ) : (
-        <NavItemBadge badge={item.badge} />
-      )}
+      {badgeNode}
     </SidebarMenuItem>
   );
 }
@@ -188,6 +205,15 @@ function useTrustCountFor(itemId: string): number {
     staleTime: 30_000,
   });
   return itemId === "trust" ? (data?.quality_open ?? 0) : 0;
+}
+
+function useLiveFleetCountFor(itemId: string): number {
+  const { data } = useAdminQuery<{ counts?: { live?: number; stale?: number } }>("/v1/admin/tracking/live", {
+    enabled: itemId === "live-fleet",
+    refetchInterval: 30_000,
+    staleTime: 20_000,
+  });
+  return itemId === "live-fleet" ? (data?.counts?.live ?? 0) : 0;
 }
 
 function NavLinkIcon({ item, showFallback }: NavLinkIconProps) {

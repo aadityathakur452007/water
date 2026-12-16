@@ -382,12 +382,33 @@ class _LiveStopsAheadBanner extends StatelessWidget {
 }
 
 class _RiderCard extends StatelessWidget {
-  const _RiderCard({required this.order, required this.onCall});
+  const _RiderCard({
+    required this.order,
+    required this.onCall,
+    this.liveFreshness,
+    this.liveAgeSeconds,
+  });
   final Order order;
   final VoidCallback onCall;
+  final String? liveFreshness;
+  final int? liveAgeSeconds;
+
+  String? get _freshnessText {
+    if (liveFreshness == 'live') {
+      final age = liveAgeSeconds;
+      return age == null || age < 15
+          ? 'Live GPS active'
+          : 'Live · updated ${age}s ago';
+    }
+    if (liveFreshness == 'stale') {
+      return 'Location signal delayed';
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final liveLabel = _freshnessText;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -432,6 +453,20 @@ class _RiderCard extends StatelessWidget {
                     color: ShodashaTheme.ink,
                   ),
                 ),
+                if (liveLabel != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      liveLabel,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: liveFreshness == 'live'
+                            ? ShodashaTheme.blueDark
+                            : ShodashaTheme.warning,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

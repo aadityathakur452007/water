@@ -137,23 +137,27 @@ async def admin_pack(order_id: str, conn=Depends(get_db_conn), user=Admin):
 async def admin_dispatch_route(route_id: str, conn=Depends(get_db_conn), user=Admin):
     actor = {"id": _uid(user), "role": "admin"}
     stops = (await conn.execute(
-        "SELECT s.id, s.order_id FROM stops s WHERE s.route_id = ? AND s.status = 'pending'"
-        " AND s.order_id IS NOT NULL",
+        "SELECT s.id, s.order_id, o.state AS order_state"
+        " FROM stops s LEFT JOIN orders o ON o.id = s.order_id"
+        " WHERE s.route_id = ? AND s.status = 'pending' AND s.order_id IS NOT NULL",
         (route_id,),
     )).fetchall()
     dispatched, skipped = [], []
+    audit_stop_ids: list[str] = []
     for s in stops:
-        order = (await conn.execute(
-            "SELECT state FROM orders WHERE id = ?", (s["order_id"],))).fetchone()
-        if order is None or str(order["state"]) != "assigned":
-            skipped.append({"stop_id": s["id"], "state": str(order["state"]) if order else "missing"})
+        ostate = s["order_state"]
+        if ostate is None or str(ostate) != "assigned":
+            skipped.append({"stop_id": s["id"], "state": str(ostate) if ostate else "missing"})
             continue
         await OrderRepo(conn).transition(s["order_id"], "dispatched", actor, f"route {route_id} dispatched")
         await set_delivery_window(conn, s["id"])
-        with WRITE_LOCK:
-            await _audit(conn, user, "admin.dispatch", "stops", s["id"], "", "dispatched")
-            conn.commit()
+        audit_stop_ids.append(str(s["id"]))
         dispatched.append(s["id"])
+    if audit_stop_ids:
+        with WRITE_LOCK:
+            for sid in audit_stop_ids:
+                await _audit(conn, user, "admin.dispatch", "stops", sid, "", "dispatched")
+            conn.commit()
     return {"route_id": route_id, "dispatched": dispatched, "skipped": skipped}
 
 

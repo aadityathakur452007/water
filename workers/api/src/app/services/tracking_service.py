@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import datetime as _dt
 import hashlib
@@ -9,12 +10,13 @@ import hmac
 import json
 import math
 import time
-import uuid
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.core.errors import AppError, ValidationError
+from app.core import memo as _memo
+from app.core.errors import AppError, NotFoundError, ValidationError
+from app.core.ids import new_uuid7
 from app.core.time_utils import parse_utc_dt, utc_now, utc_now_iso
 from app.core.worker_env import env_get
 from app.repositories.tracking_repo import TRACKING_CONFIG_DEFAULTS, TrackingRepo
@@ -40,7 +42,7 @@ class TrackingNotEligibleError(AppError):
 
 
 class LocationPingIn(BaseModel):
-    event_id: str = Field(default_factory=lambda: uuid.uuid4().hex, min_length=4, max_length=64)
+    event_id: str = Field(default_factory=new_uuid7, min_length=4, max_length=64)
     seq: int = Field(ge=0, le=10_000_000, default=1)
     active_order_id: str | None = Field(default=None, max_length=64)
     active_stop_id: str | None = Field(default=None, max_length=64)
@@ -86,21 +88,27 @@ def reset_tracking_caches() -> None:
 
 
 async def load_tracking_config(conn) -> dict[str, str]:
-    """Read tracking config with 60s isolate TTL memo (bypassed on sqlite test DBs)."""
+    """Read tracking config with 30s isolate TTL memo (bypassed on sqlite test DBs)."""
     global _config_cache
     is_d1 = getattr(conn, "_conn", None) is None
     now = time.monotonic()
-    if is_d1 and _config_cache is not None and (now - _config_cache[0]) < _CONFIG_CACHE_TTL_S:
-        return dict(_config_cache[1])
+    if is_d1:
+        cached = _memo.get("tracking_config")
+        if isinstance(cached, dict):
+            return dict(cached)
+        if _config_cache is not None and (now - _config_cache[0]) < _CONFIG_CACHE_TTL_S:
+            return dict(_config_cache[1])
     cfg = await TrackingRepo(conn).get_tracking_config()
     if is_d1:
         _config_cache = (now, dict(cfg))
+        _memo.set("tracking_config", dict(cfg), 30.0)
     return cfg
 
 
 def invalidate_tracking_config_cache() -> None:
     global _config_cache
     _config_cache = None
+    _memo.set("tracking_config", None, 0.0)
 
 
 def shard_for_vendor(vendor_id: str, shard_count: int) -> int:
@@ -252,21 +260,36 @@ def _ws_secret() -> bytes:
     return hashlib.sha256(secret.encode("utf-8")).digest()
 
 
-def mint_ws_ticket(user: dict[str, Any], *, ttl_s: int = 60) -> dict[str, Any]:
+def mint_ws_ticket(
+    user: dict[str, Any],
+    *,
+    ttl_s: int = 60,
+    vendor_id: str | None = None,
+    order_id: str | None = None,
+) -> dict[str, Any]:
     now_s = int(time.time())
-    payload = {
+    payload: dict[str, Any] = {
         "uid": str(user["id"]),
         "role": str(user["role"]),
-        "jti": uuid.uuid4().hex[:16],
+        "jti": new_uuid7()[:16],
         "exp": now_s + max(15, min(300, ttl_s)),
     }
+    if vendor_id:
+        payload["vid"] = str(vendor_id)
+    if order_id:
+        payload["oid"] = str(order_id)
     raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     sig = hmac.new(_ws_secret(), b64.encode("ascii"), hashlib.sha256).hexdigest()
     return {"ticket": f"{b64}.{sig}", "expires_in_s": payload["exp"] - now_s}
 
 
-def verify_ws_ticket(ticket: str, *, expected_role: str = "admin") -> dict[str, Any] | None:
+def verify_ws_ticket(
+    ticket: str,
+    *,
+    expected_role: str | None = "admin",
+    expected_order_id: str | None = None,
+) -> dict[str, Any] | None:
     if not ticket or "." not in ticket:
         return None
     b64, _, sig = ticket.partition(".")
@@ -281,7 +304,9 @@ def verify_ws_ticket(ticket: str, *, expected_role: str = "admin") -> dict[str, 
     now_s = time.time()
     if float(data.get("exp") or 0) < now_s:
         return None
-    if data.get("role") != expected_role:
+    if expected_role and data.get("role") != expected_role:
+        return None
+    if expected_order_id and data.get("oid") != expected_order_id:
         return None
     jti = str(data.get("jti") or "")
     if not jti:
@@ -506,21 +531,27 @@ class TrackingService:
             query=query,
         )
 
-        # Merge hotter in-memory / DO shard state over D1 snapshot
+        # Merge hotter in-memory / DO shard state over D1 snapshot in parallel
         hot_by_rider: dict[str, dict[str, Any]] = {}
         if do_namespace is not None:
             shards = [shard_for_vendor(vendor_id, shard_count)] if vendor_id else list(range(shard_count))
-            for sid in shards:
+
+            async def _fetch_shard(sid: int) -> list[dict[str, Any]]:
                 try:
                     stub = _get_shard_stub(do_namespace, sid)
                     qs = f"?vendor_id={vendor_id}" if vendor_id else ""
                     resp = await stub.fetch(f"https://track.internal/internal/snapshot{qs}")
                     if resp.status == 200:
                         payload = json.loads(await resp.text())
-                        for item in payload.get("riders", []):
-                            hot_by_rider[str(item["rider_id"])] = item
+                        return list(payload.get("riders", []))
                 except Exception:
-                    pass
+                    return []
+                return []
+
+            shard_lists = await asyncio.gather(*(_fetch_shard(sid) for sid in shards))
+            for items in shard_lists:
+                for item in items:
+                    hot_by_rider[str(item["rider_id"])] = item
         else:
             for item in _LOCAL_SHARD_HUB.snapshot(vendor_id=vendor_id):
                 hot_by_rider[str(item["rider_id"])] = item
@@ -573,6 +604,80 @@ class TrackingService:
             "generated_at": utc_now_iso(),
         }
 
+    async def get_customer_order_tracking(
+        self,
+        user_id: str,
+        order_id: str,
+        *,
+        do_namespace: object | None = None,
+    ) -> dict[str, Any]:
+        """Owner-scoped customer view of delivery tracking (Option 1A: status + freshness)."""
+        row = await self._repo.get_order_tracking_context(order_id, user_id)
+        if row is None:
+            raise NotFoundError("Order not found.", {"order_id": order_id})
+
+        cfg = await load_tracking_config(self._conn)
+        stale_s = int(cfg.get("tracking_stale_after_s", "45") or 45)
+        offline_s = int(cfg.get("tracking_offline_after_s", "180") or 180)
+        shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
+
+        vendor_id = str(row.get("vendor_id") or "")
+        rider_id = str(row.get("rider_id") or "")
+        shard_id = shard_for_vendor(vendor_id, shard_count) if vendor_id else 0
+
+        server_ts = row.get("server_ts")
+        tracking_state = row.get("tracking_state")
+        if rider_id:
+            hot: dict[str, Any] | None = None
+            if do_namespace is not None and vendor_id:
+                try:
+                    stub = _get_shard_stub(do_namespace, shard_id)
+                    resp = await stub.fetch(f"https://track.internal/internal/snapshot?vendor_id={vendor_id}")
+                    if resp.status == 200:
+                        for item in json.loads(await resp.text()).get("riders", []):
+                            if str(item.get("rider_id")) == rider_id:
+                                hot = item
+                                break
+                except Exception:
+                    hot = None
+            else:
+                for item in _LOCAL_SHARD_HUB.snapshot(vendor_id=vendor_id or None):
+                    if str(item.get("rider_id")) == rider_id:
+                        hot = item
+                        break
+            if hot and (not server_ts or str(hot.get("server_ts") or "") >= str(server_ts or "")):
+                server_ts = hot.get("server_ts")
+                tracking_state = hot.get("tracking_state")
+
+        active_states = {"assigned", "dispatched"}
+        is_active = str(row.get("order_state") or "") in active_states and bool(rider_id)
+        if is_active and server_ts:
+            freshness, age_s = compute_freshness(
+                server_ts,
+                tracking_state,
+                stale_after_s=stale_s,
+                offline_after_s=offline_s,
+            )
+        elif is_active:
+            freshness, age_s = "idle", None
+        else:
+            freshness, age_s = "stopped", None
+
+        return {
+            "order_id": str(row["order_id"]),
+            "state": str(row["order_state"]),
+            "window_start": row.get("window_start"),
+            "window_end": row.get("window_end"),
+            "rider_assigned": bool(rider_id),
+            "rider_name": row.get("rider_name") if rider_id else None,
+            "freshness": freshness,
+            "age_seconds": age_s,
+            "server_ts": server_ts,
+            "tracking_active": freshness == "live",
+            "shard_id": shard_id,
+            "vendor_id": vendor_id,
+        }
+
 
 def _get_shard_stub(do_namespace: Any, shard_id: int):
     name = f"shard-{shard_id}"
@@ -621,7 +726,11 @@ class _LocalShardHub:
         if status == "accepted":
             self._last_ping_mono[rider_id] = now_m
             self._state[rider_id] = normalized
-            await self.broadcast(vendor_id, {"type": "rider_location", "shard_id": shard_id, "rider": normalized})
+            await self.broadcast(
+                vendor_id,
+                {"type": "rider_location", "shard_id": shard_id, "rider": normalized},
+                order_id=normalized.get("active_order_id"),
+            )
         return {"status": status, "shard_id": shard_id, "event": normalized}
 
     async def mark_ended(self, rider_id: str, vendor_id: str) -> None:
@@ -644,7 +753,13 @@ class _LocalShardHub:
         if group:
             group.discard(ws)
 
-    async def broadcast(self, vendor_id: str, message: dict[str, Any]) -> None:
+    async def broadcast(
+        self,
+        vendor_id: str,
+        message: dict[str, Any],
+        *,
+        order_id: str | None = None,
+    ) -> None:
         raw = json.dumps(message)
         targets = set(self._subscribers.get("admin", set())) | set(self._subscribers.get(f"vendor:{vendor_id}", set()))
         dead = []
@@ -653,6 +768,24 @@ class _LocalShardHub:
                 await ws.send_text(raw)
             except Exception:
                 dead.append(ws)
+        if order_id:
+            order_sockets = set(self._subscribers.get(f"order:{order_id}", set()))
+            if order_sockets:
+                rider_obj = message.get("rider") if isinstance(message.get("rider"), dict) else {}
+                order_msg = json.dumps({
+                    "type": "order_location",
+                    "order_id": order_id,
+                    "rider_assigned": True,
+                    "freshness": "live",
+                    "age_seconds": 0,
+                    "server_ts": rider_obj.get("server_ts") or utc_now_iso(),
+                    "tracking_active": True,
+                })
+                for ws in order_sockets:
+                    try:
+                        await ws.send_text(order_msg)
+                    except Exception:
+                        dead.append(ws)
         for ws in dead:
             for s in self._subscribers.values():
                 s.discard(ws)

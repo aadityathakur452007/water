@@ -21,7 +21,12 @@ _edge_hits: dict[str, list[float]] = {}
 
 def route_binding_for_path(path: str) -> str:
     """Deterministic traffic steering from request path to role Worker binding."""
-    if path.startswith("/v1/admin/tracking/") or path.startswith("/v1/vendor/tracking/") or path.startswith("/v1/rider/tracking/"):
+    if (
+        path.startswith("/v1/admin/tracking/")
+        or path.startswith("/v1/vendor/tracking/")
+        or path.startswith("/v1/rider/tracking/")
+        or (path.startswith("/v1/orders/") and (path.endswith("/tracking") or "/tracking/" in path))
+    ):
         return "WATER_TRACK"
     if path.startswith("/v1/admin") or path.startswith("/v1/auth/admin") or path.startswith("/v1/refunds"):
         return "WATER_ADMIN"

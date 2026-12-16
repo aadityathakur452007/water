@@ -450,9 +450,15 @@ class RiderTrackingController extends ChangeNotifier {
     _closeWs();
 
     try {
+      String? ticket;
+      try {
+        ticket = await _api.issueTrackingWsTicket();
+      } catch (_) {
+        ticket = null;
+      }
       final sock = await WebSocket.connect(
-        _api.wsTrackingUri().toString(),
-        headers: {'Authorization': 'Bearer $token'},
+        _api.wsTrackingUri(ticket: ticket).toString(),
+        headers: ticket == null ? {'Authorization': 'Bearer $token'} : null,
       ).timeout(const Duration(seconds: 8));
       if (_disposed || !_snapshot.eligible) {
         await sock.close();

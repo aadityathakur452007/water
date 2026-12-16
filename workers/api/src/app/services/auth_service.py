@@ -5,10 +5,10 @@ from __future__ import annotations
 import datetime as _dt
 import hmac
 import secrets
-import uuid
 
 from app.adapters.firebase import UnauthError
 from app.core.errors import NotFoundError, RateLimitedError, ValidationError
+from app.core.ids import new_uuid7
 from app.core.passwords import DUMMY_HASH, hash_password, verify_password
 from app.db import WRITE_LOCK
 from app.repositories.session_repo import SessionRepo
@@ -263,7 +263,7 @@ class AuthService(AuthStaffMixin):
         password_hash = await hash_password(clean_password)
         try:
             user = await self._users.create_register_user(
-                user_id=uuid.uuid4().hex, phone=phone_n, name=clean_name,
+                user_id=new_uuid7(), phone=phone_n, name=clean_name,
                 email=clean_email, password_hash=password_hash,
             )
         except Exception as e:  # noqa: BLE001 — unique race between check and insert
@@ -351,7 +351,7 @@ class AuthService(AuthStaffMixin):
             device_fp=device_id,
             access_hash=hash_token(access),
             refresh_hash=hash_token(refresh),
-            family_id=uuid.uuid4().hex,
+            family_id=new_uuid7(),
             expires_at=(now + _dt.timedelta(minutes=ACCESS_TTL_MIN)).isoformat(),
             refresh_expires_at=(now + _dt.timedelta(days=REFRESH_TTL_DAYS)).isoformat(),
             session_expires_at=(now + _dt.timedelta(days=ABSOLUTE_SESSION_DAYS)).isoformat(),

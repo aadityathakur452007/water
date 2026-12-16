@@ -369,5 +369,19 @@ class ApiBackedOrdersRepository implements OrdersRepository {
   @override
   Future<Map<String, dynamic>> reissueDeliveryCode(String id) =>
       _api.reissueDeliveryCodeApi(id);
+
+  Future<Map<String, dynamic>> fetchLiveTracking(String id) =>
+      _api.getOrderTracking(id);
+
+  Future<Uri?> issueLiveTrackingWsUri(String id) async {
+    final res = await _api.issueOrderTrackingWsTicket(id);
+    final ticket = res['ticket']?.toString();
+    if (ticket == null || ticket.isEmpty) return null;
+    return _api.orderTrackingWsUri(
+      id,
+      ticket: ticket,
+      wsOrigin: res['ws_origin']?.toString(),
+    );
+  }
 }
 

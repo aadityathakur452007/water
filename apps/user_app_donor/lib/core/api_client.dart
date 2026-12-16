@@ -896,6 +896,39 @@ class ApiClient {
           ))
           as Map<String, dynamic>;
 
+  /// GET /orders/{order_id}/tracking → live delivery status + rider freshness.
+  Future<Map<String, dynamic>> getOrderTracking(String orderId) async =>
+      (await send('GET', '/orders/$orderId/tracking')) as Map<String, dynamic>;
+
+  /// POST /orders/{order_id}/tracking/ws-ticket → single-use 60s WS ticket.
+  Future<Map<String, dynamic>> issueOrderTrackingWsTicket(
+    String orderId,
+  ) async =>
+      (await send('POST', '/orders/$orderId/tracking/ws-ticket'))
+          as Map<String, dynamic>;
+
+  /// Builds signed WebSocket URI for real-time order updates (no Bearer in URL).
+  Uri orderTrackingWsUri(
+    String orderId, {
+    required String ticket,
+    String? wsOrigin,
+  }) {
+    final rawOrigin = (wsOrigin != null && wsOrigin.trim().isNotEmpty)
+        ? wsOrigin.trim()
+        : baseUrl;
+    final parsed = Uri.parse(rawOrigin);
+    final scheme = parsed.scheme == 'https' ? 'wss' : 'ws';
+    final cleanPath = parsed.path.endsWith('/')
+        ? parsed.path.substring(0, parsed.path.length - 1)
+        : parsed.path;
+    final prefix = cleanPath.endsWith('/v1') ? cleanPath : '$cleanPath/v1';
+    return parsed.replace(
+      scheme: scheme,
+      path: '$prefix/orders/$orderId/tracking/ws',
+      queryParameters: {'ticket': ticket},
+    );
+  }
+
   /// date → `YYYY-MM-DD` (hold_from/hold_to/skips date format).
   static String dateOnly(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-'

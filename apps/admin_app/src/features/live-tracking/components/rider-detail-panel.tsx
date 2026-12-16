@@ -1,4 +1,6 @@
-import { Gauge, MapPin, Navigation, Phone, ShieldAlert, Truck } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+
+import { ArrowUpRight, Gauge, MapPin, Navigation, Phone, ShieldAlert, Truck } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,7 +35,20 @@ export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 pt-4 text-sm">
-        <DetailRow icon={Truck} label="Vendor" value={rider.vendor_name ?? rider.vendor_id} />
+        <div className="flex items-start justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-muted-foreground">
+            <Truck className="size-3.5" />
+            Vendor
+          </span>
+          <Link
+            to="/dashboard/vendors/$vendorId"
+            params={{ vendorId: rider.vendor_id }}
+            className="inline-flex items-center gap-1 text-right font-medium text-primary hover:underline"
+          >
+            {rider.vendor_name ?? rider.vendor_id}
+            <ArrowUpRight className="size-3" />
+          </Link>
+        </div>
         <DetailRow
           icon={MapPin}
           label="Coordinates"
@@ -64,9 +79,14 @@ export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
             {rider.completed_stops} delivered · {rider.pending_stops} pending
           </div>
           {rider.active_order_id ? (
-            <div className="mt-1 font-mono text-muted-foreground text-xs">
+            <Link
+              to="/dashboard/orders/$orderId"
+              params={{ orderId: rider.active_order_id }}
+              className="mt-1 inline-flex items-center gap-1 font-mono text-primary text-xs hover:underline"
+            >
               Active order: #{rider.active_order_id.slice(0, 8)}
-            </div>
+              <ArrowUpRight className="size-3" />
+            </Link>
           ) : null}
         </div>
         {rider.is_mock ? (

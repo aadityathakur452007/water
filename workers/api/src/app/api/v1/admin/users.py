@@ -218,12 +218,16 @@ async def admin_assign_user_vendor(
                 (user_id,),
             )).fetchall()
             actor = {"id": user["id"], "role": "admin"}
+            repack_ids = [str(p["id"]) for p in unrouted if str(p["state"]) == "assigned"]
+            if repack_ids:
+                marks = ",".join("?" * len(repack_ids))
+                await conn.execute(
+                    f"UPDATE orders SET state = 'packed' WHERE id IN ({marks})",
+                    tuple(repack_ids),
+                )
             for p_order in unrouted:
                 oid = str(p_order["id"])
                 try:
-                    if str(p_order["state"]) == "assigned":
-                        await conn.execute("UPDATE orders SET state = 'packed' WHERE id = ?", (oid,))
-                        conn.commit()
                     await assign_order(conn, oid, vendor_id, actor)
                     routed_orders.append(oid)
                 except Exception as exc:

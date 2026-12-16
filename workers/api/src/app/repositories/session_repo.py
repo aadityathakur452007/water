@@ -9,8 +9,7 @@ Async (Phase-A T2): same shapes over the shared facade (D1 prod / sqlite local).
 
 from __future__ import annotations
 
-import uuid
-
+from app.core.ids import new_uuid7
 from app.db import WRITE_LOCK
 from app.db_d1 import AsyncSqliteConn, D1Conn
 
@@ -67,7 +66,7 @@ class SessionRepo:
         created_at: str,
         session_expires_at: str | None = None,
     ) -> dict:
-        session_id = uuid.uuid4().hex
+        session_id = new_uuid7()
         with WRITE_LOCK:
             try:
                 await self._conn.execute(
