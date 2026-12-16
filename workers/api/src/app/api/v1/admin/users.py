@@ -19,11 +19,14 @@ router = APIRouter(tags=["admin"])
 async def admin_users(query: str | None = Query(default=None, max_length=80),
                 role: str | None = Query(default=None, pattern=r"^(user|vendor|admin)$"),
                 suspended: int | None = Query(default=None, ge=0, le=1),
+                source: str | None = Query(default=None, pattern=r"^(vendor|app)$"),
+                vendor_id: str | None = Query(default=None, max_length=64),
                 limit: int = Query(default=50, ge=1, le=200),
                 cursor: str = Query(default=""),
                 conn=Depends(get_db_conn), user=Admin):
     data, next_cursor = await AdminReadRepo(conn).users_page(
         query=(query or "").strip(), role=role or "", suspended=suspended,
+        source=source or "", vendor_id=(vendor_id or "").strip(),
         limit=limit, cursor=_cursor(cursor))
     # Phase 6 S6.3: directory totals for the analytics Customers card
     # (trust-style counts ride the list read — one GROUP BY, no new route).

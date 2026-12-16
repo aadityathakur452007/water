@@ -160,6 +160,40 @@ export const usersColumns: ColumnDef<DataTableFeatures, UserRow>[] = [
     cell: ({ row }) => <RoleCell role={row.original.role} />,
   },
   {
+    accessorKey: "source",
+    header: "Origin",
+    filterFn: "equalsString",
+    cell: ({ row }) => {
+      if (row.original.role !== "Customer") {
+        return <span className="text-muted-foreground text-xs">—</span>;
+      }
+      if (row.original.source === "Vendor-added") {
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <Badge
+              variant="outline"
+              className={
+                row.original.isOfflineCustomer
+                  ? "border-amber-500/30 bg-amber-500/10 font-normal text-amber-700 text-xs dark:text-amber-300"
+                  : "border-sky-500/30 bg-sky-500/10 font-normal text-sky-700 text-xs dark:text-sky-300"
+              }
+            >
+              {row.original.isOfflineCustomer ? "Vendor · Offline" : "Vendor · App"}
+            </Badge>
+            {row.original.createdByVendorName ? (
+              <span className="text-muted-foreground text-xs">{`by ${row.original.createdByVendorName}`}</span>
+            ) : null}
+          </div>
+        );
+      }
+      return (
+        <Badge variant="outline" className="font-normal text-muted-foreground text-xs">
+          App signup
+        </Badge>
+      );
+    },
+  },
+  {
     id: "assignedVendor",
     header: "Assigned Vendor",
     cell: ({ row }) => {

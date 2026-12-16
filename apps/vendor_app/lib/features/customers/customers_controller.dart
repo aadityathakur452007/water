@@ -46,6 +46,8 @@ class VendorCustomer {
     this.hasCustomRate = false,
     this.dailyLimit = 10,
     this.isOfflineCustomer = false,
+    this.createdVia = 'app',
+    this.isVendorCreated = false,
     this.billingCycle = 'monthly',
     this.paidThroughDate,
     this.paidDaysRemaining = 0,
@@ -67,6 +69,8 @@ class VendorCustomer {
   final bool hasCustomRate;
   final int dailyLimit;
   final bool isOfflineCustomer;
+  final String createdVia;
+  final bool isVendorCreated;
   final String billingCycle;
   final String? paidThroughDate;
   final int paidDaysRemaining;
@@ -93,6 +97,11 @@ class VendorCustomer {
         hasCustomRate: j['has_custom_rate'] == true,
         dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
         isOfflineCustomer: j['is_offline_customer'] == true,
+        createdVia: (j['created_via'] as String?) ??
+            (j['is_offline_customer'] == true ? 'vendor' : 'app'),
+        isVendorCreated: j['is_vendor_created'] == true ||
+            j['created_via'] == 'vendor' ||
+            j['is_offline_customer'] == true,
         billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
         paidThroughDate: j['paid_through_date'] as String?,
         paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
@@ -101,6 +110,8 @@ class VendorCustomer {
 }
 
 enum CustomersState { loading, loaded, empty, error, offline }
+
+enum CustomerOriginFilter { all, vendorAdded, appUsers }
 
 class CustomersController extends ChangeNotifier {
   CustomersController({required ApiClient api}) : _api = api;
@@ -111,20 +122,37 @@ class CustomersController extends ChangeNotifier {
   String? _error;
   List<VendorCustomer> _items = const [];
   String _query = '';
+  CustomerOriginFilter _originFilter = CustomerOriginFilter.all;
 
   CustomersState get state => _state;
   String? get error => _error;
   String get query => _query;
+  CustomerOriginFilter get originFilter => _originFilter;
 
   List<VendorCustomer> get items {
-    if (_query.isEmpty) return _items;
+    Iterable<VendorCustomer> list = _items;
+    switch (_originFilter) {
+      case CustomerOriginFilter.vendorAdded:
+        list = list.where((c) => c.isVendorCreated);
+      case CustomerOriginFilter.appUsers:
+        list = list.where((c) => !c.isVendorCreated);
+      case CustomerOriginFilter.all:
+        break;
+    }
+    if (_query.isEmpty) return list.toList(growable: false);
     final q = _query.toLowerCase();
-    return _items
+    return list
         .where((c) =>
             c.name.toLowerCase().contains(q) ||
             c.id.toLowerCase().contains(q) ||
             (c.phone ?? '').contains(q))
-        .toList();
+        .toList(growable: false);
+  }
+
+  void setOriginFilter(CustomerOriginFilter filter) {
+    if (_originFilter == filter) return;
+    _originFilter = filter;
+    notifyListeners();
   }
 
   void setQuery(String q) {

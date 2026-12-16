@@ -200,11 +200,14 @@ class VendorFleetMixin:
         day = date or _today()
         user_cols = await user_columns(self._conn)
         has_assigned = "assigned_vendor_id" in user_cols
+        has_origin = "created_via" in user_cols and "created_by_vendor_id" in user_cols
+        u_off_sel = ", u.is_offline_customer" if "is_offline_customer" in user_cols else ""
+        u_orig_sel = ", u.created_via, u.created_by_vendor_id" if has_origin else ""
 
         batch1: list[tuple[str, tuple]] = [
             (
-                "SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
-                " s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone"
+                f"SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
+                f" s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone{u_off_sel}{u_orig_sel}"
                 " FROM stops s JOIN routes r ON r.id = s.route_id"
                 " LEFT JOIN users u ON u.id = s.customer_id"
                 " WHERE r.vendor_id = ? AND r.date = ? ORDER BY s.seq",
@@ -220,8 +223,9 @@ class VendorFleetMixin:
             arch_filter = " AND COALESCE(is_archived, 0) = 0" if "is_archived" in user_cols else ""
             pw_sel = ", password_hash" if "password_hash" in user_cols else ""
             off_sel = ", is_offline_customer" if "is_offline_customer" in user_cols else ""
+            orig_sel = ", created_via, created_by_vendor_id" if has_origin else ""
             batch1.append((
-                f"SELECT id, name, phone{pw_sel}{off_sel} FROM users"
+                f"SELECT id, name, phone{pw_sel}{off_sel}{orig_sel} FROM users"
                 f" WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0{arch_filter}"
                 " ORDER BY created_at DESC",
                 (vendor_id,),
@@ -244,6 +248,13 @@ class VendorFleetMixin:
                 "customer_phone": r["customer_phone"],
                 "stops": [], "fulls_exp": 0, "empties_exp": 0, "done": 0,
             })
+            if "is_offline_customer" in user_cols:
+                g["is_offline_customer"] = bool(int(r["is_offline_customer"] or 0))
+            if has_origin:
+                cv = str(r["created_via"] or "app")
+                g["created_via"] = cv
+                g["created_by_vendor_id"] = r["created_by_vendor_id"]
+                g["is_vendor_created"] = cv == "vendor"
             g["stops"].append({"stop_id": r["stop_id"], "seq": r["seq"],
                                "status": r["status"], "order_id": r["order_id"]})
             g["fulls_exp"] += int(r["fulls_exp"] or 0)
@@ -273,6 +284,11 @@ class VendorFleetMixin:
                     "stops": [], "fulls_exp": 0, "empties_exp": 0, "done": 0,
                 })
                 entry["is_offline_customer"] = is_offline
+                if has_origin:
+                    cv = str(br["created_via"] or "app")
+                    entry["created_via"] = cv
+                    entry["created_by_vendor_id"] = br["created_by_vendor_id"]
+                    entry["is_vendor_created"] = cv == "vendor"
 
         cids = [cid for cid in grouped if cid]
         held_by_cid: dict[str, int] = {}
@@ -316,6 +332,9 @@ class VendorFleetMixin:
             g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE
             g["has_custom_rate"] = custom is not None
             g.setdefault("is_offline_customer", False)
+            g.setdefault("created_via", "vendor" if g["is_offline_customer"] else "app")
+            g.setdefault("created_by_vendor_id", None)
+            g["is_vendor_created"] = g["created_via"] == "vendor"
             sub = sub_by_cid.get(cid)
             g["billing_cycle"] = (sub.get("billing_cycle") or "monthly") if sub else "monthly"
             sub_qty = max(1, int((sub.get("qty") if sub else None) or g.get("fulls_exp") or 1))
@@ -377,8 +396,10 @@ class VendorFleetMixin:
         user_cols = await table_cols(self._conn, "users")
         now = utc_now_iso()
 
+        has_origin = "created_via" in user_cols and "created_by_vendor_id" in user_cols
+        orig_sel = ", created_via, created_by_vendor_id" if has_origin else ""
         existing = (await self._conn.execute(
-            "SELECT id, name, role, assigned_vendor_id FROM users WHERE phone = ?",
+            f"SELECT id, name, role, assigned_vendor_id{orig_sel} FROM users WHERE phone = ?",
             (phone,),
         )).fetchone()
 
@@ -396,9 +417,13 @@ class VendorFleetMixin:
                 )
             customer_id = str(existing["id"])
             is_new = False
+            created_via = str(existing["created_via"] or "app") if has_origin else "app"
+            created_by_vendor_id = existing["created_by_vendor_id"] if has_origin else None
         else:
             customer_id = uuid.uuid4().hex
             is_new = True
+            created_via = "vendor"
+            created_by_vendor_id = vendor_id
 
         addr_id: str | None = None
         sub_id: str | None = None
@@ -407,7 +432,14 @@ class VendorFleetMixin:
             try:
                 if is_new:
                     is_off_val = 1 if payload.get("is_offline_customer", True) else 0
-                    if "assigned_vendor_id" in user_cols and "is_offline_customer" in user_cols:
+                    if has_origin and "assigned_vendor_id" in user_cols and "is_offline_customer" in user_cols:
+                        await self._conn.execute(
+                            "INSERT INTO users(id, phone, name, role, suspended, assigned_vendor_id,"
+                            " is_offline_customer, created_via, created_by_vendor_id, created_at)"
+                            " VALUES (?, ?, ?, 'user', 0, ?, ?, 'vendor', ?, ?)",
+                            (customer_id, phone, name, vendor_id, is_off_val, vendor_id, now),
+                        )
+                    elif "assigned_vendor_id" in user_cols and "is_offline_customer" in user_cols:
                         await self._conn.execute(
                             "INSERT INTO users(id, phone, name, role, suspended, assigned_vendor_id, is_offline_customer, created_at)"
                             " VALUES (?, ?, ?, 'user', 0, ?, ?, ?)",
@@ -538,6 +570,8 @@ class VendorFleetMixin:
             "opening_dues_paise": opening_dues,
             "subscription_id": sub_id,
             "is_new": is_new,
+            "created_via": created_via,
+            "created_by_vendor_id": created_by_vendor_id,
         }
 
     async def set_customer_rate(

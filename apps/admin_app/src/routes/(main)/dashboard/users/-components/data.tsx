@@ -1,5 +1,7 @@
 export type UserStatus = "Active" | "Suspended" | "Restricted" | "Pending KYC" | "Deactivated";
 
+export type UserSourceFilter = "All" | "Vendor-added" | "App signup";
+
 /** Adapter view over the worker's UserRow — every field is server-sourced
  * (invented Team/workspace/lastActive removed: the worker has no such data). */
 export type UserRow = {
@@ -10,6 +12,10 @@ export type UserRow = {
   phone: string | null;
   role: string;
   status: UserStatus;
+  source: "Vendor-added" | "App signup" | "Staff";
+  isOfflineCustomer: boolean;
+  createdVia: string;
+  createdByVendorName: string | null;
   assigned_vendor_id?: string | null;
   assigned_vendor_name?: string | null;
   custom_refill_paise?: number | null;
@@ -19,6 +25,7 @@ export type UserRow = {
 export const filters = {
   role: ["All", "Customer", "Delivery Partner", "Admin"],
   status: ["All", "Active", "Suspended", "Restricted", "Pending KYC", "Deactivated"],
+  source: ["All", "Vendor-added", "App signup"] as UserSourceFilter[],
 };
 
 export const statusMeta: Record<UserStatus, { badgeClass: string; dotClass: string }> = {

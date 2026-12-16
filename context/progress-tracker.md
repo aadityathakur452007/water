@@ -4,6 +4,20 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**VENDOR-ENTERED VS APP-SIGNUP CUSTOMER ORIGIN SEPARATION (`054-customer-source-separation`, 2026-12-16, ADR-290):**
+- **1. D1 Schema & Backend (`042_customer_origin.sql`, `workers/api`):**
+  - Created `Feature_docs/customer-source-separation/spec.md` and applied D1 migration `042_customer_origin.sql` on remote `shodasha` (`created_via TEXT NOT NULL DEFAULT 'app'`, `created_by_vendor_id TEXT`, `idx_users_created_via`, plus idempotent backfill from `is_offline_customer`, `password_hash`, `audit_log`, and `ledger_events`).
+  - Updated `VendorFleetMixin.add_customer()` (`fleet_and_profile.py`) to stamp immutable `created_via = 'vendor'` + `created_by_vendor_id = vendor_id` on new customers while leaving `UserRepo.claim_precreated_user()` preserving those columns when the customer later signs up on the mobile app.
+  - Updated `VendorFleetMixin.today_customers()` to return `created_via`, `created_by_vendor_id`, and `is_vendor_created`.
+  - Updated `AdminReadRepo` (`users_page()`, `user_detail()`, `vendor_detail()`) and `GET /v1/admin/users` (`admin/users.py`) with `source` (`vendor | app`) and `vendor_id` filters, `created_via`/`created_by_vendor_name`/`is_offline_customer` fields, and `vendor_detail` batched `customers` + `customer_summary`.
+- **2. Admin Dashboard (`apps/admin_app`) & Vendor App (`apps/vendor_app`):**
+  - `apps/admin_app`: updated `admin-types.ts`, `/dashboard/users` (`Origin` column badge `Vendor · Offline` / `Vendor · App` / `App signup` + `Origin` filter dropdown wired to server `?source=`), `/dashboard/users/$userId` header origin badge, and `/dashboard/vendors/$vendorId` `Customers` panel (`All` / `Vendor-entered` / `App signup` filter + held jars/dues/custom rates).
+  - `apps/vendor_app`: updated `VendorCustomer` (`customers_controller.dart`) with `CustomerOriginFilter`, `createdVia`, and `isVendorCreated`; added `All` / `Vendor-added` / `App users` filter chips and `_CustomerOriginBadge` (`Offline · Added by you` / `Vendor-added · App` / `App user`) to `CustomersScreen` + detail sheet.
+- **3. Verification:**
+  - `workers/api`: `uv run pytest -q` -> **590 passed, 1 skipped** (including `tests/test_customer_origin.py`).
+  - `apps/admin_app`: `biome check` (0 errors on 7 edited files), `tsc --noEmit` (0 errors on edited files), `NITRO_PRESET=cloudflare_module pnpm build` (succeeded).
+  - `apps/vendor_app`: `flutter analyze` (0 issues), `flutter test --reporter compact` (**102 passed**, including `CustomersScreen` origin separation test).
+
 **OPAQUE WHITE SHEETS/TOASTS/STEPPERS & ADMIN D1 ACCESS UPDATE (`053-white-sheets-opacity-fix`, 2026-12-16, ADR-289):**
 - **1. D1 Admin Access Update & Live Verification (`shodasha` remote D1):**
   - Audited `users` and `access_codes` on production D1 (`da762aad-1d5c-46eb-992e-acc79505cc95`): existing admin `+917828442476` (`1a276f3033644bc496e31f115c5950f2`) had zero active rows in `access_codes`, and `+919302190067` (`030bcbc57602440fae6ef947fd888ba7`) existed as `role='user'`.

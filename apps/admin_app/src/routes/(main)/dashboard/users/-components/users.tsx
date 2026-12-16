@@ -54,6 +54,10 @@ function statusFor(u: ApiUserRow): UserStatus {
 function adapt(u: ApiUserRow): UserRow {
   const status: UserStatus = statusFor(u);
   const created = new Date(u.created_at);
+  const isOffline = Boolean(Number(u.is_offline_customer ?? 0));
+  const createdVia = u.created_via ?? (isOffline ? "vendor" : "app");
+  const source: UserRow["source"] =
+    u.role !== "user" ? "Staff" : createdVia === "vendor" ? "Vendor-added" : "App signup";
   return {
     id: u.id,
     name: u.name ?? u.phone ?? u.id,
@@ -61,6 +65,10 @@ function adapt(u: ApiUserRow): UserRow {
     phone: u.phone,
     role: ROLE_LABEL[u.role] ?? u.role,
     status,
+    source,
+    isOfflineCustomer: isOffline,
+    createdVia,
+    createdByVendorName: u.created_by_vendor_name ?? u.assigned_vendor_name ?? null,
     joinedDate: Number.isNaN(created.getTime()) ? u.created_at : format(created, "dd MMM yyyy, h:mm a"),
     assigned_vendor_id: u.assigned_vendor_id ?? null,
     assigned_vendor_name: u.assigned_vendor_name ?? null,
@@ -73,11 +81,6 @@ export function Users() {
   const navigate = useNavigate();
   const invalidate = useInvalidateAdmin();
 
-  // Cursor-follow: page 1 loads, Load more appends. The table paginates the
-  // loaded rows — counts below are loaded rows, never server totals.
-  const { rows: serverRows, nextCursor, loadMore, isError, error } = useCursorPages<ApiUserRow>("/v1/admin/users");
-  const rows = React.useMemo(() => serverRows.map(adapt), [serverRows]);
-
   const [rowSelection, setRowSelection] = React.useState({});
   const [sorting, setSorting] = React.useState<SortingState>([{ id: "joinedDate", desc: true }]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
@@ -85,6 +88,19 @@ export function Users() {
     search: false,
   });
   const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+
+  const activeSourceFilter = columnFilters.find((f) => f.id === "source")?.value;
+  const usersPath =
+    activeSourceFilter === "Vendor-added"
+      ? "/v1/admin/users?source=vendor"
+      : activeSourceFilter === "App signup"
+        ? "/v1/admin/users?source=app"
+        : "/v1/admin/users";
+
+  // Cursor-follow: page 1 loads, Load more appends. The table paginates the
+  // loaded rows — counts below are loaded rows, never server totals.
+  const { rows: serverRows, nextCursor, loadMore, isError, error } = useCursorPages<ApiUserRow>(usersPath);
+  const rows = React.useMemo(() => serverRows.map(adapt), [serverRows]);
 
   const { data: vendorsData } = useAdminQuery<{ data: ApiUserRow[] }>("/v1/admin/vendors");
 
@@ -131,6 +147,7 @@ export function Users() {
   const searchQuery = (table.getColumn("search")?.getFilterValue() as string | undefined) ?? "";
   const roleFilter = (table.getColumn("role")?.getFilterValue() as string | undefined) ?? filters.role[0];
   const statusFilter = (table.getColumn("status")?.getFilterValue() as string | undefined) ?? filters.status[0];
+  const sourceFilter = (table.getColumn("source")?.getFilterValue() as string | undefined) ?? filters.source[0];
 
   function setColumnSelectFilter(columnId: string, value: string | null) {
     table.getColumn(columnId)?.setFilterValue(!value || value === "All" ? undefined : value);
@@ -240,6 +257,21 @@ export function Users() {
               <SelectContent align="start" alignItemWithTrigger={false}>
                 <SelectGroup>
                   {filters.status.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Select value={sourceFilter} onValueChange={(value) => setColumnSelectFilter("source", value)}>
+              <SelectTrigger size="sm">
+                <span className="text-muted-foreground">Origin:</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start" alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {filters.source.map((option) => (
                     <SelectItem key={option} value={option}>
                       {option}
                     </SelectItem>

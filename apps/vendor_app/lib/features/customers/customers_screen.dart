@@ -104,7 +104,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
                   child: TextField(
                     controller: _search,
                     autocorrect: false,
@@ -116,6 +116,44 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     ),
                   ),
                 ),
+                if (c.state == CustomersState.loaded)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final entry in [
+                            (CustomerOriginFilter.all, 'All'),
+                            (CustomerOriginFilter.vendorAdded, 'Vendor-added'),
+                            (CustomerOriginFilter.appUsers, 'App users'),
+                          ]) ...[
+                            ChoiceChip(
+                              label: Text(entry.$2),
+                              selected: c.originFilter == entry.$1,
+                              showCheckmark: false,
+                              selectedColor: ShodashaTheme.blueTint,
+                              backgroundColor: ShodashaTheme.surface,
+                              side: BorderSide(
+                                color: c.originFilter == entry.$1
+                                    ? ShodashaTheme.blue
+                                    : ShodashaTheme.border,
+                              ),
+                              labelStyle: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: c.originFilter == entry.$1
+                                    ? ShodashaTheme.blueDark
+                                    : ShodashaTheme.inkSecondary,
+                              ),
+                              onSelected: (_) => c.setOriginFilter(entry.$1),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 Expanded(child: _body(c)),
               ],
             ),
@@ -340,8 +378,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                         ),
                                       const SizedBox(height: 4),
                                       Wrap(
-                                        spacing: 10,
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
                                         children: [
+                                          _CustomerOriginBadge(customer: v),
                                           Text(
                                             '${v.held} jars held',
                                             style: const TextStyle(
@@ -534,13 +576,26 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (c.phone != null && c.phone!.isNotEmpty) ...[
-            Text(
-              c.phone!,
-              style: const TextStyle(
-                color: ShodashaTheme.muted,
-                fontSize: 14,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    c.phone!,
+                    style: const TextStyle(
+                      color: ShodashaTheme.muted,
+                      fontSize: 14,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                _CustomerOriginBadge(customer: c),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ] else ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _CustomerOriginBadge(customer: c),
             ),
             const SizedBox(height: AppSpacing.md),
           ],
@@ -1127,5 +1182,52 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+  }
+}
+
+class _CustomerOriginBadge extends StatelessWidget {
+  const _CustomerOriginBadge({required this.customer});
+
+  final VendorCustomer customer;
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, bg, fg, border) = customer.isVendorCreated
+        ? (customer.isOfflineCustomer
+            ? (
+                'Offline · Added by you',
+                ShodashaTheme.amberTint,
+                ShodashaTheme.warningDark,
+                ShodashaTheme.solarBorder,
+              )
+            : (
+                'Vendor-added · App',
+                ShodashaTheme.blueTint,
+                ShodashaTheme.blueDark,
+                ShodashaTheme.skyWash,
+              ))
+        : (
+            'App user',
+            ShodashaTheme.bg,
+            ShodashaTheme.muted,
+            ShodashaTheme.border,
+          );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: fg,
+        ),
+      ),
+    );
   }
 }

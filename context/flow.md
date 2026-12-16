@@ -12,6 +12,11 @@
 
 ## Overview
 
+- Vendor-Entered vs App-Signup Customer Origin Separation (`054-customer-source-separation`, 2026-12-16, ADR-290):
+  - **Immutable Provenance (`042_customer_origin.sql`)**: `users.created_via` (`'app' | 'vendor'`) + `users.created_by_vendor_id` permanently record who created a customer row; `VendorFleetMixin.add_customer()` sets `'vendor'` + `vendor_id` for new offline customers, while `UserRepo.claim_precreated_user()` flips only `is_offline_customer = 0` on app signup.
+  - **Vendor App (`apps/vendor_app`)**: `More Tools -> Customers` (`CustomersScreen`, backed by `GET /v1/vendor/customers` -> `today_customers()`) filters by `All` / `Vendor-added` / `App users` and renders `_CustomerOriginBadge` (`Offline · Added by you`, `Vendor-added · App`, `App user`).
+  - **Admin Dashboard (`apps/admin_app`)**: `/dashboard/users` (`GET /v1/admin/users?source=vendor|app`) and `/dashboard/users/$userId` show `Vendor · Offline` / `Vendor · App` / `App signup`; `/dashboard/vendors/$vendorId` (`AdminReadRepo.vendor_detail()`) renders a `Customers` panel separating vendor-entered (`offline` vs `claimed`) from app-assigned customers.
+
 - Opaque White Sheets/Toasts/Steppers & Admin Access Update (`053-white-sheets-opacity-fix`, 2026-12-16, ADR-289):
   - **Opaque Sheet Root (`packages/shodasha_ui/lib/src/widgets/app_sheet.dart`)**: `showAppSheet()` now configures `showModalBottomSheet(..., backgroundColor: ShodashaTheme.surface, clipBehavior: Clip.antiAlias, shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(ShodashaTheme.radiusSheet))))` so every caller (`PlanBuilderSheet`, `_CheckoutSheet`, `ReturnSheet`, `_AddressFormSheet`, `RatingSheet`, `_ComplaintFormSheet`, `_PauseSheet`, `_CancelSheet`, `donor_shell.dart`, `home_delivery_cards.dart`, `privacy_policy_screen.dart`, and `AppSheet` callers) renders on an opaque `#FFFFFF` surface.
   - **Nav-Only 0-Opacity Glass (`glass_host.dart`, `liquid_glass_nav_bar.dart`, `app_toast.dart`, `app_controls.dart`)**: `ShodashaGlassHost` defaults to `GlassFinish.regularLight` (`minLabelContrast: kTextContrastAA`), isolating `kPureClearLiquidFinish` (`0x00FFFFFF`) to `LiquidGlassNavBar`; `showAppToast`, `AppStepper`, `DonorOrderCard`, and `_DoubleBezelCard` render solid opaque fills.

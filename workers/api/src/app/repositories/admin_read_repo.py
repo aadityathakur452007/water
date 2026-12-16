@@ -124,9 +124,18 @@ class AdminReadRepo:
         query: str,
         role: str,
         suspended: int | None,
+        source: str = "",
+        vendor_id: str = "",
         limit: int,
         cursor: int,
     ) -> tuple[list[dict], str]:
+        from app.db_schema import user_columns  # noqa: PLC0415
+
+        u_cols = await user_columns(self._conn)
+        has_assigned = "assigned_vendor_id" in u_cols
+        has_offline = "is_offline_customer" in u_cols
+        has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
+
         where, args = [], []
         if query:
             where.append("(u.phone LIKE ? OR u.name LIKE ? OR u.id = ?)")
@@ -138,34 +147,54 @@ class AdminReadRepo:
         if suspended is not None:
             where.append("u.suspended = ?")
             args.append(suspended)
+        if source == "vendor":
+            where.append("u.role = 'user'")
+            if has_origin:
+                where.append("u.created_via = 'vendor'")
+            elif has_offline:
+                where.append("u.is_offline_customer = 1")
+            else:
+                where.append("1 = 0")
+        elif source == "app":
+            where.append("u.role = 'user'")
+            if has_origin:
+                where.append("(u.created_via IS NULL OR u.created_via = 'app')")
+            elif has_offline:
+                where.append("COALESCE(u.is_offline_customer, 0) = 0")
+        if vendor_id:
+            if has_origin and has_assigned:
+                where.append("(u.assigned_vendor_id = ? OR u.created_by_vendor_id = ?)")
+                args.extend([vendor_id, vendor_id])
+            elif has_assigned:
+                where.append("u.assigned_vendor_id = ?")
+                args.append(vendor_id)
         if cursor > 0:
             where.append("u.rowid < ?")
             args.append(cursor)
         clause = ("WHERE " + " AND ".join(where)) if where else ""
-        try:
-            rows = (
-                await self._conn.execute(
-                    "SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended,"
-                    " u.suspended_reason, u.suspended_at, u.created_at, u.assigned_vendor_id,"
-                    " (SELECT name FROM users WHERE id = u.assigned_vendor_id) AS assigned_vendor_name,"
-                    " u.rowid AS _rowid"
-                    f" FROM users u {clause} ORDER BY u.rowid DESC LIMIT ?",
-                    (*args, limit + 1),
-                )
-            ).fetchall()
-        except Exception as e:
-            if "no such column" in str(e).lower():
-                rows = (
-                    await self._conn.execute(
-                        "SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended,"
-                        " u.suspended_reason, u.suspended_at, u.created_at, NULL AS assigned_vendor_id,"
-                        " NULL AS assigned_vendor_name, u.rowid AS _rowid"
-                        f" FROM users u {clause} ORDER BY u.rowid DESC LIMIT ?",
-                        (*args, limit + 1),
-                    )
-                ).fetchall()
-            else:
-                raise
+
+        assigned_sel = (
+            "u.assigned_vendor_id,"
+            " (SELECT name FROM users WHERE id = u.assigned_vendor_id) AS assigned_vendor_name"
+            if has_assigned
+            else "NULL AS assigned_vendor_id, NULL AS assigned_vendor_name"
+        )
+        off_sel = "u.is_offline_customer" if has_offline else "0 AS is_offline_customer"
+        orig_sel = (
+            "u.created_via, u.created_by_vendor_id,"
+            " (SELECT name FROM users WHERE id = u.created_by_vendor_id) AS created_by_vendor_name"
+            if has_origin
+            else "'app' AS created_via, NULL AS created_by_vendor_id, NULL AS created_by_vendor_name"
+        )
+        rows = (
+            await self._conn.execute(
+                f"SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended,"  # noqa: S608
+                f" u.suspended_reason, u.suspended_at, u.created_at, {assigned_sel},"
+                f" {off_sel}, {orig_sel}, u.rowid AS _rowid"
+                f" FROM users u {clause} ORDER BY u.rowid DESC LIMIT ?",
+                (*args, limit + 1),
+            )
+        ).fetchall()
         items, next_cursor = _page(rows, limit)
         if items:
             try:
@@ -193,28 +222,33 @@ class AdminReadRepo:
         return items, next_cursor
 
     async def user_detail(self, user_id: str) -> dict | None:
-        try:
-            user = (
-                await self._conn.execute(
-                    "SELECT id, phone, firebase_uid, name, role, language, kyc_status, suspended,"
-                    " suspended_reason, suspended_by, suspended_at, created_at, assigned_vendor_id,"
-                    " (SELECT name FROM users WHERE id = users.assigned_vendor_id) AS assigned_vendor_name"
-                    " FROM users WHERE id = ?",
-                    (user_id,),
-                )
-            ).fetchone()
-        except Exception as e:
-            if "no such column" in str(e).lower():
-                user = (
-                    await self._conn.execute(
-                        "SELECT id, phone, firebase_uid, name, role, language, kyc_status, suspended,"
-                        " suspended_reason, suspended_by, suspended_at, created_at, NULL AS assigned_vendor_id,"
-                        " NULL AS assigned_vendor_name FROM users WHERE id = ?",
-                        (user_id,),
-                    )
-                ).fetchone()
-            else:
-                raise
+        from app.db_schema import user_columns  # noqa: PLC0415
+
+        u_cols = await user_columns(self._conn)
+        has_assigned = "assigned_vendor_id" in u_cols
+        has_offline = "is_offline_customer" in u_cols
+        has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
+        assigned_sel = (
+            "assigned_vendor_id,"
+            " (SELECT name FROM users v WHERE v.id = users.assigned_vendor_id) AS assigned_vendor_name"
+            if has_assigned
+            else "NULL AS assigned_vendor_id, NULL AS assigned_vendor_name"
+        )
+        off_sel = "is_offline_customer" if has_offline else "0 AS is_offline_customer"
+        orig_sel = (
+            "created_via, created_by_vendor_id,"
+            " (SELECT name FROM users v WHERE v.id = users.created_by_vendor_id) AS created_by_vendor_name"
+            if has_origin
+            else "'app' AS created_via, NULL AS created_by_vendor_id, NULL AS created_by_vendor_name"
+        )
+        user = (
+            await self._conn.execute(
+                f"SELECT id, phone, firebase_uid, name, role, language, kyc_status, suspended,"  # noqa: S608
+                f" suspended_reason, suspended_by, suspended_at, created_at, {assigned_sel},"
+                f" {off_sel}, {orig_sel} FROM users WHERE id = ?",
+                (user_id,),
+            )
+        ).fetchone()
         if user is None:
             return None
         # Consolidated query: reduces 6 D1/Pyodide round-trips to 1, preventing CPU timeout.
@@ -261,7 +295,16 @@ class AdminReadRepo:
         }
 
     async def vendor_detail(self, vendor_id: str) -> dict | None:
-        stmts = [
+        from app.db_schema import user_columns, vendor_customer_rates_columns  # noqa: PLC0415
+
+        u_cols = await user_columns(self._conn)
+        has_assigned = "assigned_vendor_id" in u_cols
+        has_offline = "is_offline_customer" in u_cols
+        has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
+        has_archived = "is_archived" in u_cols
+        has_rates = bool(await vendor_customer_rates_columns(self._conn))
+
+        stmts: list[tuple[str, tuple]] = [
             (
                 "SELECT id, phone, name, role, kyc_status, suspended, suspended_reason,"
                 " suspended_at, created_at FROM users WHERE id = ?",
@@ -293,6 +336,40 @@ class AdminReadRepo:
                 (vendor_id,),
             ),
         ]
+        if has_assigned:
+            arch_filter = " AND COALESCE(u.is_archived, 0) = 0" if has_archived else ""
+            off_sel = "COALESCE(u.is_offline_customer, 0) AS is_offline_customer" if has_offline else "0 AS is_offline_customer"
+            orig_sel = (
+                "COALESCE(u.created_via, 'app') AS created_via, u.created_by_vendor_id"
+                if has_origin
+                else "'app' AS created_via, NULL AS created_by_vendor_id"
+            )
+            where_vendor = (
+                "(u.assigned_vendor_id = ? OR u.created_by_vendor_id = ?)"
+                if has_origin
+                else "u.assigned_vendor_id = ?"
+            )
+            where_args: tuple[object, ...] = (vendor_id, vendor_id) if has_origin else (vendor_id,)
+            rate_join = (
+                " LEFT JOIN vendor_customer_rates r ON r.vendor_id = ? AND r.customer_id = u.id"
+                if has_rates
+                else ""
+            )
+            rate_sel = (
+                ", r.refill_paise AS custom_refill_paise, r.container_paise AS custom_container_paise"
+                if has_rates
+                else ", NULL AS custom_refill_paise, NULL AS custom_container_paise"
+            )
+            cust_args: tuple[object, ...] = (vendor_id, *where_args) if has_rates else where_args
+            stmts.append((
+                f"SELECT u.id, u.name, u.phone, u.suspended, u.created_at, u.assigned_vendor_id,"  # noqa: S608
+                f" {off_sel}, {orig_sel}, COALESCE(l.held, 0) AS held, COALESCE(l.dues, 0) AS dues{rate_sel}"
+                f" FROM users u LEFT JOIN ledger l ON l.customer_id = u.id{rate_join}"
+                f" WHERE u.role = 'user'{arch_filter} AND {where_vendor}"
+                " ORDER BY u.created_at DESC LIMIT 200",
+                cust_args,
+            ))
+
         results = await self._conn.batch(stmts)
         user = results[0].fetchone()
         if user is None:
@@ -302,6 +379,25 @@ class AdminReadRepo:
         stops = results[3].fetchone() or {"stops_done": 0, "jars_out": 0}
         payouts = results[4].fetchall()
         strikes = results[5].fetchall()
+        raw_customers = results[6].fetchall() if has_assigned and len(results) > 6 else []
+        customers = []
+        vendor_entered = vendor_offline = vendor_claimed = app_assigned = 0
+        for c in raw_customers:
+            row = dict(c)
+            cv = str(row.get("created_via") or "app")
+            is_off = bool(int(row.get("is_offline_customer") or 0))
+            is_vc = cv == "vendor"
+            row["is_offline_customer"] = is_off
+            row["is_vendor_created"] = is_vc
+            if is_vc:
+                vendor_entered += 1
+                if is_off:
+                    vendor_offline += 1
+                else:
+                    vendor_claimed += 1
+            else:
+                app_assigned += 1
+            customers.append(row)
         return {
             "vendor": dict(user),
             "profile": dict(profile) if profile else None,
@@ -310,6 +406,14 @@ class AdminReadRepo:
             "jars_delivered": int(stops.get("jars_out") or 0),
             "payouts": [dict(p) for p in payouts],
             "strikes": [dict(s) for s in strikes],
+            "customers": customers,
+            "customer_summary": {
+                "total": len(customers),
+                "vendor_entered": vendor_entered,
+                "vendor_offline": vendor_offline,
+                "vendor_claimed": vendor_claimed,
+                "app_assigned": app_assigned,
+            },
         }
 
     # -- money surfaces ----------------------------------------------------------
