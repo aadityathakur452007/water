@@ -28,6 +28,7 @@ import { Route as mainAuthV1LoginRouteRouteImport } from './routes/(main)/auth/v
 import { Route as mainDashboardAnalyticsIndexRouteImport } from './routes/(main)/dashboard/analytics/index'
 import { Route as mainDashboardDispatchIndexRouteImport } from './routes/(main)/dashboard/dispatch/index'
 import { Route as mainDashboardFinanceIndexRouteImport } from './routes/(main)/dashboard/finance/index'
+import { Route as mainDashboardLiveIndexRouteImport } from './routes/(main)/dashboard/live/index'
 import { Route as mainDashboardOrdersIndexRouteImport } from './routes/(main)/dashboard/orders/index'
 import { Route as mainDashboardOrdersOrderIdRouteRouteImport } from './routes/(main)/dashboard/orders/$orderId/route'
 import { Route as mainDashboardUsersIndexRouteImport } from './routes/(main)/dashboard/users/index'
@@ -152,6 +153,11 @@ const mainDashboardFinanceIndexRoute =
     path: '/finance/',
     getParentRoute: () => mainDashboardRouteRoute,
   } as any)
+const mainDashboardLiveIndexRoute = mainDashboardLiveIndexRouteImport.update({
+  id: '/live/',
+  path: '/live/',
+  getParentRoute: () => mainDashboardRouteRoute,
+} as any)
 const mainDashboardOrdersIndexRoute =
   mainDashboardOrdersIndexRouteImport.update({
     id: '/',
@@ -286,6 +292,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/analytics/': typeof mainDashboardAnalyticsIndexRoute
   '/dashboard/dispatch/': typeof mainDashboardDispatchIndexRoute
   '/dashboard/finance/': typeof mainDashboardFinanceIndexRoute
+  '/dashboard/live/': typeof mainDashboardLiveIndexRoute
   '/dashboard/orders/': typeof mainDashboardOrdersIndexRoute
   '/dashboard/users/': typeof mainDashboardUsersIndexRoute
   '/dashboard/vendors/': typeof mainDashboardVendorsIndexRoute
@@ -319,6 +326,7 @@ export interface FileRoutesByTo {
   '/dashboard/analytics': typeof mainDashboardAnalyticsIndexRoute
   '/dashboard/dispatch': typeof mainDashboardDispatchIndexRoute
   '/dashboard/finance': typeof mainDashboardFinanceIndexRoute
+  '/dashboard/live': typeof mainDashboardLiveIndexRoute
   '/dashboard/orders': typeof mainDashboardOrdersIndexRoute
   '/dashboard/users': typeof mainDashboardUsersIndexRoute
   '/dashboard/vendors': typeof mainDashboardVendorsIndexRoute
@@ -360,6 +368,7 @@ export interface FileRoutesById {
   '/(main)/dashboard/analytics/': typeof mainDashboardAnalyticsIndexRoute
   '/(main)/dashboard/dispatch/': typeof mainDashboardDispatchIndexRoute
   '/(main)/dashboard/finance/': typeof mainDashboardFinanceIndexRoute
+  '/(main)/dashboard/live/': typeof mainDashboardLiveIndexRoute
   '/(main)/dashboard/orders/': typeof mainDashboardOrdersIndexRoute
   '/(main)/dashboard/users/': typeof mainDashboardUsersIndexRoute
   '/(main)/dashboard/vendors/': typeof mainDashboardVendorsIndexRoute
@@ -402,6 +411,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics/'
     | '/dashboard/dispatch/'
     | '/dashboard/finance/'
+    | '/dashboard/live/'
     | '/dashboard/orders/'
     | '/dashboard/users/'
     | '/dashboard/vendors/'
@@ -435,6 +445,7 @@ export interface FileRouteTypes {
     | '/dashboard/analytics'
     | '/dashboard/dispatch'
     | '/dashboard/finance'
+    | '/dashboard/live'
     | '/dashboard/orders'
     | '/dashboard/users'
     | '/dashboard/vendors'
@@ -475,6 +486,7 @@ export interface FileRouteTypes {
     | '/(main)/dashboard/analytics/'
     | '/(main)/dashboard/dispatch/'
     | '/(main)/dashboard/finance/'
+    | '/(main)/dashboard/live/'
     | '/(main)/dashboard/orders/'
     | '/(main)/dashboard/users/'
     | '/(main)/dashboard/vendors/'
@@ -634,6 +646,13 @@ declare module '@tanstack/react-router' {
       path: '/finance'
       fullPath: '/dashboard/finance/'
       preLoaderRoute: typeof mainDashboardFinanceIndexRouteImport
+      parentRoute: typeof mainDashboardRouteRoute
+    }
+    '/(main)/dashboard/live/': {
+      id: '/(main)/dashboard/live/'
+      path: '/live'
+      fullPath: '/dashboard/live/'
+      preLoaderRoute: typeof mainDashboardLiveIndexRouteImport
       parentRoute: typeof mainDashboardRouteRoute
     }
     '/(main)/dashboard/orders/': {
@@ -872,6 +891,7 @@ interface mainDashboardRouteRouteChildren {
   mainDashboardAnalyticsIndexRoute: typeof mainDashboardAnalyticsIndexRoute
   mainDashboardDispatchIndexRoute: typeof mainDashboardDispatchIndexRoute
   mainDashboardFinanceIndexRoute: typeof mainDashboardFinanceIndexRoute
+  mainDashboardLiveIndexRoute: typeof mainDashboardLiveIndexRoute
 }
 
 const mainDashboardRouteRouteChildren: mainDashboardRouteRouteChildren = {
@@ -890,6 +910,7 @@ const mainDashboardRouteRouteChildren: mainDashboardRouteRouteChildren = {
   mainDashboardAnalyticsIndexRoute: mainDashboardAnalyticsIndexRoute,
   mainDashboardDispatchIndexRoute: mainDashboardDispatchIndexRoute,
   mainDashboardFinanceIndexRoute: mainDashboardFinanceIndexRoute,
+  mainDashboardLiveIndexRoute: mainDashboardLiveIndexRoute,
 }
 
 const mainDashboardRouteRouteWithChildren =

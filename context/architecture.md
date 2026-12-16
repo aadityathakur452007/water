@@ -4,9 +4,9 @@
 
 | Layer | Technology | Role |
 |-------|-----------|------|
-| Mobile | Flutter (Android only, v1) — user app + vendor app | Customer ordering + delivery ops |
-| Framework | Next.js 16 + TypeScript | Super Admin website (SSR/SSG) |
-| Backend | Python on Cloudflare Workers (Python Workers, beta) | Shared API for Flutter apps + Admin web (auth, orders, jars, billing) |
+| Mobile | Flutter (Android only, v1) — user, vendor, and rider apps | Customer ordering, vendor dispatch, rider delivery & live GPS |
+| Web Admin | TanStack Start + React 19.3 + Vite 8 + TypeScript (Cloudflare Workers Nitro) | Super Admin dashboard & live fleet map |
+| Backend | Python on Cloudflare Workers + Sharded Durable Objects (`TrackingShardDO`) | Split API/gateway Workers (`water`, `water-ops`, `water-admin`, `water-track`, `water-vendor`, `water-rider`, `water-gateway`) + real-time hibernated WebSocket shards |
 | Database | Cloudflare D1 (SQLite, edge) | Users, login/sessions, orders, jar ledger, dues — single source of truth |
 | UI | Tailwind CSS v4 + shadcn/ui | Super Admin web styling + primitives |
 | Animation | Motion (Framer Motion) + GSAP | Scroll reveals, micro-interactions (web only) |
@@ -98,7 +98,7 @@ NEVER: entities/ → features/
 
 ## Backend Boundaries (Workers + D1)
 
-- `workers/api/` — Python Workers entry (one Worker, routes: /auth/*, /orders/*, /jars/*, /billing/*, /admin/*) → service layer → D1 binding via `env.DB`.
+- `workers/api/` — Python Workers entrypoints (`entry.py` monolith/user, `entry_ops.py`, `entry_admin.py`, `entry_track.py` with `TrackingShardDO`, `entry_vendor.py`, `entry_rider.py`, `entry_gateway.py` router) → service layer → D1 binding via `env.DB` and Durable Objects `env.TRACKING_SHARD`.
 - Invariants: stateless handlers (no local disk), all state in D1; idempotency key on POST /orders; never-negative jar `held`; money/deposit edits audited.
 - Limits to respect: Python Workers beta (no native C extensions, cold-start + CPU-time caps) — keep deps pure-Python; D1 10GB/db, single-writer semantics, batch writes for reconciliation.
 

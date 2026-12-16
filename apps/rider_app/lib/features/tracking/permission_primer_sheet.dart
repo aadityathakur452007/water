@@ -1,0 +1,268 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:shodasha_ui/shodasha_ui.dart';
+
+import 'tracking_service.dart';
+import 'tracking_state.dart';
+
+Color trackingColor(RiderTrackingState state) => switch (state) {
+      RiderTrackingState.transmitting ||
+      RiderTrackingState.gpsAcquired =>
+        ShodashaTheme.blueDark,
+      RiderTrackingState.permissionRequired ||
+      RiderTrackingState.locationServicesDisabled ||
+      RiderTrackingState.locationStale ||
+      RiderTrackingState.connectionInterrupted ||
+      RiderTrackingState.reconnecting =>
+        ShodashaTheme.warning,
+      RiderTrackingState.deliveryCompleted => ShodashaTheme.success,
+      _ => ShodashaTheme.muted,
+    };
+
+IconData trackingIcon(RiderTrackingState state) => switch (state) {
+      RiderTrackingState.permissionRequired => Icons.location_disabled_rounded,
+      RiderTrackingState.locationServicesDisabled => Icons.gps_off_rounded,
+      RiderTrackingState.waitingForGps ||
+      RiderTrackingState.reconnecting =>
+        Icons.sync_rounded,
+      RiderTrackingState.transmitting ||
+      RiderTrackingState.gpsAcquired =>
+        Icons.my_location_rounded,
+      RiderTrackingState.connectionInterrupted => Icons.cloud_off_rounded,
+      RiderTrackingState.locationStale => Icons.warning_amber_rounded,
+      RiderTrackingState.deliveryCompleted => Icons.check_circle_outline_rounded,
+      _ => Icons.pause_circle_outline_rounded,
+    };
+
+Future<bool> showLocationPrimerSheet(BuildContext context) async {
+  final res = await showAppSheet<bool>(
+    context: context,
+    builder: (ctx) => AppSheet(
+      title: 'Why location sharing is needed',
+      onClose: () => Navigator.of(ctx).pop(false),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Shodasha shares your live location ONLY while you are On Duty with pending morning deliveries (07:45–12:30 IST).',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.45,
+              color: ShodashaTheme.inkSecondary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.bg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: ShodashaTheme.border),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your battery & privacy',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: ShodashaTheme.ink,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  '• Stops automatically when all today stops are done.\n'
+                  '• Shows an active Android notification while sharing.\n'
+                  '• Set Battery Usage to Unrestricted in Android Settings on Xiaomi/Vivo/Oppo devices so GPS does not sleep.',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.45,
+                    color: ShodashaTheme.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          AppGradientButton(
+            label: 'Continue & Allow Location',
+            icon: Icons.my_location_rounded,
+            onTap: () => Navigator.of(ctx).pop(true),
+          ),
+        ],
+      ),
+    ),
+  );
+  return res == true;
+}
+
+class TrackingStatusCard extends StatelessWidget {
+  const TrackingStatusCard({
+    super.key,
+    required this.tracking,
+  });
+
+  final RiderTrackingController tracking;
+
+  Future<void> _fixAction(
+    BuildContext context,
+    RiderTrackingSnapshot snap,
+  ) async {
+    if (snap.state == RiderTrackingState.locationServicesDisabled) {
+      await tracking.openLocationSettings();
+      return;
+    }
+    if (snap.permissionPermanentlyDenied) {
+      await tracking.openAppSettings();
+      return;
+    }
+    final agreed = await showLocationPrimerSheet(context);
+    if (agreed) {
+      await tracking.requestPermissionsAndStart();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: tracking,
+      builder: (context, _) {
+        final snap = tracking.snapshot;
+        final col = trackingColor(snap.state);
+
+        return LiquidGlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  LiquidGlassIcon(
+                    icon: trackingIcon(snap.state),
+                    color: col,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          snap.title,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          snap.subtitle,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            height: 1.4,
+                            color: ShodashaTheme.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (snap.needsAction) ...[
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  label: snap.state ==
+                          RiderTrackingState.locationServicesDisabled
+                      ? 'Open Location Settings'
+                      : snap.permissionPermanentlyDenied
+                          ? 'Open App Settings'
+                          : 'Enable Location Sharing',
+                  kind: AppButtonKind.primary,
+                  icon: Icons.settings_outlined,
+                  onPressed: () => _fixAction(context, snap),
+                ),
+              ] else if (snap.eligible && !snap.backgroundGranted) ...[
+                const SizedBox(height: AppSpacing.sm),
+                TextButton.icon(
+                  onPressed: () => tracking.openAppSettings(),
+                  icon: const Icon(Icons.battery_saver_outlined, size: 17),
+                  label: const Text(
+                    'Tip: Allow location All the time for locked screen',
+                    style: TextStyle(fontSize: 12.5),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class TrackingStatusPill extends StatelessWidget {
+  const TrackingStatusPill({
+    super.key,
+    required this.tracking,
+    this.onTap,
+  });
+
+  final RiderTrackingController tracking;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: tracking,
+      builder: (_, _) {
+        final snap = tracking.snapshot;
+        final col = trackingColor(snap.state);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          child: Material(
+            color: col.withValues(alpha: 0.10),
+            shape: RoundedRectangleBorder(
+              side: BorderSide(color: col.withValues(alpha: 0.28)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    Icon(trackingIcon(snap.state), size: 17, color: col),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        snap.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: col,
+                        ),
+                      ),
+                    ),
+                    if (snap.needsAction)
+                      Text(
+                        'Fix',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: col,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

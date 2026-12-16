@@ -20,6 +20,7 @@ import 'features/shell/vendor_shell.dart';
 import 'features/stops/stops_controller.dart';
 import 'features/support/support_controller.dart';
 import 'features/sync/sync_controller.dart';
+import 'features/tracking/tracking_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,6 +68,7 @@ class _VendorAppState extends State<VendorApp> {
   late final EarningsController _earnings;
   late final SupportController _support;
   late final CustomersController _customers;
+  late final VendorTrackingController _tracking;
   late final String _deviceId;
 
   bool _ready = false;
@@ -104,7 +106,10 @@ class _VendorAppState extends State<VendorApp> {
       tryRefresh: () => _auth.refreshSession(),
       onUnauthorized: () => _auth.expireSession(),
     );
-    _auth.onLogoutCleanup = () => _sync.clearAll();
+    _auth.onLogoutCleanup = () {
+      _tracking.stop();
+      return _sync.clearAll();
+    };
     final liveApi = _liveApi;
     _duty = DutyController(api: liveApi);
     _route = RouteController(api: liveApi);
@@ -113,6 +118,7 @@ class _VendorAppState extends State<VendorApp> {
     _earnings = EarningsController(api: liveApi);
     _support = SupportController(api: liveApi);
     _customers = CustomersController(api: liveApi);
+    _tracking = VendorTrackingController(api: liveApi);
     if (mounted) setState(() => _ready = true);
   }
 
@@ -127,6 +133,7 @@ class _VendorAppState extends State<VendorApp> {
     _earnings.dispose();
     _support.dispose();
     _customers.dispose();
+    _tracking.dispose();
     super.dispose();
   }
 
@@ -167,6 +174,7 @@ class _VendorAppState extends State<VendorApp> {
                 earnings: _earnings,
                 support: _support,
                 customers: _customers,
+                tracking: _tracking,
                 meLoader: () => _liveApi.me(),
                 profileLoader: () => _liveApi.vendorProfile(),
                 profileSaver: (fields) => _liveApi.saveVendorProfile(fields),

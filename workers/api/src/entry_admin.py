@@ -7,6 +7,7 @@ subscription/reminder jobs run only on ``water`` so they cannot double-run.
 import gc
 from workers import WorkerEntrypoint
 
+from app.api.ws_edge import maybe_handle_ws_upgrade
 from app.core.worker_env import set_worker_env
 from app.factory import create_app
 
@@ -18,6 +19,9 @@ class Default(WorkerEntrypoint):
     async def fetch(self, request):
         global _REQ_COUNT
         set_worker_env(self.env)
+        ws_resp = await maybe_handle_ws_upgrade(request, self.env, surface="admin")
+        if ws_resp is not None:
+            return ws_resp
         from workers import asgi
 
         try:

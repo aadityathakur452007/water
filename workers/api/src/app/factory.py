@@ -42,10 +42,15 @@ from app.api.v1.returns import ops_router as returns_ops_router
 from app.api.v1.returns import router as returns_router
 from app.api.v1.rider import router as rider_router
 from app.api.v1.subscriptions import router as subscriptions_router
+from app.api.v1.tracking import (
+    admin_tracking_router,
+    rider_tracking_router,
+    vendor_tracking_router,
+)
 from app.api.v1.vendor import router as vendor_router
 from app.core.errors import register_exception_handlers
 
-SURFACES = ("all", "customer", "ops", "admin")
+SURFACES = ("all", "customer", "ops", "vendor", "rider", "admin", "track")
 
 _V1 = "/v1"
 
@@ -65,11 +70,28 @@ def _mount_customer(app: FastAPI) -> None:
     app.include_router(devices_router, prefix=_V1)
 
 
+def _mount_vendor(app: FastAPI) -> None:
+    """Vendor surface (`water-vendor` / part of `water-ops`)."""
+    app.include_router(auth_ops_router, prefix=_V1)
+    app.include_router(vendor_router, prefix=_V1)
+    app.include_router(vendor_tracking_router, prefix=_V1)
+    app.include_router(returns_ops_router, prefix=_V1)
+
+
+def _mount_rider(app: FastAPI) -> None:
+    """Rider surface (`water-rider` / part of `water-ops`)."""
+    app.include_router(auth_ops_router, prefix=_V1)
+    app.include_router(rider_router, prefix=_V1)
+    app.include_router(rider_tracking_router, prefix=_V1)
+
+
 def _mount_ops(app: FastAPI) -> None:
-    """Vendor + rider surface (`water-ops`)."""
+    """Vendor + rider combined surface (`water-ops`)."""
     app.include_router(auth_ops_router, prefix=_V1)
     app.include_router(vendor_router, prefix=_V1)
     app.include_router(rider_router, prefix=_V1)
+    app.include_router(vendor_tracking_router, prefix=_V1)
+    app.include_router(rider_tracking_router, prefix=_V1)
     app.include_router(returns_ops_router, prefix=_V1)
 
 
@@ -77,7 +99,15 @@ def _mount_admin(app: FastAPI) -> None:
     """Admin web surface (`water-admin`)."""
     app.include_router(auth_admin_router, prefix=_V1)
     app.include_router(admin_router, prefix=_V1)
+    app.include_router(admin_tracking_router, prefix=_V1)
     app.include_router(payments_admin_router, prefix=_V1)
+
+
+def _mount_track(app: FastAPI) -> None:
+    """Dedicated live-tracking & shard DO surface (`water-track`)."""
+    app.include_router(rider_tracking_router, prefix=_V1)
+    app.include_router(vendor_tracking_router, prefix=_V1)
+    app.include_router(admin_tracking_router, prefix=_V1)
 
 
 def create_app(surface: str = "all") -> FastAPI:
@@ -97,10 +127,18 @@ def create_app(surface: str = "all") -> FastAPI:
     app.include_router(auth_shared_router, prefix=_V1)
     if surface in ("all", "customer"):
         _mount_customer(app)
-    if surface in ("all", "ops"):
+    if surface == "ops":
+        _mount_ops(app)
+    elif surface == "vendor":
+        _mount_vendor(app)
+    elif surface == "rider":
+        _mount_rider(app)
+    elif surface == "all":
         _mount_ops(app)
     if surface in ("all", "admin"):
         _mount_admin(app)
+    if surface == "track":
+        _mount_track(app)
     app.include_router(health_router)
 
     return app

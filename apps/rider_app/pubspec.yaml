@@ -41,6 +41,8 @@ dependencies:
     path: ../../packages/shodasha_core
   shodasha_ui:
     path: ../../packages/shodasha_ui
+  geolocator: ^14.2.0
+  flutter_foreground_task: ^11.0.3
 
 dev_dependencies:
   flutter_test:

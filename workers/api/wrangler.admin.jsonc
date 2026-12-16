@@ -19,10 +19,20 @@
 			"migrations_dir": "src/app/db/migrations"
 		}
 	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "TRACKING_SHARD",
+				"class_name": "TrackingShardDO",
+				"script_name": "water-track"
+			}
+		]
+	},
 	"vars": {
 		// Admin login uses the D1 access_codes table; no money/OTP secrets.
 		"APP_ENV": "prod",
-		"FIREBASE_PROJECT_ID": "water-delivery-system-26"
+		"FIREBASE_PROJECT_ID": "water-delivery-system-26",
+		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
 	},
 	// No triggers block on purpose: cron runs only on `water`.
 	"observability": {

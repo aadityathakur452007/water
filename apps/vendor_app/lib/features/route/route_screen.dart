@@ -14,6 +14,8 @@ import '../../core/vendor_locale.dart';
 import '../customers/customers_controller.dart';
 import '../customers/customers_screen.dart';
 import '../earnings/earnings_controller.dart';
+import '../tracking/fleet_map_sheet.dart';
+import '../tracking/tracking_controller.dart';
 import 'route_controller.dart';
 
 part 'placed_sheet.dart';
@@ -29,6 +31,7 @@ class RouteScreen extends StatefulWidget {
     this.earnings,
     this.customers,
     this.api,
+    this.tracking,
   });
 
   final RouteController controller;
@@ -38,6 +41,7 @@ class RouteScreen extends StatefulWidget {
   final EarningsController? earnings;
   final CustomersController? customers;
   final ApiClient? api;
+  final VendorTrackingController? tracking;
 
   @override
   State<RouteScreen> createState() => _RouteScreenState();
@@ -306,6 +310,10 @@ class _RouteScreenState extends State<RouteScreen> {
               ),
               children: [
                 _todaySummaryCard(c),
+                if (widget.tracking != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _liveFleetStrip(widget.tracking!),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 _newOrdersStrip(c),
                 AnimatedSize(
@@ -424,6 +432,93 @@ class _RouteScreenState extends State<RouteScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _liveFleetStrip(VendorTrackingController tracking) {
+    return ListenableBuilder(
+      listenable: tracking,
+      builder: (context, _) {
+        final riders = tracking.riders;
+        final liveCount = tracking.liveCount;
+        final staleCount = tracking.staleCount;
+        final isStreaming = tracking.state == VendorStreamState.live;
+        final statusText = riders.isEmpty
+            ? vtr('कोई राइडर ड्यूटी पर नहीं', 'No riders on duty yet')
+            : '$liveCount live${staleCount > 0 ? ' · $staleCount stale' : ''} · ${riders.length} on duty';
+
+        return Material(
+          color: ShodashaTheme.surface,
+          shape: RoundedRectangleBorder(
+            side: BorderSide(color: ShodashaTheme.border),
+            borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+          ),
+          child: InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => VendorFleetMapScreen(controller: tracking),
+              ),
+            ),
+            borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: ShodashaTheme.emerald.withValues(alpha: 0.14),
+                    child: Icon(
+                      isStreaming
+                          ? Icons.wifi_tethering_rounded
+                          : Icons.map_outlined,
+                      size: 18,
+                      color: ShodashaTheme.emeraldDark,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vtr('लाइव राइडर ट्रैकिंग', 'Live Rider Fleet'),
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          statusText,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: ShodashaTheme.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    vtr('मैप देखें', 'Open map'),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.emeraldDark,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: ShodashaTheme.emeraldDark,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

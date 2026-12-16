@@ -25,6 +25,7 @@ import '../support/support_controller.dart';
 import '../support/support_screen.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_screen.dart';
+import '../tracking/tracking_controller.dart';
 import 'more_hub_screen.dart';
 
 class VendorShell extends StatefulWidget {
@@ -42,6 +43,7 @@ class VendorShell extends StatefulWidget {
     this.profileLoader,
     this.profileSaver,
     this.api,
+    this.tracking,
   });
 
   final AuthController auth;
@@ -57,6 +59,7 @@ class VendorShell extends StatefulWidget {
   final Future<Map<String, dynamic>> Function(Map<String, String> fields)?
       profileSaver;
   final ApiClient? api;
+  final VendorTrackingController? tracking;
 
   @override
   State<VendorShell> createState() => _VendorShellState();
@@ -87,12 +90,14 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
     _syncDiscovery();
   }
 
-  /// Discovery poll runs on-duty only (foreground).
+  /// Discovery poll and live fleet stream run on-duty only (foreground).
   void _syncDiscovery() {
     if (widget.duty.onDuty) {
       widget.route.startDiscovery();
+      widget.tracking?.start();
     } else {
       widget.route.stopDiscovery();
+      widget.tracking?.stop();
     }
   }
 
@@ -103,6 +108,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
       widget.route.stopDiscovery();
+      widget.tracking?.stop();
     }
   }
 
@@ -124,6 +130,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.route.stopDiscovery();
+    widget.tracking?.stop();
     widget.auth.removeListener(_onAuth);
     widget.duty.removeListener(_onDuty);
     widget.sync.removeListener(_onSync);
@@ -146,6 +153,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
           stopLabel: 'Stop ${stop.seq}: ${stop.customerName}',
           jarsHeld: stop.jarsHeld,
           outbox: widget.sync,
+          tracking: widget.tracking,
           onCompleted: () => widget.route.load(silent: true),
         ),
       ),
@@ -174,6 +182,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
           : RouteScreen(
               controller: widget.route,
               api: widget.api,
+              tracking: widget.tracking,
               onOpenStop: (s) => _openStop(context, s),
               onOpenCustomers: () =>
                   _push(CustomersScreen(controller: widget.customers)),

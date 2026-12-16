@@ -61,6 +61,17 @@ class ApiClient {
 
   String? get _token => accessTokenGetter?.call() ?? accessToken;
 
+  String? get currentAccessToken => _token;
+
+  Uri trackingWsUri() {
+    final uri = Uri.parse(baseUrl);
+    final wsScheme = uri.scheme == 'https' ? 'wss' : 'ws';
+    final basePath = uri.path.endsWith('/')
+        ? uri.path.substring(0, uri.path.length - 1)
+        : uri.path;
+    return uri.replace(scheme: wsScheme, path: '$basePath/vendor/tracking/ws');
+  }
+
   Map<String, String> _headers({required bool authed, String? idempotencyKey}) {
     final h = <String, String>{
       'Content-Type': 'application/json',
@@ -666,6 +677,15 @@ class ApiClient {
       body: {'rider_id': riderId},
     );
     return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> getLiveTracking({String? status}) async {
+    final raw = await send(
+      'GET',
+      '/vendor/tracking/live',
+      query: (status != null && status.isNotEmpty) ? {'status': status} : null,
+    );
+    return Map<String, dynamic>.from(raw as Map);
   }
 
   Future<Map<String, dynamic>> deleteRider(String riderId) async {

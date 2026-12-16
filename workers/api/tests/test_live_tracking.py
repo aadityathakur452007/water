@@ -1,0 +1,313 @@
+"""Tests for Live Rider Tracking: eligibility, sharding, rate limits, authz, WS, and SQLite pool."""
+
+from __future__ import annotations
+
+import datetime as _dt
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+
+API_ROOT = Path(__file__).resolve().parents[1]
+if str(API_ROOT) not in sys.path:
+    sys.path.insert(0, str(API_ROOT))
+
+from app.api.deps import get_db_conn
+from app.db import get_connection, get_pooled_connection
+from app.db_d1 import AsyncSqliteConn
+from app.db_schema import reset_schema_cache
+from app.factory import create_app
+from app.services.tracking_service import (
+    LocationPingIn,
+    compute_freshness,
+    evaluate_window,
+    reset_tracking_caches,
+    shard_for_vendor,
+    validate_location_event,
+)
+
+MIG_DIR = API_ROOT / "src" / "app" / "db" / "migrations"
+MIGS = [
+    "002_auth.sql",
+    "003_addresses.sql",
+    "004_orders.sql",
+    "005_payments.sql",
+    "007_ops.sql",
+    "010_config_audit.sql",
+    "014_access_codes.sql",
+    "015_pod_otp.sql",
+    "016_stop_fields.sql",
+    "019_rate_counters.sql",
+    "020_user_email.sql",
+    "024_user_assigned_vendor.sql",
+    "026_user_password.sql",
+    "027_pod_otp_lifecycle.sql",
+    "028_p0_money_monthly.sql",
+    "029_p0_correctness.sql",
+    "030_rider_dispatch.sql",
+    "031_users_role_rider.sql",
+    "033_rider_profile_and_vendor_capacity.sql",
+    "040_live_tracking.sql",
+]
+
+DAY = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=5, minutes=30)).date().isoformat()
+NOW_ISO = _dt.datetime.now(_dt.timezone.utc).isoformat()
+EXPIRY = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=12)).isoformat()
+
+
+def _h(t: str) -> str:
+    return hashlib.sha256(t.encode()).hexdigest()
+
+
+def _seed():
+    reset_schema_cache()
+    reset_tracking_caches()
+    c = get_connection(":memory:")
+    c.executescript("\n".join((MIG_DIR / m).read_text(encoding="utf-8") for m in MIGS))
+    c.execute(
+        "INSERT INTO users (id, phone, name, role, assigned_vendor_id, created_at) VALUES "
+        "('admin1', '+919800000000', 'Root Admin', 'admin', NULL, ?),"
+        "('v1', '+919800000001', 'Vendor One', 'vendor', NULL, ?),"
+        "('v2', '+919800000002', 'Vendor Two', 'vendor', NULL, ?),"
+        "('u1', '+919800000003', 'Customer One', 'user', 'v1', ?),"
+        "('r1', '+919800000004', 'Rider One', 'rider', 'v1', ?),"
+        "('r2', '+919800000005', 'Rider Two', 'rider', 'v2', ?)",
+        (NOW_ISO, NOW_ISO, NOW_ISO, NOW_ISO, NOW_ISO, NOW_ISO),
+    )
+    c.execute(
+        "INSERT INTO rider_profile (user_id, duty_status, tracking_armed, updated_at) VALUES "
+        "('r1', 'on_duty', 1, ?), ('r2', 'on_duty', 1, ?)",
+        (NOW_ISO, NOW_ISO),
+    )
+    c.execute(
+        "INSERT INTO zones (id, name, pincodes, active) VALUES ('z1', 'MP Nagar', '462001', 1)"
+    )
+    c.execute("INSERT INTO vendor_zones (vendor_id, zone_id, priority) VALUES ('v1', 'z1', 0)")
+    c.execute(
+        "INSERT INTO addresses (id, user_id, type, label, formatted, pincode, lat, lng, created_at) "
+        "VALUES ('a1', 'u1', 'home', 'Home', 'MP Nagar Zone 1', '462001', 23.233, 77.434, ?)",
+        (NOW_ISO,),
+    )
+    c.execute(
+        "INSERT INTO orders (id, user_id, address_id, items, n, e, water_bill, total, payment_mode, payment_status, state, window_start, idempotency_key, created_at) "
+        "VALUES ('o1', 'u1', 'a1', '[]', 2, 0, 5600, 5600, 'cod', 'unpaid', 'dispatched', ?, 'k1', ?)",
+        (NOW_ISO, NOW_ISO),
+    )
+    c.execute(
+        "INSERT INTO routes (id, date, vendor_id, zone, status) VALUES "
+        "('rt1', ?, 'v1', 'z1', 'open'), ('rt2', ?, 'v2', 'z1', 'open')",
+        (DAY, DAY),
+    )
+    c.execute(
+        "INSERT INTO stops (id, route_id, order_id, customer_id, seq, fulls_exp, empties_exp, status, rider_id) "
+        "VALUES ('s1', 'rt1', 'o1', 'u1', 1, 2, 0, 'pending', 'r1'),"
+        "('s2', 'rt2', NULL, 'u1', 1, 1, 0, 'pending', 'r2')",
+    )
+    c.execute(
+        "INSERT INTO sessions (id, user_id, role, device_fp, token_hash, refresh_hash, family_id, expires_at, refresh_expires_at, session_expires_at, created_at) VALUES "
+        "('sa', 'admin1', 'admin', 'd', ?, 'ra', 'fa', ?, ?, ?, ?),"
+        "('sv1', 'v1', 'vendor', 'd', ?, 'rv1', 'fv1', ?, ?, ?, ?),"
+        "('sv2', 'v2', 'vendor', 'd', ?, 'rv2', 'fv2', ?, ?, ?, ?),"
+        "('sr1', 'r1', 'rider', 'd', ?, 'rr1', 'fr1', ?, ?, ?, ?),"
+        "('sr2', 'r2', 'rider', 'd', ?, 'rr2', 'fr2', ?, ?, ?, ?)",
+        (
+            _h("tok-admin"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO,
+            _h("tok-v1"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO,
+            _h("tok-v2"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO,
+            _h("tok-r1"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO,
+            _h("tok-r2"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO,
+        ),
+    )
+    # Force wide shift window for unit tests regardless of wall clock
+    c.execute("UPDATE config SET value = '00:00' WHERE key = 'tracking_window_start_ist'")
+    c.execute("UPDATE config SET value = '23:59' WHERE key = 'tracking_window_end_ist'")
+    c.execute("UPDATE config SET value = '1' WHERE key = 'tracking_min_ping_interval_s'")
+    c.commit()
+    return c
+
+
+def _client(conn, surface: str = "all") -> TestClient:
+    app = create_app(surface)
+    app.dependency_overrides[get_db_conn] = lambda: AsyncSqliteConn(conn)
+    return TestClient(app)
+
+
+def test_consistent_shard_distribution():
+    shards = {shard_for_vendor(f"vendor-{i}", 4) for i in range(40)}
+    assert shards == {0, 1, 2, 3}
+    assert shard_for_vendor("v1", 4) == shard_for_vendor("v1", 4)
+
+
+def test_window_and_grace_evaluation():
+    cfg = {
+        "tracking_window_start_ist": "07:45",
+        "tracking_window_end_ist": "12:30",
+        "tracking_post_window_grace_min": "60",
+    }
+    # 09:00 IST = 03:30 UTC
+    in_win, reason = evaluate_window(
+        cfg, has_active_stops=False, now_utc=_dt.datetime(2026, 12, 16, 3, 30, tzinfo=_dt.timezone.utc)
+    )
+    assert in_win is True and reason == "within_shift_window"
+
+    # 13:00 IST = 07:30 UTC (inside grace ONLY when stops remain active)
+    grace_ok, reason_g = evaluate_window(
+        cfg, has_active_stops=True, now_utc=_dt.datetime(2026, 12, 16, 7, 30, tzinfo=_dt.timezone.utc)
+    )
+    assert grace_ok is True and reason_g == "post_window_grace_active_stops"
+    grace_no, _ = evaluate_window(
+        cfg, has_active_stops=False, now_utc=_dt.datetime(2026, 12, 16, 7, 30, tzinfo=_dt.timezone.utc)
+    )
+    assert grace_no is False
+
+    # 16:00 IST = 10:30 UTC -> closed
+    out_win, reason_o = evaluate_window(
+        cfg, has_active_stops=True, now_utc=_dt.datetime(2026, 12, 16, 10, 30, tzinfo=_dt.timezone.utc)
+    )
+    assert out_win is False and reason_o == "outside_shift_window"
+
+
+def test_validation_dedup_jump_and_freshness():
+    t0 = _dt.datetime(2026, 12, 16, 4, 0, 0, tzinfo=_dt.timezone.utc)
+    p1 = LocationPingIn(seq=1, lat=23.2599, lng=77.4126, accuracy_m=10.0, device_ts=t0.isoformat())
+    ev1, st1 = validate_location_event(p1, rider_id="r1", vendor_id="v1", now_utc=t0)
+    assert st1 == "accepted"
+
+    # Duplicate seq
+    _, st_dup = validate_location_event(p1, rider_id="r1", vendor_id="v1", last_state=ev1, now_utc=t0)
+    assert st_dup == "duplicate"
+
+    # Unreasonable jump (>140 km/h with poor accuracy)
+    t1 = t0 + _dt.timedelta(seconds=5)
+    p_jump = LocationPingIn(seq=2, lat=28.6139, lng=77.2090, accuracy_m=80.0, device_ts=t1.isoformat())
+    _, st_jump = validate_location_event(p_jump, rider_id="r1", vendor_id="v1", last_state=ev1, now_utc=t1)
+    assert st_jump == "jump_ignored"
+
+    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=20))[0] == "live"
+    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=90))[0] == "stale"
+    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=220))[0] == "offline"
+
+
+def test_tracking_http_ping_isolation_and_rate_limit():
+    conn = _seed()
+    client = _client(conn)
+
+    # Rider 1 transmits valid GPS ping
+    r1 = client.post(
+        "/v1/rider/tracking/ping",
+        headers={"Authorization": "Bearer tok-r1"},
+        json={
+            "seq": 1,
+            "lat": 23.251,
+            "lng": 77.411,
+            "accuracy_m": 8.0,
+            "speed_mps": 5.5,
+            "device_ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        },
+    )
+    assert r1.status_code == 200
+    assert r1.json()["status"] == "accepted"
+
+    # Immediate second ping hits 429 rate limit (min_ping_interval_s = 1)
+    r_fast = client.post(
+        "/v1/rider/tracking/ping",
+        headers={"Authorization": "Bearer tok-r1"},
+        json={
+            "seq": 2,
+            "lat": 23.252,
+            "lng": 77.412,
+            "device_ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        },
+    )
+    assert r_fast.status_code == 429
+
+    # Rider 2 transmits under Vendor 2
+    r2 = client.post(
+        "/v1/rider/tracking/ping",
+        headers={"Authorization": "Bearer tok-r2"},
+        json={
+            "seq": 1,
+            "lat": 23.290,
+            "lng": 77.450,
+            "device_ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        },
+    )
+    assert r2.status_code == 200
+
+    # Vendor 1 sees ONLY r1, never r2
+    v1_live = client.get("/v1/vendor/tracking/live", headers={"Authorization": "Bearer tok-v1"})
+    assert v1_live.status_code == 200
+    v1_ids = {r["rider_id"] for r in v1_live.json()["riders"]}
+    assert v1_ids == {"r1"}
+
+    # Admin sees BOTH r1 and r2
+    adm_live = client.get("/v1/admin/tracking/live", headers={"Authorization": "Bearer tok-admin"})
+    assert adm_live.status_code == 200
+    adm_ids = {r["rider_id"] for r in adm_live.json()["riders"]}
+    assert adm_ids == {"r1", "r2"}
+
+    # Rider cannot call Admin or Vendor tracking endpoints
+    assert client.get("/v1/admin/tracking/live", headers={"Authorization": "Bearer tok-r1"}).status_code == 403
+    assert client.get("/v1/vendor/tracking/live", headers={"Authorization": "Bearer tok-r1"}).status_code == 403
+
+
+def test_websocket_fanout_isolation_and_admin_ticket():
+    conn = _seed()
+    client = _client(conn)
+
+    # Admin mints single-use WS ticket
+    t_res = client.post("/v1/admin/tracking/ws-ticket", headers={"Authorization": "Bearer tok-admin"})
+    assert t_res.status_code == 200
+    ticket = t_res.json()["ticket"]
+
+    with client.websocket_connect(f"/v1/admin/tracking/ws?ticket={ticket}") as ws_admin, \
+         client.websocket_connect("/v1/vendor/tracking/ws?token=tok-v1") as ws_v1, \
+         client.websocket_connect("/v1/vendor/tracking/ws?token=tok-v2") as ws_v2, \
+         client.websocket_connect("/v1/rider/tracking/ws?token=tok-r1") as ws_r1:
+
+        assert json.loads(ws_admin.receive_text())["type"] == "snapshot"
+        assert json.loads(ws_v1.receive_text())["type"] == "snapshot"
+        assert json.loads(ws_v2.receive_text())["type"] == "snapshot"
+        assert json.loads(ws_r1.receive_text())["type"] == "connected"
+
+        ws_r1.send_text(json.dumps({
+            "seq": 10,
+            "lat": 23.255,
+            "lng": 77.415,
+            "accuracy_m": 6.0,
+            "device_ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        }))
+        ack = json.loads(ws_r1.receive_text())
+        assert ack["type"] == "ack"
+        assert ack["status"] == "accepted"
+
+        adm_msg = json.loads(ws_admin.receive_text())
+        v1_msg = json.loads(ws_v1.receive_text())
+        assert adm_msg["type"] == "rider_location"
+        assert adm_msg["rider"]["rider_id"] == "r1"
+        assert v1_msg["type"] == "rider_location"
+        assert v1_msg["rider"]["rider_id"] == "r1"
+
+        # Vendor 2 stays isolated: only receives pong to its own ping, never r1's frame
+        ws_v2.send_text("ping")
+        assert json.loads(ws_v2.receive_text())["type"] == "pong"
+
+
+def test_role_surfaces_and_sqlite_pool(tmp_path):
+    # Role surfaces mount cleanly
+    assert "/v1/vendor/tracking/live" in create_app("vendor").openapi()["paths"]
+    assert "/v1/rider/tracking/policy" in create_app("rider").openapi()["paths"]
+    assert "/v1/admin/tracking/live" in create_app("admin").openapi()["paths"]
+    assert "/v1/rider/tracking/ping" in create_app("track").openapi()["paths"]
+
+    # Pooled SQLite reuses connection & sets WAL pragma
+    db_file = tmp_path / "pool_test.db"
+    c1 = get_pooled_connection(db_file)
+    c2 = get_pooled_connection(db_file)
+    assert c1 is c2
+    mode = c1.execute("PRAGMA journal_mode").fetchone()[0]
+    assert str(mode).lower() == "wal"
+    c1.close()
