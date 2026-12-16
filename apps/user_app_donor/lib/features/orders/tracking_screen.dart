@@ -463,7 +463,9 @@ class _TrackingScreenState extends State<TrackingScreen>
                   else if (order.state == OrderState.rejected)
                     _FlatBanner(text: ordersStringsHi['rejectedBanner']!)
                   else if (trackerStep(order.state) >= 0)
-                    _FourStepTracker(step: trackerStep(order.state))
+                    RepaintBoundary(
+                      child: _FourStepTracker(step: trackerStep(order.state)),
+                    )
                   else
                     _FlatBanner(text: ordersStringsHi['deliveredBanner']!),
                   const SizedBox(height: AppSpacing.md),
@@ -482,7 +484,14 @@ class _TrackingScreenState extends State<TrackingScreen>
                       order.state != OrderState.cancelled &&
                       order.state != OrderState.rejected) ...[
                     const SizedBox(height: AppSpacing.sm),
-                    _RiderCard(order: order, onCall: () => _callRider(order)),
+                    RepaintBoundary(
+                      child: _RiderCard(
+                        order: order,
+                        liveFreshness: widget.controller.liveFreshness,
+                        liveAgeSeconds: widget.controller.liveAgeSeconds,
+                        onCall: () => _callRider(order),
+                      ),
+                    ),
                   ],
                   const SizedBox(height: AppSpacing.sm),
                   _BillRow(order: order, onOpen: () => _openBill(order)),
@@ -504,8 +513,9 @@ class _TrackingScreenState extends State<TrackingScreen>
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    'Status updates automatically every '
-                    '${widget.controller.pollSeconds}s',
+                    widget.controller.liveStreamConnected
+                        ? 'Live delivery stream connected · Backup sync every ${widget.controller.pollSeconds}s'
+                        : 'Status updates automatically every ${widget.controller.pollSeconds}s',
                     style: const TextStyle(
                       fontSize: 12,
                       color: ShodashaTheme.muted,

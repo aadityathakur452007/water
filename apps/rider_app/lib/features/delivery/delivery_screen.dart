@@ -55,12 +55,24 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     }
   }
 
-  Future<void> _navigateToLocation(String address) async {
-    if (address.isEmpty) return;
-    final query = Uri.encodeComponent(address);
-    final uri = Uri.parse(
-      'https://www.google.com/maps/search/?api=1&query=$query',
-    );
+  Future<void> _navigateToLocation(
+    String address, {
+    double? lat,
+    double? lng,
+  }) async {
+    final Uri uri;
+    if (lat != null && lng != null && !(lat == 0 && lng == 0)) {
+      uri = Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
+      );
+    } else if (address.isNotEmpty) {
+      final query = Uri.encodeComponent(address);
+      uri = Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=$query',
+      );
+    } else {
+      return;
+    }
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -450,7 +462,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   tooltip: 'Navigate',
                   size: 38,
                   iconSize: 18,
-                  onPressed: () => _navigateToLocation(formatted),
+                  onPressed: () => _navigateToLocation(
+                    formatted,
+                    lat: (stop['lat'] as num?)?.toDouble(),
+                    lng: (stop['lng'] as num?)?.toDouble(),
+                  ),
                 ),
               if (phone.isNotEmpty)
                 SkyBubbleIconButton(

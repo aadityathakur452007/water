@@ -8,7 +8,7 @@ from typing import Any
 from app.core.time_utils import ist_today_iso, utc_now_iso
 from app.db import WRITE_LOCK
 from app.db_d1 import AsyncSqliteConn, D1Conn
-from app.db_schema import rider_live_status_columns, rider_profile_columns, stop_columns
+from app.db_schema import rider_live_status_columns, rider_profile_columns, stop_columns, user_columns
 
 Conn = D1Conn | AsyncSqliteConn
 
@@ -214,8 +214,11 @@ class TrackingRepo:
         rp_cols = await rider_profile_columns(self._conn)
         has_rp = bool(rp_cols)
 
+        u_cols = await user_columns(self._conn)
         clauses = ["u.role = 'rider'", "COALESCE(u.suspended, 0) = 0", "u.assigned_vendor_id IS NOT NULL"]
-        args: list[Any] = [today, today]
+        if "is_archived" in u_cols:
+            clauses.append("COALESCE(u.is_archived, 0) = 0")
+        args: list[Any] = [today]
 
         if vendor_id:
             clauses.append("u.assigned_vendor_id = ?")
@@ -269,9 +272,8 @@ class TrackingRepo:
             f"   SELECT s.rider_id, "
             f"          SUM(CASE WHEN s.status = 'pending' THEN 1 ELSE 0 END) AS pending_stops,"
             f"          SUM(CASE WHEN s.status = 'done' THEN 1 ELSE 0 END) AS done_stops"
-            f"   FROM stops s JOIN routes r ON r.id = s.route_id"
-            f"   LEFT JOIN orders o ON o.id = s.order_id"
-            f"   WHERE (r.date = ? OR substr(o.window_start, 1, 10) = ?) AND s.rider_id IS NOT NULL"
+            f"   FROM routes r JOIN stops s ON s.route_id = r.id"
+            f"   WHERE r.date = ? AND s.rider_id IS NOT NULL"
             f"   GROUP BY s.rider_id"
             f" ) sc ON sc.rider_id = u.id"
             f"{rp_join}{live_join}"
@@ -281,3 +283,34 @@ class TrackingRepo:
         )
         rows = (await self._conn.execute(sql, tuple(args))).fetchall()
         return [dict(r) for r in rows]
+
+    async def get_order_tracking_context(self, order_id: str, user_id: str) -> dict[str, Any] | None:
+        """Single-query owner-verified lookup joining stop + rider + live state."""
+        cols = await rider_live_status_columns(self._conn)
+        has_live = bool(cols)
+        s_cols = await stop_columns(self._conn)
+        has_rider = "rider_id" in s_cols
+        live_select = (
+            ", rls.server_ts AS server_ts, rls.tracking_state AS tracking_state"
+            if has_live and has_rider
+            else ", NULL AS server_ts, NULL AS tracking_state"
+        )
+        live_join = " LEFT JOIN rider_live_status rls ON rls.rider_id = s.rider_id" if (has_live and has_rider) else ""
+        rider_select = (
+            ", s.rider_id AS rider_id, ru.name AS rider_name, r.vendor_id AS vendor_id"
+            if has_rider
+            else ", NULL AS rider_id, NULL AS rider_name, r.vendor_id AS vendor_id"
+        )
+        rider_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if has_rider else ""
+        sql = (
+            f"SELECT o.id AS order_id, o.state AS order_state, o.window_start, o.window_end"  # noqa: S608
+            f"{rider_select}{live_select}"
+            f" FROM orders o"
+            f" LEFT JOIN stops s ON s.order_id = o.id AND s.status != 'failed'"
+            f" LEFT JOIN routes r ON r.id = s.route_id"
+            f"{rider_join}{live_join}"
+            f" WHERE o.id = ? AND o.user_id = ?"
+            f" ORDER BY s.version DESC LIMIT 1"
+        )
+        row = (await self._conn.execute(sql, (order_id, user_id))).fetchone()
+        return dict(row) if row is not None else None

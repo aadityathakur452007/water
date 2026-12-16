@@ -195,7 +195,9 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
       3 => MoreHubScreen(
           onOpenCustomers: () =>
               _push(CustomersScreen(controller: widget.customers)),
-          onOpenRiders: () => _push(RidersScreen(api: widget.api)),
+          onOpenRiders: () => _push(
+            RidersScreen(api: widget.api, tracking: widget.tracking),
+          ),
           onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
           onOpenDuty: () =>
               _push(DutyScreen(controller: widget.duty, api: widget.api)),

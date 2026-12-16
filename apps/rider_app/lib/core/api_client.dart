@@ -247,13 +247,25 @@ class ApiClient {
         ));
   }
 
-  Uri wsTrackingUri() {
+  Future<String?> issueTrackingWsTicket() async {
+    final url = Uri.parse('$baseUrl/v1/rider/tracking/ws-ticket');
+    final res = await _sendAuthed((headers) => _client.post(url, headers: headers));
+    return res['ticket']?.toString();
+  }
+
+  Uri wsTrackingUri({String? ticket}) {
     final base = Uri.parse(baseUrl);
     final scheme = base.scheme == 'https' ? 'wss' : 'ws';
     final cleanPath = base.path.endsWith('/')
         ? base.path.substring(0, base.path.length - 1)
         : base.path;
-    return base.replace(scheme: scheme, path: '$cleanPath/v1/rider/tracking/ws');
+    return base.replace(
+      scheme: scheme,
+      path: '$cleanPath/v1/rider/tracking/ws',
+      queryParameters: (ticket != null && ticket.isNotEmpty)
+          ? {'ticket': ticket}
+          : null,
+    );
   }
 
   Future<Map<String, dynamic>> completeDelivery({

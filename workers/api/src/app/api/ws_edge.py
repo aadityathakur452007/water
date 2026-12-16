@@ -24,12 +24,12 @@ from app.services.tracking_service import (
 )
 
 
-def _bearer_from_request(request, qs: dict[str, list[str]]) -> str:
+def _bearer_header(request) -> str:
     auth = request.headers.get("Authorization") or request.headers.get("authorization") or ""
     scheme, _, token = auth.partition(" ")
     if scheme.lower() == "bearer" and token.strip():
         return token.strip()
-    return (qs.get("token") or [""])[0].strip()
+    return ""
 
 
 async def _auth_d1_user(conn: D1Conn, token: str, allowed_roles: set[str]) -> dict | None:
@@ -79,12 +79,18 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
     min_interval = int(cfg.get("tracking_min_ping_interval_s", "5") or 5)
 
     if path == "/v1/rider/tracking/ws" and surface in ("all", "ops", "rider", "track"):
-        token = _bearer_from_request(request, qs)
-        user = await _auth_d1_user(conn, token, {"rider"})
-        if user is None:
-            return Response("Unauthorized", status=401)
+        ticket = (qs.get("ticket") or [""])[0].strip()
+        ticket_user = verify_ws_ticket(ticket, expected_role="rider") if ticket else None
+        if ticket_user is not None:
+            uid = str(ticket_user["uid"])
+        else:
+            token = _bearer_header(request)
+            user = await _auth_d1_user(conn, token, {"rider"})
+            if user is None:
+                return Response("Unauthorized", status=401)
+            uid = str(user["id"])
         try:
-            policy = await TrackingService(conn).evaluate_rider_eligibility(str(user["id"]), require_armed=False)
+            policy = await TrackingService(conn).evaluate_rider_eligibility(uid, require_armed=False)
         except TrackingNotEligibleError as exc:
             return Response(exc.message, status=403)
         if not policy["eligible"]:
@@ -92,16 +98,21 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
         stub = _shard_stub(ns, int(policy["shard_id"]))
         target = (
             f"https://track.internal/internal/ws"
-            f"?role=rider&user_id={user['id']}&vendor_id={policy['vendor_id']}&min_interval_s={min_interval}"
+            f"?role=rider&user_id={uid}&vendor_id={policy['vendor_id']}&min_interval_s={min_interval}"
         )
         return await stub.fetch(target, request)
 
     if path == "/v1/vendor/tracking/ws" and surface in ("all", "ops", "vendor", "track"):
-        token = _bearer_from_request(request, qs)
-        user = await _auth_d1_user(conn, token, {"vendor"})
-        if user is None:
-            return Response("Unauthorized", status=401)
-        vid = str(user["id"])
+        ticket = (qs.get("ticket") or [""])[0].strip()
+        ticket_user = verify_ws_ticket(ticket, expected_role="vendor") if ticket else None
+        if ticket_user is not None:
+            vid = str(ticket_user["uid"])
+        else:
+            token = _bearer_header(request)
+            user = await _auth_d1_user(conn, token, {"vendor"})
+            if user is None:
+                return Response("Unauthorized", status=401)
+            vid = str(user["id"])
         shard_id = shard_for_vendor(vid, shard_count)
         stub = _shard_stub(ns, shard_id)
         target = f"https://track.internal/internal/ws?role=vendor&user_id={vid}&vendor_id={vid}"
@@ -113,7 +124,7 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
         if user is not None:
             uid = str(user["uid"])
         else:
-            token = _bearer_from_request(request, qs)
+            token = _bearer_header(request)
             authed = await _auth_d1_user(conn, token, {"admin"})
             if authed is None:
                 return Response("Unauthorized", status=401)
@@ -124,6 +135,29 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
             shard_id = 0
         stub = _shard_stub(ns, shard_id)
         target = f"https://track.internal/internal/ws?role=admin&user_id={uid}"
+        return await stub.fetch(target, request)
+
+    if path.startswith("/v1/orders/") and path.endswith("/tracking/ws") and surface in ("all", "customer", "track"):
+        parts = [p for p in path.split("/") if p]
+        order_id = parts[2] if len(parts) == 5 else ""
+        if not order_id:
+            return Response("Bad order path", status=400)
+        ticket = (qs.get("ticket") or [""])[0].strip()
+        t_user = verify_ws_ticket(ticket, expected_role="user", expected_order_id=order_id) if ticket else None
+        if t_user is not None:
+            uid = str(t_user["uid"])
+        else:
+            token = _bearer_header(request)
+            authed = await _auth_d1_user(conn, token, {"user"})
+            if authed is None:
+                return Response("Unauthorized", status=401)
+            uid = str(authed["id"])
+        try:
+            snap = await TrackingService(conn).get_customer_order_tracking(uid, order_id)
+        except Exception:
+            return Response("Order not found", status=404)
+        stub = _shard_stub(ns, int(snap["shard_id"]))
+        target = f"https://track.internal/internal/ws?role=user&user_id={uid}&order_id={order_id}"
         return await stub.fetch(target, request)
 
     return None

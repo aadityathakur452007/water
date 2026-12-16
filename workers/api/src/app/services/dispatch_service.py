@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import datetime as _dt
 import sqlite3
-import uuid
 
 from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
+from app.core.ids import new_uuid7
 from app.core.state_machines import (
     DEFAULT_MAX_JARS_PER_SHIFT,
     DEFAULT_MAX_STOPS_PER_SHIFT,
@@ -273,7 +273,7 @@ async def _route_for(conn: Conn, vendor_id: str, date: str, zone: str) -> str:
     )).fetchone()
     if row is not None:
         return str(row["id"])
-    rid = uuid.uuid4().hex
+    rid = new_uuid7()
     await conn.execute(
         "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, ?, ?, 'open')",
         (rid, date, vendor_id, zone or ""),
@@ -308,7 +308,7 @@ async def _event(conn: Conn, order_id: str, frm: str | None, to: str,
     await conn.execute(
         "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id,"
         " actor_role, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (uuid.uuid4().hex, order_id, frm, to, _actor_id(actor), _role(actor), reason, _now()),
+        (new_uuid7(), order_id, frm, to, _actor_id(actor), _role(actor), reason, _now()),
     )
 
 
@@ -327,26 +327,39 @@ async def least_loaded_vendor(conn: Conn, zone_id: str, date: str | None = None)
     except Exception:
         on_leave = set()
     cands = (await conn.execute(
-        "SELECT vz.vendor_id AS vid, vz.priority AS pri FROM vendor_zones vz"
+        "SELECT vz.vendor_id AS vid, vz.priority AS pri, p.max_stops_per_shift, p.duty_on"
+        " FROM vendor_zones vz"
         " JOIN vendor_profile p ON p.user_id = vz.vendor_id"
         " JOIN users u ON u.id = vz.vendor_id"
         " WHERE vz.zone_id = ? AND p.active = 1 AND COALESCE(p.review_hold, 0) = 0 AND COALESCE(u.suspended, 0) = 0",
         (zone_id,),
     )).fetchall()
+    eligible = [c for c in cands if str(c["vid"]) not in on_leave]
+    load_by_vendor: dict[str, tuple[int, int]] = {}
+    if eligible:
+        vids = [str(c["vid"]) for c in eligible]
+        marks = ",".join("?" * len(vids))
+        load_rows = (await conn.execute(
+            f"SELECT r.vendor_id AS vid, COUNT(s.id) AS stops, COALESCE(SUM(s.fulls_exp), 0) AS jars"
+            f" FROM routes r JOIN stops s ON s.route_id = r.id"
+            f" WHERE r.date = ? AND s.status != 'failed' AND r.vendor_id IN ({marks})"
+            f" GROUP BY r.vendor_id",
+            (date, *vids),
+        )).fetchall()
+        for lr in load_rows:
+            load_by_vendor[str(lr["vid"])] = (int(lr["stops"] or 0), int(lr["jars"] or 0))
     best: tuple | None = None
     best_id: str | None = None
-    for c in cands:
-        if str(c["vid"]) in on_leave:
-            continue
-        prof = await ensure_profile(conn, str(c["vid"]))
-        stops, jars = await _load(conn, str(c["vid"]), date)
-        raw_stops = prof.get("max_stops_per_shift")
+    for c in eligible:
+        vid = str(c["vid"])
+        stops, jars = load_by_vendor.get(vid, (0, 0))
+        raw_stops = c["max_stops_per_shift"]
         max_stops = int(raw_stops) if raw_stops is not None else DEFAULT_MAX_STOPS_PER_SHIFT
         if stops >= max_stops:
             continue
-        key = (stops, jars, int(c["pri"] or 0), str(prof.get("duty_on") or ""))
+        key = (stops, jars, int(c["pri"] or 0), str(c["duty_on"] or ""))
         if best is None or key < best:
-            best, best_id = key, str(c["vid"])
+            best, best_id = key, vid
     if best_id is None:
         return None
     return {"vendor_id": best_id, "stops": best[0], "jars": best[1]}
@@ -399,7 +412,7 @@ async def assign_order(conn: Conn, order_id: str, vendor_id: str, actor: object)
             n_stops = (await conn.execute(
                 "SELECT COUNT(*) c FROM stops WHERE route_id = ?", (route_id,)
             )).fetchone()["c"]
-            stop_id = uuid.uuid4().hex
+            stop_id = new_uuid7()
             pod_code = order.get("delivery_otp") or await _mint_stop_pod_otp(conn)
             cols = "id, route_id, order_id, customer_id, seq, fulls_exp, empties_exp, version"
             vals: tuple = (stop_id, route_id, order_id, order["user_id"], int(n_stops) + 1,
@@ -557,7 +570,7 @@ async def reassign_order(conn: Conn, order_id: str, new_vendor_id: str,
             n_stops = (await conn.execute(
                 "SELECT COUNT(*) c FROM stops WHERE route_id = ?", (route_id,)
             )).fetchone()["c"]
-            new_id = uuid.uuid4().hex
+            new_id = new_uuid7()
             new_version = int(old["version"]) + 1
             pod_code = await _mint_stop_pod_otp(conn)  # fresh code: the failed stop dies with its own
             snapshot = str(order.get("items") or "[]")
@@ -651,7 +664,7 @@ async def generate_routes(conn: Conn, date: str, zone_id: str, actor: object = "
                     "INSERT INTO stops(id, route_id, return_id, customer_id, seq,"
                     " fulls_exp, empties_exp, version, status)"
                     " VALUES (?, ?, ?, ?, ?, 0, ?, 1, 'pending')",
-                    (uuid.uuid4().hex, rt["route_id"], r["id"], r["user_id"], int(n) + 1,
+                    (new_uuid7(), rt["route_id"], r["id"], r["user_id"], int(n) + 1,
                      int(r["qty"] or 0)),
                 )
             depot = (await conn.execute("SELECT fulls FROM depot_stock WHERE depot_id = 'main'")).fetchone()
@@ -689,11 +702,23 @@ async def auto_repool(conn: Conn, vendor_id: str, actor: object = "system") -> d
                 " WHERE r.vendor_id = ? AND r.date = ? AND s.status = 'pending'",
                 (vendor_id, _today()),
             )).fetchall()
-            for r in rows:
-                await conn.execute("UPDATE stops SET status = 'failed' WHERE id = ?", (r["id"],))
-                if r["order_id"]:
-                    await _event(conn, r["order_id"], "assigned", "assigned", actor,
-                           f"repooled from {vendor_id} (off-duty)")
+            if rows:
+                sids = [str(r["id"]) for r in rows]
+                marks = ",".join("?" * len(sids))
+                stmts: list[tuple[str, tuple]] = [
+                    (f"UPDATE stops SET status = 'failed' WHERE id IN ({marks})", tuple(sids)),
+                ]
+                now_ts = _now()
+                aid, arole = _actor_id(actor), _role(actor)
+                reason = f"repooled from {vendor_id} (off-duty)"
+                for r in rows:
+                    if r["order_id"]:
+                        stmts.append((
+                            "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id,"
+                            " actor_role, reason, created_at) VALUES (?, ?, 'assigned', 'assigned', ?, ?, ?, ?)",
+                            (new_uuid7(), r["order_id"], aid, arole, reason, now_ts),
+                        ))
+                await conn.batch(stmts)
             conn.commit()
         except Exception:
             conn.rollback()

@@ -11,8 +11,8 @@ locally) — call shapes are otherwise unchanged.
 from __future__ import annotations
 
 import datetime as _dt
-import uuid
 
+from app.core.ids import new_uuid7
 from app.db import WRITE_LOCK
 from app.db_d1 import AsyncSqliteConn, D1Conn
 
@@ -165,7 +165,7 @@ class UserRepo:
                 )
                 self._conn.commit()
                 return await self.find_by_id(row["id"])  # type: ignore[return-value]
-            user_id = uuid.uuid4().hex
+            user_id = new_uuid7()
             await self._conn.execute(
                 "INSERT INTO users(id, phone, firebase_uid, role, language,"
                 " kyc_status, suspended, created_at) VALUES (?, ?, ?, 'user', 'hi', 'none', 0, ?)",
@@ -184,7 +184,7 @@ class UserRepo:
             ).fetchone()
             if row is not None:
                 return dict(row)
-            user_id = uuid.uuid4().hex
+            user_id = new_uuid7()
             await self._conn.execute(
                 "INSERT INTO users(id, phone, role, language,"
                 " kyc_status, suspended, created_at) VALUES (?, ?, 'user', 'hi', 'none', 0, ?)",

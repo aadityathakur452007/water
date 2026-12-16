@@ -44,6 +44,7 @@ from app.api.v1.rider import router as rider_router
 from app.api.v1.subscriptions import router as subscriptions_router
 from app.api.v1.tracking import (
     admin_tracking_router,
+    customer_tracking_router,
     rider_tracking_router,
     vendor_tracking_router,
 )
@@ -68,6 +69,7 @@ def _mount_customer(app: FastAPI) -> None:
     app.include_router(complaints_router, prefix=_V1)
     app.include_router(ratings_router, prefix=_V1)
     app.include_router(devices_router, prefix=_V1)
+    app.include_router(customer_tracking_router, prefix=_V1)
 
 
 def _mount_vendor(app: FastAPI) -> None:
@@ -108,6 +110,7 @@ def _mount_track(app: FastAPI) -> None:
     app.include_router(rider_tracking_router, prefix=_V1)
     app.include_router(vendor_tracking_router, prefix=_V1)
     app.include_router(admin_tracking_router, prefix=_V1)
+    app.include_router(customer_tracking_router, prefix=_V1)
 
 
 def create_app(surface: str = "all") -> FastAPI:

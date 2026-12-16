@@ -25,6 +25,8 @@
 // same pattern as features/auth/auth_controller.dart.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show WebSocket;
 
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -143,9 +145,16 @@ class OrdersController extends ChangeNotifier {
   bool _detailServerError = false;
 
   Timer? _pollTimer;
+  WebSocket? _ws;
+  StreamSubscription<dynamic>? _wsSub;
+  Timer? _wsReconnectTimer;
+  int _wsAttempts = 0;
   String? _trackingId;
   bool _trackingPaused = false;
   int _pollSeconds = pollBaseSeconds;
+  String? _liveFreshness;
+  int? _liveAgeSeconds;
+  bool _liveStreamConnected = false;
   bool _disposed = false;
 
   /// User boundary: bumped by [reset]; async completions from the previous
@@ -174,6 +183,9 @@ class OrdersController extends ChangeNotifier {
   bool get detailOffline => _detailOffline;
   bool get detailServerError => _detailServerError;
   int get pollSeconds => _pollSeconds;
+  String? get liveFreshness => _liveFreshness;
+  int? get liveAgeSeconds => _liveAgeSeconds;
+  bool get liveStreamConnected => _liveStreamConnected;
   String get query => _query;
   int get totalCount => _all.length;
   List<Order> get allOrders => List.unmodifiable(_all);
@@ -220,6 +232,10 @@ class OrdersController extends ChangeNotifier {
     _generation++;
     _pollTimer?.cancel();
     _pollTimer = null;
+    _closeTrackingWs();
+    _trackingId = null;
+    _liveFreshness = null;
+    _liveAgeSeconds = null;
     _pollSeconds = pollBaseSeconds;
     _all.clear();
     _query = '';
@@ -594,12 +610,13 @@ class OrdersController extends ChangeNotifier {
     }
   }
 
-  /// Tracking poll: 60s tick with backoff to 300s (contract: no live dot,
-  /// window + rider via poll + push; poll is the fallback).
+  /// Real-time order tracking: opens order-scoped WebSocket (`order:<id>`)
+  /// via single-use signed ticket when available; falls back cleanly to 60s poll.
   void startTracking(String id) {
     _trackingId = id;
     _trackingPaused = false;
     _armTracking();
+    unawaited(_connectTrackingWs(id));
   }
 
   /// Pause while the app is backgrounded; the id is kept so resume can re-arm.
@@ -607,19 +624,98 @@ class OrdersController extends ChangeNotifier {
     _trackingPaused = true;
     _pollTimer?.cancel();
     _pollTimer = null;
+    _closeTrackingWs();
   }
 
   void resumeTracking() {
-    if (_trackingId == null) return;
+    final id = _trackingId;
+    if (id == null) return;
     _trackingPaused = false;
     _armTracking();
+    unawaited(_connectTrackingWs(id));
   }
 
   void stopTracking() {
     _trackingId = null;
     _trackingPaused = false;
+    _liveFreshness = null;
+    _liveAgeSeconds = null;
     _pollTimer?.cancel();
     _pollTimer = null;
+    _closeTrackingWs();
+  }
+
+  Future<void> _connectTrackingWs(String id) async {
+    final repo = _repo;
+    if (_disposed || _trackingPaused || _trackingId != id) return;
+    if (repo is! ApiBackedOrdersRepository) return;
+    _closeTrackingWs();
+    try {
+      final uri = await repo.issueLiveTrackingWsUri(id);
+      if (uri == null || _disposed || _trackingPaused || _trackingId != id) {
+        return;
+      }
+      final socket = await WebSocket.connect(uri.toString())
+          .timeout(const Duration(seconds: 8));
+      if (_disposed || _trackingPaused || _trackingId != id) {
+        await socket.close();
+        return;
+      }
+      _ws = socket;
+      _wsAttempts = 0;
+      _liveStreamConnected = true;
+      _notify();
+
+      _wsSub = socket.listen(
+        (raw) {
+          if (_disposed || raw is! String || _trackingId != id) return;
+          try {
+            final msg = jsonDecode(raw);
+            if (msg is! Map) return;
+            final type = msg['type']?.toString() ?? '';
+            if (type == 'order_snapshot' || type == 'order_location') {
+              _liveFreshness = msg['freshness']?.toString() ?? _liveFreshness;
+              _liveAgeSeconds =
+                  (msg['age_seconds'] as num?)?.toInt() ?? _liveAgeSeconds;
+              _notify();
+            } else if (type == 'order_state') {
+              unawaited(refreshOrder(id));
+            }
+          } catch (_) {
+            // Ignore malformed socket frames.
+          }
+        },
+        onError: (_) => _onTrackingWsClosed(id),
+        onDone: () => _onTrackingWsClosed(id),
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _onTrackingWsClosed(id);
+    }
+  }
+
+  void _onTrackingWsClosed(String id) {
+    _closeTrackingWs();
+    if (_disposed || _trackingPaused || _trackingId != id) return;
+    _wsAttempts += 1;
+    final delayS = (3 * (1 << (_wsAttempts.clamp(0, 4)))).clamp(3, 45);
+    _wsReconnectTimer?.cancel();
+    _wsReconnectTimer = Timer(Duration(seconds: delayS), () {
+      if (!_disposed && !_trackingPaused && _trackingId == id) {
+        unawaited(_connectTrackingWs(id));
+      }
+    });
+  }
+
+  void _closeTrackingWs() {
+    _wsReconnectTimer?.cancel();
+    _wsReconnectTimer = null;
+    _wsSub?.cancel();
+    _wsSub = null;
+    _liveStreamConnected = false;
+    final sock = _ws;
+    _ws = null;
+    if (sock != null) unawaited(sock.close());
   }
 
   void _armTracking() {
@@ -666,6 +762,7 @@ class OrdersController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _pollTimer?.cancel();
+    _closeTrackingWs();
     super.dispose();
   }
 }

@@ -5,6 +5,7 @@ import sqlite3
 import uuid
 
 from app.core.errors import ConflictError, NotFoundError, ValidationError
+from app.core.ids import new_uuid7
 from app.db import WRITE_LOCK
 from app.repositories.ledger_repo import LedgerRepo
 from app.repositories.payment._common import (  # noqa: F401
@@ -55,25 +56,29 @@ class PaymentDuesRefundsMixin:
                 " AND payment_status IN ('unpaid','link_sent','partial_dues') ORDER BY created_at, id",
                 (user_id,))).fetchall()
             allocations: list[tuple[str, int, int]] = []
+            order_ids = [str(o["id"]) for o in orders]
+            paid_map = await self.paid_sums_for_orders(order_ids) if order_ids else {}
+            posted_set = await self.dues_posted_for_orders(order_ids) if order_ids else set()
             for o in orders:
-                paid = await self.paid_sum_for_order(str(o["id"]))
-                due = max(0, int(o["total"]) - int(paid))
+                oid = str(o["id"])
+                paid = int(paid_map.get(oid, 0))
+                due = max(0, int(o["total"]) - paid)
                 if due <= 0 or remaining <= 0:
                     continue
                 alloc = min(due, remaining)
                 clear = 0
-                if await self._dues_posted(str(o["id"])):
+                if oid in posted_set:
                     # These rupees already sit in ledger.dues: move them off
                     # the ledger exactly once as the order is marked paid,
                     # otherwise the door could collect them twice.
                     clear = min(alloc, ledger_dues)
                     ledger_dues -= clear
-                allocations.append((str(o["id"]), alloc, clear))
+                allocations.append((oid, alloc, clear))
                 remaining -= alloc
             final_clear = min(ledger_dues, remaining) if remaining > 0 and ledger_dues > 0 else 0
 
             now = _now()
-            token = uuid.uuid4().hex
+            token = new_uuid7()
             intent_guard = ("EXISTS (SELECT 1 FROM dues_intents WHERE id=?"
                             " AND settlement_token=?)", (fresh["id"], token))
             stmts: list[tuple[str, tuple]] = [

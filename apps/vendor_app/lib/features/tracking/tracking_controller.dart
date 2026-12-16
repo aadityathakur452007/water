@@ -134,10 +134,16 @@ class VendorTrackingController extends ChangeNotifier {
     }
     _closeWs();
     try {
-      final uri = _api.trackingWsUri();
+      String? ticket;
+      try {
+        ticket = await _api.issueTrackingWsTicket();
+      } catch (_) {
+        ticket = null;
+      }
+      final uri = _api.trackingWsUri(ticket: ticket);
       final socket = await WebSocket.connect(
         uri.toString(),
-        headers: {'Authorization': 'Bearer $token'},
+        headers: ticket == null ? {'Authorization': 'Bearer $token'} : null,
       ).timeout(const Duration(seconds: 8));
       if (!_running || _disposed) {
         await socket.close();

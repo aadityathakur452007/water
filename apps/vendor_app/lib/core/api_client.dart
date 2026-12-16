@@ -63,13 +63,27 @@ class ApiClient {
 
   String? get currentAccessToken => _token;
 
-  Uri trackingWsUri() {
+  Uri trackingWsUri({String? ticket}) {
     final uri = Uri.parse(baseUrl);
     final wsScheme = uri.scheme == 'https' ? 'wss' : 'ws';
     final basePath = uri.path.endsWith('/')
         ? uri.path.substring(0, uri.path.length - 1)
         : uri.path;
-    return uri.replace(scheme: wsScheme, path: '$basePath/vendor/tracking/ws');
+    return uri.replace(
+      scheme: wsScheme,
+      path: '$basePath/vendor/tracking/ws',
+      queryParameters: (ticket != null && ticket.isNotEmpty)
+          ? {'ticket': ticket}
+          : null,
+    );
+  }
+
+  Future<String?> issueTrackingWsTicket() async {
+    final raw = await send('POST', '/vendor/tracking/ws-ticket');
+    if (raw is Map && raw['ticket'] != null) {
+      return raw['ticket'].toString();
+    }
+    return null;
   }
 
   Map<String, String> _headers({required bool authed, String? idempotencyKey}) {

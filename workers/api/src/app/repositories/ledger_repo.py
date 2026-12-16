@@ -11,9 +11,9 @@ locally) — call shapes are otherwise unchanged.
 from __future__ import annotations
 
 import datetime as _dt
-import uuid
 
 from app.core.errors import AppError
+from app.core.ids import new_uuid7
 from app.db import WRITE_LOCK
 from app.db_d1 import AsyncSqliteConn, D1Conn
 
@@ -161,7 +161,7 @@ class LedgerRepo:
                 " ref_type, ref_id, actor_id, reason, created_at)"
                 f" SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?{suffix}",
                 (
-                    uuid.uuid4().hex,
+                    new_uuid7(),
                     customer_id,
                     _kind(int(d_held), int(d_deposit), int(d_dues)),
                     int(d_held),
@@ -210,7 +210,7 @@ class LedgerRepo:
             " ref_type, ref_id, actor_id, reason, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                uuid.uuid4().hex,
+                new_uuid7(),
                 customer_id,
                 _kind(int(d_held), int(d_deposit), int(d_dues)),
                 int(d_held),

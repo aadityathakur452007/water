@@ -258,15 +258,24 @@ def test_websocket_fanout_isolation_and_admin_ticket():
     conn = _seed()
     client = _client(conn)
 
-    # Admin mints single-use WS ticket
+    # Admin, vendors, and rider mint single-use WS tickets (no raw tokens in query strings)
     t_res = client.post("/v1/admin/tracking/ws-ticket", headers={"Authorization": "Bearer tok-admin"})
     assert t_res.status_code == 200
     ticket = t_res.json()["ticket"]
 
+    v1_ticket = client.post("/v1/vendor/tracking/ws-ticket", headers={"Authorization": "Bearer tok-v1"}).json()["ticket"]
+    v2_ticket = client.post("/v1/vendor/tracking/ws-ticket", headers={"Authorization": "Bearer tok-v2"}).json()["ticket"]
+    r1_ticket = client.post("/v1/rider/tracking/ws-ticket", headers={"Authorization": "Bearer tok-r1"}).json()["ticket"]
+
+    # Legacy query-param ?token= is rejected
+    with pytest.raises(Exception):
+        with client.websocket_connect("/v1/vendor/tracking/ws?token=tok-v1"):
+            pass
+
     with client.websocket_connect(f"/v1/admin/tracking/ws?ticket={ticket}") as ws_admin, \
-         client.websocket_connect("/v1/vendor/tracking/ws?token=tok-v1") as ws_v1, \
-         client.websocket_connect("/v1/vendor/tracking/ws?token=tok-v2") as ws_v2, \
-         client.websocket_connect("/v1/rider/tracking/ws?token=tok-r1") as ws_r1:
+         client.websocket_connect(f"/v1/vendor/tracking/ws?ticket={v1_ticket}") as ws_v1, \
+         client.websocket_connect(f"/v1/vendor/tracking/ws?ticket={v2_ticket}") as ws_v2, \
+         client.websocket_connect(f"/v1/rider/tracking/ws?ticket={r1_ticket}") as ws_r1:
 
         assert json.loads(ws_admin.receive_text())["type"] == "snapshot"
         assert json.loads(ws_v1.receive_text())["type"] == "snapshot"

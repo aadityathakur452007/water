@@ -25,6 +25,12 @@ class Default(WorkerEntrypoint):
         # readers via app.core.worker_env.env_get. os.environ is empty on
         # Workers, so without this every env lookup returns None in prod.
         set_worker_env(self.env)
+        from app.api.ws_edge import maybe_handle_ws_upgrade
+
+        ws_resp = await maybe_handle_ws_upgrade(request, self.env, surface="customer")
+        if ws_resp is not None:
+            return ws_resp
+
         from workers import asgi
 
         try:
