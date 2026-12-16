@@ -10,8 +10,6 @@ export const ADMIN_WEB_DEVICE = "admin-web";
 
 export type LoginVerifyResult = RoleLoginResult;
 
-let activeRefresh: Promise<{ access: string; refresh: string } | null> | null = null;
-
 export const loginCodeServer = createServerFn({ method: "POST" })
   .validator((input: { phone: string; code: string }) => input)
   .handler(async ({ data }): Promise<LoginVerifyResult> => {
@@ -31,7 +29,6 @@ export const loginCodeServer = createServerFn({ method: "POST" })
 
 export const refreshSessionServer = createServerFn({ method: "POST" }).handler(
   async (): Promise<{ access: string; refresh: string } | null> => {
-    if (activeRefresh !== null) return activeRefresh;
     const [sc, wc] = await Promise.all([import("./session-core.server"), import("./worker-client.server")]);
     const run = sc.createDeduplicatedRefresher({
       refreshCookieNames: [ADMIN_REFRESH_COOKIE, "sh_refresh"],
@@ -41,10 +38,7 @@ export const refreshSessionServer = createServerFn({ method: "POST" }).handler(
       logTag: "admin-auth",
       callPublic: (p, b) => wc.callPublicEndpoint(p, b, undefined, "WATER_API", wc.apiUrl(), "admin-api"),
     });
-    activeRefresh = run().finally(() => {
-      activeRefresh = null;
-    });
-    return activeRefresh;
+    return run();
   },
 );
 

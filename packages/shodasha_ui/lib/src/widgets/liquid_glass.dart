@@ -266,7 +266,7 @@ class _BubbleIconButtonState extends State<BubbleIconButton> {
   @override
   Widget build(BuildContext context) {
     final showBadge = widget.badge != null && widget.badge! > 0;
-    final target = math.max(44.0, widget.size);
+    final target = math.max(ShodashaTheme.minTarget, widget.size);
     final reduce = MediaQuery.disableAnimationsOf(context);
     final enabled = widget.onPressed != null;
 
@@ -436,10 +436,10 @@ class _GroupActionButton extends StatelessWidget {
                     action.onPressed!();
                   }
                 : null,
-            radius: 22,
+            radius: 24,
             child: SizedBox(
-              width: 44,
-              height: 44,
+              width: ShodashaTheme.minTarget,
+              height: ShodashaTheme.minTarget,
               child: Icon(
                 action.icon,
                 size: 20,
@@ -529,7 +529,18 @@ class _ShimmerSkeletonState extends State<ShimmerSkeleton>
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1300),
-    )..repeat();
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat();
+    }
   }
 
   @override

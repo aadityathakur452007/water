@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { Building2, CheckCircle2, Hash, MapPin, Search } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,13 +11,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/toast";
 import { errorMessage, useAdminQuery, useInvalidateAdmin } from "@/hooks/use-admin-api";
 import type { Page, ZoneRow } from "@/lib/admin-types";
-import { adminPostServer } from "@/server/admin-api";
+import { adminPatchServer } from "@/server/admin-api";
 
 import { AddZoneDialog } from "./add-zone-dialog";
 
 export function Zones() {
   const [search, setSearch] = React.useState("");
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [confirmZone, setConfirmZone] = React.useState<ZoneRow | null>(null);
 
   const invalidate = useInvalidateAdmin();
   const { data, isError, error, isLoading } = useAdminQuery<Page<ZoneRow>>("/v1/admin/zones");
@@ -51,7 +53,7 @@ export function Zones() {
     setBusyId(zone.id);
     const nextActive = zone.active ? 0 : 1;
     try {
-      await adminPostServer({
+      await adminPatchServer({
         data: {
           path: `/v1/admin/zones/${zone.id}`,
           body: { active: nextActive },
@@ -218,7 +220,7 @@ export function Zones() {
                           variant="outline"
                           size="sm"
                           disabled={busyId === z.id}
-                          onClick={() => void toggleZoneActive(z)}
+                          onClick={() => (z.active ? setConfirmZone(z) : void toggleZoneActive(z))}
                         >
                           {z.active ? "Deactivate" : "Activate"}
                         </Button>
@@ -239,6 +241,23 @@ export function Zones() {
           </Table>
         </CardContent>
       </Card>
+      <ConfirmDialog
+        open={confirmZone !== null}
+        title={confirmZone ? `Deactivate ${confirmZone.name}?` : "Deactivate zone?"}
+        description="Customers in this zone will no longer be able to place new orders until the zone is reactivated."
+        confirmLabel="Deactivate zone"
+        destructive
+        busy={confirmZone !== null && busyId === confirmZone.id}
+        onOpenChange={(open) => {
+          if (!open) setConfirmZone(null);
+        }}
+        onConfirm={() => {
+          if (!confirmZone) return;
+          const target = confirmZone;
+          setConfirmZone(null);
+          void toggleZoneActive(target);
+        }}
+      />
     </div>
   );
 }

@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
-import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -20,9 +20,16 @@ export function AdminLoginForm() {
   const { next } = useSearch({ strict: false }) as { next?: string };
   const [phone, setPhone] = React.useState("+91 ");
   const [code, setCode] = React.useState("");
+  const [showCode, setShowCode] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!copied) return;
+    const t = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(t);
+  }, [copied]);
 
   async function copyError() {
     if (!error) return;
@@ -37,7 +44,6 @@ export function AdminLoginForm() {
     try {
       await navigator.clipboard.writeText(bundle);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
     } catch {
       setCopied(false);
     }
@@ -71,7 +77,8 @@ export function AdminLoginForm() {
         return;
       }
       toast.add({ title: "Signed in", description: "Welcome back." });
-      await navigate({ href: next?.startsWith("/") ? next : "/dashboard", replace: true });
+      const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+      await navigate({ href: safeNext, replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign-in failed. Is the API running?");
     } finally {
@@ -89,9 +96,8 @@ export function AdminLoginForm() {
             value={phone}
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "");
-              const clean = digits.startsWith("91") && digits.length > 2 ? digits.slice(2) : digits;
-              const limited = clean.slice(0, 10);
-              setPhone(limited ? `+91 ${limited}` : "+91 ");
+              const clean = digits.length > 10 && digits.startsWith("91") ? digits.slice(-10) : digits.slice(0, 10);
+              setPhone(clean ? `+91 ${clean}` : "+91 ");
             }}
             inputMode="numeric"
             autoComplete="tel"
@@ -102,14 +108,25 @@ export function AdminLoginForm() {
         </Field>
         <Field className="gap-1.5">
           <FieldLabel htmlFor="admin-access-code">Access code</FieldLabel>
-          <Input
-            id="admin-access-code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            autoComplete="one-time-code"
-            placeholder="Issued by the owner"
-            className="tabular-nums"
-          />
+          <div className="relative">
+            <Input
+              id="admin-access-code"
+              type={showCode ? "text" : "password"}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+              placeholder="Issued by the owner"
+              className="pr-10 tabular-nums"
+            />
+            <button
+              type="button"
+              onClick={() => setShowCode((s) => !s)}
+              aria-label={showCode ? "Hide access code" : "Show access code"}
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {showCode ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            </button>
+          </div>
           <FieldDescription>Lost it? Ask the owner for a new code.</FieldDescription>
         </Field>
         {error ? (

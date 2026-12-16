@@ -89,23 +89,26 @@ export function useLiveFleet() {
     try {
       const snap = await fetchLiveFleet();
       applySnapshot(snap);
+      setStreamHealth((prev) => (prev === "live" ? "live" : "polling"));
       return snap;
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unable to load live fleet.";
       setError(msg);
       setLoading(false);
-      setStreamHealth("error");
+      setStreamHealth((prev) => (prev === "live" ? "live" : "error"));
       return null;
     }
   }, [applySnapshot]);
 
-  // Connect WebSockets across all shards with automatic controlled polling fallback
+  // Connect WebSockets across shards with a single ticket + snapshot sync + bounded fallback poll
   React.useEffect(() => {
     let cancelled = false;
     const sockets: WebSocket[] = [];
     let pollTimer: number | undefined;
+    let reconnectTimer: number | undefined;
     let freshnessTimer: number | undefined;
     let uiThrottleTimer: number | undefined;
+    let retryDelayMs = 5_000;
 
     const scheduleUiFlush = () => {
       const list = Array.from(ridersMapRef.current.values());
@@ -129,19 +132,13 @@ export function useLiveFleet() {
       }, 20_000);
     };
 
-    const connect = async () => {
-      const snap = await refresh();
-      if (cancelled || !snap) {
-        if (!cancelled) startFallbackPoll("polling");
-        return;
-      }
-
-      const shards = Math.max(1, snap.shard_count || 1);
+    const connectSockets = async (shards: number) => {
       try {
+        // Single HMAC ticket works across shards without burning the 30/min rate limit.
+        const { ticket, ws_origin } = await requestAdminWsTicket();
+        if (cancelled) return;
         let openedAny = false;
         for (let shard = 0; shard < shards; shard++) {
-          const { ticket, ws_origin } = await requestAdminWsTicket();
-          if (cancelled) return;
           const wsUrl = buildAdminWsUrl(ws_origin, ticket, shard);
           if (!wsUrl) continue;
 
@@ -151,6 +148,7 @@ export function useLiveFleet() {
           ws.onopen = () => {
             if (cancelled) return;
             openedAny = true;
+            retryDelayMs = 5_000;
             setStreamHealth("live");
             if (pollTimer !== undefined) {
               window.clearInterval(pollTimer);
@@ -165,8 +163,20 @@ export function useLiveFleet() {
                 type?: string;
                 rider?: Partial<LiveRider>;
                 rider_id?: string;
+                riders?: LiveRider[];
+                counts?: LiveCounts;
+                map_config?: MapConfig;
+                generated_at?: string;
               };
-              if (msg.type === "rider_location" && msg.rider?.rider_id) {
+              if (msg.type === "snapshot" && Array.isArray(msg.riders) && msg.counts && msg.map_config) {
+                applySnapshot({
+                  riders: msg.riders,
+                  counts: msg.counts,
+                  map_config: msg.map_config,
+                  shard_count: shards,
+                  generated_at: msg.generated_at ?? new Date().toISOString(),
+                });
+              } else if (msg.type === "rider_location" && msg.rider?.rider_id) {
                 const rid = msg.rider.rider_id;
                 const prev = ridersMapRef.current.get(rid);
                 const cfg = mapConfigRef.current;
@@ -221,8 +231,18 @@ export function useLiveFleet() {
             if (!cancelled && !openedAny) startFallbackPoll("polling");
           };
           ws.onclose = () => {
-            if (!cancelled && sockets.every((s) => s.readyState === WebSocket.CLOSED)) {
+            if (cancelled) return;
+            const anyOpen = sockets.some((s) => s.readyState === WebSocket.OPEN);
+            if (!anyOpen) {
               startFallbackPoll("polling");
+              if (reconnectTimer === undefined) {
+                const delay = retryDelayMs;
+                retryDelayMs = Math.min(30_000, retryDelayMs * 2);
+                reconnectTimer = window.setTimeout(() => {
+                  reconnectTimer = undefined;
+                  if (!cancelled) void connectSockets(shards);
+                }, delay);
+              }
             }
           };
         }
@@ -233,6 +253,16 @@ export function useLiveFleet() {
       } catch {
         if (!cancelled) startFallbackPoll("polling");
       }
+    };
+
+    const connect = async () => {
+      const snap = await refresh();
+      if (cancelled || !snap) {
+        if (!cancelled) startFallbackPoll("polling");
+        return;
+      }
+      const shards = Math.max(1, snap.shard_count || 1);
+      await connectSockets(shards);
     };
 
     void connect();
@@ -269,10 +299,11 @@ export function useLiveFleet() {
         }
       }
       if (pollTimer !== undefined) window.clearInterval(pollTimer);
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
       if (freshnessTimer !== undefined) window.clearInterval(freshnessTimer);
       if (uiThrottleTimer !== undefined) window.clearTimeout(uiThrottleTimer);
     };
-  }, [notifySubscribers, refresh]);
+  }, [applySnapshot, notifySubscribers, refresh]);
 
   return {
     riders,

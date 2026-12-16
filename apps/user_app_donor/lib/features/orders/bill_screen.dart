@@ -149,12 +149,17 @@ class BillScreen extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                             color: ShodashaTheme.ink,
                             letterSpacing: -0.4,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    Row(
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         StatusPill(
                           label: o.paymentLabel,
@@ -167,7 +172,6 @@ class BillScreen extends StatelessWidget {
                               ? Icons.check_circle_outline
                               : Icons.payments_outlined,
                         ),
-                        const Spacer(),
                         Text(
                           o.state == OrderState.delivered
                               ? 'Bill frozen at delivery'

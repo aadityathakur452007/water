@@ -40,6 +40,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   // ADR-292: single-flight route loads (poll + resume + toggle overlap
   // caused duplicate requests/sockets → connection aborts).
   Future<void>? _routeInFlight;
+  int _dutyEpoch = 0;
   late final RiderTrackingController _tracking;
 
   @override
@@ -68,6 +69,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_tracking.recheckPermissionsIfEligible());
       _loadRoute(silent: true);
       _startPolling();
     } else if (state == AppLifecycleState.paused ||
@@ -96,6 +98,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   }
 
   Future<void> _loadRouteInner({bool silent = false}) async {
+    final startEpoch = _dutyEpoch;
     if (!silent && _stops.isEmpty) {
       setState(() {
         _loadState = RouteLoadState.loading;
@@ -115,18 +118,24 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         setState(() {
           _stops = stops;
           _summary = summaryRaw;
-          _dutyStatus = dutyStatus;
+          if (startEpoch == _dutyEpoch) {
+            _dutyStatus = dutyStatus;
+          }
           _errorMessage = null;
           _loadState =
               stops.isEmpty ? RouteLoadState.empty : RouteLoadState.ready;
         });
-        unawaited(_tracking.syncFromRoutePayload(data));
+        if (startEpoch == _dutyEpoch) {
+          unawaited(_tracking.syncFromRoutePayload(data));
+        }
       }
     } catch (e) {
       if (mounted && !silent) {
         setState(() {
           _loadState = RouteLoadState.error;
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = e is ApiException
+              ? e.message
+              : 'Could not load today’s route. Please retry.';
         });
       }
     }
@@ -136,13 +145,14 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
     if (_dutyState == DutyToggleState.updating) return;
     final next = _dutyStatus == 'on_duty' ? 'off_duty' : 'on_duty';
     if (next == 'on_duty' &&
-        _tracking.snapshot.state == RiderTrackingState.permissionRequired &&
+        await _tracking.needsPermissionPrimer() &&
         mounted) {
       final agreed = await showLocationPrimerSheet(context);
-      if (agreed) {
+      if (agreed && mounted) {
         await _tracking.requestPermissionsAndStart();
       }
     }
+    _dutyEpoch++;
     setState(() => _dutyState = DutyToggleState.updating);
     try {
       final res = await widget.api.setDuty(next);
@@ -183,7 +193,9 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         setState(() => _dutyState = DutyToggleState.idle);
         showAppToast(
           context,
-          e.toString().replaceFirst('Exception: ', ''),
+          e is ApiException
+              ? e.message
+              : 'Could not update duty status. Please retry.',
           tone: AppToastTone.error,
         );
       }

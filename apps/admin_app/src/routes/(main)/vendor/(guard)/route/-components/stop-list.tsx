@@ -13,11 +13,11 @@ import { VendorEmpty, VendorError, VendorLoading } from "../../../-components/ve
 
 function StopCta({ stop }: { stop: VendorStop }) {
   const navigate = useNavigate();
-  if (stop.status === "done") return <Badge variant="outline">Ho gaya</Badge>;
+  if (stop.status === "done") return <Badge variant="outline">Completed</Badge>;
   if (stop.hold_blocked) {
     return (
       <Badge variant="outline" className="border-amber-500/20 bg-amber-500/10 text-amber-600" title={stop.hold_reason}>
-        Hold — deposit baaki
+        On hold — deposit pending
       </Badge>
     );
   }
@@ -27,7 +27,7 @@ function StopCta({ stop }: { stop: VendorStop }) {
       variant="outline"
       onClick={() => navigate({ to: "/vendor/stops/$stopId", params: { stopId: stop.id } })}
     >
-      Kholo
+      Open
     </Button>
   );
 }
@@ -78,7 +78,7 @@ export function StopList() {
   const active = (data.stops ?? []).filter((s) => s.status !== "skipped");
   const skipped = data.skip?.length ? data.skip : (data.stops ?? []).filter((s) => s.status === "skipped");
   if (!data.route) {
-    return <VendorEmpty title="Aaj koi stop nahi" hint="Route assign hote hi stops yahan dikhenge." />;
+    return <VendorEmpty title="No stops for today" hint="New stops will appear here once your route is assigned." />;
   }
 
   return (
@@ -87,22 +87,22 @@ export function StopList() {
         <CardHeader className="pb-2">
           <CardTitle className="text-lg">{`Stops · ${data.route.zone}`}</CardTitle>
           <CardDescription>
-            {`${active.filter((s) => s.status === "done").length} / ${active.length} ho gaye`}
+            {`${active.filter((s) => s.status === "done").length} of ${active.length} completed`}
           </CardDescription>
         </CardHeader>
         <CardContent className="px-0 pb-2">
           {active.length ? (
             <StopRows stops={active} />
           ) : (
-            <p className="px-4 py-6 text-center text-muted-foreground text-sm">Koi active stop nahi.</p>
+            <p className="px-4 py-6 text-center text-muted-foreground text-sm">No active stops.</p>
           )}
         </CardContent>
       </Card>
       {skipped.length ? (
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg">SKIP — aaj nahi</CardTitle>
-            <CardDescription>Paused ya late-skip stops, kuch karna nahi hai</CardDescription>
+            <CardTitle className="text-lg">Skipped today</CardTitle>
+            <CardDescription>Paused or late-skipped stops requiring no action</CardDescription>
           </CardHeader>
           <CardContent className="px-0 pb-2">
             <StopRows stops={skipped} />

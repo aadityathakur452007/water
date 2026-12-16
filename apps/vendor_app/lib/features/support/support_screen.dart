@@ -51,6 +51,22 @@ class _SupportScreenState extends State<SupportScreen> {
   Future<void> _submit(bool agree) async {
     final id = _id.text.trim();
     if (id.isEmpty) return;
+    final confirmed = await showConfirmSheet(
+      context: context,
+      title: agree
+          ? (_mode == _SupportMode.quality
+              ? 'Confirm quality check?'
+              : 'Agree with complaint?')
+          : (_mode == _SupportMode.quality
+              ? 'Reject quality check?'
+              : 'Disagree with complaint?'),
+      message: agree
+          ? 'Record verification as agreed for $id.'
+          : 'Record verification as disagreed for $id.',
+      confirmLabel: agree ? 'Confirm agree' : 'Confirm disagree',
+      destructive: agree,
+    );
+    if (confirmed != true || !mounted) return;
     final ok = _mode == _SupportMode.quality
         ? await widget.controller.checkQuality(
             incidentId: id,
@@ -91,15 +107,15 @@ class _SupportScreenState extends State<SupportScreen> {
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
         ),
         subtitle: Text(
-          ((q['text'] ?? '') as String).isEmpty
-              ? (q['status'] ?? 'open') as String
-              : q['text'] as String,
+          (q['text'] ?? '').toString().isEmpty
+              ? (q['status'] ?? 'open').toString()
+              : (q['text'] ?? '').toString(),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: ShodashaTheme.muted, fontSize: 13),
         ),
         trailing: Text(
-          (q['status'] ?? '') as String,
+          (q['status'] ?? '').toString(),
           style: const TextStyle(
             color: ShodashaTheme.emeraldDark,
             fontWeight: FontWeight.w600,
@@ -108,7 +124,7 @@ class _SupportScreenState extends State<SupportScreen> {
         ),
         onTap: () => setState(() {
           _mode = _SupportMode.dispute;
-          _id.text = (q['id'] ?? '') as String;
+          _id.text = (q['id'] ?? '').toString();
         }),
       ),
     );
@@ -130,6 +146,7 @@ class _SupportScreenState extends State<SupportScreen> {
               children: [
                 VendorPageHeader(
                   title: vtr('सहायता', 'Support'),
+                  showBack: true,
                   trailing: EmeraldBubbleIconButton(
                     icon: Icons.refresh_rounded,
                     tooltip: 'Refresh',

@@ -27,6 +27,11 @@ class PrivacyPolicyScreen extends StatelessWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
+          constraints: const BoxConstraints(
+            minWidth: ShodashaTheme.minTarget,
+            minHeight: ShodashaTheme.minTarget,
+          ),
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -39,12 +44,15 @@ class PrivacyPolicyScreen extends StatelessWidget {
           ),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.lg,
-        ),
-        children: [
+      body: Scrollbar(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            BottomPadding.of(context, minimum: 28),
+          ),
+          children: [
           _complianceBanner(),
           const SizedBox(height: AppSpacing.md),
           _quickSummaryCard(),
@@ -150,6 +158,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xxl),
         ],
+      ),
       ),
     );
   }
@@ -316,51 +325,55 @@ class PrivacyPolicyScreen extends StatelessWidget {
     showAppSheet<void>(
       context: context,
       expandable: false,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.warning_amber_rounded, color: ShodashaTheme.danger, size: 24),
-                SizedBox(width: 8),
-                Text(
-                  'Delete Account & Data',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: ShodashaTheme.danger, size: 24),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Delete Account & Data',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const Text(
-              'Under the DPDP Act 2023, you have the right to request erasure of '
-              'your personal data. Once submitted, your profile and addresses '
-              'will be permanently deleted after verifying that all reusable '
-              'jars have been returned and outstanding payments settled.',
-              style: TextStyle(fontSize: 13, height: 1.45, color: ShodashaTheme.ink),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            const Text(
-              'To proceed, please submit an erasure request to our Grievance Cell '
-              'at shodashacontact@gmail.com with your registered phone number.',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: ShodashaTheme.blue,
+                ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            AppButton(
-              label: 'Close',
-              kind: AppButtonKind.secondary,
-              onPressed: () => Navigator.of(ctx).pop(),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'Under the DPDP Act 2023, you have the right to request erasure of '
+                'your personal data. Once submitted, your profile and addresses '
+                'will be permanently deleted after verifying that all reusable '
+                'jars have been returned and outstanding payments settled.',
+                style: TextStyle(fontSize: 13, height: 1.45, color: ShodashaTheme.ink),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'To proceed, please submit an erasure request to our Grievance Cell '
+                'at shodashacontact@gmail.com with your registered phone number.',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.blue,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              AppButton(
+                label: 'Close',
+                kind: AppButtonKind.secondary,
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ],
+          ),
         ),
       ),
     );

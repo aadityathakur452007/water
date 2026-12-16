@@ -192,6 +192,19 @@ class _PodSheetState extends State<PodSheet> {
           ? 'Doorstep handover'
           : 'Cancel stop',
       onClose: busy ? null : () => Navigator.of(context).pop(),
+      footer: _sheetMode == _PodSheetMode.handover
+          ? AppGradientButton(
+              label: 'Verify & Complete',
+              icon: Icons.verified_rounded,
+              busy: busy,
+              onTap: busy ? null : _submitHandover,
+            )
+          : AppButton(
+              label: busy ? 'Cancelling…' : 'Confirm Cancel',
+              kind: AppButtonKind.danger,
+              busy: busy,
+              onPressed: busy ? null : _submitCancel,
+            ),
       child: AnimatedSwitcher(
         duration: reduceMotion ? Duration.zero : AppMotion.normal,
         switchInCurve: AppMotion.easeOut,
@@ -479,6 +492,10 @@ class _PodSheetState extends State<PodSheet> {
               Row(
                 children: [
                   IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
                     onPressed: !busy && _emptiesCount > 0
                         ? () {
                             HapticFeedback.selectionClick();
@@ -510,6 +527,10 @@ class _PodSheetState extends State<PodSheet> {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
                     onPressed: !busy && _emptiesCount < _maxEmpties
                         ? () {
                             HapticFeedback.selectionClick();
@@ -757,15 +778,7 @@ class _PodSheetState extends State<PodSheet> {
               ? _errorBanner(_errorMessage!)
               : const SizedBox.shrink(),
         ),
-        const SizedBox(height: AppSpacing.xl),
-
-        AppGradientButton(
-          label: 'Verify & Complete',
-          icon: Icons.verified_rounded,
-          busy: busy,
-          onTap: busy ? null : _submitHandover,
-        ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.md),
         Center(
           child: TextButton.icon(
             onPressed: busy
@@ -870,14 +883,7 @@ class _PodSheetState extends State<PodSheet> {
               ? _errorBanner(_errorMessage!)
               : const SizedBox.shrink(),
         ),
-        const SizedBox(height: AppSpacing.xl),
-        AppButton(
-          label: busy ? 'Cancelling…' : 'Confirm Cancel',
-          kind: AppButtonKind.danger,
-          busy: busy,
-          onPressed: busy ? null : _submitCancel,
-        ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.md),
         Center(
           child: TextButton(
             onPressed: busy

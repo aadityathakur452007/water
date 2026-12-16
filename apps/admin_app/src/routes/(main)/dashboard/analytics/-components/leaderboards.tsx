@@ -72,7 +72,7 @@ export function Leaderboards() {
             <Users className="size-4" aria-hidden />
             Customer book — newest
           </CardTitle>
-          <CardDescription>Directory head (CRM-lite, FR-32; ranking lands with the aggregate read)</CardDescription>
+          <CardDescription>Recently added customers</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2 pb-2">
           {customers.map((c) => (
@@ -91,7 +91,7 @@ export function Leaderboards() {
             <p className="py-6 text-center text-muted-foreground text-sm">No customers yet.</p>
           ) : null}
           <p className="text-muted-foreground text-xs">
-            Lifetime spend per customer flows in from user details ({rupees(0)} placeholder removed at scale).
+            Open any customer in Users to view full order history and lifetime spend.
           </p>
         </CardContent>
       </Card>

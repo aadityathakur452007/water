@@ -42,7 +42,7 @@ export function AddCustomerDialog({ open, vendors, onOpenChange, onCreated }: Ad
   const [billingCycle, setBillingCycle] = React.useState("monthly");
   const [busy, setBusy] = React.useState(false);
 
-  function resetForm() {
+  const resetForm = React.useCallback(() => {
     setName("");
     setPhone("");
     setAddress("");
@@ -57,9 +57,17 @@ export function AddCustomerDialog({ open, vendors, onOpenChange, onCreated }: Ad
     setSubQty("1");
     setScheduleType("daily");
     setBillingCycle("monthly");
-  }
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) {
+      resetForm();
+      setBusy(false);
+    }
+  }, [open, resetForm]);
 
   async function handleSubmit() {
+    if (busy) return;
     if (name.trim().length < 2) {
       toast.add({ title: "Name must be at least 2 characters.", type: "error" });
       return;
@@ -125,7 +133,7 @@ export function AddCustomerDialog({ open, vendors, onOpenChange, onCreated }: Ad
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add Customer</DialogTitle>

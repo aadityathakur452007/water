@@ -20,7 +20,19 @@ class ApiClient {
     FlutterSecureStorage? storage,
     this.onUnauthorized,
   }) : _client = client ?? http.Client(),
-       _storage = storage ?? const FlutterSecureStorage();
+       _storage = storage ?? const FlutterSecureStorage() {
+    final okUrl = baseUrl.startsWith('https://') ||
+        baseUrl.contains('localhost') ||
+        baseUrl.contains('127.0.0.1') ||
+        baseUrl.contains('10.0.2.2');
+    if (kReleaseMode && !okUrl) {
+      throw ArgumentError.value(
+        baseUrl,
+        'baseUrl',
+        'ApiClient baseUrl must be https in release builds',
+      );
+    }
+  }
 
   final String baseUrl;
   final http.Client _client;
@@ -32,7 +44,8 @@ class ApiClient {
   String? _refreshToken;
   String _deviceId = 'rider-device-default';
   Map<String, dynamic>? _riderUser;
-  Future<bool>? _refreshInFlight;
+  Future<_RefreshOutcome>? _refreshInFlight;
+  bool _unauthorizedFired = false;
 
   String? get accessToken => _accessToken;
   String? get refreshToken => _refreshToken;
@@ -102,27 +115,51 @@ class ApiClient {
   }) async {
     final effectiveDeviceId = deviceId ?? _deviceId;
     final url = Uri.parse('$baseUrl/v1/auth/rider/login');
-    final res = await _client
-        .post(
-          url,
-          headers: {'Content-Type': 'application/json', 'X-Device-Id': effectiveDeviceId},
-          body: jsonEncode({
-            'phone': phone.trim(),
-            'name': name.trim(),
-            // Vendor-issued sign-in code; the phone number alone is not enough.
-            'code': code.trim(),
-            'device': {'id': effectiveDeviceId},
-          }),
-        )
-        .timeout(_timeout);
+    late http.Response res;
+    try {
+      res = await _client
+          .post(
+            url,
+            headers: {'Content-Type': 'application/json', 'X-Device-Id': effectiveDeviceId},
+            body: jsonEncode({
+              'phone': phone.trim(),
+              'name': name.trim(),
+              // Vendor-issued sign-in code; the phone number alone is not enough.
+              'code': code.trim(),
+              'device': {'id': effectiveDeviceId},
+            }),
+          )
+          .timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException(
+        code: 'NETWORK',
+        message: 'Request timed out. Check connection and try again.',
+        statusCode: 0,
+      );
+    } catch (_) {
+      throw ApiException(
+        code: 'NETWORK',
+        message: 'Network unavailable. Check connection and try again.',
+        statusCode: 0,
+      );
+    }
 
     final data = _parseResponse(res);
+    final prevAccess = _accessToken;
+    final prevRefresh = _refreshToken;
     _accessToken = data['access_token'] as String?;
     _refreshToken = data['refresh_token'] as String?;
+    _unauthorizedFired = false;
 
-    // Fetch profile
-    final meRes = await getRiderMe();
-    _riderUser = meRes;
+    try {
+      // Fetch profile before persisting tokens so failed profile load rolls back cleanly.
+      final meRes = await getRiderMe();
+      _riderUser = meRes;
+    } catch (_) {
+      _accessToken = prevAccess;
+      _refreshToken = prevRefresh;
+      rethrow;
+    }
 
     if (_accessToken != null) {
       await _storage.write(key: _tokenKey, value: _accessToken!);
@@ -137,7 +174,10 @@ class ApiClient {
     return data;
   }
 
-  Future<bool> refreshSession() {
+  Future<bool> refreshSession() async =>
+      (await _refreshSessionOutcome()) == _RefreshOutcome.refreshed;
+
+  Future<_RefreshOutcome> _refreshSessionOutcome() {
     final inflight = _refreshInFlight;
     if (inflight != null) return inflight;
     final fut = _doRefreshSession();
@@ -148,9 +188,9 @@ class ApiClient {
     return fut;
   }
 
-  Future<bool> _doRefreshSession() async {
+  Future<_RefreshOutcome> _doRefreshSession() async {
     final ref = _refreshToken;
-    if (ref == null || ref.isEmpty) return false;
+    if (ref == null || ref.isEmpty) return _RefreshOutcome.authRejected;
     try {
       final res = await _client
           .post(
@@ -175,27 +215,71 @@ class ApiClient {
         if (_refreshToken != null) {
           await _storage.write(key: _refreshTokenKey, value: _refreshToken!);
         }
-        return true;
+        return _RefreshOutcome.refreshed;
       }
-      return false;
+      if (res.statusCode == 401 || res.statusCode == 403) {
+        return _RefreshOutcome.authRejected;
+      }
+      return _RefreshOutcome.networkFailed;
     } catch (_) {
-      return false;
+      return _RefreshOutcome.networkFailed;
     }
   }
 
   Future<Map<String, dynamic>> _sendAuthed(
     Future<http.Response> Function(Map<String, String> headers) request,
   ) async {
-    var res = await request(_headers).timeout(_timeout);
+    late http.Response res;
+    try {
+      res = await request(_headers).timeout(_timeout);
+    } on TimeoutException {
+      throw ApiException(
+        code: 'NETWORK',
+        message: 'Request timed out. Check connection and try again.',
+        statusCode: 0,
+      );
+    } catch (_) {
+      throw ApiException(
+        code: 'NETWORK',
+        message: 'Network unavailable. Check connection and try again.',
+        statusCode: 0,
+      );
+    }
+
     if (res.statusCode == 401) {
-      final refreshed = await refreshSession();
-      if (refreshed) {
-        res = await request(_headers).timeout(_timeout);
+      final outcome = await _refreshSessionOutcome();
+      if (outcome == _RefreshOutcome.refreshed) {
+        try {
+          res = await request(_headers).timeout(_timeout);
+        } on TimeoutException {
+          throw ApiException(
+            code: 'NETWORK',
+            message: 'Request timed out. Check connection and try again.',
+            statusCode: 0,
+          );
+        } catch (_) {
+          throw ApiException(
+            code: 'NETWORK',
+            message: 'Network unavailable. Check connection and try again.',
+            statusCode: 0,
+          );
+        }
+      } else if (outcome == _RefreshOutcome.networkFailed) {
+        // Offline / server hiccup during refresh: preserve session instead of logging out mid-shift.
+        throw ApiException(
+          code: 'NETWORK',
+          message: 'Connection lost. Reconnect and retry.',
+          statusCode: 0,
+        );
       }
     }
-    if (res.statusCode == 401 || res.statusCode == 403) {
+
+    if (res.statusCode == 401) {
       await logout();
-      onUnauthorized?.call();
+      if (!_unauthorizedFired) {
+        _unauthorizedFired = true;
+        onUnauthorized?.call();
+      }
     }
     return _parseResponse(res);
   }
@@ -392,9 +476,11 @@ class ApiClient {
     _accessToken = null;
     _refreshToken = null;
     _riderUser = null;
-    await _storage.delete(key: _tokenKey);
-    await _storage.delete(key: _refreshTokenKey);
-    await _storage.delete(key: _userKey);
+    await Future.wait([
+      _storage.delete(key: _tokenKey).catchError((_) {}),
+      _storage.delete(key: _refreshTokenKey).catchError((_) {}),
+      _storage.delete(key: _userKey).catchError((_) {}),
+    ]);
   }
 
   Map<String, String> get _headers => {
@@ -438,4 +524,6 @@ class ApiClient {
     );
   }
 }
+
+enum _RefreshOutcome { refreshed, authRejected, networkFailed }
 

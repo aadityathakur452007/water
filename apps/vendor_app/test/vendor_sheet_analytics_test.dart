@@ -103,6 +103,11 @@ void main() {
 
     expect(find.text('Your commission'), findsOneWidget);
     expect(find.text('Daily money collected (7d)'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Customers & origin split'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Customers & origin split'), findsOneWidget);
     expect(find.text('Vendor-entered customers'), findsOneWidget);
     expect(find.text('Shodasha app customers'), findsOneWidget);

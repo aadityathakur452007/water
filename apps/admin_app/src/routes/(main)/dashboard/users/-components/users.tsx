@@ -91,12 +91,27 @@ export function Users() {
   const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
 
   const activeSourceFilter = columnFilters.find((f) => f.id === "source")?.value;
-  const usersPath =
-    activeSourceFilter === "Vendor-added"
-      ? "/v1/admin/users?source=vendor"
-      : activeSourceFilter === "App signup"
-        ? "/v1/admin/users?source=app"
-        : "/v1/admin/users";
+  const activeRoleFilter = columnFilters.find((f) => f.id === "role")?.value;
+  const activeStatusFilter = columnFilters.find((f) => f.id === "status")?.value;
+  const activeSearchFilter = (columnFilters.find((f) => f.id === "search")?.value as string | undefined) ?? "";
+  const [debouncedQuery, setDebouncedQuery] = React.useState(activeSearchFilter);
+
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQuery(activeSearchFilter.trim()), 250);
+    return () => window.clearTimeout(t);
+  }, [activeSearchFilter]);
+
+  const userParams = new URLSearchParams();
+  if (activeSourceFilter === "Vendor-added") userParams.set("source", "vendor");
+  else if (activeSourceFilter === "App signup") userParams.set("source", "app");
+  if (activeRoleFilter === "Customer") userParams.set("role", "user");
+  else if (activeRoleFilter === "Delivery Partner") userParams.set("role", "vendor");
+  else if (activeRoleFilter === "Admin") userParams.set("role", "admin");
+  if (activeStatusFilter === "Suspended" || activeStatusFilter === "Restricted") userParams.set("suspended", "1");
+  else if (activeStatusFilter === "Active") userParams.set("suspended", "0");
+  if (debouncedQuery) userParams.set("query", debouncedQuery);
+  const uqs = userParams.toString();
+  const usersPath = `/v1/admin/users${uqs ? `?${uqs}` : ""}`;
 
   // Cursor-follow: page 1 loads, Load more appends. The table paginates the
   // loaded rows — counts below are loaded rows, never server totals.

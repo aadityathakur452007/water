@@ -93,6 +93,7 @@ export function Dispatch() {
         routes?: number;
       };
       toast.add({ title: "Routes generated", description: `${res.routes ?? 2} route sheets created (FR-27).` });
+      invalidate("/v1/admin");
     } catch (err) {
       toast.add({ title: "Generate failed", description: errorMessage(err), type: "error" });
     } finally {
@@ -181,7 +182,7 @@ export function Dispatch() {
               <Truck className="size-4" aria-hidden />
               Vendor custody
             </CardTitle>
-            <CardDescription>Jars on the street right now (F2 integrity)</CardDescription>
+            <CardDescription>Cash in hand right now (agency money custody)</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {(custody?.data ?? []).map((c) => (
@@ -194,20 +195,20 @@ export function Dispatch() {
                   <Badge
                     variant="outline"
                     className={
-                      c.in_hand > 30
+                      c.in_hand > 300_000
                         ? "border-amber-500/20 bg-amber-500/10 text-amber-600"
                         : "border-emerald-500/20 bg-emerald-500/10 text-emerald-600"
                     }
                   >
-                    {`${num(c.in_hand)} jars`}
+                    {rupees(c.in_hand)}
                   </Badge>
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7"
+                    className="h-8"
                     onClick={() => {
                       setConfirmVendor(c.vendor_id);
-                      setHandoverRs("");
+                      setHandoverRs(c.in_hand > 0 ? String(Math.round(c.in_hand / 100)) : "");
                     }}
                   >
                     Confirm handover
@@ -281,7 +282,7 @@ export function Dispatch() {
         </CardContent>
       </Card>
 
-      <Dialog open={confirmVendor != null} onOpenChange={(open) => !open && setConfirmVendor(null)}>
+      <Dialog open={confirmVendor != null} onOpenChange={(open) => !open && !confirming && setConfirmVendor(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Confirm cash handover</DialogTitle>
@@ -300,7 +301,7 @@ export function Dispatch() {
             />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmVendor(null)}>
+            <Button variant="outline" disabled={confirming} onClick={() => setConfirmVendor(null)}>
               Cancel
             </Button>
             <Button disabled={confirming || !(Number(handoverRs) > 0)} onClick={() => void confirmHandover()}>

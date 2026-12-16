@@ -23,7 +23,7 @@ class _FilterTab extends StatelessWidget {
       child: AnimatedContainer(
         duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
         curve: AppMotion.easeOut,
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minHeight: ShodashaTheme.minTarget),
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
@@ -78,13 +78,16 @@ class _Badge extends StatelessWidget {
         children: [
           Icon(icon, size: 13.5, color: fg),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: fg,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: fg,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

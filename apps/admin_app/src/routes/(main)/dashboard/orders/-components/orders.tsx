@@ -17,8 +17,20 @@ import { dateTime, rupees } from "@/lib/money";
 
 import { STATE_BADGE } from "./orders-columns";
 
-const STATES = ["All", "placed", "assigned", "dispatched", "delivered", "cancelled", "failed"];
-const PAYMENT = ["All", "paid", "unpaid", "refunded"];
+const STATES = [
+  "All",
+  "placed",
+  "accepted",
+  "picked",
+  "packed",
+  "assigned",
+  "dispatched",
+  "delivered",
+  "cancelled",
+  "failed",
+  "rejected",
+];
+const PAYMENT = ["All", "unpaid", "link_sent", "paid_upi", "paid_cash", "partial_dues"];
 
 /** Client-side CSV export of the currently loaded (filtered) rows. */
 function exportOrdersCsv(rows: OrderRow[]) {
@@ -138,8 +150,15 @@ export function Orders() {
               {rows.map((r) => (
                 <TableRow
                   key={r.id}
-                  className="cursor-pointer border-border/60 hover:bg-white/2.5"
-                  onClick={() => navigate({ to: "/dashboard/orders/$orderId", params: { orderId: r.id } })}
+                  tabIndex={0}
+                  className="cursor-pointer border-border/60 hover:bg-white/2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => void navigate({ to: "/dashboard/orders/$orderId", params: { orderId: r.id } })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      void navigate({ to: "/dashboard/orders/$orderId", params: { orderId: r.id } });
+                    }
+                  }}
                 >
                   <TableCell className="px-3 py-3 font-medium text-sm">{r.id}</TableCell>
                   <TableCell className="px-3 py-3 text-sm">{r.user_id}</TableCell>

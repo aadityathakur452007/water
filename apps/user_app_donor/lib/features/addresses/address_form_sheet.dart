@@ -86,8 +86,11 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
   bool get _pinOk => isValidPincode(_pincode.text);
   bool get _valid => _houseOk && _streetOk && _pinOk;
 
+  int _serviceSeq = 0;
+
   Future<void> _checkPincodeService(String pin) async {
     final clean = pin.trim();
+    final seq = ++_serviceSeq;
     if (!isValidPincode(clean)) {
       if (_serviceState != _ServiceCheck.unchecked) {
         setState(() => _serviceState = _ServiceCheck.unchecked);
@@ -96,7 +99,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     }
     setState(() => _serviceState = _ServiceCheck.checking);
     final serviceable = await widget.controller.checkServiceable(clean);
-    if (!mounted) return;
+    if (!mounted || seq != _serviceSeq) return;
     setState(() {
       _serviceState = serviceable == false
           ? _ServiceCheck.notServiceable
@@ -127,7 +130,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     if (!_valid) return;
 
     setState(() => _busy = true);
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
 
     final house = _house.text.trim();
     final street = _street.text.trim();
@@ -144,7 +147,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
       id: widget.existing?.id ?? '',
       label: label,
       type: _selectedTag == 'Work' ? AddrType.office : AddrType.home,
-      phone: '',
+      phone: widget.existing?.phone ?? '',
       pincode: pincode,
       addressLine: fullAddress,
       house: house,

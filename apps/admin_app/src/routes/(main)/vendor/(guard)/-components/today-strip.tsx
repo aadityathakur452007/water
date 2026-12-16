@@ -13,7 +13,7 @@ export function TodayStrip() {
   if (isError) return <VendorError error={error} onRetry={() => void refetch()} />;
   if (!data) return <VendorLoading lines={3} />;
   if (!data.route) {
-    return <VendorEmpty title="Aaj koi route nahi" hint="Dispatch se route assign hote hi yahan dikhega." />;
+    return <VendorEmpty title="No route for today" hint="Your route will appear here once dispatch assigns stops." />;
   }
 
   const stops = data.stops ?? [];
@@ -24,10 +24,10 @@ export function TodayStrip() {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
-          {`Aaj ka route · ${data.route.zone}`}
+          {`Today's route · ${data.route.zone}`}
           <Badge variant="outline">{data.route.status}</Badge>
         </CardTitle>
-        <CardDescription>{`${done} / ${stops.length} stops ho gaye · ${customers} customers`}</CardDescription>
+        <CardDescription>{`${done} of ${stops.length} stops completed · ${customers} customers`}</CardDescription>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-3 gap-4">
@@ -36,11 +36,11 @@ export function TodayStrip() {
             <p className="font-medium text-xl tabular-nums">{`${done}/${stops.length}`}</p>
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Full jars (le jao)</p>
+            <p className="text-muted-foreground text-xs">Full jars (to load)</p>
             <p className="font-medium text-xl tabular-nums">{num(data.loading?.take_fulls ?? 0)}</p>
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Khaali (wapas lao)</p>
+            <p className="text-muted-foreground text-xs">Empties (to collect)</p>
             <p className="font-medium text-xl tabular-nums">{num(data.loading?.expect_empties ?? 0)}</p>
           </div>
         </div>

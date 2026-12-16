@@ -109,7 +109,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
               children: [
                 VendorPageHeader(
                   title: vtr('ग्राहक', 'Customers'),
-                  showBack: true,
+                  showBack: false,
                   trailing: BubbleIconGroup(
                     actions: [
                       BubbleIconAction(
@@ -291,7 +291,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     24,
                     4,
                     24,
-                    BottomPadding.of(context, minimum: 28),
+                    BottomPadding.of(context, minimum: 116),
                   ),
                   itemCount: items.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -484,7 +484,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   late final TextEditingController _limitCtrl;
   bool _saving = false;
   bool _savingLimit = false;
-  String? _error;
+  String? _rateError;
+  String? _limitError;
+  String? _deleteError;
 
   @override
   void initState() {
@@ -515,12 +517,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         container == null ||
         container < 20 ||
         container > 100) {
-      setState(() => _error = 'Rates must be between ₹20 and ₹100');
+      setState(() => _rateError = 'Rates must be between ₹20 and ₹100');
       return;
     }
     setState(() {
       _saving = true;
-      _error = null;
+      _rateError = null;
     });
     try {
       await widget.controller.updateRate(
@@ -539,13 +541,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = e.message.isNotEmpty ? e.message : 'Could not update rate';
+        _rateError = e.message.isNotEmpty ? e.message : 'Could not update rate';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Could not update rate';
+        _rateError = 'Could not update rate';
       });
     }
   }
@@ -553,12 +555,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   Future<void> _saveLimit() async {
     final limit = int.tryParse(_limitCtrl.text.trim());
     if (limit == null || limit < 1 || limit > 100) {
-      setState(() => _error = 'Daily limit must be between 1 and 100 jars');
+      setState(() => _limitError = 'Daily limit must be between 1 and 100 jars');
       return;
     }
     setState(() {
       _savingLimit = true;
-      _error = null;
+      _limitError = null;
     });
     try {
       await widget.controller.updateDailyLimit(
@@ -576,13 +578,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       if (!mounted) return;
       setState(() {
         _savingLimit = false;
-        _error = e.message.isNotEmpty ? e.message : 'Could not update limit';
+        _limitError = e.message.isNotEmpty ? e.message : 'Could not update limit';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _savingLimit = false;
-        _error = 'Could not update limit';
+        _limitError = 'Could not update limit';
       });
     }
   }
@@ -725,10 +727,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               ),
             ],
           ),
-          if (_error != null) ...[
+          if (_rateError != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              _error!,
+              _rateError!,
               style: const TextStyle(
                 color: ShodashaTheme.danger,
                 fontSize: 13,
@@ -783,6 +785,17 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               ),
             ],
           ),
+          if (_limitError != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _limitError!,
+              style: const TextStyle(
+                color: ShodashaTheme.danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           if (c.stops.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xl),
             const Text(
@@ -922,6 +935,17 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               ),
             ],
           ),
+          if (_deleteError != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _deleteError!,
+              style: const TextStyle(
+                color: ShodashaTheme.danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
           AppButton(
             label: 'Delete customer',
@@ -969,6 +993,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   children: [
                     const Expanded(child: Text('Full jars delivered', style: TextStyle(fontWeight: FontWeight.w600))),
                     IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
                       onPressed: fulls > 1
                           ? () => setS(() {
                                 fulls--;
@@ -980,6 +1008,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                     Text('$fulls', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
                     IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
                       onPressed: () => setS(() {
                         fulls++;
                         cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
@@ -992,9 +1024,23 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 Row(
                   children: [
                     const Expanded(child: Text('Empty jars returned', style: TextStyle(fontWeight: FontWeight.w600))),
-                    IconButton(onPressed: empties > 0 ? () => setS(() => empties--) : null, icon: const Icon(Icons.remove_circle_outline)),
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
+                      onPressed: empties > 0 ? () => setS(() => empties--) : null,
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
                     Text('$empties', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
-                    IconButton(onPressed: () => setS(() => empties++), icon: const Icon(Icons.add_circle_outline)),
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
+                      onPressed: () => setS(() => empties++),
+                      icon: const Icon(Icons.add_circle_outline),
+                    ),
                   ],
                 ),
                 SwitchListTile.adaptive(
@@ -1129,6 +1175,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
                     onPressed: qty > 1 ? () => setS(() => qty--) : null,
                     icon: const Icon(Icons.remove_circle_outline),
                   ),
@@ -1140,6 +1190,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                   ),
                   IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
                     onPressed: qty < 20 ? () => setS(() => qty++) : null,
                     icon: const Icon(Icons.add_circle_outline),
                   ),
@@ -1221,6 +1275,18 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 onPressed: busy
                     ? null
                     : () async {
+                        if (status == 'canceled') {
+                          final confirmed = await showConfirmSheet(
+                            context: sCtx,
+                            title: 'Cancel subscription?',
+                            message:
+                                'Stop recurring deliveries for ${c.name}?',
+                            confirmLabel: 'Yes, cancel plan',
+                            cancelLabel: 'Keep plan',
+                            destructive: true,
+                          );
+                          if (confirmed != true || !sCtx.mounted) return;
+                        }
                         setS(() {
                           busy = true;
                           sheetError = null;
@@ -1433,7 +1499,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           showAppToast(context, 'Collected ₹$duesRs & deleted ${c.name}', tone: AppToastTone.success);
         }
       } catch (e) {
-        if (mounted) setState(() => _error = 'Could not delete customer');
+        if (mounted) {
+          setState(() => _deleteError = 'Could not delete customer');
+        }
       }
       return;
     }
@@ -1453,7 +1521,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         showAppToast(context, 'Customer deleted', tone: AppToastTone.success);
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) setState(() => _deleteError = e.message);
     }
   }
 }

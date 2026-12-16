@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { Search } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { StatusLegend } from "@/components/status-legend";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { adminPostServer } from "@/server/admin-api";
 
 import { PaymentsTable } from "./payments-table";
 
-const STATUS = ["All", "captured", "pending", "failed"];
+const STATUS = ["All", "paid", "partial", "link_sent", "failed"];
 const METHOD = ["All", "upi", "cod"];
 
 export function Payments() {
@@ -115,6 +116,10 @@ export function Payments() {
 function RefundStream({ rows }: { rows: RefundRow[] }) {
   const invalidate = useInvalidateAdmin();
   const [busyId, setBusyId] = React.useState<string | null>(null);
+  const [confirmRefund, setConfirmRefund] = React.useState<{
+    row: RefundRow;
+    action: "done" | "failed";
+  } | null>(null);
 
   async function act(id: string, action: "claim" | "done" | "failed") {
     setBusyId(id);
@@ -130,82 +135,109 @@ function RefundStream({ rows }: { rows: RefundRow[] }) {
   }
 
   return (
-    <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
-      <TableHeader className="[&_tr]:border-t">
-        <TableRow>
-          <TableHead className="py-3">Refund</TableHead>
-          <TableHead className="py-3">Order</TableHead>
-          <TableHead className="py-3">Customer</TableHead>
-          <TableHead className="py-3">Amount</TableHead>
-          <TableHead className="py-3">Status</TableHead>
-          <TableHead className="py-3">Done at</TableHead>
-          <TableHead className="py-3">Action</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.length ? (
-          rows.map((r) => (
-            <TableRow key={r.id} className="border-border/60">
-              <TableCell className="px-3 py-3 font-medium text-sm">{r.id}</TableCell>
-              <TableCell className="px-3 py-3 text-sm">{r.order_id}</TableCell>
-              <TableCell className="px-3 py-3 text-sm">
-                <div className="flex flex-col">
-                  <span>{r.user_name ?? "—"}</span>
-                  <span className="text-muted-foreground text-xs">{phoneMasked(r.user_phone)}</span>
-                </div>
-              </TableCell>
-              <TableCell className="px-3 py-3 font-medium text-sm tabular-nums">{rupees(r.amount)}</TableCell>
-              <TableCell className="px-3 py-3 text-sm">
-                <Badge variant="outline">{r.status}</Badge>
-              </TableCell>
-              <TableCell className="px-3 py-3 text-muted-foreground text-sm">{dateTime(r.done_at)}</TableCell>
-              <TableCell className="px-3 py-3 text-sm">
-                <div className="flex gap-1">
-                  {r.status === "pending" ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7"
-                      disabled={busyId === r.id}
-                      onClick={() => void act(r.id, "claim")}
-                    >
-                      Claim
-                    </Button>
-                  ) : null}
-                  {r.status === "claimed" ? (
-                    <>
+    <>
+      <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
+        <TableHeader className="[&_tr]:border-t">
+          <TableRow>
+            <TableHead className="py-3">Refund</TableHead>
+            <TableHead className="py-3">Order</TableHead>
+            <TableHead className="py-3">Customer</TableHead>
+            <TableHead className="py-3">Amount</TableHead>
+            <TableHead className="py-3">Status</TableHead>
+            <TableHead className="py-3">Done at</TableHead>
+            <TableHead className="py-3">Action</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length ? (
+            rows.map((r) => (
+              <TableRow key={r.id} className="border-border/60">
+                <TableCell className="px-3 py-3 font-medium text-sm">{r.id}</TableCell>
+                <TableCell className="px-3 py-3 text-sm">{r.order_id}</TableCell>
+                <TableCell className="px-3 py-3 text-sm">
+                  <div className="flex flex-col">
+                    <span>{r.user_name ?? "—"}</span>
+                    <span className="text-muted-foreground text-xs">{phoneMasked(r.user_phone)}</span>
+                  </div>
+                </TableCell>
+                <TableCell className="px-3 py-3 font-medium text-sm tabular-nums">{rupees(r.amount)}</TableCell>
+                <TableCell className="px-3 py-3 text-sm">
+                  <Badge variant="outline">{r.status}</Badge>
+                </TableCell>
+                <TableCell className="px-3 py-3 text-muted-foreground text-sm">{dateTime(r.done_at)}</TableCell>
+                <TableCell className="px-3 py-3 text-sm">
+                  <div className="flex gap-1">
+                    {r.status === "pending" ? (
                       <Button
                         variant="outline"
                         size="sm"
                         className="h-7"
                         disabled={busyId === r.id}
-                        onClick={() => void act(r.id, "done")}
+                        onClick={() => void act(r.id, "claim")}
                       >
-                        Done
+                        Claim
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-7"
-                        disabled={busyId === r.id}
-                        onClick={() => void act(r.id, "failed")}
-                      >
-                        Fail
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
+                    ) : null}
+                    {r.status === "claimed" ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7"
+                          disabled={busyId === r.id}
+                          onClick={() => setConfirmRefund({ row: r, action: "done" })}
+                        >
+                          Done
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7"
+                          disabled={busyId === r.id}
+                          onClick={() => setConfirmRefund({ row: r, action: "failed" })}
+                        >
+                          Fail
+                        </Button>
+                      </>
+                    ) : null}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
+                No refunds claimed.
               </TableCell>
             </TableRow>
-          ))
-        ) : (
-          <TableRow>
-            <TableCell colSpan={7} className="h-24 text-center text-muted-foreground">
-              No refunds claimed.
-            </TableCell>
-          </TableRow>
-        )}
-      </TableBody>
-    </Table>
+          )}
+        </TableBody>
+      </Table>
+      <ConfirmDialog
+        open={confirmRefund !== null}
+        title={
+          confirmRefund?.action === "done"
+            ? `Mark refund ${confirmRefund.row.id} done?`
+            : `Mark refund ${confirmRefund?.row.id ?? ""} failed?`
+        }
+        description={
+          confirmRefund
+            ? `Order ${confirmRefund.row.order_id} · ${rupees(confirmRefund.row.amount)}. This finalizes the refund state.`
+            : ""
+        }
+        confirmLabel={confirmRefund?.action === "done" ? "Mark done" : "Mark failed"}
+        destructive={confirmRefund?.action === "failed"}
+        busy={confirmRefund !== null && busyId === confirmRefund.row.id}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRefund(null);
+        }}
+        onConfirm={() => {
+          if (!confirmRefund) return;
+          const { row, action } = confirmRefund;
+          setConfirmRefund(null);
+          void act(row.id, action);
+        }}
+      />
+    </>
   );
 }

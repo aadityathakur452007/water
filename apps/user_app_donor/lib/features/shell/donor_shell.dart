@@ -69,6 +69,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   bool _showRestored = false;
   bool _retrying = false;
   bool _routeBusy = false;
+  bool _openingCheckout = false;
   Timer? _restoredTimer;
   Timer? _autoRefreshTimer;
   DateTime? _lastBackPressTime;
@@ -359,18 +360,23 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openCheckout() async {
+    if (_openingCheckout) return;
     final c = widget.booking;
     if (!c.canBook || c.isTanker) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Choose at least one 20L jar.')),
+      showAppToast(
+        context,
+        'Choose at least one 20L jar.',
+        tone: AppToastTone.info,
       );
       return;
     }
-    final shouldProceed = await _confirmExtraJarOrder();
-    if (!shouldProceed || !mounted) return;
+    _openingCheckout = true;
+    try {
+      final shouldProceed = await _confirmExtraJarOrder();
+      if (!shouldProceed || !mounted) return;
 
-    unawaited(_refreshLedger());
-    await showCheckoutSheet(
+      unawaited(_refreshLedger());
+      await showCheckoutSheet(
       context,
       controller: c,
       api: widget.api,
@@ -393,6 +399,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       },
       onSignIn: () => unawaited(widget.auth.forceLogout()),
     );
+    } finally {
+      _openingCheckout = false;
+    }
   }
 
   Future<ReturnAddress?> _pickReturnAddress(BuildContext sheetContext) async {
@@ -598,6 +607,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     DonorTab.wallet => DonorWalletScreen(
       api: widget.api,
       onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
+      onSignIn: () => unawaited(widget.auth.forceLogout()),
       pickAddress: _pickReturnAddress,
       refreshTick: _walletTick,
     ),
@@ -607,7 +617,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
         auth: widget.auth,
         controller: widget.profile,
         addressController: widget.addresses,
-        orderCount: widget.orders.totalCount,
+        orderCount:
+            widget.orders.deliveryStats?.totalDeliveredOrders ??
+            widget.orders.totalCount,
         onOpenWallet: () => _selectTab(DonorTab.wallet),
         onOpenNotifications: _openNotifications,
         onOpenSupport: _openSupport,

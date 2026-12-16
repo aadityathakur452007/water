@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -132,6 +133,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     var pmode = 'cash';
     var busy = false;
     String? sheetError;
+    final sheetIdemKey = newIdempotencyKey();
 
     final refillP = (customer?['refill_paise'] as num?)?.toInt() ?? 2800;
     final containerP = (customer?['container_paise'] as num?)?.toInt() ?? 3000;
@@ -286,8 +288,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                               emptiesReturned: empties,
                               unitPaise: unitPaise,
                               paymentMode: pmode,
-                              idempotencyKey:
-                                  'rider-${DateTime.now().microsecondsSinceEpoch}',
+                              idempotencyKey: sheetIdemKey,
                             );
                             if (sCtx.mounted) Navigator.of(sCtx).pop();
                             if (mounted) {
@@ -445,7 +446,16 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                                           ],
                                         )
                                       : ListView.separated(
-                                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
+                                          padding: EdgeInsets.fromLTRB(
+                                            20,
+                                            4,
+                                            20,
+                                            64 +
+                                                MediaQuery.viewPaddingOf(
+                                                  context,
+                                                ).bottom +
+                                                24,
+                                          ),
                                           itemCount: visible.length,
                                           separatorBuilder: (_, _) =>
                                               const SizedBox(height: 10),
@@ -512,6 +522,10 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
               ),
               if (phone.isNotEmpty)
                 IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
                   tooltip: 'Call customer',
                   icon: const Icon(Icons.call_rounded, size: 18, color: ShodashaTheme.blueDark),
                   onPressed: () => _call(phone),

@@ -7,6 +7,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/api_client.dart';
+import '../../core/vendor_locale.dart';
 
 class SupportController extends ChangeNotifier {
   SupportController({required ApiClient api}) : _api = api;
@@ -40,8 +41,9 @@ class SupportController extends ChangeNotifier {
     } on ApiException catch (e) {
       // S5: surface instead of swallowing — verify-by-id below keeps working.
       _queue = const [];
-      _queueError =
-          e.isNetwork ? 'Network nahi — dobara try karein' : 'Queue load nahi hui';
+      _queueError = e.isNetwork
+          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          : vtr('सूची लोड नहीं हुई', 'Could not load queue');
     } finally {
       _queueLoading = false;
       notifyListeners();
@@ -60,11 +62,13 @@ class SupportController extends ChangeNotifier {
       await _api.verifyComplaint(
           complaintId: complaintId, agree: agree, note: note);
       _notice = agree
-          ? 'Sahmat — redelivery/refund jaari'
-          : 'Asahmat — admin review me (48h)';
+          ? vtr('सहमत — रीडिलीवरी/रिफंड जारी', 'Agreed — redelivery/refund issued')
+          : vtr('असहमत — एडमिन समीक्षा में (48h)', 'Disagreed — under admin review (48h)');
       return true;
     } on ApiException catch (e) {
-      _notice = e.isNetwork ? 'Network nahi — dobara try karein' : e.message;
+      _notice = e.isNetwork
+          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          : e.message;
       return false;
     } finally {
       _submitting = false;
@@ -84,10 +88,14 @@ class SupportController extends ChangeNotifier {
     try {
       await _api.vendorCheckQuality(
           incidentId: incidentId, agree: agree, check: check, note: note);
-      _notice = agree ? 'Confirm — redelivery/refund jaari' : 'Vivaad — admin faisla karega';
+      _notice = agree
+          ? vtr('पुष्ट — रीडिलीवरी/रिफंड जारी', 'Confirmed — redelivery/refund issued')
+          : vtr('विवाद — एडमिन निर्णय करेगा', 'Disputed — sent for admin review');
       return true;
     } on ApiException catch (e) {
-      _notice = e.isNetwork ? 'Network nahi — dobara try karein' : e.message;
+      _notice = e.isNetwork
+          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          : e.message;
       return false;
     } finally {
       _submitting = false;

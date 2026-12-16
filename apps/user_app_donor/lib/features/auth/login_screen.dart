@@ -363,8 +363,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                     const SizedBox(height: 10),
                     const _WelcomePromiseRow(
                       icon: Icons.payments_outlined,
-                      title: 'Zero jar deposit',
-                      subtitle: 'Pay cash on delivery',
+                      title: 'Pay online or COD',
+                      subtitle: 'Transparent deposit on new jars',
                     ),
                   ],
                 ),

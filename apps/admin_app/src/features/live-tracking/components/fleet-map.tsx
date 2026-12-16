@@ -261,7 +261,7 @@ export function FleetMap({ styleUrl, filteredRiders, selectedRiderId, onSelectRi
           <span className="text-muted-foreground text-sm">Loading fleet map…</span>
         </div>
       ) : null}
-      <div className="absolute bottom-3 left-3 flex items-center gap-2">
+      <div className="absolute top-3 left-3 flex items-center gap-2">
         <Button size="sm" variant="secondary" className="shadow-sm" onClick={handleRecenter}>
           <LocateFixed className="mr-1.5 size-3.5" />
           Recenter

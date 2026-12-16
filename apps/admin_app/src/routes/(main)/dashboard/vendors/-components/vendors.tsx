@@ -133,7 +133,10 @@ export function Vendors() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate({ to: "/dashboard/vendors/$vendorId", params: { vendorId: row.original.id } })}
+            onClick={(e) => {
+              e.stopPropagation();
+              void navigate({ to: "/dashboard/vendors/$vendorId", params: { vendorId: row.original.id } });
+            }}
           >
             Open
           </Button>
@@ -141,7 +144,10 @@ export function Vendors() {
             variant={row.original.reviewHold ? "default" : "outline"}
             size="sm"
             disabled={busyId === row.original.id}
-            onClick={() => void toggleHold(row.original)}
+            onClick={(e) => {
+              e.stopPropagation();
+              void toggleHold(row.original);
+            }}
           >
             {holdLabel(busyId === row.original.id, row.original.reviewHold > 0)}
           </Button>
@@ -170,7 +176,7 @@ export function Vendors() {
       await adminPostServer({
         data: {
           path: `/v1/admin/vendors/${v.id}/${releasing ? "release" : "review-hold"}`,
-          body: releasing ? {} : { note: "Review hold from vendors list" },
+          body: releasing ? {} : { reason: "Review hold from vendors list" },
         },
       });
       toast.add({ title: releasing ? "Hold released" : "Review hold set", description: v.name });

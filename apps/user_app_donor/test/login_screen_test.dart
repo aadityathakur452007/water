@@ -24,7 +24,7 @@ void main() {
       expect(find.textContaining('Bhopal'), findsNothing);
       expect(find.text('Morning doorstep delivery'), findsOneWidget);
       expect(find.text('RO + UV purified'), findsOneWidget);
-      expect(find.text('Zero jar deposit'), findsOneWidget);
+      expect(find.text('Pay online or COD'), findsOneWidget);
       expect(
         find.text('Pure 20L water, delivered to your doorstep'),
         findsOneWidget,

@@ -40,8 +40,15 @@ export function FleetTable({ riders, selectedRiderId, onSelectRider }: FleetTabl
               return (
                 <TableRow
                   key={r.rider_id}
+                  tabIndex={0}
                   onClick={() => onSelectRider(r.rider_id)}
-                  className={`cursor-pointer ${selected ? "bg-muted/60" : ""}`}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectRider(r.rider_id);
+                    }
+                  }}
+                  className={`cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${selected ? "bg-muted/60" : ""}`}
                 >
                   <TableCell className="font-medium">
                     <div>{r.rider_name ?? "Rider"}</div>

@@ -80,14 +80,12 @@ export const sidebarItems: NavGroup[] = [
         title: "Live fleet",
         url: "/dashboard/live",
         icon: Radio,
-        badge: "new",
       },
       {
         id: "analytics",
         title: "Analytics",
         url: "/dashboard/analytics",
         icon: TrendingUp,
-        badge: "new",
       },
       {
         id: "orders",
@@ -106,7 +104,6 @@ export const sidebarItems: NavGroup[] = [
         title: "Finance",
         url: "/dashboard/finance",
         icon: Banknote,
-        badge: "new",
       },
       {
         id: "payments",

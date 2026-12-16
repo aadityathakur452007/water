@@ -147,6 +147,13 @@ class _DewToastOverlayState extends State<_DewToastOverlay>
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final liveBottomOffset = math.max(
+      widget.bottomOffset,
+      math.max(
+        MediaQuery.viewPaddingOf(context).bottom,
+        MediaQuery.viewInsetsOf(context).bottom,
+      ) + 80.0,
+    );
     final anim = reduce
         ? const AlwaysStoppedAnimation<double>(1.0)
         : CurvedAnimation(
@@ -158,7 +165,7 @@ class _DewToastOverlayState extends State<_DewToastOverlay>
     return Positioned(
       left: 16,
       right: 16,
-      bottom: widget.bottomOffset,
+      bottom: liveBottomOffset,
       child: IgnorePointer(
         ignoring: false,
         child: Center(
@@ -174,6 +181,7 @@ class _DewToastOverlayState extends State<_DewToastOverlay>
                     end: Offset.zero,
                   ).animate(anim),
                   child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: _dismiss,
                     onVerticalDragEnd: (d) {
                       if ((d.primaryVelocity ?? 0) > 120) _dismiss();

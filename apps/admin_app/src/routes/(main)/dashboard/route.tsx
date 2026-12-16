@@ -6,7 +6,7 @@ import { cn } from "cn";
 
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { adminMeServer } from "@/server/admin-api";
+import { adminMeStatusServer } from "@/server/admin-api";
 import { hasSessionServer, refreshSessionServer, storeRotatedSessionServer } from "@/server/admin-session";
 import { getDashboardLayout } from "@/server/server-actions";
 
@@ -20,30 +20,41 @@ import { AppSidebar } from "./-components/sidebar/app-sidebar";
 /**
  * Dashboard shell with live admin session gate:
  * - Server-side cookie check with auto-refresh on expired session
- * - Asserts role=admin against worker
+ * - Asserts role=admin against worker (without blaming role on network 5xx)
  * - Passes real authenticated admin profile to layout and sidebar
  */
 export const Route = createFileRoute("/(main)/dashboard")({
-  loader: async () => {
+  loader: async ({ location }) => {
+    const nextPath = location.pathname.startsWith("/dashboard") ? location.pathname : "/dashboard";
     const { authed } = await hasSessionServer();
     if (!authed) {
       const pair = await refreshSessionServer();
       if (pair) {
         await storeRotatedSessionServer({ data: pair });
       } else {
-        throw redirect({ to: "/auth/v1/login", search: { next: "/dashboard" }, replace: true });
+        throw redirect({ to: "/auth/v1/login", search: { next: nextPath }, replace: true });
       }
     }
-    const me = await adminMeServer();
-    if (!me || me.role !== "admin") {
+    const me = await adminMeStatusServer();
+    if (!me.ok) {
+      if (me.reason === "unauth") {
+        throw redirect({
+          to: "/auth/v1/login",
+          search: { next: nextPath, reason: "expired" },
+          replace: true,
+        });
+      }
+      throw new Error("Admin API unreachable — please check your connection and retry.");
+    }
+    if (me.user.role !== "admin") {
       throw redirect({
         to: "/auth/v1/login",
-        search: { next: "/dashboard", reason: "denied" },
+        search: { next: nextPath, reason: "denied" },
         replace: true,
       });
     }
     const layout = await getDashboardLayout();
-    return { ...layout, user: me };
+    return { ...layout, user: me.user };
   },
   component: DashboardLayout,
 });

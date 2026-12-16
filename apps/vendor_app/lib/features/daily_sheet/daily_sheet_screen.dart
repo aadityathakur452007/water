@@ -282,6 +282,9 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: TextButton.icon(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(64, ShodashaTheme.minTarget),
+              ),
               onPressed: _openGuestSheet,
               icon: const Icon(Icons.add_rounded, size: 18),
               label: const Text('Guest'),
@@ -390,7 +393,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: SizedBox(
-                        width: 650,
+                        width: 710,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -552,7 +555,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 96,
+            width: 116,
             child: Text(
               'Regular',
               textAlign: TextAlign.center,
@@ -560,7 +563,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 96,
+            width: 116,
             child: Text(
               'Extra',
               textAlign: TextAlign.center,
@@ -568,7 +571,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 96,
+            width: 116,
             child: Text(
               'Empty',
               textAlign: TextAlign.center,
@@ -637,7 +640,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 96,
+            width: 116,
             child: _CellStepper(
               value: row.draftDeliveryQty,
               onDec: () => c.updateRow(row, (r) {
@@ -647,7 +650,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 96,
+            width: 116,
             child: _CellStepper(
               value: row.draftExtraQty,
               onDec: () => c.updateRow(row, (r) {
@@ -657,7 +660,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 96,
+            width: 116,
             child: _CellStepper(
               value: row.draftEmpties,
               onDec: () => c.updateRow(row, (r) {
@@ -677,24 +680,35 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                   c.updateRow(row, (r) => r.draftPaymentMode = next);
                 },
                 borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF5F7FA),
-                    border: Border.all(color: ShodashaTheme.border),
-                    borderRadius: BorderRadius.circular(8),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: ShodashaTheme.minTarget,
+                    minWidth: 56,
                   ),
-                  child: Text(
-                    switch (row.draftPaymentMode) {
-                      'upi' => 'UPI',
-                      'udhaar' => 'Due',
-                      'advance' => 'Plan',
-                      _ => 'Cash',
-                    },
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: ShodashaTheme.ink,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF5F7FA),
+                        border: Border.all(color: ShodashaTheme.border),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        switch (row.draftPaymentMode) {
+                          'upi' => 'UPI',
+                          'udhaar' => 'Due',
+                          'advance' => 'Plan',
+                          _ => 'Cash',
+                        },
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -751,10 +765,10 @@ class _CellStepper extends StatelessWidget {
       children: [
         InkWell(
           onTap: value > 0 ? onDec : null,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           child: SizedBox(
-            width: 28,
-            height: 32,
+            width: 44,
+            height: ShodashaTheme.minTarget,
             child: Icon(
               Icons.remove_rounded,
               size: 16,
@@ -777,10 +791,10 @@ class _CellStepper extends StatelessWidget {
         ),
         InkWell(
           onTap: onInc,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           child: const SizedBox(
-            width: 28,
-            height: 32,
+            width: 44,
+            height: ShodashaTheme.minTarget,
             child: Icon(
               Icons.add_rounded,
               size: 16,

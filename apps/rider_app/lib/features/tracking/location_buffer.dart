@@ -18,11 +18,17 @@ class LocationPingBuffer {
   final List<Map<String, dynamic>> _items = [];
   int _seq = 0;
   bool _loaded = false;
+  Future<void>? _loadFuture;
 
   int get length => _items.length;
   int get currentSeq => _seq;
 
-  Future<void> ensureLoaded() async {
+  Future<void> ensureLoaded() {
+    if (_loaded) return Future.value();
+    return _loadFuture ??= _loadInner();
+  }
+
+  Future<void> _loadInner() async {
     if (_loaded) return;
     _prefs ??= await SharedPreferences.getInstance();
     _seq = _prefs!.getInt(_seqKey) ?? 0;
@@ -64,20 +70,25 @@ class LocationPingBuffer {
   }
 
   /// Restores the latest valid fix first and clears older queued points
-  /// (> 5 minutes) to prevent thundering-herd backfill storms.
+  /// to prevent thundering-herd backfill storms.
   Future<Map<String, dynamic>?> takeLatestAndPrune({
     Duration maxAge = const Duration(minutes: 5),
   }) async {
     await ensureLoaded();
     if (_items.isEmpty) return null;
-    final latest = Map<String, dynamic>.from(_items.removeLast());
     final cutoff = DateTime.now().toUtc().subtract(maxAge);
-    _items.removeWhere((e) {
-      final tsRaw = e['device_ts']?.toString();
-      if (tsRaw == null) return true;
-      final dt = DateTime.tryParse(tsRaw);
-      return dt == null || dt.isBefore(cutoff);
-    });
+    Map<String, dynamic>? latest;
+    while (_items.isNotEmpty) {
+      final candidate = _items.removeLast();
+      final tsRaw = candidate['device_ts']?.toString();
+      final dt = tsRaw == null ? null : DateTime.tryParse(tsRaw);
+      if (dt != null && !dt.isBefore(cutoff)) {
+        latest = Map<String, dynamic>.from(candidate);
+        break;
+      }
+    }
+    // Discard older buffered breadcrumbs after capturing the latest fresh fix.
+    _items.clear();
     await _persist();
     return latest;
   }

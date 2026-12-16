@@ -246,8 +246,23 @@ class _SyncScreenState extends State<SyncScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                     trailing: TextButton(
-                      onPressed: () =>
-                          c.discardRejected((r['stop_id'] ?? '') as String),
+                      onPressed: () async {
+                        final stopId = (r['stop_id'] ?? '').toString();
+                        final cashWarning = r['cash_warning']?.toString();
+                        final ok = await showConfirmSheet(
+                          context: context,
+                          title: 'Dismiss rejected update?',
+                          message: cashWarning != null && cashWarning.isNotEmpty
+                              ? '$cashWarning This will clear it from the failed sync log.'
+                              : 'Clear stop $stopId from the failed sync log?',
+                          confirmLabel: 'Dismiss',
+                          cancelLabel: 'Keep',
+                          destructive: true,
+                        );
+                        if (ok == true) {
+                          await c.discardRejected(stopId);
+                        }
+                      },
                       child: const Text('Dismiss'),
                     ),
                   ),

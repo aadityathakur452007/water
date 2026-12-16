@@ -59,7 +59,7 @@ export function PaymentSplit() {
                 }}
               />
             </Pie>
-            <ChartLegend content={<ChartLegendContent nameKey="name" />} className="-translate-y-2 flex-wrap gap-2" />
+            <ChartLegend content={<ChartLegendContent nameKey="name" className="-translate-y-2 flex-wrap gap-2" />} />
           </PieChart>
         </ChartContainer>
       </CardContent>

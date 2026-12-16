@@ -250,53 +250,60 @@ class _PaymentCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: payment.isPaid
-                        ? Color(0xFFEFF6FF)
-                        : (payment.isRefund
-                              ? ShodashaTheme.solarTint
-                              : ShodashaTheme.bg),
-                    child: Icon(
-                      payment.isPaid
-                          ? Icons.check_circle_outline
-                          : (payment.isRefund ? Icons.undo : Icons.payment),
-                      size: 20,
-                      color: payment.isPaid
-                          ? ShodashaTheme.blue
+              Expanded(
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: payment.isPaid
+                          ? Color(0xFFEFF6FF)
                           : (payment.isRefund
-                                ? ShodashaTheme.onSolar
-                                : ShodashaTheme.muted),
+                                ? ShodashaTheme.solarTint
+                                : ShodashaTheme.bg),
+                      child: Icon(
+                        payment.isPaid
+                            ? Icons.check_circle_outline
+                            : (payment.isRefund ? Icons.undo : Icons.payment),
+                        size: 20,
+                        color: payment.isPaid
+                            ? ShodashaTheme.blue
+                            : (payment.isRefund
+                                  ? ShodashaTheme.onSolar
+                                  : ShodashaTheme.muted),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        formatInr(payment.amountPaise),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 18,
-                          color: ShodashaTheme.ink,
-                        ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            formatInr(payment.amountPaise),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 18,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          Text(
+                            payment.method,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: ShodashaTheme.muted,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        payment.method,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: ShodashaTheme.muted,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -321,8 +328,10 @@ class _PaymentCard extends StatelessWidget {
           const Divider(height: 1, color: ShodashaTheme.border),
           const SizedBox(height: 10),
           if (payment.jarsCount > 0 || payment.depositPaise > 0) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
               children: [
                 if (payment.jarsCount > 0)
                   Text(
@@ -339,6 +348,7 @@ class _PaymentCard extends StatelessWidget {
                       fontSize: 13,
                       color: ShodashaTheme.ink,
                       fontWeight: FontWeight.w700,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
               ],
@@ -346,7 +356,6 @@ class _PaymentCard extends StatelessWidget {
             const SizedBox(height: 6),
           ],
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               if (payment.providerRef.isNotEmpty)
                 Expanded(
@@ -358,12 +367,18 @@ class _PaymentCard extends StatelessWidget {
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              Text(
-                date,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: ShodashaTheme.muted,
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 0,
+                child: Text(
+                  date,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: ShodashaTheme.muted,
+                  ),
                 ),
               ),
             ],

@@ -2,6 +2,7 @@ import { type UseQueryOptions, useQuery, useQueryClient } from "@tanstack/react-
 
 import { toast } from "@/components/ui/toast";
 import { AdminApiError, adminGetServer } from "@/server/admin-api";
+import { parseWorkerApiError } from "@/server/worker-errors";
 
 export type ApiQueryKey = readonly ["admin", string];
 
@@ -16,7 +17,8 @@ export function useAdminQuery<T>(path: string, options?: Partial<UseQueryOptions
       try {
         return (await adminGetServer({ data: { path } })) as T;
       } catch (err) {
-        if (err instanceof AdminApiError) throw err;
+        const parsed = parseWorkerApiError(err);
+        if (parsed) throw new AdminApiError(parsed.status, parsed.code, parsed.message);
         throw new AdminApiError(0, "NETWORK", "Workers API unreachable");
       }
     },
@@ -42,10 +44,11 @@ export function useInvalidateAdmin() {
 export function errorMessage(err: unknown): string {
   // Phase 6 S6.4: rate-limit and offline get their own lines (server text
   // covers the rest — never raw status numbers in copy).
-  if (err instanceof AdminApiError) {
-    if (err.code === "NETWORK" || err.status === 0) return "Network unavailable — check connection and retry.";
-    if (err.status === 429) return "Too many tries — wait a moment and retry.";
-    return err.message;
+  const parsed = parseWorkerApiError(err);
+  if (parsed) {
+    if (parsed.code === "NETWORK" || parsed.status === 0) return "Network unavailable — check connection and retry.";
+    if (parsed.status === 429) return "Too many tries — wait a moment and retry.";
+    return parsed.message;
   }
   if (err instanceof Error) return err.message;
   return "Something went wrong.";

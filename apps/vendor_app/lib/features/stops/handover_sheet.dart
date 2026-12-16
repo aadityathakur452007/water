@@ -73,9 +73,8 @@ class _HandoverSheetState extends State<HandoverSheet> {
   String? _errorMessage;
 
   bool get _allowCashCollection =>
-      !widget.isSubscription &&
       !widget.isAdvancePaid &&
-      widget.paymentMode.toLowerCase() == 'cod' &&
+      (widget.paymentMode.toLowerCase() == 'cod' || widget.isSubscription) &&
       widget.collectPaise > 0;
 
   int get _maxCashRupees => widget.collectPaise ~/ 100;
@@ -263,9 +262,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
         unpaidToday: _allowCashCollection && _unpaidToday,
       );
 
-      if (!podOk &&
-          (c.notice ?? '').contains('Sync me queue') &&
-          widget.outbox != null) {
+      if (!podOk && c.lastWasNetwork && widget.outbox != null) {
         await widget.outbox!.enqueuePod(
           stopId: widget.stopId,
           pod: podBody,
@@ -274,7 +271,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
       }
 
       if (mounted) {
-        if (podOk || (c.notice ?? '').contains('Sync me queue')) {
+        if (podOk || (c.lastWasNetwork && widget.outbox != null)) {
           widget.onCompleted?.call();
           Navigator.of(context).pop();
         } else {

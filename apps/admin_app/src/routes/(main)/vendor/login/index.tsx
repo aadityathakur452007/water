@@ -8,7 +8,7 @@ export const Route = createFileRoute("/(main)/vendor/login/")({
 
 function VendorLogin() {
   return (
-    <div className="flex h-dvh">
+    <div className="flex min-h-dvh">
       <div className="hidden bg-primary lg:block lg:w-1/3">
         <div className="flex h-full flex-col items-center justify-center p-12 text-center">
           <div className="space-y-6">
@@ -25,7 +25,7 @@ function VendorLogin() {
           <div className="space-y-4 text-center">
             <div className="font-medium tracking-tight">Vendor sign-in</div>
             <div className="mx-auto max-w-xl text-muted-foreground">
-              Phone number + admin-issued access code se sign in karein.
+              Sign in with your phone number and admin-issued access code.
             </div>
           </div>
           <div className="space-y-4">

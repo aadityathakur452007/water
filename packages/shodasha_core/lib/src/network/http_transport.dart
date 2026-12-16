@@ -22,11 +22,19 @@ class HttpTransport {
     this.tryRefresh,
     this.timeout = const Duration(seconds: 12),
   }) : _http = client ?? http.Client() {
+    final okUrl = baseUrl.startsWith('https://') ||
+        baseUrl.contains('localhost') ||
+        baseUrl.contains('127.0.0.1') ||
+        baseUrl.contains('10.0.2.2');
+    if (kReleaseMode && !okUrl) {
+      throw ArgumentError.value(
+        baseUrl,
+        'baseUrl',
+        'ApiClient baseUrl must be https in release builds',
+      );
+    }
     assert(
-      baseUrl.startsWith('https://') ||
-          baseUrl.contains('localhost') ||
-          baseUrl.contains('127.0.0.1') ||
-          baseUrl.contains('10.0.2.2'),
+      okUrl,
       'ApiClient baseUrl must be https (or loopback for dev): $baseUrl',
     );
   }
@@ -114,9 +122,7 @@ class HttpTransport {
       );
     }
 
-    if (auth &&
-        !retriedAfterRefresh &&
-        (res.statusCode == 401 || res.statusCode == 403)) {
+    if (auth && !retriedAfterRefresh && res.statusCode == 401) {
       final refreshed = await runSingleFlightRefresh();
       if (refreshed) {
         return send(
@@ -129,6 +135,7 @@ class HttpTransport {
           retriedAfterRefresh: true,
         );
       }
+      accessToken = null;
       onUnauthorized?.call();
     }
 

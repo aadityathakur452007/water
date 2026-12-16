@@ -124,47 +124,71 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar> {
             return SizedBox(
               width: barWidth,
               height: totalHeight,
-              child: Listener(
-                behavior: HitTestBehavior.opaque,
-                onPointerDown: (e) => _onPointerDown(e, rtl),
-                onPointerMove: (e) => _onPointerMove(e, rtl),
-                onPointerUp: (e) => _onPointerUp(e, rtl),
-                onPointerCancel: _onPointerCancel,
-                child: GlassSurface(
-                  borderRadius: BorderRadius.zero,
-                  labelled: false,
-                  finish: kPureClearLiquidFinish,
-                  ripple: reduceMotion ? null : kShodashaWaterRipple,
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: bottomInset),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: kMaxContentWidth,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: _innerPadH,
-                          ),
-                          child: Row(
-                            children: [
-                              for (var i = 0; i < count; i++)
-                                Expanded(
-                                  child: _NavSlotContent(
-                                    item: widget.items[i],
-                                    selected: i == widget.selectedIndex,
-                                    highlighted: i == activeIdx,
-                                    reduceMotion: reduceMotion,
-                                    onSemanticsTap: () => _commit(i),
-                                  ),
-                                ),
+              child: Stack(
+                children: [
+                  const Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: [0.0, 0.42, 1.0],
+                            colors: [
+                              Color(0x00F8FAFC),
+                              Color(0xD9F8FAFC),
+                              Color(0xF5F8FAFC),
                             ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
+                  Positioned.fill(
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (e) => _onPointerDown(e, rtl),
+                      onPointerMove: (e) => _onPointerMove(e, rtl),
+                      onPointerUp: (e) => _onPointerUp(e, rtl),
+                      onPointerCancel: _onPointerCancel,
+                      child: GlassSurface(
+                        borderRadius: BorderRadius.zero,
+                        labelled: false,
+                        finish: kPureClearLiquidFinish,
+                        ripple: reduceMotion ? null : kShodashaWaterRipple,
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: bottomInset),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: kMaxContentWidth,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: _innerPadH,
+                                ),
+                                child: Row(
+                                  children: [
+                                    for (var i = 0; i < count; i++)
+                                      Expanded(
+                                        child: _NavSlotContent(
+                                          item: widget.items[i],
+                                          selected: i == widget.selectedIndex,
+                                          highlighted: i == activeIdx,
+                                          reduceMotion: reduceMotion,
+                                          onSemanticsTap: () => _commit(i),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             );
           },

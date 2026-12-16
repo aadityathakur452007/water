@@ -243,7 +243,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             24,
             0,
             24,
-            BottomPadding.of(context, minimum: 116),
+            64 + MediaQuery.viewPaddingOf(context).bottom + 24,
           ),
           children: [
             // Shift Progress Card
@@ -253,8 +253,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -350,24 +353,39 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       LiquidGlassIcon(
-                        icon: _filter == _DeliveryFilter.pending
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.inbox_outlined,
+                        icon: widget.stops.isEmpty
+                            ? Icons.local_shipping_outlined
+                            : _filter == _DeliveryFilter.pending
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.inbox_outlined,
                         size: 48,
                         iconSize: 24,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text(
-                        _filter == _DeliveryFilter.pending
-                            ? 'All deliveries completed for today'
-                            : 'No completed deliveries yet',
+                        widget.stops.isEmpty
+                            ? 'No stops assigned yet'
+                            : _filter == _DeliveryFilter.pending
+                                ? 'All deliveries completed for today'
+                                : 'No completed deliveries yet',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: ShodashaTheme.ink,
                         ),
                       ),
+                      if (widget.stops.isEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        const Text(
+                          'Pull down to refresh once your vendor assigns stops to your route.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: ShodashaTheme.muted,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -463,7 +481,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 SkyBubbleIconButton(
                   icon: Icons.navigation_rounded,
                   tooltip: 'Navigate',
-                  size: 38,
+                  size: 40,
                   iconSize: 18,
                   onPressed: () => _navigateToLocation(
                     formatted,
@@ -471,11 +489,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     lng: (stop['lng'] as num?)?.toDouble(),
                   ),
                 ),
+              if (!isDelivered && !isCancelled && !isFailed && phone.isNotEmpty)
+                const SizedBox(width: 8),
               if (phone.isNotEmpty)
                 SkyBubbleIconButton(
                   icon: Icons.call_rounded,
                   tooltip: 'Call customer',
-                  size: 38,
+                  size: 40,
                   iconSize: 18,
                   onPressed: () => _makeCall(phone),
                 ),

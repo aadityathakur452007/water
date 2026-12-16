@@ -13,13 +13,26 @@ export type VendorStop = {
   fulls_exp: number;
   empties_exp: number;
   version: number;
-  triple: string | null;
+  triple: string | Record<string, unknown> | null;
   status: string;
   payment_mode: string | null;
   payment_status: string | null;
   total: number;
   /** Phase 5 §5.2: paid-to-date (server `paid_sum`; absent → 0). */
   paid_sum?: number;
+  order_amount_due?: number;
+  past_dues?: number;
+  amount_due?: number;
+  is_subscription?: boolean;
+  is_advance_paid?: boolean;
+  is_offline_customer?: boolean;
+  unpaid_today?: boolean;
+  rider_id?: string | null;
+  rider_name?: string | null;
+  failure_reason?: string | null;
+  jars_held?: number;
+  max_empties?: number;
+  daily_rate_paise?: number;
   deposit_due: number;
   order_state: string | null;
   window_start: string | null;
@@ -152,18 +165,28 @@ export type AccessCodeIssue = {
  * package). Unknown statuses map to "" (callers hide or em-dash).
  */
 export function vendorIsPaid(status: string | null): boolean {
-  return status === "paid_upi" || status === "paid_cash";
+  return status === "paid" || status === "paid_upi" || status === "paid_cash";
 }
 
 export function vendorIsPartial(status: string | null): boolean {
-  return status === "partial_dues";
+  return status === "partial_dues" || status === "partial";
 }
 
 export function vendorIsLinkSent(status: string | null): boolean {
   return status === "link_sent";
 }
 
-export function vendorRemaining(stop: { payment_status: string | null; total: number; paid_sum?: number }): number {
+export function vendorRemaining(stop: {
+  payment_status: string | null;
+  total: number;
+  paid_sum?: number;
+  amount_due?: number;
+  is_subscription?: boolean;
+  is_advance_paid?: boolean;
+  unpaid_today?: boolean;
+}): number {
+  if (typeof stop.amount_due === "number") return Math.max(0, stop.amount_due);
+  if (stop.is_subscription || stop.is_advance_paid || stop.unpaid_today) return 0;
   if (vendorIsPaid(stop.payment_status) || vendorIsLinkSent(stop.payment_status)) return 0;
   const due = stop.total > 0 ? stop.total : 0;
   if (!vendorIsPartial(stop.payment_status)) return due;

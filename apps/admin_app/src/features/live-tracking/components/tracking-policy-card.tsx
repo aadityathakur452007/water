@@ -12,38 +12,77 @@ import { fetchTrackingConfig, updateTrackingConfig } from "../service/tracking-a
 
 export function TrackingPolicyCard() {
   const [cfg, setCfg] = React.useState<TrackingPolicyConfig | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
-  React.useEffect(() => {
-    let active = true;
-    void fetchTrackingConfig()
-      .then((res) => {
-        if (active) setCfg(res.config);
-      })
-      .catch(() => {
-        /* Policy card hides cleanly when tracking endpoint is unavailable. */
-      });
-    return () => {
-      active = false;
-    };
+  const loadConfig = React.useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetchTrackingConfig();
+      setCfg(res.config);
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "Could not load tracking policy.");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
+  React.useEffect(() => {
+    void loadConfig();
+  }, [loadConfig]);
+
+  if (loading) {
+    return (
+      <Card className="mb-4">
+        <CardContent className="py-6 text-muted-foreground text-sm">Loading tracking policy…</CardContent>
+      </Card>
+    );
+  }
+  if (loadError) {
+    return (
+      <Card className="mb-4 border-destructive/30">
+        <CardContent className="flex items-center justify-between py-4 text-sm">
+          <span className="text-destructive">{loadError}</span>
+          <Button size="sm" variant="outline" onClick={() => void loadConfig()}>
+            Retry
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
   if (!cfg) return null;
 
   async function save() {
-    if (!cfg) return;
+    if (!cfg || saving) return;
+    const grace = Number(cfg.tracking_post_window_grace_min);
+    const moving = Number(cfg.tracking_moving_interval_s);
+    const stationary = Number(cfg.tracking_stationary_interval_s);
+    const stale = Number(cfg.tracking_stale_after_s);
+    const offline = Number(cfg.tracking_offline_after_s);
+    const shards = Number(cfg.tracking_shard_count);
+    const nums = [grace, moving, stationary, stale, offline, shards];
+    if (nums.some((n) => !Number.isFinite(n) || n < 0) || moving < 1 || stationary < 1 || shards < 1) {
+      toast.add({
+        title: "Invalid numeric value",
+        description: "Intervals and shard count must be positive numbers.",
+        type: "error",
+      });
+      return;
+    }
     setSaving(true);
     try {
       const res = await updateTrackingConfig({
         tracking_enabled: cfg.tracking_enabled === "1",
         tracking_window_start_ist: cfg.tracking_window_start_ist,
         tracking_window_end_ist: cfg.tracking_window_end_ist,
-        tracking_post_window_grace_min: Number(cfg.tracking_post_window_grace_min),
-        tracking_moving_interval_s: Number(cfg.tracking_moving_interval_s),
-        tracking_stationary_interval_s: Number(cfg.tracking_stationary_interval_s),
-        tracking_stale_after_s: Number(cfg.tracking_stale_after_s),
-        tracking_offline_after_s: Number(cfg.tracking_offline_after_s),
-        tracking_shard_count: Number(cfg.tracking_shard_count),
+        tracking_post_window_grace_min: grace,
+        tracking_moving_interval_s: moving,
+        tracking_stationary_interval_s: stationary,
+        tracking_stale_after_s: stale,
+        tracking_offline_after_s: offline,
+        tracking_shard_count: shards,
         map_tile_style_url: cfg.map_tile_style_url,
       });
       setCfg(res.config);
