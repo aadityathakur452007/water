@@ -14,10 +14,10 @@ class _DoubleBezelCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: outerTint.withValues(alpha: 0.72),
+        color: outerTint,
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.9),
+          color: Colors.white,
           width: 1,
         ),
       ),

@@ -4,6 +4,19 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**OPAQUE WHITE SHEETS/TOASTS/STEPPERS & ADMIN D1 ACCESS UPDATE (`053-white-sheets-opacity-fix`, 2026-12-16, ADR-289):**
+- **1. D1 Admin Access Update & Live Verification (`shodasha` remote D1):**
+  - Audited `users` and `access_codes` on production D1 (`da762aad-1d5c-46eb-992e-acc79505cc95`): existing admin `+917828442476` (`1a276f3033644bc496e31f115c5950f2`) had zero active rows in `access_codes`, and `+919302190067` (`030bcbc57602440fae6ef947fd888ba7`) existed as `role='user'`.
+  - Issued a new 180-day admin access code for `+917828442476`, promoted `+919302190067` to `role='admin'` (`kyc_status='verified'`, `suspended=0`, revoked prior customer sessions), issued `'Bhopal@123'` in `access_codes` (`expected_role='admin'`), logged `audit_log` entries, and verified both accounts live against `POST https://water-admin.adityathakur452007.workers.dev/v1/auth/admin/login` (revoking/cleaning up temporary verification sessions).
+- **2. Opaque White Sheets, Steppers, Cards & Toasts (`packages/shodasha_ui`, `apps/user_app_donor`):**
+  - `packages/shodasha_ui/lib/src/widgets/app_sheet.dart`: replaced `backgroundColor: Colors.transparent` in `showAppSheet()` with `backgroundColor: ShodashaTheme.surface` (`#FFFFFF`), `clipBehavior: Clip.antiAlias`, and rounded top `ShodashaTheme.radiusSheet` (`28.0`) shape so all 11+ unwrapped sheets/steppers (`PlanBuilderSheet`, `_CheckoutSheet`, `ReturnSheet`, `_AddressFormSheet`, `RatingSheet`, `_ComplaintFormSheet`, `_PauseSheet`, `_CancelSheet`, `donor_shell.dart`, `home_delivery_cards.dart`, `privacy_policy_screen.dart`) render on a solid white surface.
+  - `packages/shodasha_ui/lib/src/widgets/glass_host.dart`: switched root `ShodashaGlassHost` default `finish` from `kPureClearLiquidFinish` (0-opacity) to `GlassFinish.regularLight` (`minLabelContrast: kTextContrastAA`), keeping `kPureClearLiquidFinish` exclusively on `LiquidGlassNavBar`.
+  - `packages/shodasha_ui/lib/src/widgets/app_toast.dart` & `app_controls.dart`: made `showAppToast` pill gradient 100% opaque (`spec.top` -> `spec.bottom`) and `AppStepper` readout capsule solid `ShodashaTheme.blueTint`.
+  - `apps/user_app_donor/lib/features/{orders/order_card,subscriptions/widgets/plan_builder_cards}.dart`: made resting `DonorOrderCard` gradient (`#FFFFFF` -> `#F8FAFC`) and `_DoubleBezelCard` outer bezel solid opaque.
+- **3. Verification:**
+  - `flutter analyze packages/shodasha_ui apps/user_app_donor apps/vendor_app apps/rider_app`: **0 issues** (`23.6s`).
+  - `flutter test`: `shodasha_ui` (**5 passed**, including bare-child `showAppSheet` white surface regression assertion), `user_app_donor` (**134 passed**), `vendor_app` (**101 passed**), `rider_app` (**14 passed**).
+
 **CROSS-PLATFORM SQL, UUIDv7, SSDLC, REAL-TIME & NAVIGATION OPTIMIZATION (`feature/perf-ssdlc-nav`, 2026-12-16, ADR-288):**
 - **Backend & D1 (`workers/api`) — Verified (`uv run pytest -q` -> `589 passed, 1 skipped`) + Deployed:**
   - Migration `041_perf_uuid7_and_indexes.sql` applied on remote D1 `shodasha` (`Executed 7 commands in 1.27ms`): composite indexes (`idx_order_events_to_state_created`, `idx_users_role_active`, `idx_routes_date`, `idx_stops_route_rider_status`, `idx_stops_rider_route_seq`, `idx_payments_status_created`); `EXPLAIN QUERY PLAN` verified zero `SCAN e`/`SCAN u`/`SCAN s` in `tracking_repo.list_admin_fleet_snapshot`.

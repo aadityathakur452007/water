@@ -149,7 +149,13 @@ Future<T?> showAppSheet<T>({
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     barrierColor: barrierColor,
-    backgroundColor: Colors.transparent,
+    backgroundColor: ShodashaTheme.surface,
+    clipBehavior: Clip.antiAlias,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(ShodashaTheme.radiusSheet),
+      ),
+    ),
     constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
     builder: builder,
   );
