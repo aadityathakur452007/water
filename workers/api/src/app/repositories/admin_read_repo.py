@@ -295,7 +295,11 @@ class AdminReadRepo:
         }
 
     async def vendor_detail(self, vendor_id: str) -> dict | None:
-        from app.db_schema import user_columns, vendor_customer_rates_columns  # noqa: PLC0415
+        from app.db_schema import (  # noqa: PLC0415
+            user_columns,
+            vendor_counter_sales_columns,
+            vendor_customer_rates_columns,
+        )
 
         u_cols = await user_columns(self._conn)
         has_assigned = "assigned_vendor_id" in u_cols
@@ -303,6 +307,7 @@ class AdminReadRepo:
         has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
         has_archived = "is_archived" in u_cols
         has_rates = bool(await vendor_customer_rates_columns(self._conn))
+        has_counter = bool(await vendor_counter_sales_columns(self._conn))
 
         stmts: list[tuple[str, tuple]] = [
             (
@@ -335,7 +340,28 @@ class AdminReadRepo:
                 " WHERE subject_id = ? ORDER BY created_at DESC LIMIT 10",
                 (vendor_id,),
             ),
+            # ADR-292: per-vendor 30d series for admin charts (index-backed:
+            # idx_routes_vendor_date + idx_vcs_vendor_date), same batch.
+            (
+                "SELECT r.date AS d, COUNT(*) AS stops,"
+                " COALESCE(SUM(s.fulls_exp), 0) AS jars"
+                " FROM stops s JOIN routes r ON r.id = s.route_id"
+                " WHERE r.vendor_id = ? AND s.status = 'done'"
+                " AND r.date >= date('now', '-29 days')"
+                " GROUP BY r.date ORDER BY r.date",
+                (vendor_id,),
+            ),
         ]
+        if has_counter:
+            stmts.append((
+                "SELECT sale_date AS d, COALESCE(SUM(qty), 0) AS jars,"
+                " COALESCE(SUM(cash_paise), 0) AS cash_paise,"
+                " COALESCE(SUM(upi_paise), 0) AS upi_paise"
+                " FROM vendor_counter_sales"
+                " WHERE vendor_id = ? AND sale_date >= date('now', '-29 days')"
+                " GROUP BY sale_date ORDER BY sale_date",
+                (vendor_id,),
+            ))
         if has_assigned:
             arch_filter = " AND COALESCE(u.is_archived, 0) = 0" if has_archived else ""
             off_sel = "COALESCE(u.is_offline_customer, 0) AS is_offline_customer" if has_offline else "0 AS is_offline_customer"
@@ -379,7 +405,36 @@ class AdminReadRepo:
         stops = results[3].fetchone() or {"stops_done": 0, "jars_out": 0}
         payouts = results[4].fetchall()
         strikes = results[5].fetchall()
-        raw_customers = results[6].fetchall() if has_assigned and len(results) > 6 else []
+        route_series = results[6].fetchall()
+        counter_idx = 7 if has_counter else None
+        cust_idx = (8 if has_counter else 7) if has_assigned else None
+        raw_customers = results[cust_idx].fetchall() if cust_idx is not None and len(results) > cust_idx else []
+
+        series_by_date: dict[str, dict] = {}
+        for r in route_series:
+            d = str(r["d"] or "")[:10]
+            if d:
+                series_by_date[d] = {
+                    "date": d,
+                    "stops": int(r["stops"] or 0),
+                    "jars": int(r["jars"] or 0),
+                    "counter_jars": 0,
+                    "cash_paise": 0,
+                    "upi_paise": 0,
+                }
+        if counter_idx is not None and len(results) > counter_idx:
+            for r in results[counter_idx].fetchall():
+                d = str(r["d"] or "")[:10]
+                if not d:
+                    continue
+                row = series_by_date.setdefault(d, {
+                    "date": d, "stops": 0, "jars": 0,
+                    "counter_jars": 0, "cash_paise": 0, "upi_paise": 0,
+                })
+                row["counter_jars"] += int(r["jars"] or 0)
+                row["cash_paise"] += int(r["cash_paise"] or 0)
+                row["upi_paise"] += int(r["upi_paise"] or 0)
+        daily_series = [series_by_date[d] for d in sorted(series_by_date)]
         customers = []
         vendor_entered = vendor_offline = vendor_claimed = app_assigned = 0
         for c in raw_customers:
@@ -414,6 +469,7 @@ class AdminReadRepo:
                 "vendor_claimed": vendor_claimed,
                 "app_assigned": app_assigned,
             },
+            "daily_series": daily_series,
         }
 
     # -- money surfaces ----------------------------------------------------------

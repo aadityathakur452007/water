@@ -1,5 +1,4 @@
-// Earnings: per-shift cash/UPI totals + flagged-hold note (display-only
-// server paise; salary-model vendors see empty payouts, both coexist).
+// Earnings + Real D1 Analytics controller.
 
 // ignore_for_file: prefer_initializing_formals
 
@@ -9,10 +8,155 @@ import '../../core/api_client.dart';
 
 enum EarningsState { loading, loaded, error, offline }
 
+class DailyAnalyticsPoint {
+  const DailyAnalyticsPoint({
+    required this.date,
+    required this.label,
+    required this.cashPaise,
+    required this.upiPaise,
+    required this.udhaarPaise,
+    required this.totalCollectedPaise,
+    required this.jars,
+    required this.guestJars,
+    required this.extraJars,
+  });
+
+  final String date;
+  final String label;
+  final int cashPaise;
+  final int upiPaise;
+  final int udhaarPaise;
+  final int totalCollectedPaise;
+  final int jars;
+  final int guestJars;
+  final int extraJars;
+
+  static DailyAnalyticsPoint fromJson(Map<String, dynamic> j) =>
+      DailyAnalyticsPoint(
+        date: (j['date'] ?? '') as String,
+        label: (j['label'] ?? '') as String,
+        cashPaise: (j['cash_paise'] as num?)?.toInt() ?? 0,
+        upiPaise: (j['upi_paise'] as num?)?.toInt() ?? 0,
+        udhaarPaise: (j['udhaar_paise'] as num?)?.toInt() ?? 0,
+        totalCollectedPaise: (j['total_collected_paise'] as num?)?.toInt() ?? 0,
+        jars: (j['jars'] as num?)?.toInt() ?? 0,
+        guestJars: (j['guest_jars'] as num?)?.toInt() ?? 0,
+        extraJars: (j['extra_jars'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class VendorAnalyticsData {
+  const VendorAnalyticsData({
+    required this.windowDays,
+    required this.totalCollectedPaise,
+    required this.prevCollectedPaise,
+    required this.collectedDeltaPct,
+    required this.cashCollectedPaise,
+    required this.vendorCashPaise,
+    required this.riderCashPaise,
+    required this.upiCollectedPaise,
+    required this.udhaarAddedPaise,
+    required this.outstandingDuesPaise,
+    required this.jarsHeld,
+    required this.totalJars,
+    required this.guestJars,
+    required this.extraJars,
+    required this.subscriptionJars,
+    required this.appJars,
+    required this.totalCustomers,
+    required this.vendorCustomers,
+    required this.shodashaCustomers,
+    required this.activeSubscriptions,
+    required this.newInWindow,
+    required this.newPrevWindow,
+    required this.newVendorInWindow,
+    required this.newAppInWindow,
+    required this.counterAndGuestPaise,
+    required this.subscriptionPaise,
+    required this.appOrderPaise,
+    required this.dailySeries,
+  });
+
+  final int windowDays;
+  final int totalCollectedPaise;
+  final int prevCollectedPaise;
+  final double collectedDeltaPct;
+  final int cashCollectedPaise;
+  final int vendorCashPaise;
+  final int riderCashPaise;
+  final int upiCollectedPaise;
+  final int udhaarAddedPaise;
+  final int outstandingDuesPaise;
+  final int jarsHeld;
+  final int totalJars;
+  final int guestJars;
+  final int extraJars;
+  final int subscriptionJars;
+  final int appJars;
+
+  final int totalCustomers;
+  final int vendorCustomers;
+  final int shodashaCustomers;
+  final int activeSubscriptions;
+  final int newInWindow;
+  final int newPrevWindow;
+  final int newVendorInWindow;
+  final int newAppInWindow;
+
+  final int counterAndGuestPaise;
+  final int subscriptionPaise;
+  final int appOrderPaise;
+  final List<DailyAnalyticsPoint> dailySeries;
+
+  static VendorAnalyticsData? tryParse(Map<String, dynamic> raw) {
+    if (raw['summary'] is! Map || raw['daily_series'] is! List) return null;
+    final s = Map<String, dynamic>.from(raw['summary'] as Map);
+    final c = Map<String, dynamic>.from((raw['customers'] as Map?) ?? const {});
+    final m = Map<String, dynamic>.from(
+      (raw['collection_mix'] as Map?) ?? const {},
+    );
+    final series = (raw['daily_series'] as List)
+        .whereType<Map<String, dynamic>>()
+        .map(DailyAnalyticsPoint.fromJson)
+        .toList();
+    return VendorAnalyticsData(
+      windowDays: (raw['window_days'] as num?)?.toInt() ?? 7,
+      totalCollectedPaise: (s['total_collected_paise'] as num?)?.toInt() ?? 0,
+      prevCollectedPaise: (s['prev_collected_paise'] as num?)?.toInt() ?? 0,
+      collectedDeltaPct: (s['collected_delta_pct'] as num?)?.toDouble() ?? 0.0,
+      cashCollectedPaise: (s['cash_collected_paise'] as num?)?.toInt() ?? 0,
+      vendorCashPaise: (s['vendor_cash_paise'] as num?)?.toInt() ?? 0,
+      riderCashPaise: (s['rider_cash_paise'] as num?)?.toInt() ?? 0,
+      upiCollectedPaise: (s['upi_collected_paise'] as num?)?.toInt() ?? 0,
+      udhaarAddedPaise: (s['udhaar_added_paise'] as num?)?.toInt() ?? 0,
+      outstandingDuesPaise: (s['outstanding_dues_paise'] as num?)?.toInt() ?? 0,
+      jarsHeld: (s['jars_held'] as num?)?.toInt() ?? 0,
+      totalJars: (s['total_jars'] as num?)?.toInt() ?? 0,
+      guestJars: (s['guest_jars'] as num?)?.toInt() ?? 0,
+      extraJars: (s['extra_jars'] as num?)?.toInt() ?? 0,
+      subscriptionJars: (s['subscription_jars'] as num?)?.toInt() ?? 0,
+      appJars: (s['app_jars'] as num?)?.toInt() ?? 0,
+      totalCustomers: (c['total'] as num?)?.toInt() ?? 0,
+      vendorCustomers: (c['vendor_created'] as num?)?.toInt() ?? 0,
+      shodashaCustomers: (c['shodasha_app'] as num?)?.toInt() ?? 0,
+      activeSubscriptions: (c['active_subscriptions'] as num?)?.toInt() ?? 0,
+      newInWindow: (c['new_in_window'] as num?)?.toInt() ?? 0,
+      newPrevWindow: (c['new_prev_window'] as num?)?.toInt() ?? 0,
+      newVendorInWindow: (c['new_vendor_in_window'] as num?)?.toInt() ?? 0,
+      newAppInWindow: (c['new_app_in_window'] as num?)?.toInt() ?? 0,
+      counterAndGuestPaise: (m['counter_and_guest_paise'] as num?)?.toInt() ?? 0,
+      subscriptionPaise: (m['subscription_paise'] as num?)?.toInt() ?? 0,
+      appOrderPaise: (m['app_order_paise'] as num?)?.toInt() ?? 0,
+      dailySeries: series,
+    );
+  }
+}
+
 class EarningsController extends ChangeNotifier {
   EarningsController({required ApiClient api}) : _api = api;
 
   final ApiClient _api;
+  ApiClient get api => _api;
 
   EarningsState _state = EarningsState.loading;
   String? _error;
@@ -21,12 +165,20 @@ class EarningsController extends ChangeNotifier {
   int _riderCashToday = 0;
   int _vendorCashToday = 0;
   int _upiTotal = 0;
+  int _counterCashToday = 0;
+  int _counterUpiToday = 0;
+  int _counterUdhaarToday = 0;
+  int _counterJarsToday = 0;
   int _inHand = 0;
   int _perStopFee = 0;
   int _earnedPayout = 0;
   int _flaggedStops = 0;
   int _flaggedHold = 0;
   String? _note;
+
+  int _selectedDays = 7;
+  bool _analyticsLoading = false;
+  VendorAnalyticsData? _analytics;
 
   EarningsState get state => _state;
   String? get error => _error;
@@ -35,6 +187,10 @@ class EarningsController extends ChangeNotifier {
   int get riderCashToday => _riderCashToday;
   int get vendorCashToday => _vendorCashToday;
   int get upiTotal => _upiTotal;
+  int get counterCashToday => _counterCashToday;
+  int get counterUpiToday => _counterUpiToday;
+  int get counterUdhaarToday => _counterUdhaarToday;
+  int get counterJarsToday => _counterJarsToday;
   int get inHand => _inHand;
   int get perStopFee => _perStopFee;
   int get earnedPayout => _earnedPayout;
@@ -42,31 +198,63 @@ class EarningsController extends ChangeNotifier {
   int get flaggedHold => _flaggedHold;
   String? get note => _note;
 
+  int get selectedDays => _selectedDays;
+  bool get analyticsLoading => _analyticsLoading;
+  VendorAnalyticsData? get analytics => _analytics;
+
+  Future<void> setWindowDays(int days) async {
+    if (_selectedDays == days && _analytics != null) return;
+    _selectedDays = days;
+    _analyticsLoading = true;
+    notifyListeners();
+    try {
+      final raw = await _api.vendorAnalytics(days: days);
+      _analytics = VendorAnalyticsData.tryParse(raw);
+    } catch (_) {
+      // Keep prior analytics snapshot if refresh fails transiently.
+    }
+    _analyticsLoading = false;
+    notifyListeners();
+  }
+
   Future<void> load({String? shift}) async {
     _state = EarningsState.loading;
     _error = null;
     notifyListeners();
     try {
-      final raw = await _api.earnings(shift: shift);
+      final results = await Future.wait([
+        _api.earnings(shift: shift),
+        _api.vendorAnalytics(days: _selectedDays).catchError((_) => <String, dynamic>{}),
+      ]);
+      final raw = results[0];
       _stopsDone = (raw['stops_done'] as num?)?.toInt() ?? 0;
       _cashTotal = (raw['cash_total'] as num?)?.toInt() ?? 0;
       _riderCashToday = (raw['rider_cash_today'] as num?)?.toInt() ?? 0;
       _vendorCashToday = (raw['vendor_cash_today'] as num?)?.toInt() ?? 0;
       _upiTotal = (raw['upi_total'] as num?)?.toInt() ?? 0;
+      _counterCashToday = (raw['counter_cash_today'] as num?)?.toInt() ?? 0;
+      _counterUpiToday = (raw['counter_upi_today'] as num?)?.toInt() ?? 0;
+      _counterUdhaarToday = (raw['counter_udhaar_today'] as num?)?.toInt() ?? 0;
+      _counterJarsToday = (raw['counter_jars_today'] as num?)?.toInt() ?? 0;
       _inHand = (raw['in_hand'] as num?)?.toInt() ?? _cashTotal;
       _perStopFee = (raw['per_stop_fee'] as num?)?.toInt() ?? 0;
       _earnedPayout = (raw['earned_payout'] as num?)?.toInt() ?? 0;
       _flaggedStops = (raw['flagged_stops'] as num?)?.toInt() ?? 0;
       _flaggedHold = (raw['flagged_hold'] as num?)?.toInt() ?? 0;
       _note = raw['note'] as String?;
+
+      final parsed = VendorAnalyticsData.tryParse(results[1]);
+      if (parsed != null) {
+        _analytics = parsed;
+      }
       _state = EarningsState.loaded;
     } on ApiException catch (e) {
       if (e.isNetwork) {
         _state = EarningsState.offline;
-        _error = 'Network nahi — dobara try karein';
+        _error = 'Network unavailable — retry';
       } else {
         _state = EarningsState.error;
-        _error = 'Earnings load nahi hui — dobara try karein';
+        _error = 'Could not load earnings — retry';
       }
     }
     notifyListeners();

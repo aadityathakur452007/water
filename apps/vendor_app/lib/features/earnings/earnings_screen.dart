@@ -1,11 +1,17 @@
-// Earnings screen: emerald liquid-glass commission & custody summary.
+// Earnings & real D1 analytics dashboard shaped by `unslop` tokens:
+// ink-tinted slate (#F5F7FA), crisp hairline cards, tabular mono numerals,
+// one primary stacked Cash/UPI bar chart, customer origin split, and custody.
 
-import 'package:material_ui/material_ui.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/scheduler.dart';
-
+import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
+import '../daily_sheet/daily_sheet_controller.dart';
+import '../daily_sheet/daily_sheet_screen.dart';
 import 'earnings_controller.dart';
 
 class EarningsScreen extends StatefulWidget {
@@ -46,81 +52,108 @@ class _EarningsScreenState extends State<EarningsScreen> {
     super.dispose();
   }
 
+  void _openDailySheet(EarningsController c) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DailySheetScreen(
+          controller: DailySheetController(api: c.api),
+          onCommitted: () => c.load(),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: Stack(
-        children: [
-          const EmeraldGlassBackdrop(height: 240),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                VendorPageHeader(
-                  title: vtr('कमाई', 'Earnings'),
-                  trailing: EmeraldBubbleIconButton(
+      backgroundColor: const Color(0xFFF5F7FA),
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            VendorPageHeader(
+              title: vtr('कमाई', 'Earnings'),
+              trailing: BubbleIconGroup(
+                actions: [
+                  BubbleIconAction(
+                    icon: Icons.table_chart_outlined,
+                    tooltip: 'Daily Sheet',
+                    onPressed: () => _openDailySheet(c),
+                  ),
+                  BubbleIconAction(
                     icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh',
+                    tooltip: vtr('रिफ्रेश करें', 'Refresh'),
                     onPressed: () => c.load(),
                   ),
-                ),
-                Expanded(child: _body(c)),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+            Expanded(child: _body(c)),
+          ],
+        ),
       ),
     );
   }
 
   Widget _body(EarningsController c) {
-    if (c.state == EarningsState.loading) {
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 4, 24, 116),
-        children: const [
-          ShimmerSkeleton(height: 132, radius: 22),
-          SizedBox(height: 14),
-          ShimmerSkeleton(height: 164, radius: 22),
-        ],
-      );
-    }
-    if (c.state == EarningsState.error || c.state == EarningsState.offline) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 116),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const LiquidGlassIcon(
-                icon: Icons.cloud_off_rounded,
-                size: 60,
-                iconSize: 28,
-                color: ShodashaTheme.muted,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                c.error ?? 'Could not load earnings',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: ShodashaTheme.inkSecondary),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              AppButton(
-                label: 'Try again',
-                kind: AppButtonKind.primary,
-                expand: false,
-                onPressed: () => c.load(),
-              ),
-            ],
+    switch (c.state) {
+      case EarningsState.loading:
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 116),
+          children: const [
+            ShimmerSkeleton(height: 112),
+            SizedBox(height: 12),
+            ShimmerSkeleton(height: 220),
+            SizedBox(height: 12),
+            ShimmerSkeleton(height: 160),
+          ],
+        );
+      case EarningsState.offline:
+      case EarningsState.error:
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 116),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  c.state == EarningsState.offline
+                      ? Icons.cloud_off_rounded
+                      : Icons.error_outline_rounded,
+                  size: 40,
+                  color: ShodashaTheme.muted,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  c.error ?? vtr('कमाई लोड नहीं हुई', 'Could not load earnings'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: ShodashaTheme.inkSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                AppButton(
+                  label: vtr('फिर से कोशिश करें', 'Try again'),
+                  kind: AppButtonKind.primary,
+                  expand: false,
+                  onPressed: () => c.load(),
+                ),
+              ],
+            ),
           ),
-        ),
-      );
+        );
+      case EarningsState.loaded:
+        break;
     }
 
+    final a = c.analytics;
+    final todayTotalPaise = c.cashTotal + c.upiTotal;
+
     return RefreshIndicator(
-      color: ShodashaTheme.emerald,
+      color: ShodashaTheme.blue,
       onRefresh: () => c.load(),
       child: PrimaryScrollController(
         controller: _scrollCtrl,
@@ -129,98 +162,293 @@ class _EarningsScreenState extends State<EarningsScreen> {
           child: ListView(
             controller: _scrollCtrl,
             padding: EdgeInsets.fromLTRB(
-              24,
+              20,
               4,
-              24,
+              20,
               BottomPadding.of(context, minimum: 116),
             ),
             children: [
-              SectionHeader(
-                topPadding: 4,
-                title: "Today's earnings",
-                trailing: Text(
-                  '${c.stopsDone} stops',
-                  style: const TextStyle(
-                    color: ShodashaTheme.muted,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
+              // ── Period selector + Primary Summary Grid ──
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  const Text(
+                    'Overview',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: ShodashaTheme.ink,
+                    ),
                   ),
-                ),
+                  _WindowChips(
+                    selectedDays: c.selectedDays,
+                    busy: c.analyticsLoading,
+                    onSelect: (d) => c.setWindowDays(d),
+                  ),
+                ],
               ),
-              LiquidGlassCard(
-                tinted: true,
+              const SizedBox(height: 12),
+
+              // Compact Stat Row (commission + today's cash/UPI or window revenue)
+              _LedgerCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'Your commission',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              color: ShodashaTheme.ink,
-                            ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Your commission',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: ShodashaTheme.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                rupees(c.earnedPayout),
+                                style: const TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w500,
+                                  color: ShodashaTheme.ink,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                c.perStopFee > 0
+                                    ? '${c.stopsDone} stops × ${rupees(c.perStopFee)}'
+                                    : '${c.stopsDone} stops · today ${rupees(todayTotalPaise)}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: ShodashaTheme.muted,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        const LiquidGlassIcon(
-                          icon: Icons.account_balance_wallet_outlined,
-                          size: 36,
-                          iconSize: 18,
-                        ),
+                        if (a != null)
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                '${a.windowDays}d collected',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: ShodashaTheme.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                rupees(a.totalCollectedPaise),
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w500,
+                                  color: ShodashaTheme.blueDark,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${a.collectedDeltaPct >= 0 ? "+" : ""}${a.collectedDeltaPct.toStringAsFixed(0)}% vs prev ${a.windowDays}d',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: a.collectedDeltaPct >= 0
+                                      ? ShodashaTheme.successDark
+                                      : ShodashaTheme.danger,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    AnimatedSwitcher(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 160),
-                      switchInCurve: AppMotion.easeOut,
-                      switchOutCurve: AppMotion.easeOut,
-                      child: Align(
-                        key: ValueKey(
-                          c.earnedPayout > 0
-                              ? rupees(c.earnedPayout)
-                              : (c.stopsDone > 0
-                                  ? 'Settlement pending'
-                                  : rupees(0)),
-                        ),
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          c.earnedPayout > 0
-                              ? rupees(c.earnedPayout)
-                              : (c.stopsDone > 0
-                                  ? 'Settlement pending'
-                                  : rupees(0)),
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.5,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: ShodashaTheme.emeraldDark,
+                    if (a != null) ...[
+                      const SizedBox(height: 16),
+                      const Divider(height: 1, color: ShodashaTheme.border),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _MiniMetric(
+                            label: 'Jars (${a.windowDays}d)',
+                            value: '${a.totalJars}',
                           ),
-                        ),
+                          _MiniMetric(
+                            label: 'Guest / Extra',
+                            value: '${a.guestJars + a.extraJars}',
+                          ),
+                          _MiniMetric(
+                            label: 'Total Dues',
+                            value: rupees(a.outstandingDuesPaise),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      c.stopsDone > 0 && c.earnedPayout == 0
-                          ? '${c.stopsDone} stops completed · Settled at end of day'
-                          : '${c.stopsDone} stops completed today',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: ShodashaTheme.muted,
-                      ),
-                    ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              LiquidGlassCard(
+
+              if (a != null) ...[
+                const SizedBox(height: 16),
+                // ── Main Collection Chart (Cash vs UPI daily bars) ──
+                _LedgerCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'Daily money collected (${a.windowDays}d)',
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w500,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                          const Spacer(),
+                          const _ChartLegend(
+                            color: ShodashaTheme.blue,
+                            label: 'Cash',
+                          ),
+                          const SizedBox(width: 12),
+                          const _ChartLegend(
+                            color: ShodashaTheme.green,
+                            label: 'UPI',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        height: 180,
+                        child: _CollectionBarChart(points: a.dailySeries),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+                // ── Customer Source & Growth Breakdown ──
+                _LedgerCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Text(
+                            'Customers & origin split',
+                            style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w500,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '+${a.newInWindow} new (${a.windowDays}d)',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: ShodashaTheme.successDark,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _CustomerSplitBar(
+                        vendorCount: a.vendorCustomers,
+                        shodashaCount: a.shodashaCustomers,
+                      ),
+                      const SizedBox(height: 12),
+                      _KVRow(
+                        label: 'Vendor-entered customers',
+                        value:
+                            '${a.vendorCustomers} (+${a.newVendorInWindow} new)',
+                      ),
+                      const SizedBox(height: 8),
+                      _KVRow(
+                        label: 'Shodasha app customers',
+                        value:
+                            '${a.shodashaCustomers} (+${a.newAppInWindow} new)',
+                      ),
+                      const SizedBox(height: 8),
+                      _KVRow(
+                        label: 'Active monthly subscriptions',
+                        value: '${a.activeSubscriptions}',
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+                // ── Revenue Mix Breakdown ──
+                _LedgerCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Collection mix (${a.windowDays}d)',
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w500,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _KVRow(
+                        label: 'Guest & extra jar sales',
+                        value:
+                            '${rupees(a.counterAndGuestPaise)} · ${a.guestJars + a.extraJars} jars',
+                      ),
+                      const SizedBox(height: 8),
+                      _KVRow(
+                        label: 'Scheduled monthly plans',
+                        value:
+                            '${rupees(a.subscriptionPaise)} · ${a.subscriptionJars} jars',
+                      ),
+                      const SizedBox(height: 8),
+                      _KVRow(
+                        label: 'App one-time orders',
+                        value: '${rupees(a.appOrderPaise)} · ${a.appJars} jars',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 20),
+              // ── Custody Section (preserves existing contract + test tokens) ──
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Custody',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w500,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _openDailySheet(c),
+                    icon: const Icon(Icons.table_chart_outlined, size: 16),
+                    label: const Text('Daily Sheet'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              _LedgerCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -229,166 +457,93 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       children: [
                         const Expanded(
                           child: Text(
-                            'Agency cash (in hand)',
+                            'Cash in hand (total)',
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              color: ShodashaTheme.ink,
+                              fontSize: 13,
+                              color: ShodashaTheme.muted,
                             ),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: ShodashaTheme.amberTint,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: const Text(
-                            'Custody',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.warning,
-                            ),
+                        const Text(
+                          'Agency Cash',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: ShodashaTheme.warning,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: 6),
                     Text(
                       rupees(c.inHand),
                       style: const TextStyle(
                         fontSize: 24,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.4,
+                        fontWeight: FontWeight.w500,
                         fontFeatures: [FontFeature.tabularFigures()],
                         color: ShodashaTheme.ink,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
+                    const SizedBox(height: 4),
                     Text(
                       vtr(
-                        'ऑर्डर और डिपॉज़िट का कैश एजेंसी या एडमिन को जमा करें।',
-                        'Cash collected from orders & deposits must be submitted to Agency/Admin.',
+                        'ऑर्डर और गेस्ट बिक्री का कैश एजेंसी/एडमिन के साथ सिंक रहता है।',
+                        'Cash collected from orders, riders, and guest/extra jars.',
                       ),
                       style: const TextStyle(
                         fontSize: 12.5,
-                        height: 1.4,
                         color: ShodashaTheme.muted,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Cash collections (Today)',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: ShodashaTheme.muted,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          rupees(c.cashTotal),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 16),
+                    const Divider(height: 1, color: ShodashaTheme.border),
+                    const SizedBox(height: 12),
+                    _KVRow(
+                      label: 'Cash collections (Today)',
+                      value: rupees(c.cashTotal),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            '  · Rider collected today',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: ShodashaTheme.muted,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          rupees(c.riderCashToday),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: ShodashaTheme.inkSecondary,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 8),
+                    _KVRow(
+                      label: 'Rider collected today',
+                      value: rupees(c.riderCashToday),
+                      muted: true,
                     ),
-                    const SizedBox(height: 2),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            '  · Vendor collected today',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: ShodashaTheme.muted,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          rupees(c.vendorCashToday),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: ShodashaTheme.inkSecondary,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 8),
+                    _KVRow(
+                      label: 'Vendor collected today',
+                      value: rupees(c.vendorCashToday),
+                      muted: true,
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'UPI collections (direct)',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: ShodashaTheme.muted,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          rupees(c.upiTotal),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: ShodashaTheme.emeraldDark,
-                          ),
-                        ),
-                      ],
+                    if (c.counterJarsToday > 0) ...[
+                      const SizedBox(height: 8),
+                      _KVRow(
+                        label: 'Guest & extra jars today',
+                        value:
+                            '${c.counterJarsToday} jars (${rupees(c.counterCashToday + c.counterUpiToday)})',
+                        muted: true,
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    _KVRow(
+                      label: 'UPI collections (direct)',
+                      value: rupees(c.upiTotal),
+                      valueColor: ShodashaTheme.successDark,
                     ),
                   ],
                 ),
               ),
+
               if (c.flaggedStops > 0) ...[
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 12),
                 Container(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: ShodashaTheme.dangerTint,
                     border: Border.all(
                       color: ShodashaTheme.danger.withValues(alpha: 0.3),
                     ),
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                    borderRadius: BorderRadius.circular(12),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -397,19 +552,15 @@ class _EarningsScreenState extends State<EarningsScreen> {
                         c.flaggedHold > 0
                             ? '${c.flaggedStops} stops under review · ${rupees(c.flaggedHold)} on hold'
                             : '${c.flaggedStops} stops under review',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: ShodashaTheme.danger,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w500,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
+                      const SizedBox(height: 4),
                       const Text(
                         'Payout settles automatically after admin verification.',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: ShodashaTheme.inkSecondary,
                           fontSize: 12.5,
@@ -420,10 +571,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 ),
               ],
               if (c.note != null) ...[
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 12),
                 Text(
                   c.note!,
-                  style: const TextStyle(color: ShodashaTheme.muted),
+                  style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
                 ),
               ],
             ],
@@ -432,4 +583,329 @@ class _EarningsScreenState extends State<EarningsScreen> {
       ),
     );
   }
+}
+
+class _LedgerCard extends StatelessWidget {
+  const _LedgerCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        border: Border.all(color: ShodashaTheme.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: child,
+    );
+  }
+}
+
+class _WindowChips extends StatelessWidget {
+  const _WindowChips({
+    required this.selectedDays,
+    required this.busy,
+    required this.onSelect,
+  });
+
+  final int selectedDays;
+  final bool busy;
+  final void Function(int) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final d in const [7, 14, 30])
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: InkWell(
+              onTap: busy ? null : () => onSelect(d),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: selectedDays == d
+                      ? ShodashaTheme.blueTint
+                      : ShodashaTheme.surface,
+                  border: Border.all(
+                    color: selectedDays == d
+                        ? ShodashaTheme.blue
+                        : ShodashaTheme.border,
+                  ),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${d}D',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: selectedDays == d
+                        ? ShodashaTheme.blueDark
+                        : ShodashaTheme.muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MiniMetric extends StatelessWidget {
+  const _MiniMetric({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, color: ShodashaTheme.muted),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w500,
+            color: ShodashaTheme.ink,
+            fontFeatures: [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _KVRow extends StatelessWidget {
+  const _KVRow({
+    required this.label,
+    required this.value,
+    this.muted = false,
+    this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final bool muted;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              color: muted ? ShodashaTheme.muted : ShodashaTheme.inkSecondary,
+            ),
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            fontFeatures: const [FontFeature.tabularFigures()],
+            color: valueColor ?? ShodashaTheme.ink,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChartLegend extends StatelessWidget {
+  const _ChartLegend({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+        ),
+      ],
+    );
+  }
+}
+
+class _CustomerSplitBar extends StatelessWidget {
+  const _CustomerSplitBar({
+    required this.vendorCount,
+    required this.shodashaCount,
+  });
+
+  final int vendorCount;
+  final int shodashaCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = vendorCount + shodashaCount;
+    final vFrac = total > 0 ? vendorCount / total : 0.5;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: SizedBox(
+        height: 8,
+        child: Row(
+          children: [
+            Expanded(
+              flex: math.max(1, (vFrac * 100).round()),
+              child: Container(color: ShodashaTheme.blue),
+            ),
+            Expanded(
+              flex: math.max(1, ((1 - vFrac) * 100).round()),
+              child: Container(color: const Color(0xFF94A3B8)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CollectionBarChart extends StatelessWidget {
+  const _CollectionBarChart({required this.points});
+
+  final List<DailyAnalyticsPoint> points;
+
+  @override
+  Widget build(BuildContext context) {
+    if (points.isEmpty) {
+      return const Center(
+        child: Text(
+          'No collections recorded in this window',
+          style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+        ),
+      );
+    }
+    final displayPoints =
+        points.length > 14 ? points.sublist(points.length - 14) : points;
+    var maxPaise = 10000;
+    for (final p in displayPoints) {
+      if (p.totalCollectedPaise > maxPaise) {
+        maxPaise = p.totalCollectedPaise;
+      }
+    }
+    return Column(
+      children: [
+        Expanded(
+          child: CustomPaint(
+            painter: _BarPainter(
+              points: displayPoints,
+              maxPaise: maxPaise,
+            ),
+            child: const SizedBox.expand(),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              displayPoints.first.label,
+              style: const TextStyle(
+                fontSize: 11,
+                color: ShodashaTheme.muted,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              'Peak ₹${maxPaise ~/ 100}',
+              style: const TextStyle(
+                fontSize: 11,
+                color: ShodashaTheme.muted,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              displayPoints.last.label,
+              style: const TextStyle(
+                fontSize: 11,
+                color: ShodashaTheme.muted,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _BarPainter extends CustomPainter {
+  const _BarPainter({required this.points, required this.maxPaise});
+
+  final List<DailyAnalyticsPoint> points;
+  final int maxPaise;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = ShodashaTheme.border
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 2; i++) {
+      final y = size.height * (i / 2);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    final n = points.length;
+    if (n == 0) return;
+    final slotW = size.width / n;
+    final barW = math.min(20.0, slotW * 0.56);
+
+    final cashPaint = Paint()..color = ShodashaTheme.blue;
+    final upiPaint = Paint()..color = ShodashaTheme.green;
+
+    for (var i = 0; i < n; i++) {
+      final p = points[i];
+      final x = i * slotW + (slotW - barW) / 2;
+      final cashH = (p.cashPaise / maxPaise) * (size.height - 4);
+      final upiH = (p.upiPaise / maxPaise) * (size.height - 4);
+      if (cashH > 0) {
+        canvas.drawRect(
+          Rect.fromLTWH(x, size.height - cashH, barW, cashH),
+          cashPaint,
+        );
+      }
+      if (upiH > 0) {
+        canvas.drawRect(
+          Rect.fromLTWH(x, size.height - cashH - upiH, barW, upiH),
+          upiPaint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BarPainter oldDelegate) =>
+      oldDelegate.points != points || oldDelegate.maxPaise != maxPaise;
 }

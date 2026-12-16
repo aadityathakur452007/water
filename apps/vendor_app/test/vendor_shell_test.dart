@@ -93,17 +93,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(vtr('कमाई', 'Earnings')), findsAtLeastNWidgets(1));
 
-    // Switch to More tab (Tab 3) - DEF-05: verify MoreHubScreen renders without opening drawer
+    // ADR-292: POS tabs — Customers/Riders are tabs now; More (Tab 4)
+    // holds Support/complaints instead of a Support tab.
     await tester.tap(find.byIcon(Icons.grid_view_outlined));
     await tester.pumpAndSettle();
     expect(find.byType(MoreHubScreen), findsOneWidget);
-    expect(find.text(vtr('ग्राहक', 'Customers')), findsOneWidget);
-    expect(find.text(vtr('डिलीवरी राइडर', 'Delivery Riders')), findsOneWidget);
+    expect(find.text(vtr('सहायता और शिकायत', 'Support & complaints')), findsOneWidget);
     expect(find.text(vtr('सिंक स्थिति', 'Sync Log')), findsOneWidget);
     expect(find.text(vtr('प्रोफ़ाइल', 'Profile')), findsOneWidget);
 
-    // Switch back to Route tab (Tab 0)
-    await tester.tap(find.byIcon(Icons.route_outlined));
+    // Switch back to Today tab (Tab 0)
+    await tester.tap(find.byIcon(Icons.today_outlined));
     await tester.pumpAndSettle();
     expect(find.text('Go On Duty'), findsAtLeastNWidgets(1));
 

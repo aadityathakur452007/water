@@ -149,6 +149,14 @@ export type VendorDetail = {
     vendor_claimed: number;
     app_assigned: number;
   };
+  daily_series?: Array<{
+    date: string;
+    stops: number;
+    jars: number;
+    counter_jars: number;
+    cash_paise: number;
+    upi_paise: number;
+  }>;
 };
 
 export type PaymentRow = {

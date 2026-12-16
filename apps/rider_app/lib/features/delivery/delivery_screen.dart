@@ -397,6 +397,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     final landmark = address['landmark']?.toString() ?? '';
     final hasLift = address['has_lift'] == true;
     final amountDue = stop['amount_due'] as int? ?? 0;
+    final isOffline = stop['is_offline_customer'] == true;
+    final isVendorCustomer =
+        stop['is_vendor_created'] == true || stop['created_via'] == 'vendor';
 
     return LiquidGlassCard(
       padding: const EdgeInsets.all(16),
@@ -506,6 +509,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             spacing: 6,
             runSpacing: 6,
             children: [
+              if (isVendorCustomer || isOffline)
+                _Badge(
+                  label: isOffline ? 'Vendor · No OTP' : 'Vendor Customer',
+                  bg: ShodashaTheme.blueTint,
+                  fg: ShodashaTheme.blueDark,
+                  icon: Icons.storefront_rounded,
+                ),
               _Badge(
                 label: '$qty × 20L Cane',
                 bg: ShodashaTheme.blueTint,
@@ -672,8 +682,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             )
           else
             AppGradientButton(
-              label: 'Mark Delivered',
-              icon: Icons.key_rounded,
+              label: isOffline ? 'Mark Delivered (No OTP)' : 'Mark Delivered',
+              icon: isOffline ? Icons.verified_outlined : Icons.key_rounded,
               onTap: () => _openPodSheet(stop),
             ),
         ],

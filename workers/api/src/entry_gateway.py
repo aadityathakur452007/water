@@ -16,7 +16,18 @@ from workers import Response, WorkerEntrypoint
 
 _EDGE_WINDOW_S = 60.0
 _EDGE_MAX_PER_IP = 300
+# ADR-293 per-surface ceilings (per IP per window): auth is brute-force
+# sensitive, tracking pings are legitimately chatty, everything else default.
+_AUTH_MAX_PER_IP = 60
+_TRACKING_MAX_PER_IP = 900
+_MAX_BODY_BYTES = 2 * 1024 * 1024
 _edge_hits: dict[str, list[float]] = {}
+
+
+def _seg(path: str, prefix: str) -> bool:
+    """Segment-aware prefix match: /v1/admin and /v1/admin/... match,
+    /v1/administrator does not (ADR-294)."""
+    return path == prefix or path.startswith(prefix + "/")
 
 
 def route_binding_for_path(path: str) -> str:
@@ -28,24 +39,33 @@ def route_binding_for_path(path: str) -> str:
         or (path.startswith("/v1/orders/") and (path.endswith("/tracking") or "/tracking/" in path))
     ):
         return "WATER_TRACK"
-    if path.startswith("/v1/admin") or path.startswith("/v1/auth/admin") or path.startswith("/v1/refunds"):
+    if _seg(path, "/v1/admin") or _seg(path, "/v1/auth/admin") or _seg(path, "/v1/refunds"):
         return "WATER_ADMIN"
-    if path.startswith("/v1/vendor") or path.startswith("/v1/auth/vendor"):
+    if _seg(path, "/v1/vendor") or _seg(path, "/v1/auth/vendor"):
         return "WATER_VENDOR"
-    if path.startswith("/v1/rider") or path.startswith("/v1/auth/rider"):
+    if _seg(path, "/v1/rider") or _seg(path, "/v1/auth/rider"):
         return "WATER_RIDER"
     return "WATER_USER"
 
 
-def _allow_ip(ip: str) -> bool:
+def _limit_for_path(path: str) -> int:
+    if path.startswith("/v1/auth/"):
+        return _AUTH_MAX_PER_IP
+    if path.startswith("/v1/rider/tracking/ping") or path.startswith("/v1/vendor/tracking/"):
+        return _TRACKING_MAX_PER_IP
+    return _EDGE_MAX_PER_IP
+
+
+def _allow_ip(ip: str, path: str = "") -> bool:
     now = time.monotonic()
-    hits = [t for t in _edge_hits.get(ip, []) if now - t < _EDGE_WINDOW_S]
-    if len(hits) >= _EDGE_MAX_PER_IP:
+    bucket = f"{ip}|{_limit_for_path(path)}"
+    hits = [t for t in _edge_hits.get(bucket, []) if now - t < _EDGE_WINDOW_S]
+    if len(hits) >= _limit_for_path(path):
         return False
     hits.append(now)
     if len(_edge_hits) > 4096:
         _edge_hits.clear()
-    _edge_hits[ip] = hits
+    _edge_hits[bucket] = hits
     return True
 
 
@@ -64,7 +84,14 @@ class Default(WorkerEntrypoint):
             )
 
         ip = request.headers.get("cf-connecting-ip") or "unknown"
-        if not _allow_ip(ip):
+        length = request.headers.get("content-length") or ""
+        if length.isdigit() and int(length) > _MAX_BODY_BYTES:
+            return Response(
+                json.dumps({"error": {"code": "PAYLOAD_TOO_LARGE", "message": "Request body too large."}}),
+                status=413,
+                headers={"content-type": "application/json"},
+            )
+        if not _allow_ip(ip, path):
             return Response(
                 json.dumps({"error": {"code": "RATE_LIMITED", "message": "Edge rate limit exceeded."}}),
                 status=429,

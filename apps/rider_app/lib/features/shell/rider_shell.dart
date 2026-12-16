@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
+import '../customers/rider_customers_screen.dart';
 import '../delivery/delivery_screen.dart';
 import '../shift/shift_screen.dart';
 import '../tracking/permission_primer_sheet.dart';
@@ -28,6 +29,7 @@ class RiderShell extends StatefulWidget {
 
 class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  final Set<int> _mountedTabs = {0};
   RouteLoadState _loadState = RouteLoadState.loading;
   DutyToggleState _dutyState = DutyToggleState.idle;
   List<Map<String, dynamic>> _stops = [];
@@ -35,6 +37,9 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   String _dutyStatus = 'on_duty';
   String? _errorMessage;
   Timer? _pollTimer;
+  // ADR-292: single-flight route loads (poll + resume + toggle overlap
+  // caused duplicate requests/sockets → connection aborts).
+  Future<void>? _routeInFlight;
   late final RiderTrackingController _tracking;
 
   @override
@@ -79,7 +84,18 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _loadRoute({bool silent = false}) async {
+  Future<void> _loadRoute({bool silent = false}) {
+    final running = _routeInFlight;
+    if (running != null) return running;
+    final fut = _loadRouteInner(silent: silent);
+    _routeInFlight = fut;
+    fut.whenComplete(() {
+      if (identical(_routeInFlight, fut)) _routeInFlight = null;
+    });
+    return fut;
+  }
+
+  Future<void> _loadRouteInner({bool silent = false}) async {
     if (!silent && _stops.isEmpty) {
       setState(() {
         _loadState = RouteLoadState.loading;
@@ -194,8 +210,20 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             errorMessage: _errorMessage,
             onRefresh: _loadRoute,
             tracking: _tracking,
-            onOpenShift: () => setState(() => _selectedIndex = 1),
+            onOpenShift: () => setState(() {
+              _mountedTabs.add(2);
+              _selectedIndex = 2;
+            }),
           ),
+          if (_mountedTabs.contains(1))
+            RiderCustomersScreen(
+              key: const ValueKey('tab_customers'),
+              api: widget.api,
+              dutyStatus: _dutyStatus,
+              onSyncedAction: _loadRoute,
+            )
+          else
+            const SizedBox.shrink(),
           ShiftScreen(
             key: const ValueKey('tab_shift'),
             api: widget.api,
@@ -213,14 +241,21 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       ),
       bottomNavigationBar: LiquidGlassNavBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (i) =>
-            setState(() => _selectedIndex = i),
+        onDestinationSelected: (i) => setState(() {
+          _mountedTabs.add(i);
+          _selectedIndex = i;
+        }),
         items: [
           LiquidNavItem(
             icon: Icons.route_outlined,
             selectedIcon: Icons.route_rounded,
             label: 'Route',
             badgeCount: pendingCount,
+          ),
+          const LiquidNavItem(
+            icon: Icons.people_outline_rounded,
+            selectedIcon: Icons.people_rounded,
+            label: 'Customers',
           ),
           const LiquidNavItem(
             icon: Icons.badge_outlined,

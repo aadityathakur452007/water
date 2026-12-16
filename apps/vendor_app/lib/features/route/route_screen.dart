@@ -13,6 +13,8 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
 import '../customers/customers_controller.dart';
 import '../customers/customers_screen.dart';
+import '../daily_sheet/daily_sheet_controller.dart';
+import '../daily_sheet/daily_sheet_screen.dart';
 import '../earnings/earnings_controller.dart';
 import '../tracking/fleet_map_sheet.dart';
 import '../tracking/tracking_controller.dart';
@@ -131,6 +133,23 @@ class _RouteScreenState extends State<RouteScreen> {
     }
   }
 
+  void _openDailySheet() {
+    final api = widget.api;
+    if (api == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DailySheetScreen(
+          controller: DailySheetController(api: api),
+          onCommitted: () {
+            widget.controller.load(silent: true);
+            widget.earnings?.load();
+            widget.customers?.load();
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -146,14 +165,21 @@ class _RouteScreenState extends State<RouteScreen> {
               children: [
                 VendorPageHeader(
                   title: vtr('आज का रूट', "Today's route"),
-                  trailing: widget.customers != null
+                  trailing: (widget.customers != null || widget.api != null)
                       ? BubbleIconGroup(
                           actions: [
-                            BubbleIconAction(
-                              icon: Icons.person_add_alt_1_outlined,
-                              tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
-                              onPressed: _openAddCustomer,
-                            ),
+                            if (widget.api != null)
+                              BubbleIconAction(
+                                icon: Icons.table_chart_outlined,
+                                tooltip: 'Daily Sheet',
+                                onPressed: _openDailySheet,
+                              ),
+                            if (widget.customers != null)
+                              BubbleIconAction(
+                                icon: Icons.person_add_alt_1_outlined,
+                                tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
+                                onPressed: _openAddCustomer,
+                              ),
                             BubbleIconAction(
                               icon: Icons.refresh_rounded,
                               tooltip: vtr('रिफ्रेश करें', 'Refresh'),

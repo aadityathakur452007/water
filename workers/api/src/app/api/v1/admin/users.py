@@ -1,19 +1,198 @@
 from __future__ import annotations
 
+import datetime as _dt
+import uuid
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from app.api.auth_deps import get_current_user, require_role  # noqa: F401
 from app.api.deps import get_db_conn
-from app.core.errors import NotFoundError, ValidationError
+from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.http_utils import user_id as _uid
-from app.core.time_utils import utc_now_iso as _now
+from app.core.phone_utils import normalize_indian_phone
+from app.core.time_utils import ist_today_iso, utc_now_iso as _now
 from app.db import WRITE_LOCK
+from app.db_schema import subscription_columns, user_columns
 from app.repositories.admin_read_repo import AdminReadRepo
+from app.repositories.customer_rate_repo import ensure_rates_table, validate_rate_paise
+from app.repositories.ledger_repo import LedgerRepo
+from app.services import pricing
 from app.services.auth_service import AuthService
 from app.api.v1.admin._common import *  # noqa: F401, F403
 
 router = APIRouter(tags=["admin"])
+
+
+class AdminCreateCustomerIn(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=10, max_length=16)
+    address: str = Field(default="", max_length=300)
+    pincode: str = Field(default="", max_length=10)
+    created_via: str = Field(default="vendor", pattern=r"^(vendor|app)$")
+    vendor_id: str | None = Field(default=None, max_length=64)
+    refill_paise: int = Field(default=2800, ge=2000, le=10000)
+    container_paise: int = Field(default=3000, ge=2000, le=10000)
+    opening_held: int = Field(default=0, ge=0, le=50)
+    opening_dues_paise: int = Field(default=0, ge=0, le=500000)
+    start_subscription: bool = False
+    schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate|weekly)$")
+    sub_qty: int = Field(default=1, ge=1, le=20)
+    sub_sku_mix: str = Field(default="refill", max_length=24)
+    billing_cycle: str = Field(default="monthly", pattern=r"^(daily|weekly|15_days|monthly)$")
+    initial_paid_days: int = Field(default=0, ge=0, le=365)
+
+
+@router.post("/admin/users", status_code=201)
+async def admin_create_customer(
+    payload: AdminCreateCustomerIn,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    """Create a customer from Admin with explicit Shodasha App vs Vendor origin differentiation."""
+    name = payload.name.strip()
+    if len(name) < 2:
+        raise ValidationError(message="Customer name must be at least 2 characters.")
+    try:
+        phone = normalize_indian_phone(payload.phone)
+    except ValueError as exc:
+        raise ValidationError(message=str(exc), details={"field": "phone"}) from exc
+
+    address_text = payload.address.strip()
+    pincode = payload.pincode.strip()
+    if pincode and (len(pincode) != 6 or not pincode.isdigit() or pincode.startswith("0")):
+        raise ValidationError(message="Enter a valid 6-digit Indian pincode.", details={"field": "pincode"})
+
+    vendor_id = (payload.vendor_id or "").strip() or None
+    if payload.created_via == "vendor" and not vendor_id:
+        raise ValidationError(
+            message="Select the vendor partner for vendor-entered customers.",
+            details={"field": "vendor_id"},
+        )
+    if vendor_id:
+        vrow = (await conn.execute(
+            "SELECT id, name, role, suspended FROM users WHERE id = ? AND role = 'vendor'",
+            (vendor_id,),
+        )).fetchone()
+        if vrow is None:
+            raise NotFoundError(message="Selected vendor not found.", details={"vendor_id": vendor_id})
+        if bool(vrow["suspended"]):
+            raise ValidationError(message="Cannot assign a suspended vendor.", details={"vendor_id": vendor_id})
+
+    existing = (await conn.execute("SELECT id, role FROM users WHERE phone = ?", (phone,))).fetchone()
+    if existing is not None:
+        raise ConflictError(
+            message="A user with this mobile number already exists.",
+            details={"phone": phone, "existing_id": str(existing["id"])},
+        )
+
+    refill_paise = validate_rate_paise(payload.refill_paise or pricing.REFILL_PAISE, "Refill price")
+    container_paise = validate_rate_paise(payload.container_paise or pricing.CONTAINER_PAISE, "Container price")
+    await ensure_rates_table(conn)
+    u_cols = await user_columns(conn)
+    sub_cols = await subscription_columns(conn)
+    now = _now()
+    today_iso = ist_today_iso()
+    customer_id = uuid.uuid4().hex
+    is_offline = 1 if payload.created_via == "vendor" else 0
+    created_by_vendor = vendor_id if payload.created_via == "vendor" else None
+    sub_id: str | None = None
+
+    with WRITE_LOCK:
+        try:
+            cols = ["id", "phone", "name", "role", "suspended", "created_at"]
+            vals: list[object] = [customer_id, phone, name, "user", 0, now]
+            if "assigned_vendor_id" in u_cols:
+                cols.append("assigned_vendor_id")
+                vals.append(vendor_id)
+            if "is_offline_customer" in u_cols:
+                cols.append("is_offline_customer")
+                vals.append(is_offline)
+            if "created_via" in u_cols:
+                cols.append("created_via")
+                vals.append(payload.created_via)
+            if "created_by_vendor_id" in u_cols:
+                cols.append("created_by_vendor_id")
+                vals.append(created_by_vendor)
+
+            marks = ",".join("?" for _ in cols)
+            await conn.execute(
+                f"INSERT INTO users({', '.join(cols)}) VALUES ({marks})",  # noqa: S608
+                tuple(vals),
+            )
+
+            addr_id: str | None = None
+            if address_text or payload.start_subscription:
+                addr_id = uuid.uuid4().hex
+                await conn.execute(
+                    "INSERT INTO addresses(id, user_id, label, formatted, pincode, created_at)"
+                    " VALUES (?, ?, 'Home', ?, ?, ?)",
+                    (addr_id, customer_id, address_text or "Registered delivery address", pincode or "462001", now),
+                )
+
+            if vendor_id:
+                await conn.execute(
+                    "INSERT INTO vendor_customer_rates(vendor_id, customer_id, refill_paise, container_paise, updated_at)"
+                    " VALUES (?, ?, ?, ?, ?)",
+                    (vendor_id, customer_id, refill_paise, container_paise, now),
+                )
+
+            if payload.opening_held > 0 or payload.opening_dues_paise > 0:
+                for sql, params in LedgerRepo(conn).build_event_stmts(
+                    customer_id,
+                    d_held=payload.opening_held,
+                    d_dues=payload.opening_dues_paise,
+                    ref=f"admin_create:{_uid(user)}",
+                    actor=_uid(user),
+                    reason="admin customer onboarding",
+                ):
+                    await conn.execute(sql, params)
+
+            if payload.start_subscription and addr_id is not None:
+                sub_id = uuid.uuid4().hex
+                nxt = (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=1)).isoformat()
+                sku_mix = "container" if payload.sub_sku_mix.strip().lower() == "container" else "refill"
+                paid_through = (
+                    (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=payload.initial_paid_days - 1)).isoformat()
+                    if payload.initial_paid_days > 0 else None
+                )
+                if "billing_cycle" in sub_cols and "paid_through_date" in sub_cols:
+                    await conn.execute(
+                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
+                        " next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                        " billing_status, credit_balance_paise, status, billing_cycle,"
+                        " paid_through_date, paid_days_count)"
+                        " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active', ?, ?, ?)",
+                        (sub_id, customer_id, addr_id, payload.sub_qty, sku_mix, nxt, payload.schedule_type,
+                         payload.billing_cycle, paid_through, payload.initial_paid_days),
+                    )
+                else:
+                    await conn.execute(
+                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
+                        " next_run, schedule_type, recurrence, payment_method, billing_mode, status)"
+                        " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active')",
+                        (sub_id, customer_id, addr_id, payload.sub_qty, sku_mix, nxt, payload.schedule_type),
+                    )
+
+            await _audit(
+                conn, user, "user.create", "users", customer_id, "",
+                {"created_via": payload.created_via, "vendor_id": vendor_id, "phone": phone},
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+    return {
+        "customer_id": customer_id,
+        "name": name,
+        "phone": phone,
+        "created_via": payload.created_via,
+        "created_by_vendor_id": created_by_vendor,
+        "assigned_vendor_id": vendor_id,
+        "is_offline_customer": bool(is_offline),
+        "subscription_id": sub_id,
+    }
 
 @router.get("/admin/users")
 async def admin_users(query: str | None = Query(default=None, max_length=80),

@@ -10,12 +10,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { VendorDetail } from "@/lib/admin-types";
 import { dateTime, num, phoneMasked, rupees } from "@/lib/money";
 
+import { VendorCharts } from "./vendor-charts";
+
 type VendorDetailPanelsProps = {
   vendorId: string;
   payouts: VendorDetail["payouts"];
   strikes: VendorDetail["strikes"];
   customers?: VendorDetail["customers"];
   customerSummary?: VendorDetail["customer_summary"];
+  dailySeries?: VendorDetail["daily_series"];
   period: string;
   busy: boolean;
   onPeriodChange: (v: string) => void;
@@ -28,6 +31,7 @@ export function VendorDetailPanels({
   strikes,
   customers = [],
   customerSummary,
+  dailySeries,
   period,
   busy,
   onPeriodChange,
@@ -54,6 +58,8 @@ export function VendorDetailPanels({
 
   return (
     <div className="flex flex-col gap-4">
+      <VendorCharts dailySeries={dailySeries} customerSummary={customerSummary} />
+
       <Card>
         <CardHeader>
           <CardTitle>Customers ({num(summary.total)})</CardTitle>

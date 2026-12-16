@@ -132,12 +132,14 @@ class RiderService:
         u_cols = await user_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
+        has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
+        orig_col = ", u.created_via, u.created_by_vendor_id" if has_origin else ""
         query = (
             f"SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp, "
             f" s.status, s.triple, s.rider_id{fr_col}{ij_col}, "
             " o.payment_mode, o.payment_status, o.total, o.state AS order_state, o.instructions, o.idempotency_key, o.items AS order_items, "
             " a.formatted AS address_text, a.landmark, a.lift_flag, "
-            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col} "
+            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}{orig_col} "
             " FROM stops s "
             " JOIN routes r ON r.id = s.route_id "
             " LEFT JOIN orders o ON o.id = s.order_id "
@@ -295,6 +297,14 @@ class RiderService:
                 is_offline_customer = not bool((str(d.get("password_hash") or "")).strip())
             else:
                 is_offline_customer = False
+            if has_origin:
+                created_via = str(d.get("created_via") or "app")
+                created_by_vendor_id = d.get("created_by_vendor_id")
+            else:
+                created_via = "vendor" if is_offline_customer else "app"
+                created_by_vendor_id = None
+            is_vendor_created = created_via == "vendor"
+            sub_status = sub_info[0] if sub_info is not None else None
 
             stop_status = d["status"]
             order_state = d.get("order_state") or ""
@@ -359,6 +369,10 @@ class RiderService:
                 "customer_name": d["customer_name"] or "Customer",
                 "customer_phone": (d["customer_phone"] or "").strip(),
                 "is_offline_customer": is_offline_customer,
+                "created_via": created_via,
+                "created_by_vendor_id": created_by_vendor_id,
+                "is_vendor_created": is_vendor_created,
+                "subscription_status": sub_status,
                 "quantity": qty,
                 "jars_held": jars_held,
                 "max_empties": max_empties,
@@ -394,6 +408,19 @@ class RiderService:
         delivered = sum(1 for s in stops if s["status"] == "done")
         pending = sum(1 for s in stops if s["status"] == "pending")
         cash_collected_today = sum(int(s.get("cash_collected") or 0) for s in stops if s["status"] == "done")
+        try:
+            from app.db_schema import vendor_counter_sales_columns  # noqa: PLC0415
+
+            if await vendor_counter_sales_columns(self._conn):
+                crow = (await self._conn.execute(
+                    "SELECT COALESCE(SUM(cash_paise), 0) AS c FROM vendor_counter_sales"
+                    " WHERE vendor_id = ? AND recorded_by_user_id = ? AND sale_date = ?",
+                    (vendor_id, rider_id, day),
+                )).fetchone()
+                if crow is not None:
+                    cash_collected_today += int(crow["c"] or 0)
+        except Exception:
+            pass
         prof = dict(prof_row) if prof_row is not None else await self.ensure_rider_profile(rider_id)
         tracking_policy = None
         try:
@@ -624,3 +651,57 @@ class RiderService:
             pass
 
         return {"stop_id": stop_id, "status": "cancelled", "reason": reason}
+
+    async def list_vendor_customers(self, rider_id: str) -> dict:
+        """Synced vendor customer directory (vendor-entered & app) for on-duty quick deliveries."""
+        rider = await self._get_rider(rider_id)
+        vendor_id = rider.get("assigned_vendor_id")
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+        directory = await self._vendor_svc.today_customers(vendor_id)
+        customers = directory.get("customers") or []
+        cids = [str(c["customer_id"]) for c in customers if c.get("customer_id")]
+        addr_by_cid: dict[str, dict] = {}
+        if cids:
+            ph = ",".join("?" for _ in cids)
+            arows = (await self._conn.execute(
+                f"SELECT user_id, formatted, landmark, pincode, lift_flag FROM addresses"  # noqa: S608
+                f" WHERE user_id IN ({ph}) ORDER BY rowid ASC",
+                tuple(cids),
+            )).fetchall()
+            for ar in arows:
+                addr_by_cid[str(ar["user_id"])] = {
+                    "formatted": ar["formatted"] or ar["landmark"] or "Delivery address",
+                    "landmark": ar["landmark"] or "",
+                    "pincode": ar["pincode"] or "",
+                    "has_lift": bool(ar["lift_flag"]),
+                }
+        for c in customers:
+            c["address"] = addr_by_cid.get(
+                str(c["customer_id"]),
+                {"formatted": "Delivery address", "landmark": "", "pincode": "", "has_lift": False},
+            )
+        return {
+            "date": directory.get("date"),
+            "vendor_id": vendor_id,
+            "customers": customers,
+        }
+
+    async def record_counter_sale(self, rider_id: str, payload: dict) -> dict:
+        """Allow an on-duty rider to record a vendor-customer quick delivery or guest/extra jar."""
+        rider = await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        if prof.get("duty_status") != "on_duty":
+            raise ValidationError(
+                "Rider must be on duty to log deliveries or extra jars.",
+                details={"duty_status": prof.get("duty_status")},
+            )
+        vendor_id = rider.get("assigned_vendor_id")
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+        return await self._vendor_svc.record_counter_sale(
+            vendor_id,
+            payload,
+            actor_id=rider_id,
+            actor_role="rider",
+        )

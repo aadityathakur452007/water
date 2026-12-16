@@ -51,6 +51,9 @@ class RiderTrackingController extends ChangeNotifier {
   Timer? _heartbeatTimer;
 
   WebSocket? _ws;
+  // ADR-292: socket generation — stale closes/connects from a superseded
+  // socket must not schedule reconnects or leak (connection-abort fix).
+  int _wsGen = 0;
   int _reconnectAttempt = 0;
   DateTime? _lastTransmitAt;
   double? _lastSentLat;
@@ -448,6 +451,7 @@ class RiderTrackingController extends ChangeNotifier {
     final token = _api.accessToken;
     if (token == null || token.isEmpty) return;
     _closeWs();
+    final gen = _wsGen;
 
     try {
       String? ticket;
@@ -456,11 +460,22 @@ class RiderTrackingController extends ChangeNotifier {
       } catch (_) {
         ticket = null;
       }
-      final sock = await WebSocket.connect(
+      if (gen != _wsGen || _disposed || !_snapshot.eligible) return;
+      final pending = WebSocket.connect(
         _api.wsTrackingUri(ticket: ticket).toString(),
         headers: ticket == null ? {'Authorization': 'Bearer $token'} : null,
-      ).timeout(const Duration(seconds: 8));
-      if (_disposed || !_snapshot.eligible) {
+      );
+      WebSocket sock;
+      try {
+        sock = await pending.timeout(const Duration(seconds: 8));
+      } catch (_) {
+        // Timed-out connect may still complete later: close that socket
+        // instead of leaking it (server-side connection aborts).
+        unawaited(pending.then<void>((s) => s.close()).catchError((_) {}));
+        if (gen == _wsGen) _onWsClosed();
+        return;
+      }
+      if (gen != _wsGen || _disposed || !_snapshot.eligible) {
         await sock.close();
         return;
       }
@@ -477,8 +492,12 @@ class RiderTrackingController extends ChangeNotifier {
 
       sock.listen(
         (_) {},
-        onError: (_) => _onWsClosed(),
-        onDone: _onWsClosed,
+        onError: (_) {
+          if (gen == _wsGen) _onWsClosed();
+        },
+        onDone: () {
+          if (gen == _wsGen) _onWsClosed();
+        },
         cancelOnError: true,
       );
 
@@ -496,7 +515,7 @@ class RiderTrackingController extends ChangeNotifier {
         );
       }
     } catch (_) {
-      _onWsClosed();
+      if (gen == _wsGen) _onWsClosed();
     }
   }
 
@@ -553,6 +572,7 @@ class RiderTrackingController extends ChangeNotifier {
   }
 
   void _closeWs() {
+    _wsGen++;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
     final sock = _ws;

@@ -52,6 +52,12 @@ class VendorCustomer {
     this.paidThroughDate,
     this.paidDaysRemaining = 0,
     this.dailyRatePaise = 0,
+    this.subscriptionId,
+    this.subscriptionStatus,
+    this.subscriptionSchedule = 'daily',
+    this.subscriptionQty = 1,
+    this.subscriptionSkuMix = 'refill',
+    this.billingMode = 'monthly_postpaid',
   });
 
   final String id;
@@ -75,6 +81,14 @@ class VendorCustomer {
   final String? paidThroughDate;
   final int paidDaysRemaining;
   final int dailyRatePaise;
+  final String? subscriptionId;
+  final String? subscriptionStatus;
+  final String subscriptionSchedule;
+  final int subscriptionQty;
+  final String subscriptionSkuMix;
+  final String billingMode;
+
+  bool get hasActiveSubscription => subscriptionStatus == 'active';
 
   int get total => stops.length;
   int get pending => total - done;
@@ -106,6 +120,12 @@ class VendorCustomer {
         paidThroughDate: j['paid_through_date'] as String?,
         paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
         dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt() ?? 0,
+        subscriptionId: j['subscription_id'] as String?,
+        subscriptionStatus: j['subscription_status'] as String?,
+        subscriptionSchedule: (j['subscription_schedule'] as String?) ?? 'daily',
+        subscriptionQty: (j['subscription_qty'] as num?)?.toInt() ?? 1,
+        subscriptionSkuMix: (j['subscription_sku_mix'] as String?) ?? 'refill',
+        billingMode: (j['billing_mode'] as String?) ?? 'monthly_postpaid',
       );
 }
 
@@ -117,6 +137,7 @@ class CustomersController extends ChangeNotifier {
   CustomersController({required ApiClient api}) : _api = api;
 
   final ApiClient _api;
+  ApiClient get api => _api;
 
   CustomersState _state = CustomersState.loading;
   String? _error;
@@ -288,5 +309,29 @@ class CustomersController extends ChangeNotifier {
       dailyLimit: dailyLimit,
     );
     await load();
+  }
+
+  Future<Map<String, dynamic>> upsertSubscription({
+    required String customerId,
+    required String status,
+    required int qty,
+    required String scheduleType,
+    required String skuMix,
+    required String billingCycle,
+    required String billingMode,
+    int paidDays = 0,
+  }) async {
+    final res = await _api.upsertCustomerSubscription(
+      customerId: customerId,
+      status: status,
+      qty: qty,
+      scheduleType: scheduleType,
+      skuMix: skuMix,
+      billingCycle: billingCycle,
+      billingMode: billingMode,
+      paidDays: paidDays,
+    );
+    await load();
+    return res;
   }
 }

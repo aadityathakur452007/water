@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-table";
 
 import { format } from "date-fns";
-import { Search } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +33,7 @@ import type { UserRow as ApiUserRow } from "@/lib/admin-types";
 import { dataTableFeatures } from "@/lib/data-table-features";
 import { adminPostServer } from "@/server/admin-api";
 
+import { AddCustomerDialog } from "./add-customer-dialog";
 import { AssignVendorDialog } from "./assign-vendor-dialog";
 import { filters, type UserRow, type UserStatus } from "./data";
 import { usersColumns } from "./users-columns";
@@ -114,6 +115,7 @@ export function Users() {
   const [assignTarget, setAssignTarget] = React.useState<UserRow | null>(null);
   const [selectedVendor, setSelectedVendor] = React.useState<string>("none");
   const [assignBusy, setAssignBusy] = React.useState(false);
+  const [addOpen, setAddOpen] = React.useState(false);
 
   const table = useTable({
     features: dataTableFeatures,
@@ -214,6 +216,10 @@ export function Users() {
           Customers, delivery partners and admins — block with a typed reason; every action is audited.
         </CardDescription>
         <CardAction className="col-start-1 row-start-auto flex w-full flex-wrap justify-start gap-2 justify-self-stretch md:col-start-2 md:row-span-2 md:row-start-1 md:w-auto md:flex-nowrap md:justify-end md:justify-self-end">
+          <Button size="sm" variant="default" onClick={() => setAddOpen(true)}>
+            <UserPlus className="mr-1.5 size-3.5" />
+            Add customer
+          </Button>
           <InputGroup className="h-7 w-full md:w-64">
             <InputGroupAddon align="inline-start">
               <Search className="size-3.5" />
@@ -366,6 +372,13 @@ export function Users() {
         onOpenChange={(open) => (!open ? setAssignTarget(null) : undefined)}
         onSelectVendor={setSelectedVendor}
         onSubmit={() => void submitAssignVendor()}
+      />
+
+      <AddCustomerDialog
+        open={addOpen}
+        vendors={vendorsData?.data ?? []}
+        onOpenChange={setAddOpen}
+        onCreated={() => invalidate("/v1/admin")}
       />
     </Card>
   );

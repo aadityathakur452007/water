@@ -46,6 +46,20 @@ class RiderDutyIn(BaseModel):
     status: str = Field(pattern=r"^(on_duty|off_duty|shift_ended)$")
 
 
+class RiderCounterSaleIn(BaseModel):
+    sale_kind: str = Field(default="extra_jars", pattern=r"^(guest_order|extra_order|extra_jars)$")
+    customer_id: str | None = Field(default=None, max_length=64)
+    customer_label: str = Field(default="", max_length=100)
+    sku: str = Field(default="refill_20l", max_length=24)
+    qty: int = Field(ge=1, le=100)
+    empties_returned: int = Field(default=0, ge=0, le=100)
+    unit_paise: int | None = Field(default=None, ge=2000, le=10000)
+    payment_mode: str = Field(default="cash", pattern=r"^(cash|upi|udhaar)$")
+    collected_paise: int | None = Field(default=None, ge=0, le=10000000)
+    note: str = Field(default="", max_length=300)
+    idempotency_key: str | None = Field(default=None, max_length=80)
+
+
 @router.get("/rider/me")
 async def get_rider_me(user=Depends(_rider)):
     return {
@@ -125,5 +139,22 @@ async def rider_record_payment_days(
         actor_id=_uid(user),
         actor_role="rider",
     )
+
+
+@router.get("/rider/customers")
+async def rider_vendor_customers(
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).list_vendor_customers(_uid(user))
+
+
+@router.post("/rider/counter-sale", status_code=201)
+async def rider_record_counter_sale(
+    payload: RiderCounterSaleIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).record_counter_sale(_uid(user), payload.model_dump(mode="json"))
 
 

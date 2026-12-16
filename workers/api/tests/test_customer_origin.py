@@ -102,3 +102,5 @@ async def test_customer_origin_persists_through_claim_and_admin_queries():
         "vendor_claimed": 1,
         "app_assigned": 1,
     }
+    # ADR-292: per-vendor 30d series present (empty here: no stops/counter sales).
+    assert vdetail["daily_series"] == []

@@ -9,6 +9,8 @@ import '../../core/cascade.dart';
 import 'package:shodasha_core/shodasha_core.dart' hide ApiException;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
+import '../daily_sheet/daily_sheet_controller.dart';
+import '../daily_sheet/daily_sheet_screen.dart';
 import 'customers_controller.dart';
 
 part 'add_customer_sheet.dart';
@@ -71,6 +73,17 @@ class _CustomersScreenState extends State<CustomersScreen> {
     }
   }
 
+  void _openDailySheet() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DailySheetScreen(
+          controller: DailySheetController(api: widget.controller.api),
+          onCommitted: () => widget.controller.load(),
+        ),
+      ),
+    );
+  }
+
   void _openDetail(VendorCustomer c) {
     showAppSheet<void>(
       context: context,
@@ -97,10 +110,19 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 VendorPageHeader(
                   title: vtr('ग्राहक', 'Customers'),
                   showBack: true,
-                  trailing: EmeraldBubbleIconButton(
-                    icon: Icons.person_add_alt_1_outlined,
-                    tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
-                    onPressed: _openAddCustomer,
+                  trailing: BubbleIconGroup(
+                    actions: [
+                      BubbleIconAction(
+                        icon: Icons.table_chart_outlined,
+                        tooltip: 'Daily Sheet',
+                        onPressed: _openDailySheet,
+                      ),
+                      BubbleIconAction(
+                        icon: Icons.person_add_alt_1_outlined,
+                        tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
+                        onPressed: _openAddCustomer,
+                      ),
+                    ],
                   ),
                 ),
                 Padding(
@@ -809,10 +831,67 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           ],
           const SizedBox(height: AppSpacing.xl),
           const Text(
+            'Monthly subscription plan',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F7FA),
+              border: Border.all(color: ShodashaTheme.border),
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        c.subscriptionStatus == null
+                            ? 'No recurring plan'
+                            : '${c.subscriptionStatus![0].toUpperCase()}${c.subscriptionStatus!.substring(1)} · ${c.subscriptionQty} × ${c.subscriptionSkuMix}',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: ShodashaTheme.ink,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        c.subscriptionStatus == null
+                            ? 'Tap Set plan to schedule recurring jars'
+                            : '${c.subscriptionSchedule} · ${c.billingCycle} · ${c.billingMode}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                AppButton(
+                  label: c.subscriptionStatus == null ? 'Set plan' : 'Edit plan',
+                  kind: AppButtonKind.secondary,
+                  expand: false,
+                  onPressed: () => _openSubscriptionSheet(context, c),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          const Text(
             'Daily delivery & payment cycle',
             style: TextStyle(
               fontSize: 14,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w500,
               color: ShodashaTheme.ink,
             ),
           ),
@@ -969,10 +1048,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       paidToday: paidToday,
                       cashPaise: paidToday ? cashRs * 100 : 0,
                     );
-                    if (sCtx.mounted) Navigator.of(sCtx).pop();
                     if (mounted) {
-                      Navigator.of(context).pop();
+                      // Toast first: the root overlay entry survives both pops,
+                      // whereas this sheet's context is deactivated once popped.
                       showAppToast(context, 'Daily delivery saved', tone: AppToastTone.success);
+                      if (sCtx.mounted) Navigator.of(sCtx).pop();
+                      Navigator.of(context).pop();
                     }
                   } on ApiException catch (e) {
                     if (sCtx.mounted) {
@@ -997,7 +1078,199 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         },
       ),
     );
-    cashCtrl.dispose();
+    // No dispose: the sheet future completes while the exit animation still
+    // rebuilds the field. This per-open controller is left to GC instead.
+  }
+
+  Future<void> _openSubscriptionSheet(
+    BuildContext ctx,
+    VendorCustomer c,
+  ) async {
+    var status = c.subscriptionStatus == 'paused' ? 'paused' : 'active';
+    var qty = c.subscriptionQty.clamp(1, 20);
+    var schedule = c.subscriptionSchedule;
+    var skuMix = c.subscriptionSkuMix;
+    var billingCycle = c.billingCycle;
+    var billingMode = c.billingMode;
+    final paidDaysCtrl = TextEditingController(text: '0');
+    String? sheetError;
+    var busy = false;
+
+    await showAppSheet<void>(
+      context: ctx,
+      builder: (sCtx) => StatefulBuilder(
+        builder: (sCtx, setS) => AppSheet(
+          title: 'Monthly subscription plan',
+          onClose: () => Navigator.of(sCtx).pop(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<String>(
+                segments: [
+                  const ButtonSegment(value: 'active', label: Text('Active')),
+                  const ButtonSegment(value: 'paused', label: Text('Paused')),
+                  if (c.subscriptionId != null)
+                    const ButtonSegment(value: 'canceled', label: Text('Cancel')),
+                ],
+                selected: {status},
+                onSelectionChanged: (v) => setS(() {
+                  status = v.first;
+                  sheetError = null;
+                }),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Jars per delivery',
+                      style: TextStyle(fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: qty > 1 ? () => setS(() => qty--) : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  Text(
+                    '$qty',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: qty < 20 ? () => setS(() => qty++) : null,
+                    icon: const Icon(Icons.add_circle_outline),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'daily', label: Text('Daily')),
+                  ButtonSegment(value: 'alternate', label: Text('Alternate')),
+                  ButtonSegment(value: 'weekly', label: Text('Weekly')),
+                ],
+                selected: {schedule},
+                onSelectionChanged: (v) => setS(() => schedule = v.first),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'refill', label: Text('20L Refill')),
+                  ButtonSegment(value: 'container', label: Text('With Container')),
+                ],
+                selected: {skuMix},
+                onSelectionChanged: (v) => setS(() => skuMix = v.first),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'monthly', label: Text('Monthly')),
+                  ButtonSegment(value: '15_days', label: Text('15 Days')),
+                  ButtonSegment(value: 'weekly', label: Text('Weekly')),
+                ],
+                selected: {
+                  const ['monthly', '15_days', 'weekly'].contains(billingCycle)
+                      ? billingCycle
+                      : 'monthly',
+                },
+                onSelectionChanged: (v) => setS(() => billingCycle = v.first),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'monthly_postpaid', label: Text('Postpaid')),
+                  ButtonSegment(value: 'monthly_prepaid', label: Text('Prepaid')),
+                  ButtonSegment(value: 'per_delivery', label: Text('Per Drop')),
+                ],
+                selected: {billingMode},
+                onSelectionChanged: (v) => setS(() => billingMode = v.first),
+              ),
+              if (status == 'active') ...[
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: paidDaysCtrl,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'Advance paid days (optional)',
+                    helperText: '0 keeps existing paid-through date',
+                  ),
+                ),
+              ],
+              if (sheetError != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  sheetError!,
+                  style: const TextStyle(
+                    color: ShodashaTheme.danger,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              AppButton(
+                label: 'Save subscription',
+                kind: AppButtonKind.primary,
+                busy: busy,
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setS(() {
+                          busy = true;
+                          sheetError = null;
+                        });
+                        try {
+                          final pd = (int.tryParse(paidDaysCtrl.text.trim()) ?? 0)
+                              .clamp(0, 365);
+                          await widget.controller.upsertSubscription(
+                            customerId: c.id,
+                            status: status,
+                            qty: qty,
+                            scheduleType: schedule,
+                            skuMix: skuMix,
+                            billingCycle: billingCycle,
+                            billingMode: billingMode,
+                            paidDays: pd,
+                          );
+                          if (mounted) {
+                            // Toast first: root overlay survives both pops.
+                            showAppToast(
+                              context,
+                              'Subscription updated for ${c.name}',
+                              tone: AppToastTone.success,
+                            );
+                            if (sCtx.mounted) Navigator.of(sCtx).pop();
+                            Navigator.of(context).pop();
+                          }
+                        } on ApiException catch (e) {
+                          if (sCtx.mounted) {
+                            setS(() {
+                              busy = false;
+                              sheetError = e.message;
+                            });
+                          }
+                        } catch (_) {
+                          if (sCtx.mounted) {
+                            setS(() {
+                              busy = false;
+                              sheetError = 'Could not update subscription';
+                            });
+                          }
+                        }
+                      },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // No dispose (see above): exit animation may still read paidDaysCtrl.
   }
 
   Future<void> _openPaymentDaysSheet(BuildContext ctx, VendorCustomer c) async {
@@ -1109,10 +1382,11 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       billingCycle: cycle,
                       settleDues: settleDues,
                     );
-                    if (sCtx.mounted) Navigator.of(sCtx).pop();
                     if (mounted) {
-                      Navigator.of(context).pop();
+                      // Toast first: the root overlay entry survives both pops.
                       showAppToast(context, 'Payment days updated', tone: AppToastTone.success);
+                      if (sCtx.mounted) Navigator.of(sCtx).pop();
+                      Navigator.of(context).pop();
                     }
                   } on ApiException catch (e) {
                     if (sCtx.mounted) {
@@ -1137,8 +1411,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         },
       ),
     );
-    daysCtrl.dispose();
-    cashCtrl.dispose();
+    // No dispose (see above): exit animation may still read these controllers.
   }
 
   Future<void> _confirmDeleteCustomer(BuildContext ctx, VendorCustomer c) async {

@@ -56,6 +56,31 @@ class _MockRiderApi extends ApiClient {
   }
 
   @override
+  Future<Map<String, dynamic>> getVendorCustomers() async {
+    return {
+      'date': '2026-11-02',
+      'vendor_id': 'v1',
+      'customers': [
+        {
+          'customer_id': 'vc-1',
+          'customer_name': 'Mohan Vendor Cust',
+          'customer_phone': '9826000011',
+          'is_offline_customer': true,
+          'created_via': 'vendor',
+          'is_vendor_created': true,
+          'subscription_status': 'active',
+          'subscription_qty': 2,
+          'held': 1,
+          'dues': 0,
+          'refill_paise': 2800,
+          'container_paise': 3000,
+          'address': {'formatted': '12 Link Road'},
+        },
+      ],
+    };
+  }
+
+  @override
   Future<Map<String, dynamic>> completeDelivery({
     required String stopId,
     required String deliveryOtp,
@@ -141,5 +166,20 @@ void main() {
     expect(find.descendant(of: podFinder, matching: find.text('Collect ₹140 Cash')), findsOneWidget);
     expect(find.text('Verify & Complete'), findsOneWidget);
     expect(find.text('Cancel stop instead'), findsOneWidget);
+  });
+
+  testWidgets('Customers tab shows synced vendor-added customer with No OTP label', (tester) async {
+    final api = _MockRiderApi(authed: true);
+
+    await tester.pumpWidget(RiderApp(api: api));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Customers'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Vendor customers'), findsOneWidget);
+    expect(find.text('Mohan Vendor Cust'), findsOneWidget);
+    expect(find.text('Vendor · No OTP'), findsOneWidget);
+    expect(find.text('Quick Deliver (No OTP)'), findsOneWidget);
   });
 }

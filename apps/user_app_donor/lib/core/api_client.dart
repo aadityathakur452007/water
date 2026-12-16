@@ -22,7 +22,8 @@ export 'package:shodasha_core/shodasha_core.dart' show ApiException;
 /// One place for the base URL (contract base; override at build time).
 const String kApiBaseUrl = String.fromEnvironment(
   'SHODASHA_API_BASE',
-  defaultValue: 'http://localhost:8787/v1',
+  // ADR-292: HTTP via water-gateway only; WS via server ws_origin.
+  defaultValue: 'https://water-gateway.adityathakur452007.workers.dev/v1',
 );
 
 /// Support number for never-dead-end paths (screens show it on 4xx walls).
