@@ -185,6 +185,9 @@ class TrackingStatusCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.sm),
                 TextButton.icon(
                   onPressed: () => tracking.openAppSettings(),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, ShodashaTheme.minTarget),
+                  ),
                   icon: const Icon(Icons.battery_saver_outlined, size: 17),
                   label: const Text(
                     'Tip: Allow location All the time for locked screen',
@@ -228,35 +231,42 @@ class TrackingStatusPill extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(trackingIcon(snap.state), size: 17, color: col),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        snap.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: col,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: ShodashaTheme.minTarget,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(trackingIcon(snap.state), size: 17, color: col),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          snap.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: col,
+                          ),
                         ),
                       ),
-                    ),
-                    if (snap.needsAction)
-                      Text(
-                        'Fix',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: col,
+                      if (snap.needsAction)
+                        Text(
+                          'Fix',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: col,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

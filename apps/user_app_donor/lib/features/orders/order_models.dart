@@ -367,8 +367,9 @@ extension OrderVisibility on Order {
     }
     final now = DateTime.now();
     final todayMidnight = DateTime(now.year, now.month, now.day);
+    final localStart = windowStart.toLocal();
     final windowDay =
-        DateTime(windowStart.year, windowStart.month, windowStart.day);
+        DateTime(localStart.year, localStart.month, localStart.day);
     return windowDay.isBefore(todayMidnight);
   }
 }

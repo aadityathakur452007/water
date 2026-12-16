@@ -19,12 +19,14 @@ class DonorWalletScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.onOpenSubscriptions,
+    this.onSignIn,
     this.pickAddress,
     this.refreshTick = 0,
   });
 
   final ApiClient api;
   final VoidCallback onOpenSubscriptions;
+  final VoidCallback? onSignIn;
   final ReturnAddressPicker? pickAddress;
   final int refreshTick;
 
@@ -140,7 +142,19 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   ),
                 ),
                 Expanded(
-                  child: ListenableBuilder(
+                  child: !widget.api.hasToken
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.empty(
+                            icon: Icons.account_balance_wallet_outlined,
+                            title: 'Sign in to view your wallet',
+                            message:
+                                'Your held jars, deposits, and payment receipts live here.',
+                            actionLabel: widget.onSignIn != null ? 'Sign in' : null,
+                            onAction: widget.onSignIn,
+                          ),
+                        )
+                      : ListenableBuilder(
                     listenable: _controller,
                     builder: (context, _) {
                       final c = _controller;
@@ -218,6 +232,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                             api: widget.api,
                             pickAddress: widget.pickAddress,
                             heldJars: ledger.heldJars,
+                            onSignIn: widget.onSignIn,
                           ),
                         );
                         if (mounted) _load();

@@ -44,12 +44,13 @@ export function Dunning() {
 
   const total = rows.reduce((a, r) => a + r.dues, 0);
 
-  function waLink(r: DunningRow): string {
+  function waLink(r: DunningRow): string | null {
+    const phone = (r.phone ?? "").replace(/\D/g, "").slice(-10);
+    if (phone.length !== 10 || !/^[6-9]/.test(phone)) return null;
     // FR-31: friendly Hindi reminder — pre-filled, admin sends from their own WhatsApp.
     const msg = encodeURIComponent(
-      `Namaste ${r.name ?? "ji"} 🙏\nShodasha Mineral Waters se reminder: aapke paas ₹${(r.dues / 100).toFixed(0)} ka bhugtan baaki hai. Kripya aaj hi UPI kar dein ya delivery par cash de dein.\nDhanyavaad!`,
+      `Namaste ${r.name ?? "ji"}\nShodasha Mineral Waters reminder: ₹${(r.dues / 100).toFixed(0)} payment is pending. Please pay via UPI today or cash on delivery.\nThank you.`,
     );
-    const phone = (r.phone ?? "").replace(/\D/g, "").slice(-10);
     return `https://wa.me/91${phone}?text=${msg}`;
   }
 
@@ -108,13 +109,23 @@ export function Dunning() {
                   <TableCell className="px-3 py-3 font-medium text-sm tabular-nums">{rupees(r.dues)}</TableCell>
                   <TableCell className="px-3 py-3">
                     <div className="flex justify-end gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        render={<a href={waLink(r)} target="_blank" rel="noreferrer" />}
-                      >
-                        <MessageCircle /> WhatsApp reminder
-                      </Button>
+                      {(() => {
+                        const href = waLink(r);
+                        return href ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            nativeButton={false}
+                            render={<a href={href} target="_blank" rel="noreferrer" />}
+                          >
+                            <MessageCircle /> WhatsApp reminder
+                          </Button>
+                        ) : (
+                          <Button size="sm" variant="outline" disabled title="No valid mobile number">
+                            <MessageCircle /> No phone
+                          </Button>
+                        );
+                      })()}
                       <Button
                         size="sm"
                         variant="ghost"

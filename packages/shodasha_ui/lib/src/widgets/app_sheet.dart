@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
@@ -33,8 +35,13 @@ class AppSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
+    final mqHeight = MediaQuery.sizeOf(context).height;
+    final topPad = MediaQuery.viewPaddingOf(context).top;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxHeight = math.max(
+      200.0,
+      math.min(mqHeight * 0.9, mqHeight - keyboardInset - topPad - 16.0),
+    );
 
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardInset),
@@ -99,10 +106,15 @@ class AppSheet extends StatelessWidget {
                     ),
                   ),
                 Flexible(
-                  child: SingleChildScrollView(
+                  child: Scrollbar(
                     controller: controller,
-                    padding: padding,
-                    child: child,
+                    child: SingleChildScrollView(
+                      controller: controller,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: padding,
+                      child: child,
+                    ),
                   ),
                 ),
                 if (footer != null)

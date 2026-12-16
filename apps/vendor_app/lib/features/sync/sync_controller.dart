@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
 
 import '../../core/api_client.dart';
+import '../../core/vendor_locale.dart';
 
 @immutable
 class QueuedTriple {
@@ -255,8 +256,10 @@ class SyncController extends ChangeNotifier {
               !done.contains(q.stopId) && !terminalRejectedIds.contains(q.stopId))
           .toList();
       await _persist();
-      _result =
-          '${done.length} synced • ${_rejected.length} rejected • ${_queue.length} baaki';
+      _result = vtr(
+        '${done.length} सिंक • ${_rejected.length} अस्वीकृत • ${_queue.length} बाकी',
+        '${done.length} synced • ${_rejected.length} rejected • ${_queue.length} pending',
+      );
       _tone = _rejected.isNotEmpty
           ? SyncResultTone.serverError
           : SyncResultTone.success;
@@ -265,8 +268,8 @@ class SyncController extends ChangeNotifier {
           ? SyncResultTone.networkError
           : SyncResultTone.serverError;
       _result = e.isNetwork
-          ? 'Network nahi — baad me retry karein'
-          : 'Sync fail: ${e.message}';
+          ? vtr('नेटवर्क नहीं — बाद में फिर कोशिश करें', 'Network unavailable — try again later')
+          : 'Sync failed: ${e.message}';
     } finally {
       _syncing = false;
       notifyListeners();

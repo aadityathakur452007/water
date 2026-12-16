@@ -59,7 +59,7 @@ export function VendorDetail() {
   const [maxJars, setMaxJars] = React.useState("");
   const [feePaise, setFeePaise] = React.useState("");
   const [attachZone, setAttachZone] = React.useState("");
-  const [period, setPeriod] = React.useState(() => new Date().toISOString().slice(0, 7));
+  const [period, setPeriod] = React.useState(() => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 7));
 
   if (isError) {
     return (
@@ -68,19 +68,7 @@ export function VendorDetail() {
           <p className="max-w-md font-medium text-destructive text-sm">{errorMessage(error)}</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <Button variant="outline" size="sm" onClick={() => invalidate(`/v1/admin/vendors/${vendorId}/detail`)}>
-              Dobara koshish karein (Retry)
-            </Button>
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() =>
-                window.open(
-                  "https://wa.me/917828442476?text=Namaste%20Admin%2C%20vendor%20detail%20load%20karne%20me%20problem%20aa%20rahi%20hai",
-                  "_blank",
-                )
-              }
-            >
-              Admin WhatsApp: +91 7828442476
+              Retry
             </Button>
           </div>
         </CardContent>
@@ -119,7 +107,7 @@ export function VendorDetail() {
         await adminPostServer({
           data: {
             path: `/v1/admin/vendors/${vendorId}/${hold ? "release" : "review-hold"}`,
-            body: hold ? {} : { note: text.trim() || "Review hold from vendor detail" },
+            body: hold ? {} : { reason: text.trim() || "Review hold from vendor detail" },
           },
         });
         toast.add({ title: hold ? "Hold released" : "Review hold set", description: v.name ?? vendorId });

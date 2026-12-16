@@ -93,10 +93,11 @@ export async function executeAuthedFetch(opts: {
   bindingName: WorkerBindingName;
   baseUrl: string;
   cookieNames: string[];
+  tokenOverride?: string;
   logTag: string;
   retry5xx?: boolean;
 }): Promise<Response> {
-  const token = opts.cookieNames.map((n) => getCookie(n)).find(Boolean) ?? "";
+  const token = opts.tokenOverride ?? opts.cookieNames.map((n) => getCookie(n)).find(Boolean) ?? "";
   const buildInit = (): RequestInit => {
     const init: RequestInit = {
       method: opts.method,
@@ -153,7 +154,7 @@ export async function fetchEnvelopeWithRefresh(opts: {
     const pair = await opts.refresh();
     if (pair) {
       if (opts.storeRotated) await opts.storeRotated(pair);
-      res = await executeAuthedFetch(opts);
+      res = await executeAuthedFetch({ ...opts, tokenOverride: pair.access });
     }
   }
   const text = await res.text().catch(() => "");

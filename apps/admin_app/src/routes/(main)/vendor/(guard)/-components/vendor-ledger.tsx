@@ -14,14 +14,14 @@ export function VendorLedger() {
   if (!data) return <VendorLoading />;
   const rows = (data.customers ?? []).filter((c) => (c.held ?? 0) > 0 || (c.dues ?? 0) > 0);
   if (!rows.length) {
-    return <VendorEmpty title="Sab clear hai" hint="Na held jars, na baaki dues." />;
+    return <VendorEmpty title="All settled" hint="No held jars or pending dues." />;
   }
 
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-lg">Customers</CardTitle>
-        <CardDescription>Held jars + baaki — sirf aapke assigned customers</CardDescription>
+        <CardDescription>Held jars and pending dues for your assigned customers</CardDescription>
       </CardHeader>
       <CardContent className="px-0 pb-2">
         <Table>

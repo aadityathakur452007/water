@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
@@ -17,6 +18,8 @@ import { adminExportCsvServer } from "@/server/admin-api";
 export function Audit() {
   const [actor, setActor] = React.useState("");
   const [action, setAction] = React.useState("");
+  const [exporting, setExporting] = React.useState(false);
+  const [selectedRow, setSelectedRow] = React.useState<AuditRow | null>(null);
 
   const params = new URLSearchParams();
   if (actor.trim()) params.set("actor_id", actor.trim());
@@ -28,6 +31,8 @@ export function Audit() {
   );
 
   async function exportCsv() {
+    if (exporting) return;
+    setExporting(true);
     try {
       const text = await adminExportCsvServer({ data: { query: qs ? `?${qs}` : "" } });
       const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
@@ -39,6 +44,8 @@ export function Audit() {
       URL.revokeObjectURL(url);
     } catch (err) {
       toast.add({ title: "Export failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -72,8 +79,8 @@ export function Audit() {
               onChange={(e) => setAction(e.target.value)}
             />
           </InputGroup>
-          <Button variant="outline" size="sm" onClick={() => void exportCsv()}>
-            Export CSV ({rows.length} loaded)
+          <Button variant="outline" size="sm" disabled={exporting} onClick={() => void exportCsv()}>
+            {exporting ? "Exporting…" : `Export CSV (${rows.length} loaded)`}
           </Button>
         </div>
         {isError ? (
@@ -105,7 +112,15 @@ export function Audit() {
                       <Badge variant="outline">{r.action}</Badge>
                     </TableCell>
                     <TableCell className="px-3 py-3 text-sm">{`${r.entity} · ${r.entity_id}`}</TableCell>
-                    <TableCell className="max-w-64 truncate px-3 py-3 font-mono text-xs">{`${r.before} → ${r.after}`}</TableCell>
+                    <TableCell className="max-w-64 truncate px-3 py-3 font-mono text-xs">
+                      <button
+                        type="button"
+                        className="max-w-full truncate text-left underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        onClick={() => setSelectedRow(r)}
+                      >
+                        {`${r.before} → ${r.after}`}
+                      </button>
+                    </TableCell>
                     <TableCell className="px-3 py-3 font-mono text-muted-foreground text-xs">{r.trace_id}</TableCell>
                   </TableRow>
                 ))
@@ -130,6 +145,32 @@ export function Audit() {
           ) : null}
         </div>
       </CardContent>
+      <Dialog open={selectedRow !== null} onOpenChange={(open) => !open && setSelectedRow(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{selectedRow ? `${selectedRow.action} · ${selectedRow.entity}` : "Audit change"}</DialogTitle>
+            <DialogDescription>
+              {selectedRow ? `${dateTime(selectedRow.created_at)} · Trace ${selectedRow.trace_id}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {selectedRow ? (
+            <div className="flex flex-col gap-3 text-xs">
+              <div>
+                <p className="mb-1 font-medium text-muted-foreground">Before</p>
+                <pre className="max-h-40 overflow-auto rounded-md border bg-muted/40 p-2 font-mono whitespace-pre-wrap break-all">
+                  {selectedRow.before}
+                </pre>
+              </div>
+              <div>
+                <p className="mb-1 font-medium text-muted-foreground">After</p>
+                <pre className="max-h-40 overflow-auto rounded-md border bg-muted/40 p-2 font-mono whitespace-pre-wrap break-all">
+                  {selectedRow.after}
+                </pre>
+              </div>
+            </div>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

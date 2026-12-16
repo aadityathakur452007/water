@@ -2,7 +2,7 @@ import * as React from "react";
 
 import { useNavigate } from "@tanstack/react-router";
 
-import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -19,6 +19,7 @@ export function VendorLoginForm() {
   const navigate = useNavigate();
   const [phone, setPhone] = React.useState("+91 ");
   const [code, setCode] = React.useState("");
+  const [showCode, setShowCode] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -26,11 +27,11 @@ export function VendorLoginForm() {
     e.preventDefault();
     const normalized = normalizePhone(phone);
     if (!normalized) {
-      setError("Sahi 10-digit mobile number likhein.");
+      setError("Enter a valid 10-digit Indian mobile number.");
       return;
     }
     if (code.trim().length < 4) {
-      setError("Access code likhein (admin se mila tha).");
+      setError("Enter the access code issued by your admin.");
       return;
     }
     setBusy(true);
@@ -39,17 +40,17 @@ export function VendorLoginForm() {
       const result = await loginVendorVerifyServer({ data: { phone: normalized, code: code.trim() } });
       if (!result.ok) {
         if (result.status === 429) {
-          setError("Bahut koshish ho gayi — thodi der baad try karein.");
+          setError("Too many attempts — wait a moment and try again.");
         } else if (result.status === 409) {
-          setError("Is number par bahut devices hain — admin se baat karein.");
+          setError("Too many active devices on this number — contact admin.");
         } else if (result.status === 0) {
           setError(result.message);
         } else {
-          setError("Invalid phone or code.");
+          setError("Invalid phone or access code.");
         }
         return;
       }
-      toast.add({ title: "Namaste!", description: "Aaj ka route taiyaar hai." });
+      toast.add({ title: "Signed in", description: "Today's route is ready." });
       await navigate({ to: "/vendor", replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sign-in failed.");
@@ -68,39 +69,49 @@ export function VendorLoginForm() {
             value={phone}
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "");
-              const clean = digits.startsWith("91") && digits.length > 2 ? digits.slice(2) : digits;
-              const limited = clean.slice(0, 10);
-              setPhone(limited ? `+91 ${limited}` : "+91 ");
+              const clean = digits.length > 10 && digits.startsWith("91") ? digits.slice(-10) : digits.slice(0, 10);
+              setPhone(clean ? `+91 ${clean}` : "+91 ");
             }}
             inputMode="numeric"
             autoComplete="tel"
             placeholder="+91 98XXX XXXXX"
             className="tabular-nums"
           />
-          <FieldDescription>Wohi 10-digit number jo admin ne vendor banate waqt dala tha.</FieldDescription>
+          <FieldDescription>Use the 10-digit mobile number registered by your admin.</FieldDescription>
         </Field>
         <Field className="gap-1.5">
           <FieldLabel htmlFor="vendor-code">Access code</FieldLabel>
-          <Input
-            id="vendor-code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            autoComplete="one-time-code"
-            placeholder="Admin se mila code"
-            className="tabular-nums"
-          />
-          <FieldDescription>Code bhool gaye? Admin se naya code lein.</FieldDescription>
+          <div className="relative">
+            <Input
+              id="vendor-code"
+              type={showCode ? "text" : "password"}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              autoComplete="one-time-code"
+              placeholder="Issued by admin"
+              className="pr-10 tabular-nums"
+            />
+            <button
+              type="button"
+              onClick={() => setShowCode((s) => !s)}
+              aria-label={showCode ? "Hide access code" : "Show access code"}
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {showCode ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            </button>
+          </div>
+          <FieldDescription>Forgot your code? Request a new one from your admin.</FieldDescription>
         </Field>
         {error ? (
           <div role="alert" className="flex flex-col gap-1.5 rounded-md bg-destructive/10 px-3 py-2">
             <p className="font-medium text-destructive text-xs">{error}</p>
             <a
-              href="https://wa.me/917828442476?text=Namaste%20Admin%2C%20vendor%20login%20me%20problem%20aa%20rahi%20hai"
+              href="https://wa.me/917828442476?text=Hello%20Admin%2C%20I%20need%20help%20signing%20in%20to%20my%20vendor%20account."
               target="_blank"
               rel="noreferrer"
               className="font-medium text-destructive text-xs underline hover:opacity-80"
             >
-              Admin WhatsApp (+91 7828442476) par madad lein
+              Contact Admin on WhatsApp
             </a>
           </div>
         ) : null}
@@ -112,16 +123,16 @@ export function VendorLoginForm() {
       </Button>
       <div className="flex flex-col items-center justify-center gap-1.5 text-center text-muted-foreground text-xs">
         <a
-          href="https://wa.me/917828442476?text=Namaste%20Admin%2C%20mujhe%20vendor%20support%20chahiye"
+          href="https://wa.me/917828442476?text=Hello%20Admin%2C%20I%20need%20vendor%20support."
           target="_blank"
           rel="noreferrer"
           className="text-primary underline hover:opacity-80"
         >
-          Pareshani aane par Admin WhatsApp (+91 7828442476) par sampark karein
+          Need help? Contact Admin on WhatsApp
         </a>
         <p className="flex items-center gap-1">
           <ShieldCheck className="size-3.5" aria-hidden />
-          Sessions are HttpOnly · sirf aapka data dikhega
+          Private vendor session · only your agency data is shown
         </p>
       </div>
     </form>

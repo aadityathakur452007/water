@@ -43,6 +43,7 @@ export function OrderDetail() {
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [vendorId, setVendorId] = React.useState<string | null>(null);
   const [confirmText, setConfirmText] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
 
   if (!order) {
     return (
@@ -58,10 +59,12 @@ export function OrderDetail() {
     );
   }
 
+  const isTerminal = order.state === "delivered" || order.state === "cancelled" || order.state === "rejected";
   const stepIndex = TRACK_STEPS.indexOf(order.state as (typeof TRACK_STEPS)[number]);
 
   async function assign(reassign: boolean) {
-    if (!vendorId) return;
+    if (!vendorId || busy) return;
+    setBusy(true);
     try {
       await adminPostServer({
         data: {
@@ -71,21 +74,28 @@ export function OrderDetail() {
       });
       toast.add({ title: reassign ? "Reassigned" : "Assigned", description: `${orderId} → ${vendorId}` });
       setAssignOpen(false);
+      setVendorId(null);
       invalidate("/v1/admin");
     } catch (err) {
       toast.add({ title: "Assign failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setBusy(false);
     }
   }
 
   async function cancelOverride() {
-    if (confirmText.toLowerCase() !== "cancel") return;
+    if (confirmText.toLowerCase() !== "cancel" || busy) return;
+    setBusy(true);
     try {
       await adminPostServer({ data: { path: `/v1/admin/orders/${orderId}/cancel-override`, body: {} } });
       toast.add({ title: "Order cancelled", description: `${orderId} cancelled by admin override (audited).` });
       setCancelOpen(false);
+      setConfirmText("");
       invalidate("/v1/admin");
     } catch (err) {
       toast.add({ title: "Cancel failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -104,11 +114,11 @@ export function OrderDetail() {
             {`${order.n} full / ${order.e} empty · window ${order.window_start.slice(11, 16)} · placed ${dateTime(order.created_at)}`}
           </CardDescription>
           <CardAction className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => setAssignOpen(true)}>
+            <Button variant="outline" size="sm" disabled={isTerminal} onClick={() => setAssignOpen(true)}>
               {order.state === "assigned" ? "Reassign" : "Assign vendor"}
               <ArrowRight />
             </Button>
-            <Button variant="destructive" size="sm" onClick={() => setCancelOpen(true)}>
+            <Button variant="destructive" size="sm" disabled={isTerminal} onClick={() => setCancelOpen(true)}>
               Cancel override
             </Button>
           </CardAction>
@@ -189,7 +199,14 @@ export function OrderDetail() {
       </Card>
 
       {/* Assign dialog — template primitives only */}
-      <Dialog open={assignOpen} onOpenChange={setAssignOpen}>
+      <Dialog
+        open={assignOpen}
+        onOpenChange={(open) => {
+          if (!open && busy) return;
+          setAssignOpen(open);
+          if (!open) setVendorId(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -210,18 +227,25 @@ export function OrderDetail() {
             </SelectContent>
           </Select>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAssignOpen(false)}>
+            <Button variant="outline" disabled={busy} onClick={() => setAssignOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={!vendorId} onClick={() => void assign(order.state === "assigned")}>
-              Confirm
+            <Button disabled={!vendorId || busy} onClick={() => void assign(order.state === "assigned")}>
+              {busy ? "Assigning..." : "Confirm"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Destructive confirm — typed */}
-      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+      <Dialog
+        open={cancelOpen}
+        onOpenChange={(open) => {
+          if (!open && busy) return;
+          setCancelOpen(open);
+          if (!open) setConfirmText("");
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cancel order override</DialogTitle>
@@ -230,21 +254,22 @@ export function OrderDetail() {
             </DialogDescription>
           </DialogHeader>
           <input
-            className="h-9 w-full rounded-lg border bg-transparent px-3 text-sm"
+            className="h-9 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             value={confirmText}
+            disabled={busy}
             onChange={(e) => setConfirmText(e.target.value)}
             placeholder="cancel"
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelOpen(false)}>
+            <Button variant="outline" disabled={busy} onClick={() => setCancelOpen(false)}>
               Keep order
             </Button>
             <Button
               variant="destructive"
-              disabled={confirmText.toLowerCase() !== "cancel"}
+              disabled={busy || confirmText.toLowerCase() !== "cancel"}
               onClick={() => void cancelOverride()}
             >
-              Cancel order
+              {busy ? "Cancelling..." : "Cancel order"}
             </Button>
           </DialogFooter>
         </DialogContent>

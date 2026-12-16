@@ -15,20 +15,23 @@ class DutyController extends ChangeNotifier {
 
   DutyState _state = DutyState.loading;
   String? _error;
+  bool _updating = false;
   bool _onDuty = false;
   String? _since;
   int _stopsToday = 0;
   final int maxStops = 25;
   int _jarsAllocated = 0;
   final int maxJars = 60;
-  final int cashInHand = 0;
+  int _cashInHand = 0;
 
   DutyState get state => _state;
   String? get error => _error;
+  bool get updating => _updating;
   bool get onDuty => _onDuty;
   String? get since => _since;
   int get stopsToday => _stopsToday;
   int get jarsAllocated => _jarsAllocated;
+  int get cashInHand => _cashInHand;
 
   /// Phase 5 §5.3: stops returned to the pool by the last duty-off
   /// (server `repooled` count). Shown once, cleared on next load.
@@ -56,11 +59,17 @@ class DutyController extends ChangeNotifier {
           rethrow;
         }
       }
+      try {
+        final earnings = await _api.earnings();
+        _cashInHand = (earnings['in_hand'] as num?)?.toInt() ?? _cashInHand;
+      } catch (_) {
+        // Non-fatal; keep prior custody total if earnings fails.
+      }
       _state = _onDuty ? DutyState.on : DutyState.off;
     } on ApiException catch (e) {
       _error = e.isNetwork
-          ? 'Network me dikkat — dobara try karein'
-          : 'Server me dikkat — dobara try karein';
+          ? 'Network unavailable — please try again'
+          : 'Server unavailable — please try again';
       _state = DutyState.error;
     }
     notifyListeners();
@@ -74,23 +83,28 @@ class DutyController extends ChangeNotifier {
         (loading?['take_fulls'] as num?)?.toInt() ?? stops.length;
   }
 
-  Future<void> setDuty(bool on) async {
-    _state = DutyState.loading;
+  Future<bool> setDuty(bool on) async {
+    if (_updating) return false;
+    _updating = true;
+    _error = null;
     notifyListeners();
     try {
       final raw = await _api.setDuty(on);
       _onDuty = (raw['duty_on'] as bool?) ?? on;
       _since = raw['since'] as String?;
       // Phase 2 response carries the repool count — surface it on the
-      // off-state ("N stops wapas pool mein"), never silently.
+      // off-state ("N stops returned to pool"), never silently.
       _lastRepooled = on ? 0 : (raw['repooled'] as num?)?.toInt() ?? 0;
       _state = _onDuty ? DutyState.on : DutyState.off;
+      return true;
     } on ApiException catch (e) {
       _error = e.isNetwork
-          ? 'Network me dikkat — dobara try karein'
-          : 'Duty update nahi hua — dobara try karein';
-      _state = DutyState.error;
+          ? 'Network unavailable — please try again'
+          : 'Could not update duty status — please try again';
+      return false;
+    } finally {
+      _updating = false;
+      notifyListeners();
     }
-    notifyListeners();
   }
 }

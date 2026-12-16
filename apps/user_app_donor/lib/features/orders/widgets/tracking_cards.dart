@@ -254,8 +254,8 @@ class _WindowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String two(int n) => n.toString().padLeft(2, '0');
-    final s = order.windowStart;
-    final e = order.windowEnd ?? s.add(const Duration(minutes: 30));
+    final s = order.windowStart.toLocal();
+    final e = (order.windowEnd ?? order.windowStart.add(const Duration(minutes: 30))).toLocal();
     return Container(
       // Donor schedule row — brand tint card, teal accent on the cue,
       // 900-weight time as the value line.

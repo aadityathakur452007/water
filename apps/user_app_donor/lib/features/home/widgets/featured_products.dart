@@ -89,49 +89,65 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
             onRetry: widget.onRetry,
           )
         else if (widget.rates != null)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.rates!.supportsRefill) ...[
-                  Expanded(
-                    child: _StaggeredEntrance(
-                      controller: _entryCtrl,
-                      start: 0.0,
-                      end: 0.80,
-                      reduceMotion: reduceMotion,
-                      child: _JarColumnCard(
-                        title: '20L Refill',
-                        subtitle: 'Exchange empty jar · RO + UV purified',
-                        price: formatInr(widget.rates!.refillPaise),
-                        primary: true,
-                        onTap: () => widget.onOrder(refill: 1, container: 0),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                ],
-                Expanded(
-                  child: _StaggeredEntrance(
-                    controller: _entryCtrl,
-                    start: widget.rates!.supportsRefill ? 0.18 : 0.0,
-                    end: 1.0,
-                    reduceMotion: reduceMotion,
-                    child: _JarColumnCard(
-                      title: '20L + New Jar',
-                      subtitle: widget.rates!.supportsRefill
-                          ? (widget.rates!.depositPaise > 0
-                              ? 'Includes ${formatInr(widget.rates!.depositPaise)} deposit · Food-grade'
-                              : 'Zero jar deposit · Food-grade 20L')
-                          : 'Your vendor supplies 20L + New Jar only',
-                      price: formatInr(widget.rates!.containerPaise),
-                      primary: !widget.rates!.supportsRefill,
-                      onTap: () => widget.onOrder(refill: 0, container: 1),
-                    ),
-                  ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stackCards = constraints.maxWidth < 310 ||
+                  MediaQuery.textScalerOf(context).scale(1) > 1.25;
+              final refillCard = _StaggeredEntrance(
+                controller: _entryCtrl,
+                start: 0.0,
+                end: 0.80,
+                reduceMotion: reduceMotion,
+                child: _JarColumnCard(
+                  title: '20L Refill',
+                  subtitle: 'Exchange empty jar · RO + UV purified',
+                  price: formatInr(widget.rates!.refillPaise),
+                  primary: true,
+                  onTap: () => widget.onOrder(refill: 1, container: 0),
                 ),
-              ],
-            ),
+              );
+              final containerCard = _StaggeredEntrance(
+                controller: _entryCtrl,
+                start: widget.rates!.supportsRefill ? 0.18 : 0.0,
+                end: 1.0,
+                reduceMotion: reduceMotion,
+                child: _JarColumnCard(
+                  title: '20L + New Jar',
+                  subtitle: widget.rates!.supportsRefill
+                      ? (widget.rates!.depositPaise > 0
+                          ? 'Includes ${formatInr(widget.rates!.depositPaise)} deposit · Food-grade'
+                          : 'Brand new 20L jar included · Food-grade')
+                      : 'Your vendor supplies 20L + New Jar only',
+                  price: formatInr(widget.rates!.containerPaise),
+                  primary: !widget.rates!.supportsRefill,
+                  onTap: () => widget.onOrder(refill: 0, container: 1),
+                ),
+              );
+              if (stackCards) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.rates!.supportsRefill) ...[
+                      refillCard,
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    containerCard,
+                  ],
+                );
+              }
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.rates!.supportsRefill) ...[
+                      Expanded(child: refillCard),
+                      const SizedBox(width: AppSpacing.md),
+                    ],
+                    Expanded(child: containerCard),
+                  ],
+                ),
+              );
+            },
           ),
       ],
     );

@@ -32,6 +32,7 @@ export const adminRoleServer = createServerFn({ method: "GET" }).handler(async (
         bindingName: "WATER_API",
         baseUrl: wc.apiUrl(),
         cookieNames: ADMIN_COOKIES,
+        tokenOverride: pair.access,
         logTag: "admin-api",
         retry5xx: true,
       });
@@ -51,46 +52,62 @@ export type CurrentAdminUser = {
   avatar?: string;
 };
 
-export const adminMeServer = createServerFn({ method: "GET" }).handler(async (): Promise<CurrentAdminUser | null> => {
+export type AdminMeOutcome = { ok: true; user: CurrentAdminUser } | { ok: false; reason: "unauth" | "network" };
+
+export const adminMeStatusServer = createServerFn({ method: "GET" }).handler(async (): Promise<AdminMeOutcome> => {
   const wc = await import("./worker-client.server");
   if (wc.apiMode() === "mock") {
-    return { id: "admin-root", phone: "+917828442476", name: "Admin", role: "admin" };
+    return { ok: true, user: { id: "admin-root", phone: "+917828442476", name: "Admin", role: "admin" } };
   }
-  let res = await wc.executeAuthedFetch({
-    path: "/v1/auth/me",
-    method: "GET",
-    bindingName: "WATER_API",
-    baseUrl: wc.apiUrl(),
-    cookieNames: ADMIN_COOKIES,
-    logTag: "admin-api",
-    retry5xx: true,
-  });
-  if (res.status === 401) {
-    const pair = await refreshSessionServer();
-    if (pair) {
-      await storeRotatedSessionServer({ data: pair });
-      res = await wc.executeAuthedFetch({
-        path: "/v1/auth/me",
-        method: "GET",
-        bindingName: "WATER_API",
-        baseUrl: wc.apiUrl(),
-        cookieNames: ADMIN_COOKIES,
-        logTag: "admin-api",
-        retry5xx: true,
-      });
+  try {
+    let res = await wc.executeAuthedFetch({
+      path: "/v1/auth/me",
+      method: "GET",
+      bindingName: "WATER_API",
+      baseUrl: wc.apiUrl(),
+      cookieNames: ADMIN_COOKIES,
+      logTag: "admin-api",
+      retry5xx: true,
+    });
+    if (res.status === 401) {
+      const pair = await refreshSessionServer();
+      if (pair) {
+        await storeRotatedSessionServer({ data: pair });
+        res = await wc.executeAuthedFetch({
+          path: "/v1/auth/me",
+          method: "GET",
+          bindingName: "WATER_API",
+          baseUrl: wc.apiUrl(),
+          cookieNames: ADMIN_COOKIES,
+          tokenOverride: pair.access,
+          logTag: "admin-api",
+          retry5xx: true,
+        });
+      }
     }
+    if (res.status === 401 || res.status === 403) return { ok: false, reason: "unauth" };
+    if (!res.ok) return { ok: false, reason: "network" };
+    const body = (await res.json().catch(() => null)) as {
+      user?: { id?: string; phone?: string; name?: string; role?: string };
+    } | null;
+    if (!body?.user?.id) return { ok: false, reason: "unauth" };
+    return {
+      ok: true,
+      user: {
+        id: body.user.id,
+        phone: body.user.phone ?? "",
+        name: body.user.name ?? "Admin",
+        role: body.user.role ?? "admin",
+      },
+    };
+  } catch {
+    return { ok: false, reason: "network" };
   }
-  if (!res.ok) return null;
-  const body = (await res.json().catch(() => null)) as {
-    user?: { id?: string; phone?: string; name?: string; role?: string };
-  } | null;
-  if (!body?.user?.id) return null;
-  return {
-    id: body.user.id,
-    phone: body.user.phone ?? "",
-    name: body.user.name ?? "Admin",
-    role: body.user.role ?? "admin",
-  };
+});
+
+export const adminMeServer = createServerFn({ method: "GET" }).handler(async (): Promise<CurrentAdminUser | null> => {
+  const outcome = await adminMeStatusServer();
+  return outcome.ok ? outcome.user : null;
 });
 
 export const adminExportCsvServer = createServerFn({ method: "GET" })

@@ -33,7 +33,7 @@ export function PlacedPool() {
         data: { path: `/v1/vendor/placed/${orderId}/accept`, body: {} },
       })) as unknown as { replay?: boolean };
       toast.add({
-        title: out?.replay ? "Ye order pehle se route me hai" : "Stop jud gaya — route me dekhein",
+        title: out?.replay ? "Order is already on today's route" : "Stop added to today's route",
       });
       invalidate("/v1/vendor");
     } catch (err) {
@@ -49,8 +49,8 @@ export function PlacedPool() {
   if (!rows.length) {
     return (
       <VendorEmpty
-        title="Koi naya placed order nahi"
-        hint="Naye orders yahan dikhenge — accept karte hi stop route me jud jayega."
+        title="No new orders waiting"
+        hint="Incoming zone orders will appear here. Accept any order to add a stop to today's route."
       />
     );
   }
@@ -59,7 +59,7 @@ export function PlacedPool() {
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center gap-2 text-lg">
-          {`Naye orders (${rows.length}) — accept karein`}
+          {`New orders (${rows.length})`}
           <Button
             variant="ghost"
             size="sm"
@@ -70,7 +70,7 @@ export function PlacedPool() {
             <RefreshCw className={isFetching ? "animate-spin" : ""} aria-hidden />
           </Button>
         </CardTitle>
-        <CardDescription>Aapke zones ke naye orders — accept karte hi stop route me jud jayega</CardDescription>
+        <CardDescription>Orders in your zones ready to accept onto today's route</CardDescription>
       </CardHeader>
       <CardContent className="px-0 pb-2">
         <Table>

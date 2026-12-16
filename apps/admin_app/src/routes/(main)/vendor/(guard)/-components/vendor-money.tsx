@@ -8,7 +8,11 @@ import { VendorError, VendorLoading } from "../../-components/vendor-states";
 /** Money row — jama (collected), baaki (dues), hold (GPS-flagged, admin clears). */
 export function VendorMoney() {
   const { data: earnings, isError, error, refetch } = useVendorQuery<Earnings>("/v1/vendor/earnings");
-  const { data: customers } = useVendorQuery<{ customers: VendorCustomer[] }>("/v1/vendor/customers");
+  const {
+    data: customers,
+    isLoading: custLoading,
+    isError: custError,
+  } = useVendorQuery<{ customers: VendorCustomer[] }>("/v1/vendor/customers");
 
   if (isError) return <VendorError error={error} onRetry={() => void refetch()} />;
   if (!earnings) return <VendorLoading lines={2} />;
@@ -19,27 +23,29 @@ export function VendorMoney() {
   return (
     <Card>
       <CardHeader className="pb-2">
-        <CardTitle className="text-lg">Aaj ka hisaab</CardTitle>
+        <CardTitle className="text-lg">Today's collections</CardTitle>
         <CardDescription>{`Cash ${rupees(earnings.cash_total)} · UPI ${rupees(earnings.upi_total)}`}</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <p className="text-muted-foreground text-xs">Jama</p>
+            <p className="text-muted-foreground text-xs">Collected</p>
             <p className="font-medium text-xl tabular-nums">{rupees(jama)}</p>
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Baaki (dues)</p>
-            <p className="font-medium text-xl tabular-nums">{rupees(baaki)}</p>
+            <p className="text-muted-foreground text-xs">Outstanding dues</p>
+            <p className="font-medium text-xl tabular-nums">
+              {custError ? "Unavailable" : custLoading && !customers ? "…" : rupees(baaki)}
+            </p>
           </div>
           <div>
-            <p className="text-muted-foreground text-xs">Hold</p>
+            <p className="text-muted-foreground text-xs">On hold</p>
             <p className="font-medium text-xl tabular-nums">{rupees(earnings.flagged_hold)}</p>
           </div>
         </div>
         {(earnings.flagged_stops ?? 0) > 0 ? (
           <p className="mt-2 text-muted-foreground text-xs">
-            {`${earnings.flagged_stops} stops hold par — admin clear karega.`}
+            {`${earnings.flagged_stops} stops on hold — pending admin review.`}
           </p>
         ) : null}
       </CardContent>

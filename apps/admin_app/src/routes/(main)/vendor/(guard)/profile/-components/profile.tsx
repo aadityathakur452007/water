@@ -1,5 +1,6 @@
 import * as React from "react";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { LogOut } from "lucide-react";
@@ -18,16 +19,25 @@ import { VendorError, VendorLoading } from "../../../-components/vendor-states";
 /** Own profile + slots + logout. Text fields cap at 500 chars server-side too. */
 export function Profile() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const invalidate = useInvalidateVendor();
   const { data: profile, isError, error, refetch } = useVendorQuery<VendorProfile>("/v1/vendor/profile");
-  const { data: slots } = useVendorQuery<VendorSlots>("/v1/vendor/slots");
+  const {
+    data: slots,
+    isLoading: slotsLoading,
+    isError: slotsError,
+    error: slotsErrObj,
+    refetch: refetchSlots,
+  } = useVendorQuery<VendorSlots>("/v1/vendor/slots");
 
   const [name, setName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [address, setAddress] = React.useState("");
   const [hours, setHours] = React.useState("");
   const [dirty, setDirty] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
+  const [profileBusy, setProfileBusy] = React.useState(false);
+  const [slotBusyKey, setSlotBusyKey] = React.useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = React.useState(false);
   const [newSlot, setNewSlot] = React.useState("");
 
   React.useEffect(() => {
@@ -43,7 +53,7 @@ export function Profile() {
   if (!profile) return <VendorLoading />;
 
   async function saveProfile() {
-    setBusy(true);
+    setProfileBusy(true);
     try {
       await vendorPostServer({
         data: {
@@ -64,28 +74,36 @@ export function Profile() {
     } catch (err) {
       toast.add({ title: "Save failed", description: vendorErrorMessage(err), type: "error" });
     } finally {
-      setBusy(false);
+      setProfileBusy(false);
     }
   }
 
-  async function setSlot(key: string, enabled: boolean) {
-    setBusy(true);
+  async function setSlot(key: string, enabled: boolean, clearNew = false) {
+    setSlotBusyKey(key);
     try {
       await vendorPostServer({
         data: { path: "/v1/vendor/slots", method: "PUT", body: { slots: { [key]: enabled } } },
       });
-      toast.add({ title: enabled ? "Slot on" : "Slot off", description: key });
+      if (clearNew) setNewSlot("");
+      toast.add({ title: enabled ? "Slot enabled" : "Slot disabled", description: key });
       invalidate("/v1/vendor");
     } catch (err) {
-      toast.add({ title: "Slot failed", description: vendorErrorMessage(err), type: "error" });
+      toast.add({ title: "Slot update failed", description: vendorErrorMessage(err), type: "error" });
     } finally {
-      setBusy(false);
+      setSlotBusyKey(null);
     }
   }
 
   async function logout() {
-    await logoutVendorServer();
-    await navigate({ to: "/vendor/login", replace: true });
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logoutVendorServer();
+      qc.clear();
+      await navigate({ to: "/vendor/login", replace: true });
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   const slotEntries = Object.entries(slots?.slots ?? {});
@@ -148,19 +166,28 @@ export function Profile() {
               placeholder="e.g. 8am–8pm, Sun closed"
             />
           </div>
-          <Button className="self-start" disabled={busy || !dirty} onClick={() => void saveProfile()}>
-            {busy ? "Saving…" : "Save profile"}
+          <Button className="self-start" disabled={profileBusy || !dirty} onClick={() => void saveProfile()}>
+            {profileBusy ? "Saving…" : "Save profile"}
           </Button>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Slots</CardTitle>
-          <CardDescription>Kaun se time-slots on hain (max 50)</CardDescription>
+          <CardTitle className="text-lg">Delivery slots</CardTitle>
+          <CardDescription>Active time-slots (max 50)</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
-          {slotEntries.length ? (
+          {slotsError ? (
+            <div className="flex items-center justify-between text-destructive text-sm">
+              <span>{vendorErrorMessage(slotsErrObj)}</span>
+              <Button size="sm" variant="outline" onClick={() => void refetchSlots()}>
+                Retry
+              </Button>
+            </div>
+          ) : slotsLoading ? (
+            <p className="text-muted-foreground text-sm">Loading slots...</p>
+          ) : slotEntries.length ? (
             slotEntries.map(([key, on]) => (
               <div key={key} className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2">
                 <span className="font-medium text-sm">{key}</span>
@@ -168,15 +195,15 @@ export function Profile() {
                   size="sm"
                   variant={on ? "default" : "outline"}
                   aria-pressed={on}
-                  disabled={busy}
+                  disabled={slotBusyKey !== null}
                   onClick={() => void setSlot(key, !on)}
                 >
-                  {on ? "On" : "Off"}
+                  {slotBusyKey === key ? "Saving…" : on ? "On" : "Off"}
                 </Button>
               </div>
             ))
           ) : (
-            <p className="text-muted-foreground text-sm">Koi slot set nahi hai.</p>
+            <p className="text-muted-foreground text-sm">No delivery slots configured.</p>
           )}
           <div className="flex items-center gap-2">
             <Input
@@ -184,16 +211,15 @@ export function Profile() {
               value={newSlot}
               onChange={(e) => setNewSlot(e.target.value)}
               placeholder="e.g. mon-am"
-              className="h-8"
+              className="h-9"
             />
             <Button
               size="sm"
               variant="outline"
-              disabled={busy || !newSlot.trim() || slotEntries.length >= 50}
+              disabled={slotBusyKey !== null || !newSlot.trim() || slotEntries.length >= 50}
               onClick={() => {
                 const key = newSlot.trim().slice(0, 80);
-                setNewSlot("");
-                void setSlot(key, true);
+                void setSlot(key, true, true);
               }}
             >
               Add
@@ -202,8 +228,8 @@ export function Profile() {
         </CardContent>
       </Card>
 
-      <Button variant="outline" className="self-start" onClick={() => void logout()}>
-        <LogOut aria-hidden /> Log out
+      <Button variant="outline" className="self-start" disabled={loggingOut} onClick={() => void logout()}>
+        <LogOut aria-hidden /> {loggingOut ? "Signing out…" : "Log out"}
       </Button>
     </div>
   );

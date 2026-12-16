@@ -186,6 +186,29 @@ class RiderTrackingController extends ChangeNotifier {
     return RiderTrackingState.shiftActive;
   }
 
+  Future<bool>? _hardwareInFlight;
+
+  Future<bool> needsPermissionPrimer() async {
+    if (!enableHardwarePlugins) return false;
+    if (_snapshot.state == RiderTrackingState.permissionRequired) return true;
+    try {
+      final perm = await Geolocator.checkPermission();
+      return perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> recheckPermissionsIfEligible() async {
+    if (_disposed || !enableHardwarePlugins) return;
+    if (_snapshot.eligible &&
+        (_snapshot.state == RiderTrackingState.permissionRequired ||
+            _snapshot.state == RiderTrackingState.locationServicesDisabled)) {
+      await _ensureHardwareAndStart(allowPrompt: false);
+    }
+  }
+
   Future<bool> requestPermissionsAndStart() async {
     _permissionAskedInSession = false;
     return _ensureHardwareAndStart(allowPrompt: true);
@@ -201,7 +224,18 @@ class RiderTrackingController extends ChangeNotifier {
     await Geolocator.openAppSettings();
   }
 
-  Future<bool> _ensureHardwareAndStart({required bool allowPrompt}) async {
+  Future<bool> _ensureHardwareAndStart({required bool allowPrompt}) {
+    final running = _hardwareInFlight;
+    if (running != null) return running;
+    final fut = _ensureHardwareAndStartInner(allowPrompt: allowPrompt);
+    _hardwareInFlight = fut;
+    fut.whenComplete(() {
+      if (identical(_hardwareInFlight, fut)) _hardwareInFlight = null;
+    });
+    return fut;
+  }
+
+  Future<bool> _ensureHardwareAndStartInner({required bool allowPrompt}) async {
     if (!enableHardwarePlugins) {
       _updateSnapshot(_snapshot.copyWith(state: RiderTrackingState.shiftActive));
       return true;
@@ -411,6 +445,15 @@ class RiderTrackingController extends ChangeNotifier {
             bufferedCount: _buffer.length,
           ),
         );
+        if (isPlatformAndroid && _fgRunning) {
+          unawaited(
+            FlutterForegroundTask.updateService(
+              notificationTitle: 'Morning Delivery Active',
+              notificationText:
+                  'Live location active · ${_snapshot.pendingStops} stops left',
+            ),
+          );
+        }
         return;
       } catch (_) {
         _onWsClosed();
@@ -458,9 +501,12 @@ class RiderTrackingController extends ChangeNotifier {
       try {
         ticket = await _api.issueTrackingWsTicket();
       } catch (_) {
+        if (!_api.isAuthenticated || _disposed) return;
         ticket = null;
       }
-      if (gen != _wsGen || _disposed || !_snapshot.eligible) return;
+      if (gen != _wsGen || _disposed || !_snapshot.eligible || !_api.isAuthenticated) {
+        return;
+      }
       final pending = WebSocket.connect(
         _api.wsTrackingUri(ticket: ticket).toString(),
         headers: ticket == null ? {'Authorization': 'Bearer $token'} : null,
@@ -553,6 +599,8 @@ class RiderTrackingController extends ChangeNotifier {
   }) async {
     await _posSub?.cancel();
     _posSub = null;
+    await _svcSub?.cancel();
+    _svcSub = null;
     _staleTimer?.cancel();
     _staleTimer = null;
     _reconnectTimer?.cancel();

@@ -39,11 +39,16 @@ class _PickupCardState extends State<_PickupCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Khaali pickup: ${widget.emptiesExp} jars expected',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(
+            vtr(
+              'खाली पिकअप: ${widget.emptiesExp} जार अपेक्षित',
+              'Empty pickup: ${widget.emptiesExp} jars expected',
+            ),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
           Row(
             children: [
-              const Expanded(child: Text('Khaali mile')),
+              Expanded(child: Text(vtr('खाली मिले', 'Empties collected'))),
               IconButton(
                 icon: const Icon(Icons.remove_circle_outline),
                 iconSize: 32,
@@ -70,7 +75,11 @@ class _PickupCardState extends State<_PickupCard> {
           ),
           Row(
             children: [
-              const Expanded(child: Text('Bina dhakkan (Rs 3/jar)')),
+              Expanded(
+                child: Text(
+                  vtr('बिना ढक्कन (₹3/जार)', 'Missing caps (₹3/jar)'),
+                ),
+              ),
               IconButton(
                 icon: const Icon(Icons.remove_circle_outline),
                 iconSize: 32,
@@ -94,7 +103,7 @@ class _PickupCardState extends State<_PickupCard> {
           ),
           const SizedBox(height: 8),
           AppButton(
-            label: 'Pickup complete karein',
+            label: vtr('पिकअप पूरा करें', 'Complete pickup'),
             kind: AppButtonKind.primary,
             icon: Icons.recycling_outlined,
             onPressed: c.submitting

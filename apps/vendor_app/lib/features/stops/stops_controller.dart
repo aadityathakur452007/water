@@ -54,15 +54,15 @@ Map<String, dynamic> buildTripleBody({
 /// Phase 5 §5.5: order-pipeline state → Hindi what-it-means label. Unknown
 /// states map to '' (callers hide the row — raw `order_state` never shows).
 String orderStateLabelHi(String state) => switch (state) {
-      'placed' => 'Order aaya — assign ka intezaar',
-      'accepted' => 'Accept ho gaya — pack ho raha',
-      'picked' => 'Uthaya gaya — pack ho raha',
-      'packed' => 'Pack ho gaya — route me jud raha',
-      'assigned' => 'Aapke route me assign',
-      'dispatched' => 'Raste me — delivery karein',
-      'delivered' => 'Deliver ho gaya',
-      'cancelled' => 'Order cancel ho gaya',
-      'rejected' => 'Order reject ho gaya',
+      'placed' => vtr('ऑर्डर आया — असाइनमेंट की प्रतीक्षा', 'Order placed — waiting for assignment'),
+      'accepted' => vtr('स्वीकृत — पैक हो रहा है', 'Accepted — preparing'),
+      'picked' => vtr('उठाया गया — पैक हो रहा है', 'Picked — packing'),
+      'packed' => vtr('पैक हुआ — रूट में जुड़ रहा है', 'Packed — adding to route'),
+      'assigned' => vtr('आपके रूट पर असाइन', 'Assigned to your route'),
+      'dispatched' => vtr('रास्ते में — डिलीवरी करें', 'Out for delivery'),
+      'delivered' => vtr('डिलीवरी हो गई', 'Delivered'),
+      'cancelled' => vtr('ऑर्डर रद्द हो गया', 'Order cancelled'),
+      'rejected' => vtr('ऑर्डर अस्वीकृत', 'Order rejected'),
       _ => '',
     };
 
@@ -119,15 +119,20 @@ class StopsController extends ChangeNotifier {
   }) async {
     _submitting = true;
     _notice = null;
+    _noticeIsError = false;
     notifyListeners();
     try {
       await _api.assignStopRider(stopId: stopId, riderId: riderId);
       await load(stopId);
       _notice = riderId == null ? 'Rider unassigned' : 'Rider assigned';
+      _noticeIsError = false;
       notifyListeners();
       return true;
     } on ApiException catch (e) {
-      _notice = e.isNetwork ? 'Network nahi — dobara try karein' : e.message;
+      _notice = e.isNetwork
+          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          : e.message;
+      _noticeIsError = true;
       notifyListeners();
       return false;
     } finally {
@@ -141,12 +146,14 @@ class StopsController extends ChangeNotifier {
   Map<String, dynamic>? _stop;
   bool _submitting = false;
   String? _notice;
+  bool _noticeIsError = false;
 
   StopDetailState get state => _state;
   String? get error => _error;
   Map<String, dynamic>? get stop => _stop;
   bool get submitting => _submitting;
   String? get notice => _notice;
+  bool get noticeIsError => _noticeIsError;
 
   int get version => (_stop?['version'] as num?)?.toInt() ?? 1;
   String get status => (_stop?['status'] ?? 'pending') as String;
@@ -166,10 +173,16 @@ class StopsController extends ChangeNotifier {
     } on ApiException catch (e) {
       if (e.isNetwork) {
         _state = StopDetailState.offline;
-        _error = 'Network nahi — triple Sync me queue hoga';
+        _error = vtr(
+          'नेटवर्क नहीं — Sync में कतारबद्ध होगा',
+          'Network unavailable — updates will queue in Sync',
+        );
       } else {
         _state = StopDetailState.error;
-        _error = 'Stop load nahi hua — dobara try karein';
+        _error = vtr(
+          'स्टॉप लोड नहीं हुआ — दोबारा प्रयास करें',
+          'Could not load stop — please try again',
+        );
       }
     }
     notifyListeners();
@@ -184,6 +197,7 @@ class StopsController extends ChangeNotifier {
   }) async {
     _submitting = true;
     _notice = null;
+    _networkFail = false;
     notifyListeners();
     try {
       final raw = await _api.postTriple(
@@ -193,12 +207,21 @@ class StopsController extends ChangeNotifier {
       );
       _stop = raw;
       _notice = vtr('हैंडओवर सुरक्षित हुआ', 'Handover saved');
+      _noticeIsError = false;
       return true;
     } on ApiException catch (e) {
+      _noticeIsError = true;
+      _networkFail = e.isNetwork;
       if (e.code == 'STALE_STOP' || e.statusCode == 409) {
-        _notice = 'Stop badal gaya — fresh route lein (STALE_STOP)';
+        _notice = vtr(
+          'स्टॉप बदल गया — नया रूट लोड करें',
+          'Stop updated elsewhere — please refresh route',
+        );
       } else if (e.isNetwork) {
-        _notice = 'Network nahi — Sync me queue karein';
+        _notice = vtr(
+          'नेटवर्क नहीं — Sync में कतारबद्ध करें',
+          'Network unavailable — queue in Sync',
+        );
       } else {
         _notice = e.message;
       }
@@ -227,6 +250,7 @@ class StopsController extends ChangeNotifier {
   }) async {
     _submitting = true;
     _notice = null;
+    _networkFail = false;
     notifyListeners();
     try {
       final pod = buildPodBody(
@@ -248,10 +272,16 @@ class StopsController extends ChangeNotifier {
       );
       _stop = raw;
       _notice = vtr('डिलीवरी पूरी हुई', 'Delivery complete');
+      _noticeIsError = false;
       return true;
     } on ApiException catch (e) {
+      _noticeIsError = true;
+      _networkFail = e.isNetwork;
       if (e.isNetwork) {
-        _notice = 'Network nahi — Sync me queue karein';
+        _notice = vtr(
+          'नेटवर्क नहीं — Sync में कतारबद्ध करें',
+          'Network unavailable — queue in Sync',
+        );
       } else if (e.statusCode == 404 || e.code == 'NOT_FOUND') {
         _notice = vtr(
           'गलत डिलीवरी OTP — ग्राहक से जांच कर फिर प्रयास करें',
@@ -264,6 +294,7 @@ class StopsController extends ChangeNotifier {
       }
       return false;
     } catch (e) {
+      _noticeIsError = true;
       _notice = e.toString().replaceFirst('Exception: ', '');
       return false;
     } finally {
@@ -289,9 +320,13 @@ class StopsController extends ChangeNotifier {
       );
       _stop = raw;
       _notice = 'Delivery issue recorded ($reasonCode)';
+      _noticeIsError = false;
       return true;
     } on ApiException catch (e) {
-      _notice = e.isNetwork ? 'Network nahi — dobara try karein' : e.message;
+      _noticeIsError = true;
+      _notice = e.isNetwork
+          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          : e.message;
       return false;
     } finally {
       _submitting = false;
@@ -301,6 +336,7 @@ class StopsController extends ChangeNotifier {
 
   void clearNotice() {
     _notice = null;
+    _noticeIsError = false;
     notifyListeners();
   }
 
@@ -322,17 +358,22 @@ class StopsController extends ChangeNotifier {
         capsMissing: capsMissing,
       );
       await load(stopId);
-      _notice = 'Khaali jama ho gaye';
+      _notice = vtr('खाली जार दर्ज हो गए', 'Empties recorded');
+      _noticeIsError = false;
       notifyListeners();
       return true;
     } on ApiException catch (e) {
       if (e.code == 'STATE_CONFLICT' || e.statusCode == 409) {
         await load(stopId);
-        _notice = 'Pickup pehle se ho gayi hai';
+        _notice = 'Pickup already recorded';
+        _noticeIsError = false;
         notifyListeners();
         return true;
       }
-      _notice = e.isNetwork ? 'Network nahi — dobara try karein' : e.message;
+      _noticeIsError = true;
+      _notice = e.isNetwork
+          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          : e.message;
       notifyListeners();
       return false;
     } finally {
@@ -367,19 +408,22 @@ class StopsController extends ChangeNotifier {
     try {
       await _api.postStopCash(stopId: stopId, amountPaise: amountPaise);
       await load(stopId);
-      _notice = 'Cash jama ho gaya';
+      _notice = vtr('कैश दर्ज हो गया', 'Cash recorded');
+      _noticeIsError = false;
       notifyListeners();
       return true;
     } on ApiException catch (e) {
       if (e.code == 'STATE_CONFLICT' || e.statusCode == 409) {
         await load(stopId);
-        _notice = 'Cash pehle se jama hai';
+        _notice = 'Cash already recorded';
+        _noticeIsError = false;
         notifyListeners();
         return true;
       }
       _networkFail = e.isNetwork;
+      _noticeIsError = true;
       _notice = e.isNetwork
-          ? 'Network nahi — cash Sync me queue karein'
+          ? 'Network unavailable — queue cash in Sync'
           : e.message;
       notifyListeners();
       return false;

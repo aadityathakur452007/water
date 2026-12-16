@@ -88,8 +88,10 @@ export function NavMain({ items }: NavMainProps) {
     if (hasSubItems(item)) {
       return item.subItems.some((sub) => path.startsWith(sub.url));
     }
-
-    return path === item.url;
+    if (item.url === "/dashboard") {
+      return path === "/dashboard" || path === "/dashboard/" || path === "/dashboard/default";
+    }
+    return path === item.url || path.startsWith(`${item.url}/`);
   };
 
   const isSubItemActive = (url: AppPath) => {
@@ -208,10 +210,13 @@ function useTrustCountFor(itemId: string): number {
 }
 
 function useLiveFleetCountFor(itemId: string): number {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const isOnLivePage = path.startsWith("/dashboard/live");
   const { data } = useAdminQuery<{ counts?: { live?: number; stale?: number } }>("/v1/admin/tracking/live", {
-    enabled: itemId === "live-fleet",
-    refetchInterval: 30_000,
-    staleTime: 20_000,
+    enabled: itemId === "live-fleet" && !isOnLivePage,
+    refetchInterval: isOnLivePage ? false : 60_000,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
   });
   return itemId === "live-fleet" ? (data?.counts?.live ?? 0) : 0;
 }

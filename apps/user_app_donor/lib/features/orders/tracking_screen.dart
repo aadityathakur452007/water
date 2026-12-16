@@ -283,53 +283,44 @@ class _TrackingScreenState extends State<TrackingScreen>
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
-                    '${_dayLabel(selectedDay)} · Delivery Window',
+                    '${_dayLabel(selectedDay)} · Choose a Window',
                     style: Theme.of(ctx).textTheme.titleMedium,
                   ),
                   const SizedBox(height: AppSpacing.sm),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius:
-                          BorderRadius.circular(ShodashaTheme.radiusSm),
-                      border: Border.all(color: const Color(0xFFBAE6FD)),
-                    ),
-                    child: const Row(
+                  if (slots.isEmpty)
+                    const Text(
+                      'No delivery windows left for this day — pick another day.',
+                      style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        Icon(
-                          Icons.wb_sunny_outlined,
-                          color: ShodashaTheme.blue,
-                          size: 20,
-                        ),
-                        SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Morning Delivery (7:00 AM – 12:00 PM)',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.ink,
-                                ),
-                              ),
-                              SizedBox(height: 2),
-                              Text(
-                                'Delivered during the morning neighborhood route',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF475569),
-                                ),
-                              ),
-                            ],
+                        for (final slot in slots)
+                          ChoiceChip(
+                            label: Text(slot.label),
+                            selected: selected?.start == slot.start,
+                            showCheckmark: false,
+                            materialTapTargetSize: MaterialTapTargetSize.padded,
+                            selectedColor: const Color(0xFFE0F2FE),
+                            backgroundColor: ShodashaTheme.bg,
+                            side: BorderSide(
+                              color: selected?.start == slot.start
+                                  ? ShodashaTheme.blue
+                                  : ShodashaTheme.border,
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: selected?.start == slot.start
+                                  ? ShodashaTheme.blueDark
+                                  : ShodashaTheme.ink,
+                            ),
+                            onSelected: (_) => setSheet(() => selected = slot),
                           ),
-                        ),
                       ],
                     ),
-                  ),
                 ],
               ),
             );
@@ -672,68 +663,77 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final mq = MediaQuery.sizeOf(context);
     final viewBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final bottomPad = viewBottom > 20 ? viewBottom : 20.0;
     final hasRider =
         widget.order.state == OrderState.assigned ||
         widget.order.state == OrderState.dispatched;
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x260F172A),
-            blurRadius: 24,
-            offset: Offset(0, -6),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPad),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
-                  borderRadius: BorderRadius.circular(999),
-                ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: mq.height * 0.88),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x260F172A),
+                blurRadius: 24,
+                offset: Offset(0, -6),
               ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text(
-                  ordersStringsHi['cancelTitle']!,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                    color: ShodashaTheme.ink,
+            ],
+          ),
+          child: Scrollbar(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPad),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFCBD5E1),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
                   ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  tooltip: 'Close',
-                  constraints: const BoxConstraints(
-                    minWidth: 44,
-                    minHeight: 44,
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          ordersStringsHi['cancelTitle']!,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        tooltip: 'Close',
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
+                    ],
                   ),
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    size: 20,
-                    color: ShodashaTheme.muted,
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 6),
             Container(
               width: double.infinity,
@@ -866,7 +866,7 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
             const SizedBox(height: 6),
             SizedBox(
               width: double.infinity,
-              height: 44,
+              height: ShodashaTheme.minTarget,
               child: TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
                 style: TextButton.styleFrom(
@@ -884,6 +884,9 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
           ],
         ),
       ),
+    ),
+    ),
+    ),
     );
   }
 }

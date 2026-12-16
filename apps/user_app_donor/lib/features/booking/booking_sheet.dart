@@ -176,11 +176,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   @override
   void initState() {
     super.initState();
-    c.paymentMode = PaymentMode.cod;
     c.addListener(_onChange);
     _loadDamageAcceptance();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      c.paymentMode = c.codAllowed ? PaymentMode.cod : PaymentMode.upi;
       if (_isOnce) {
         _loadSlots();
       } else {
@@ -1057,11 +1057,31 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           const SizedBox(height: 12),
         ],
         if (_isOnce) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Cash on Delivery'),
+                selected: c.paymentMode == PaymentMode.cod && codOk,
+                onSelected: !busy && codOk
+                    ? (_) => setState(() => c.paymentMode = PaymentMode.cod)
+                    : null,
+              ),
+              ChoiceChip(
+                label: const Text('UPI / Online'),
+                selected: c.paymentMode == PaymentMode.upi || !codOk,
+                onSelected: !busy
+                    ? (_) => setState(() => c.paymentMode = PaymentMode.upi)
+                    : null,
+              ),
+            ],
+          ),
           if (!codOk)
             const Padding(
-              padding: EdgeInsets.only(bottom: 4),
+              padding: EdgeInsets.only(top: 6, bottom: 4),
               child: Text(
-                'Cash on delivery is unavailable over Rs 2,000 or with dues.',
+                'Cash on delivery is unavailable over Rs 2,000 or with dues — pay via UPI.',
                 style: TextStyle(color: ShodashaTheme.danger, fontSize: 13),
               ),
             ),
@@ -1528,7 +1548,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
                       padding: EdgeInsets.zero,
                       tooltip: 'Remove jar',
                       onPressed: canStep && activeQty > (otherQty > 0 ? 0 : 1)
@@ -1567,7 +1590,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       ),
                     ),
                     IconButton(
-                      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
                       padding: EdgeInsets.zero,
                       tooltip: 'Add jar',
                       onPressed: canStep && activeQty < kStepperMax

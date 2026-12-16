@@ -82,7 +82,7 @@ void main() {
 
   group('pipeline labels', () {
     test('mapped states carry meaning, unknown hides', () {
-      expect(orderStateLabelHi('dispatched'), contains('Raste'));
+      expect(orderStateLabelHi('dispatched'), 'Out for delivery');
       expect(orderStateLabelHi('assigned'), isNotEmpty);
       expect(orderStateLabelHi('delivered'), isNotEmpty);
       expect(orderStateLabelHi('placed'), isNotEmpty);

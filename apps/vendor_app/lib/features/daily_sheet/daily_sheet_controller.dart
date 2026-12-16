@@ -397,7 +397,10 @@ class DailySheetController extends ChangeNotifier {
               'sku': r.draftSku,
               'empties_returned': r.draftEmpties,
               'payment_mode': r.draftPaymentMode,
-              'collected_paise': r.draftDeliveryChargePaise,
+              'collected_paise':
+                  (r.draftPaymentMode == 'cash' || r.draftPaymentMode == 'upi')
+                      ? r.draftDeliveryChargePaise
+                      : 0,
               'dues_collected_paise': r.draftDuesCollectPaise,
             },
           )

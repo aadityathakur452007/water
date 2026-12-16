@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vendorErrorMessage } from "@/hooks/use-vendor-api";
-import { VendorApiError } from "@/server/vendor-api";
+import { parseWorkerApiError } from "@/server/worker-errors";
 
 /** Loading skeleton — every vendor screen renders this while its query is in flight. */
 export function VendorLoading({ lines = 4 }: { lines?: number }) {
@@ -22,7 +22,8 @@ export function VendorLoading({ lines = 4 }: { lines?: number }) {
 /** Error + retry — 401/403 also offer the login door (session expired or wrong role). */
 export function VendorError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const navigate = useNavigate();
-  const needsLogin = error instanceof VendorApiError && (error.status === 401 || error.status === 403);
+  const parsed = parseWorkerApiError(error);
+  const needsLogin = parsed !== null && (parsed.status === 401 || parsed.status === 403);
   return (
     <Card>
       <CardContent className="flex flex-col items-center gap-3 py-10 text-center">

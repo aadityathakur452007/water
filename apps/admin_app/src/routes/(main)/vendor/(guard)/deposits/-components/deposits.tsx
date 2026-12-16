@@ -18,14 +18,16 @@ export function Deposits() {
   if (!data) return <VendorLoading />;
   const rows = data.customers ?? [];
   if (!rows.length) {
-    return <VendorEmpty title="Koi assigned customer nahi" hint="Route assign hote hi list yahan dikhegi." />;
+    return (
+      <VendorEmpty title="No assigned customers" hint="Your customers will appear here once stops are assigned." />
+    );
   }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">Deposits</CardTitle>
-        <CardDescription>Per-customer held jars + dues — sirf aapke assigned customers</CardDescription>
+        <CardDescription>Held jars and pending dues for your assigned customers</CardDescription>
       </CardHeader>
       <CardContent className="px-0 pb-2">
         <Table>

@@ -44,12 +44,16 @@ class _StepHeader extends StatelessWidget {
         for (var i = 0; i < titles.length; i++) ...[
           _Dot(index: i, current: step),
           const SizedBox(width: 6),
-          Text(
-            titles[i],
-            style: TextStyle(
-              fontWeight: i == step ? FontWeight.w800 : FontWeight.w600,
-              color: i <= step ? ShodashaTheme.ink : ShodashaTheme.muted,
-              fontSize: i == step ? 14 : 13,
+          Flexible(
+            child: Text(
+              titles[i],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: i == step ? FontWeight.w800 : FontWeight.w600,
+                color: i <= step ? ShodashaTheme.ink : ShodashaTheme.muted,
+                fontSize: i == step ? 14 : 13,
+              ),
             ),
           ),
           if (i < titles.length - 1) ...[

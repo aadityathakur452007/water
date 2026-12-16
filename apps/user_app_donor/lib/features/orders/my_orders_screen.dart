@@ -29,16 +29,24 @@ class DonorOrdersScreen extends StatefulWidget {
 }
 
 class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
   bool _pushing = false;
 
   @override
   void initState() {
     super.initState();
+    _searchCtrl.text = widget.controller.query;
     if (widget.controller.status == OrdersListStatus.initial) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.controller.load();
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _push(Widget page) async {
@@ -149,7 +157,7 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                           ),
                         );
                       }
-                      final all = c.allOrders;
+                      final all = c.filteredOrders;
                       final active = all.where(_isActive).toList();
                       final closed = all.where((o) => !_isActive(o)).toList();
                       final stats = _resolveStats(c);
@@ -160,6 +168,8 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                         child: Scrollbar(
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
                             padding: EdgeInsets.fromLTRB(
                               24,
                               0,
@@ -168,6 +178,38 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                             ),
                             children: [
                               _DeliveredSummaryCard(stats: stats),
+                              if (c.totalCount > 0) ...[
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _searchCtrl,
+                                  autocorrect: false,
+                                  onChanged: c.setQuery,
+                                  decoration: InputDecoration(
+                                    hintText: 'Search by order ID, address, or jar…',
+                                    prefixIcon: const Icon(
+                                      Icons.search_rounded,
+                                      size: 20,
+                                    ),
+                                    suffixIcon: c.query.isNotEmpty
+                                        ? IconButton(
+                                            tooltip: 'Clear search',
+                                            constraints: const BoxConstraints(
+                                              minWidth: ShodashaTheme.minTarget,
+                                              minHeight: ShodashaTheme.minTarget,
+                                            ),
+                                            onPressed: () {
+                                              _searchCtrl.clear();
+                                              c.setQuery('');
+                                            },
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 16),
                       if (c.isOffline)
                         AppBanner.offline(
@@ -182,7 +224,20 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                               : 'Could not refresh · Showing saved orders',
                           onRetry: c.load,
                         ),
-                      if (all.isEmpty) ...[
+                      if (all.isEmpty && c.totalCount > 0) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        AppStateView.empty(
+                          icon: Icons.search_off_rounded,
+                          title: 'No matching orders',
+                          message:
+                              'Try a different order ID, delivery address, or jar keyword.',
+                          actionLabel: 'Clear search',
+                          onAction: () {
+                            _searchCtrl.clear();
+                            c.setQuery('');
+                          },
+                        ),
+                      ] else if (all.isEmpty) ...[
                         const SizedBox(height: AppSpacing.lg),
                         AppStateView.empty(
                           icon: Icons.receipt_long_outlined,

@@ -222,22 +222,30 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final pending = widget.sync.queue.length;
+    final dutyError = widget.duty.state == DutyState.error;
     final isOffDuty =
-        !widget.duty.onDuty && widget.duty.state != DutyState.loading;
+        !widget.duty.onDuty &&
+        widget.duty.state != DutyState.loading &&
+        !dutyError;
 
     return Scaffold(
       extendBody: true,
       body: Column(
         children: [
-          if (isOffDuty)
+          if (dutyError)
+            _DutyErrorBanner(
+              message: widget.duty.error ?? 'Could not verify duty status.',
+              onRetry: () => widget.duty.load(),
+            )
+          else if (isOffDuty)
             _OffDutyBanner(
-              loading: widget.duty.state == DutyState.loading,
+              loading: widget.duty.updating,
               onGoOnDuty: () => widget.duty.setDuty(true),
             ),
           if (widget.auth.capExpiresSoon)
             SafeArea(
               bottom: false,
-              top: !isOffDuty,
+              top: !isOffDuty && !dutyError,
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
@@ -256,15 +264,19 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
               ),
             ),
           Expanded(
-            child: IndexedStack(
-              index: _tab,
-              children: [
-                _bodyFor(0, isOffDuty, pending),
-                _bodyFor(1, isOffDuty, pending),
-                _bodyFor(2, isOffDuty, pending),
-                _bodyFor(3, isOffDuty, pending),
-                _bodyFor(4, isOffDuty, pending),
-              ],
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: dutyError || isOffDuty || widget.auth.capExpiresSoon,
+              child: IndexedStack(
+                index: _tab,
+                children: [
+                  _bodyFor(0, isOffDuty, pending),
+                  _bodyFor(1, isOffDuty, pending),
+                  _bodyFor(2, isOffDuty, pending),
+                  _bodyFor(3, isOffDuty, pending),
+                  _bodyFor(4, isOffDuty, pending),
+                ],
+              ),
             ),
           ),
         ],
@@ -300,6 +312,65 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
             badgeCount: pending,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DutyErrorBanner extends StatelessWidget {
+  const _DutyErrorBanner({
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      color: ShodashaTheme.dangerTint,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.error_outline_rounded,
+                size: 20,
+                color: ShodashaTheme.danger,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: ShodashaTheme.ink,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              TextButton(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(64, 48),
+                  foregroundColor: ShodashaTheme.danger,
+                ),
+                child: const Text(
+                  'Retry',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -365,7 +436,7 @@ class _OffDutyBanner extends StatelessWidget {
                     horizontal: 14,
                     vertical: 8,
                   ),
-                  minimumSize: const Size(64, 38),
+                  minimumSize: const Size(64, ShodashaTheme.minTarget),
                   backgroundColor: ShodashaTheme.emerald,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(

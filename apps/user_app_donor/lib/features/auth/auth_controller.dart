@@ -584,15 +584,17 @@ class AuthController extends ChangeNotifier {
     );
     _rateLimitStrikes = 0;
     _rateLimitUntil = null;
+
+    // Access token expired (30m TTL): rotate BEFORE notifying authenticated
+    // so home/orders tabs don't fire a burst of 401s on cold launch.
+    if (expiresAt == null || DateTime.now().isAfter(expiresAt)) {
+      final recovered = await recoverSession();
+      if (!recovered && _status != AuthStatus.authenticated) {
+        return;
+      }
+    }
     _status = AuthStatus.authenticated;
     _notify();
-
-    // Access token expired (30m TTL): try refreshing now so cold restore
-    // rotates the token when online, while keeping the session alive if offline
-    // or timed out.
-    if (expiresAt == null || DateTime.now().isAfter(expiresAt)) {
-      await recoverSession();
-    }
   }
 
   /// Clears a surfaced error (e.g. user edits a field again).
@@ -682,6 +684,7 @@ class AuthController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('selected_address_id');
+      await prefs.remove('shodasha.damage_agreement_v1');
     } catch (_) {
       // Prefs wipe is best-effort — secure session already cleared.
     }

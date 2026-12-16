@@ -78,6 +78,8 @@ export async function loginWithAccessCode(opts: {
   return { ok: true, role: body.role };
 }
 
+const inflightRefreshes = new Map<string, Promise<{ access: string; refresh: string } | null>>();
+
 export function createDeduplicatedRefresher(opts: {
   refreshCookieNames: string[];
   sessionCookie: string;
@@ -86,14 +88,15 @@ export function createDeduplicatedRefresher(opts: {
   logTag: string;
   callPublic: (path: string, body: unknown) => Promise<Response>;
 }): () => Promise<{ access: string; refresh: string } | null> {
-  let inflight: Promise<{ access: string; refresh: string } | null> | null = null;
-
   return () => {
-    if (inflight !== null) return inflight;
     const refresh_token = opts.refreshCookieNames.map((n) => getCookie(n)).find(Boolean);
     if (!refresh_token) return Promise.resolve(null);
 
-    inflight = (async () => {
+    const key = `${opts.sessionCookie}:${refresh_token}`;
+    const existing = inflightRefreshes.get(key);
+    if (existing !== undefined) return existing;
+
+    const promise = (async () => {
       try {
         const res = await opts.callPublic("/v1/auth/refresh", {
           refresh_token,
@@ -112,10 +115,11 @@ export function createDeduplicatedRefresher(opts: {
         console.error(`[${opts.logTag}] silent refresh failed:`, err);
         return null;
       } finally {
-        inflight = null;
+        inflightRefreshes.delete(key);
       }
     })();
 
-    return inflight;
+    inflightRefreshes.set(key, promise);
+    return promise;
   };
 }

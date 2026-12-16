@@ -173,7 +173,7 @@ async def vendor_list(conn=Depends(get_db_conn), user=Admin):
     vp_cols = await vendor_profile_columns(conn)
     sr_col = ", COALESCE(p.supports_refill, 1) AS supports_refill" if "supports_refill" in vp_cols else ", 1 AS supports_refill"
     rows = (await conn.execute(
-        "SELECT u.id, u.phone, u.name, u.role, u.kyc_status,"
+        "SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended, u.created_at,"
         " p.max_stops_per_shift, p.max_jars_per_shift, p.per_stop_fee,"
         f" p.active, p.on_duty, p.in_hand, p.review_hold{sr_col}"
         " FROM users u LEFT JOIN vendor_profile p ON p.user_id = u.id"

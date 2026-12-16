@@ -90,7 +90,7 @@ class _RatingSheetState extends State<RatingSheet> {
   Widget build(BuildContext context) {
     final alreadyRated = widget.order.rated;
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.xl,
           AppSpacing.lg,
@@ -111,12 +111,17 @@ class _RatingSheetState extends State<RatingSheet> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.md),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 4,
               children: [
                 for (var i = 1; i <= 5; i++)
                   IconButton(
                     iconSize: 36,
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
                     tooltip: '$i / 5',
                     onPressed: alreadyRated
                         ? null

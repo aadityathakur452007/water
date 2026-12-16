@@ -268,6 +268,18 @@ class _RidersScreenState extends State<RidersScreen> {
   Future<void> _reissueCode(Map<String, dynamic> rider) async {
     final name = rider['name']?.toString() ?? 'Rider';
     final phone = rider['phone']?.toString() ?? '';
+    final confirmed = await showConfirmSheet(
+      context: context,
+      title: vtr('नया कोड बनाएँ?', 'Issue new sign-in code?'),
+      message: vtr(
+        '$name का पुराना 6-अंकीय कोड बंद हो जाएगा। नया कोड बनाएँ?',
+        'This replaces $name\'s existing 6-digit login code. Issue a new code?',
+      ),
+      confirmLabel: vtr('नया कोड बनाएँ', 'Issue new code'),
+      cancelLabel: vtr('रद्द करें', 'Cancel'),
+      destructive: true,
+    );
+    if (confirmed != true || !mounted) return;
     try {
       final res = await widget.api!.reissueRiderCode(rider['id'].toString());
       final code = res['access_code'] as String?;
@@ -337,7 +349,7 @@ class _RidersScreenState extends State<RidersScreen> {
               children: [
                 VendorPageHeader(
                   title: vtr('डिलीवरी राइडर', 'Delivery Riders'),
-                  showBack: true,
+                  showBack: false,
                   trailing: BubbleIconGroup(
                     actions: [
                       if (widget.tracking != null)
@@ -420,7 +432,7 @@ class _RidersScreenState extends State<RidersScreen> {
                 24,
                 4,
                 24,
-                BottomPadding.of(context, minimum: 28),
+                BottomPadding.of(context, minimum: 116),
               ),
               children: [
                 LiquidGlassCard(
@@ -577,8 +589,28 @@ class _RidersScreenState extends State<RidersScreen> {
                     ),
                   ),
                 ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: isSuspended
+                        ? ShodashaTheme.border
+                        : ShodashaTheme.emeraldTint,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    isSuspended ? 'Suspended' : 'Active',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: isSuspended
+                          ? ShodashaTheme.muted
+                          : ShodashaTheme.emeraldDark,
+                    ),
+                  ),
+                ),
                 if (live != null) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   RiderFreshnessBadge(freshness: live.freshness),
                 ],
               ],
@@ -594,31 +626,20 @@ class _RidersScreenState extends State<RidersScreen> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isSuspended
-                      ? ShodashaTheme.border
-                      : ShodashaTheme.emeraldTint,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  isSuspended ? 'Suspended' : 'Active',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: isSuspended
-                        ? ShodashaTheme.muted
-                        : ShodashaTheme.emeraldDark,
-                  ),
-                ),
-              ),
               IconButton(
+                constraints: const BoxConstraints(
+                  minWidth: ShodashaTheme.minTarget,
+                  minHeight: ShodashaTheme.minTarget,
+                ),
                 tooltip: vtr('नया साइन-इन कोड', 'New sign-in code'),
                 icon: const Icon(Icons.key_rounded, size: 20),
                 onPressed: () => _reissueCode(r),
               ),
               IconButton(
+                constraints: const BoxConstraints(
+                  minWidth: ShodashaTheme.minTarget,
+                  minHeight: ShodashaTheme.minTarget,
+                ),
                 tooltip: vtr('राइडर हटाएं', 'Delete Rider'),
                 icon: const Icon(
                   Icons.delete_outline_rounded,

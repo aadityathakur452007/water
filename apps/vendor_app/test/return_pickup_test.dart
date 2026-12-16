@@ -61,17 +61,17 @@ void main() {
     await tester.pump();
 
     // Pickup card only — no triple/PoD/cash actions.
-    expect(find.textContaining('Khaali pickup'), findsWidgets);
+    expect(find.textContaining('Empty pickup'), findsWidgets);
     expect(find.textContaining('Triple'), findsNothing);
     expect(find.textContaining('PoD'), findsNothing);
-    expect(find.textContaining('Cash jama'), findsNothing);
+    expect(find.textContaining('Collect cash'), findsNothing);
 
-    await tester.tap(find.text('Pickup complete karein'));
+    await tester.tap(find.text('Complete pickup'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
 
     expect(pickupCalls, 1);
-    expect(find.text('Khaali jama ho gaye'), findsOneWidget);
+    expect(find.text('Empties recorded'), findsOneWidget);
   });
 }

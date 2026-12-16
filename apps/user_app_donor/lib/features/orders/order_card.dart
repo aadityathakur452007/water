@@ -67,8 +67,8 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
   bool get _hasWindow => order.windowStart.year > 2000;
 
   String get _window {
-    final start = order.windowStart;
-    final end = order.windowEnd;
+    final start = order.windowStart.toLocal();
+    final end = order.windowEnd?.toLocal();
     String two(int n) => n.toString().padLeft(2, '0');
     final day =
         '${kShortWeekdays[start.weekday - 1]}, ${start.day} ${kShortMonths[start.month - 1]}';

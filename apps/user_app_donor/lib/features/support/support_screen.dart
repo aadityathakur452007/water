@@ -952,39 +952,40 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                SizedBox(
-                  height: 48,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: widget.orders.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(width: AppSpacing.sm),
-                    itemBuilder: (context, i) {
-                      final order = widget.orders[i];
-                      final selected = _orderCtrl.text.trim() == order.id;
-                      return ChoiceChip(
-                        label: Text(order.label),
-                        selected: selected,
-                        showCheckmark: false,
-                        materialTapTargetSize: MaterialTapTargetSize.padded,
-                        selectedColor: Color(0xFFEFF6FF),
-                        backgroundColor: ShodashaTheme.bg,
-                        side: BorderSide(
-                          color: selected
-                              ? ShodashaTheme.blue
-                              : ShodashaTheme.border,
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < widget.orders.length; i++) ...[
+                        if (i > 0) const SizedBox(width: AppSpacing.sm),
+                        ChoiceChip(
+                          label: Text(widget.orders[i].label),
+                          selected:
+                              _orderCtrl.text.trim() == widget.orders[i].id,
+                          showCheckmark: false,
+                          materialTapTargetSize: MaterialTapTargetSize.padded,
+                          selectedColor: Color(0xFFEFF6FF),
+                          backgroundColor: ShodashaTheme.bg,
+                          side: BorderSide(
+                            color:
+                                _orderCtrl.text.trim() == widget.orders[i].id
+                                ? ShodashaTheme.blue
+                                : ShodashaTheme.border,
+                          ),
+                          labelStyle: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color:
+                                _orderCtrl.text.trim() == widget.orders[i].id
+                                ? ShodashaTheme.blue
+                                : ShodashaTheme.ink,
+                          ),
+                          onSelected: (_) => setState(
+                            () => _orderCtrl.text = widget.orders[i].id,
+                          ),
                         ),
-                        labelStyle: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: selected
-                              ? ShodashaTheme.blue
-                              : ShodashaTheme.ink,
-                        ),
-                        onSelected: (_) =>
-                            setState(() => _orderCtrl.text = order.id),
-                      );
-                    },
+                      ],
+                    ],
                   ),
                 ),
                 const SizedBox(height: 12),

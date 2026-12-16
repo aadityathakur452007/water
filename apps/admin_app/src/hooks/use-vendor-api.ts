@@ -2,6 +2,7 @@ import { type UseQueryOptions, useQuery, useQueryClient } from "@tanstack/react-
 
 import { toast } from "@/components/ui/toast";
 import { VendorApiError, vendorGetServer } from "@/server/vendor-api";
+import { parseWorkerApiError } from "@/server/worker-errors";
 
 export type VendorQueryKey = readonly ["vendor", string];
 
@@ -20,7 +21,8 @@ export function useVendorQuery<T>(
       try {
         return (await vendorGetServer({ data: { path } })) as T;
       } catch (err) {
-        if (err instanceof VendorApiError) throw err;
+        const parsed = parseWorkerApiError(err);
+        if (parsed) throw new VendorApiError(parsed.status, parsed.code, parsed.message);
         throw new VendorApiError(0, "NETWORK", "Workers API unreachable");
       }
     },
@@ -45,10 +47,11 @@ export function useInvalidateVendor() {
 
 export function vendorErrorMessage(err: unknown): string {
   // Phase 6 S6.4: same rate-limit/offline lines as the admin hook.
-  if (err instanceof VendorApiError) {
-    if (err.code === "NETWORK" || err.status === 0) return "Network unavailable — check connection and retry.";
-    if (err.status === 429) return "Too many tries — wait a moment and retry.";
-    return err.message;
+  const parsed = parseWorkerApiError(err);
+  if (parsed) {
+    if (parsed.code === "NETWORK" || parsed.status === 0) return "Network unavailable — check connection and retry.";
+    if (parsed.status === 429) return "Too many tries — wait a moment and retry.";
+    return parsed.message;
   }
   if (err instanceof Error) return err.message;
   return "Something went wrong.";

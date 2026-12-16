@@ -20,11 +20,13 @@ class LoginScreen extends StatefulWidget {
     required this.api,
     required this.onLoginSuccess,
     this.initialMode,
+    this.initialNotice,
   });
 
   final ApiClient api;
   final VoidCallback onLoginSuccess;
   final RiderAuthMode? initialMode;
+  final String? initialNotice;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -41,6 +43,7 @@ class _LoginScreenState extends State<LoginScreen> {
   late RiderAuthMode _mode;
   bool _obscureCode = true;
   bool _submitting = false;
+  bool _attemptedSubmit = false;
   String? _errorMessage;
   DateTime? _rateLimitUntil;
   int _rateLimitStrikes = 0;
@@ -57,6 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _mode = widget.initialMode ?? RiderAuthMode.welcome;
+    _errorMessage = widget.initialNotice;
   }
 
   int get _rateLimitSecondsRemaining {
@@ -105,7 +109,8 @@ class _LoginScreenState extends State<LoginScreen> {
         state == _AuthViewState.rateLocked) {
       return;
     }
-    FocusScope.of(context).unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _attemptedSubmit = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final name = _nameController.text.trim();
@@ -142,8 +147,12 @@ class _LoginScreenState extends State<LoginScreen> {
             _rateLimitUntil = DateTime.now().add(Duration(seconds: wait));
             _startRateTimer();
             _errorMessage = 'Too many attempts — please wait before trying again';
+          } else if (e is ApiException) {
+            _errorMessage = e.message.isNotEmpty
+                ? e.message
+                : 'Sign-in failed. Please check your details and try again.';
           } else {
-            _errorMessage = e.toString().replaceFirst('Exception: ', '');
+            _errorMessage = 'Could not sign in right now. Please try again.';
           }
         });
       }
@@ -379,8 +388,11 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
             child: Form(
               key: _formKey,
-              autovalidateMode: AutovalidateMode.onUserInteraction,
+              autovalidateMode: _attemptedSubmit
+                  ? AutovalidateMode.onUserInteraction
+                  : AutovalidateMode.disabled,
               child: AutofillGroup(
+                onDisposeAction: AutofillContextAction.cancel,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

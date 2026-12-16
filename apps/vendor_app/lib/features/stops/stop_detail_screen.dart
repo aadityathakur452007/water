@@ -56,11 +56,12 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     if (!mounted) return;
     final notice = widget.controller.notice;
     if (notice != null) {
+      final isError = widget.controller.noticeIsError ||
+          notice.toLowerCase().contains('fail') ||
+          notice.toLowerCase().contains('error');
       widget.controller.clearNotice();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        final isError = notice.toLowerCase().contains('fail') ||
-            notice.toLowerCase().contains('error');
         showAppToast(
           context,
           notice,
@@ -258,7 +259,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
         await widget.outbox!.enqueue(
           stopId: widget.stopId,
           triple: {...triple, 'version': c.version},
-          cashAmountPaise: amountPaise,
+          cashAmountPaise: amount,
         );
       }
     }

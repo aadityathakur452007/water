@@ -481,7 +481,7 @@ class _AddressScreenState extends State<AddressScreen> {
                               icon: const Icon(Icons.edit_outlined, size: 16),
                               label: const Text('Edit'),
                               style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(48, ShodashaTheme.minTarget),
                                 foregroundColor: ShodashaTheme.ink,
                               ),
                             ),
@@ -492,7 +492,7 @@ class _AddressScreenState extends State<AddressScreen> {
                                   size: 16),
                               label: Text(addressStrings['delete']!),
                               style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
+                                minimumSize: const Size(48, ShodashaTheme.minTarget),
                                 foregroundColor: ShodashaTheme.danger,
                               ),
                             ),

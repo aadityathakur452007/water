@@ -42,6 +42,7 @@ class ReturnSheet extends StatefulWidget {
     this.pickAddress,
     this.heldJars = 10,
     this.requireUpi = false,
+    this.onSignIn,
   });
 
   final ApiClient api;
@@ -50,6 +51,7 @@ class ReturnSheet extends StatefulWidget {
   /// Jars currently held by the customer; the return quantity never exceeds it.
   final int heldJars;
   final bool requireUpi;
+  final VoidCallback? onSignIn;
 
   @override
   State<ReturnSheet> createState() => _ReturnSheetState();
@@ -292,7 +294,10 @@ class _ReturnSheetState extends State<ReturnSheet> {
                         ),
                         if (_controller.isAuthError)
                           TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              widget.onSignIn?.call();
+                            },
                             child: const Text('Sign in again'),
                           ),
                       ],

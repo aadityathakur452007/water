@@ -272,7 +272,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                         Positioned(
                           left: 16,
                           right: 16,
-                          bottom: 16,
+                          bottom: BottomPadding.of(context, minimum: 16),
                           child: RiderLiveCard(rider: selected),
                         ),
                     ],

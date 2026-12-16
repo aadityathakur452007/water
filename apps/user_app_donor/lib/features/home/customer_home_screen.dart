@@ -5,6 +5,8 @@
 // real catalog / address / subscription state owned by the 032 controllers.
 // Clean, decluttered mobile layout without duplicate profile or cart chrome.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 

@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { createFileRoute } from "@tanstack/react-router";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -26,12 +27,18 @@ export const Route = createFileRoute("/(main)/dashboard/finance/")({
   component: FinancePage,
 });
 
+function istTodayIso(): string {
+  const ist = new Date(Date.now() + 330 * 60 * 1000);
+  return ist.toISOString().slice(0, 10);
+}
+
 function FinancePage() {
   const { data: reco } = useAdminQuery<ReconResponse>("/v1/admin/reconciliation");
   const rows = reco?.routes ?? [];
   const invalidate = useInvalidateAdmin();
-  const [day, setDay] = React.useState(() => new Date().toISOString().slice(0, 10));
+  const [day, setDay] = React.useState(istTodayIso);
   const [busy, setBusy] = React.useState(false);
+  const [confirmClose, setConfirmClose] = React.useState(false);
   const [closed, setClosed] = React.useState<Record<string, number | string | boolean> | null>(null);
 
   async function closeDay() {
@@ -67,7 +74,11 @@ function FinancePage() {
                 onChange={(e) => setDay(e.target.value)}
                 placeholder="YYYY-MM-DD"
               />
-              <Button size="sm" disabled={busy || !/^\d{4}-\d{2}-\d{2}$/.test(day)} onClick={() => void closeDay()}>
+              <Button
+                size="sm"
+                disabled={busy || !/^\d{4}-\d{2}-\d{2}$/.test(day)}
+                onClick={() => setConfirmClose(true)}
+              >
                 {busy ? "Closing…" : "Close day"}
               </Button>
             </div>
@@ -75,7 +86,7 @@ function FinancePage() {
         </CardHeader>
         {closed ? (
           <CardContent>
-            <p className="text-sm tabular-nums">{`Jama cash ${rupees(Number(closed.collected_cash ?? 0))} · UPI ${rupees(Number(closed.collected_upi ?? 0))} · custody ${rupees(Number(closed.custody_in_hand ?? 0))} · dues ${rupees(Number(closed.dues_receivable ?? 0))}`}</p>
+            <p className="text-sm tabular-nums">{`Collected cash ${rupees(Number(closed.collected_cash ?? 0))} · UPI ${rupees(Number(closed.collected_upi ?? 0))} · custody ${rupees(Number(closed.custody_in_hand ?? 0))} · dues ${rupees(Number(closed.dues_receivable ?? 0))}`}</p>
             {closed.cash_mismatch === true || closed.upi_mismatch === true ? (
               <p className="mt-1 text-amber-600 text-xs">
                 Declared vs posted money differs — see the route table cross-check before trusting this close.
@@ -142,6 +153,19 @@ function FinancePage() {
       </Card>
 
       <Dunning />
+      <ConfirmDialog
+        open={confirmClose}
+        title={`Close books for ${day}?`}
+        description="This writes a permanent daily reconciliation snapshot (cash, UPI, custody, and dues) to the audit trail."
+        confirmLabel="Close day"
+        destructive
+        busy={busy}
+        onOpenChange={setConfirmClose}
+        onConfirm={() => {
+          setConfirmClose(false);
+          void closeDay();
+        }}
+      />
     </div>
   );
 }

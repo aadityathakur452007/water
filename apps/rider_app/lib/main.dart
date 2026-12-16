@@ -46,7 +46,11 @@ void main() async {
     );
   };
   final api = ApiClient();
-  await api.init();
+  try {
+    await api.init();
+  } catch (_) {
+    // Corrupted secure storage falls back to signed-out login screen.
+  }
   await precacheShodashaGlass();
   runApp(RiderApp(api: api));
 }
@@ -61,34 +65,54 @@ class RiderApp extends StatefulWidget {
 }
 
 class _RiderAppState extends State<RiderApp> {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   late bool _isAuthenticated;
+  String? _sessionNotice;
 
   @override
   void initState() {
     super.initState();
     _isAuthenticated = widget.api.isAuthenticated;
-    widget.api.onUnauthorized = _onLogout;
+    widget.api.onUnauthorized = _onSessionExpired;
   }
 
   @override
   void dispose() {
-    if (widget.api.onUnauthorized == _onLogout) {
+    if (widget.api.onUnauthorized == _onSessionExpired) {
       widget.api.onUnauthorized = null;
     }
     super.dispose();
   }
 
   void _onLoginSuccess() {
-    setState(() => _isAuthenticated = true);
+    setState(() {
+      _isAuthenticated = true;
+      _sessionNotice = null;
+    });
+  }
+
+  void _onSessionExpired() {
+    _navKey.currentState?.popUntil((route) => route.isFirst);
+    if (!mounted) return;
+    setState(() {
+      _isAuthenticated = false;
+      _sessionNotice = 'Your session expired. Please sign in again.';
+    });
   }
 
   void _onLogout() {
-    setState(() => _isAuthenticated = false);
+    _navKey.currentState?.popUntil((route) => route.isFirst);
+    if (!mounted) return;
+    setState(() {
+      _isAuthenticated = false;
+      _sessionNotice = null;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: _navKey,
       title: 'Shodasha Rider',
       debugShowCheckedModeBanner: false,
       theme: buildShodashaTheme(),
@@ -114,6 +138,8 @@ class _RiderAppState extends State<RiderApp> {
           : LoginScreen(
               api: widget.api,
               onLoginSuccess: _onLoginSuccess,
+              initialNotice: _sessionNotice,
+              initialMode: _sessionNotice != null ? RiderAuthMode.signIn : null,
             ),
     );
   }

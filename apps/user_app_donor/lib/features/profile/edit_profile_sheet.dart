@@ -40,6 +40,10 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
       _nameCtrl.text.trim() != _initialName ||
       _emailCtrl.text.trim() != _initialEmail;
 
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -50,6 +54,8 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
     _initialName = _nameCtrl.text.trim();
     _initialPhone = _phoneCtrl.text.trim();
     _initialEmail = _emailCtrl.text.trim();
+    _nameCtrl.addListener(_onFieldChanged);
+    _emailCtrl.addListener(_onFieldChanged);
   }
 
   Future<void> _requestClose() async {
@@ -70,6 +76,8 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
 
   @override
   void dispose() {
+    _nameCtrl.removeListener(_onFieldChanged);
+    _emailCtrl.removeListener(_onFieldChanged);
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _emailCtrl.dispose();
@@ -77,6 +85,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   }
 
   Future<void> _save() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       setState(() {
@@ -126,7 +135,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
           key: const Key('profile-save'),
           label: 'Save changes',
           busy: _saving,
-          onPressed: _save,
+          onPressed: (_saving || !_dirty) ? null : _save,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

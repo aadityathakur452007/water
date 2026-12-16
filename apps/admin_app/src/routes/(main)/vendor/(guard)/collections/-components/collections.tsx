@@ -31,7 +31,7 @@ export function Collections() {
   const rows = (data.customers ?? []).filter((c) => (c.dues ?? 0) > 0);
   const total = rows.reduce((a, r) => a + (r.dues ?? 0), 0);
   if (!rows.length) {
-    return <VendorEmpty title="Koi baaki nahi" hint="Sab customers ka bhugtan poora hai. 🎉" />;
+    return <VendorEmpty title="No pending dues" hint="All customer accounts are settled." />;
   }
 
   return (
@@ -39,8 +39,8 @@ export function Collections() {
       <CardHeader>
         <CardTitle className="text-lg">Collections</CardTitle>
         <CardDescription>
-          {`${rows.length} customers · ${rupees(total)} baaki`}
-          {earnings ? ` · aaj jama cash ${rupees(earnings.cash_total)} + UPI ${rupees(earnings.upi_total)}` : ""}
+          {`${rows.length} customer${rows.length === 1 ? "" : "s"} · ${rupees(total)} pending`}
+          {earnings ? ` · today's cash ${rupees(earnings.cash_total)} + UPI ${rupees(earnings.upi_total)}` : ""}
         </CardDescription>
       </CardHeader>
       <CardContent className="px-0 pb-2">

@@ -39,7 +39,7 @@ export function QualityCheck() {
         },
       });
       toast.add({
-        title: agree ? "Quality confirmed" : "Quality disputed — admin dekhega",
+        title: agree ? "Quality confirmed" : "Quality disputed — sent for admin review",
         description: incidentId.trim(),
       });
       setDoneId(incidentId.trim());
@@ -58,19 +58,17 @@ export function QualityCheck() {
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">Quality check</CardTitle>
-        <CardDescription>Apne route ke incidents — door par jo dekha, wahi likhein</CardDescription>
+        <CardDescription>Incidents on your route — verify what you saw at the customer's door</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {doneId ? (
-          <p role="status" className="text-muted-foreground text-xs">{`Last check: ${doneId} bhej diya.`}</p>
-        ) : null}
+        {doneId ? <p role="status" className="text-muted-foreground text-xs">{`Last check sent: ${doneId}.`}</p> : null}
         {listError ? (
           <p role="alert" className="text-destructive text-xs">
-            List nahi aayi —{" "}
+            Could not load incident list —{" "}
             <button type="button" className="underline" onClick={() => void refetchList()}>
-              retry karein
+              retry
             </button>{" "}
-            ya id haath se likhein.
+            or enter the incident ID manually.
           </p>
         ) : null}
         {open.length ? (
@@ -92,24 +90,24 @@ export function QualityCheck() {
           <Input id="qc-id" value={incidentId} onChange={(e) => setIncidentId(e.target.value)} placeholder="e.g. q_7" />
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="qc-check">Check (kya dekha)</Label>
+          <Label htmlFor="qc-check">Check (what you observed)</Label>
           <Input
             id="qc-check"
             value={check}
             onChange={(e) => setCheck(e.target.value)}
-            placeholder="e.g. seal tooti thi / paani saaf tha"
+            placeholder="e.g. seal intact / water clear"
           />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="qc-note">Note (optional)</Label>
-          <Input id="qc-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Aur kuch?" />
+          <Input id="qc-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Additional details" />
         </div>
         <div className="flex gap-2">
           <Button variant="destructive" disabled={busy || !incidentId.trim()} onClick={() => void submit(false)}>
-            {busy ? "Working…" : "Galat hai"}
+            {busy ? "Working…" : "Disagree"}
           </Button>
           <Button disabled={busy || !incidentId.trim()} onClick={() => void submit(true)}>
-            {busy ? "Working…" : "Sahi hai"}
+            {busy ? "Working…" : "Agree"}
           </Button>
         </div>
       </CardContent>

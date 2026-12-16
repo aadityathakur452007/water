@@ -626,28 +626,39 @@ class _WindowChips extends StatelessWidget {
             child: InkWell(
               onTap: busy ? null : () => onSelect(d),
               borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: selectedDays == d
-                      ? ShodashaTheme.blueTint
-                      : ShodashaTheme.surface,
-                  border: Border.all(
-                    color: selectedDays == d
-                        ? ShodashaTheme.blue
-                        : ShodashaTheme.border,
-                  ),
-                  borderRadius: BorderRadius.circular(8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: 44,
+                  minHeight: ShodashaTheme.minTarget,
                 ),
-                child: Text(
-                  '${d}D',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: selectedDays == d
-                        ? ShodashaTheme.blueDark
-                        : ShodashaTheme.muted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selectedDays == d
+                          ? ShodashaTheme.blueTint
+                          : ShodashaTheme.surface,
+                      border: Border.all(
+                        color: selectedDays == d
+                            ? ShodashaTheme.blue
+                            : ShodashaTheme.border,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${d}D',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: selectedDays == d
+                            ? ShodashaTheme.blueDark
+                            : ShodashaTheme.muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ),
               ),

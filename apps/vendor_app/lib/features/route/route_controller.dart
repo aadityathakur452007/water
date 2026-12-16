@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../core/api_client.dart';
+import '../../core/vendor_locale.dart';
 
 enum RouteState { loading, loaded, empty, error, offline }
 
@@ -201,16 +202,42 @@ class RouteController extends ChangeNotifier {
   List<Map<String, dynamic>> get extraRequests => _extraRequests;
   int get doneCount => _stops.where((s) => s.isDone).length;
 
-  set pendingSync(int v) {
-    _pendingSync = v;
-    notifyListeners();
+  bool _disposed = false;
+  Future<void>? _loadInFlight;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    stopDiscovery();
+    super.dispose();
   }
 
-  Future<void> load({bool silent = false}) async {
+  void _safeNotify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  set pendingSync(int v) {
+    if (_pendingSync == v) return;
+    _pendingSync = v;
+    _safeNotify();
+  }
+
+  Future<void> load({bool silent = false}) {
+    final running = _loadInFlight;
+    if (running != null) return running;
+    final fut = _loadInner(silent: silent);
+    _loadInFlight = fut;
+    fut.whenComplete(() {
+      if (identical(_loadInFlight, fut)) _loadInFlight = null;
+    });
+    return fut;
+  }
+
+  Future<void> _loadInner({bool silent = false}) async {
     if (!silent || _state != RouteState.loaded) {
       _state = RouteState.loading;
       _error = null;
-      notifyListeners();
+      _safeNotify();
     }
     try {
       final raw = await _api.todayRoute();
@@ -235,13 +262,19 @@ class RouteController extends ChangeNotifier {
     } on ApiException catch (e) {
       if (e.isNetwork) {
         _state = RouteState.offline;
-        _error = 'Network nahi — queued stops Sync me dekhein';
+        _error = vtr(
+          'नेटवर्क नहीं — Sync में कतार देखें',
+          'Network unavailable — check queued stops in Sync',
+        );
       } else {
         _state = RouteState.error;
-        _error = 'Route load nahi hua — dobara try karein';
+        _error = vtr(
+          'रूट लोड नहीं हुआ — दोबारा प्रयास करें',
+          'Could not load route — please try again',
+        );
       }
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   Future<bool> decideExtraRequest(String requestId, bool approve) async {
@@ -285,13 +318,13 @@ class RouteController extends ChangeNotifier {
       await load();
       await refreshPlaced();
       _acceptNotice = (out['replay'] == true)
-          ? 'Ye order pehle se route me hai'
-          : 'Stop jud gaya — route me dekhein';
+          ? vtr('यह ऑर्डर पहले से रूट में है', 'Order is already on your route')
+          : vtr('स्टॉप जुड़ गया — रूट में देखें', 'Stop added to your route');
       notifyListeners();
       return true;
     } on ApiException catch (e) {
       _acceptNotice = e.isNetwork
-          ? 'Network nahi — dobara try karein'
+          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
           : e.message;
       notifyListeners();
       return false;
@@ -318,12 +351,6 @@ class RouteController extends ChangeNotifier {
   void stopDiscovery() {
     _discoveryTimer?.cancel();
     _discoveryTimer = null;
-  }
-
-  @override
-  void dispose() {
-    stopDiscovery();
-    super.dispose();
   }
 }
 

@@ -15,7 +15,7 @@ export const Route = createFileRoute("/(main)/auth/v1/login")({
 function LoginV1() {
   const { reason } = Route.useSearch();
   return (
-    <div className="flex h-dvh">
+    <div className="flex min-h-dvh">
       <div className="hidden bg-primary lg:block lg:w-1/3">
         <div className="flex h-full flex-col items-center justify-center p-12 text-center">
           <div className="space-y-6">

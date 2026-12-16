@@ -2,6 +2,7 @@ import * as React from "react";
 
 import { Link } from "@tanstack/react-router";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +39,14 @@ export function VendorDetailPanels({
   onMutate,
 }: VendorDetailPanelsProps) {
   const [customerFilter, setCustomerFilter] = React.useState<"all" | "vendor" | "app">("all");
+  const [confirmMutate, setConfirmMutate] = React.useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    path: string;
+    body: Record<string, unknown>;
+    label: string;
+  } | null>(null);
   const filteredCustomers = React.useMemo(() => {
     if (customerFilter === "vendor") return customers.filter((c) => c.created_via === "vendor" || c.is_vendor_created);
     if (customerFilter === "app") return customers.filter((c) => c.created_via !== "vendor" && !c.is_vendor_created);
@@ -177,7 +186,14 @@ export function VendorDetailPanels({
                   size="sm"
                   disabled={busy || !/^\d{4}-\d{2}$/.test(period)}
                   onClick={() =>
-                    onMutate("/v1/admin/payouts/generate", { vendor_id: vendorId, period }, "Payout generated")
+                    setConfirmMutate({
+                      title: `Generate payout for ${period}?`,
+                      description: `Compute weekly payout settlement for period ${period} based on completed stops and deductions.`,
+                      confirmLabel: "Generate payout",
+                      path: "/v1/admin/payouts/generate",
+                      body: { vendor_id: vendorId, period },
+                      label: "Payout generated",
+                    })
                   }
                 >
                   Generate
@@ -215,7 +231,16 @@ export function VendorDetailPanels({
                             size="sm"
                             className="h-7"
                             disabled={busy}
-                            onClick={() => onMutate(`/v1/admin/payouts/${o.id}/approve`, {}, "Payout approved")}
+                            onClick={() =>
+                              setConfirmMutate({
+                                title: `Approve payout for ${o.period}?`,
+                                description: `Approve net payout of ${rupees(o.net)} across ${num(o.stops_done)} stops. This action is audited.`,
+                                confirmLabel: "Approve payout",
+                                path: `/v1/admin/payouts/${o.id}/approve`,
+                                body: {},
+                                label: "Payout approved",
+                              })
+                            }
                           >
                             Approve
                           </Button>
@@ -256,6 +281,22 @@ export function VendorDetailPanels({
           </CardContent>
         </Card>
       </div>
+      <ConfirmDialog
+        open={confirmMutate !== null}
+        title={confirmMutate?.title ?? "Confirm action"}
+        description={confirmMutate?.description ?? ""}
+        confirmLabel={confirmMutate?.confirmLabel ?? "Confirm"}
+        busy={busy}
+        onOpenChange={(open) => {
+          if (!open) setConfirmMutate(null);
+        }}
+        onConfirm={() => {
+          if (!confirmMutate) return;
+          const m = confirmMutate;
+          setConfirmMutate(null);
+          onMutate(m.path, m.body, m.label);
+        }}
+      />
     </div>
   );
 }

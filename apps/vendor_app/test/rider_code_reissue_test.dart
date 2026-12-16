@@ -94,6 +94,10 @@ void main() {
     await tester.tap(find.byIcon(Icons.key_rounded));
     await tester.pumpAndSettle();
 
+    expect(find.text('Issue new sign-in code?'), findsOneWidget);
+    await tester.tap(find.text('Issue new code'));
+    await tester.pumpAndSettle();
+
     expect(posts, ['/v1/vendor/riders/r1/code']);
     expect(find.text('Rider sign-in code'), findsOneWidget);
     expect(_codeText(_rotatedCode), findsOneWidget);
@@ -123,6 +127,8 @@ void main() {
 
     await _pumpRiders(tester, api);
     await tester.tap(find.byIcon(Icons.key_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Issue new code'));
     await tester.pump(); // fire the request
     await tester.pump(const Duration(milliseconds: 220)); // toast entrance
 

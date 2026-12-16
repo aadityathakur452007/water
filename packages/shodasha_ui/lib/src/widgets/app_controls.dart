@@ -168,8 +168,8 @@ class _StepperIconButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: SizedBox(
-          width: 44,
-          height: 44,
+          width: ShodashaTheme.minTarget,
+          height: ShodashaTheme.minTarget,
           child: Icon(
             icon,
             size: 19,

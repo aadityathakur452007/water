@@ -35,8 +35,8 @@ HandoverMode resolveHandoverMode(Map<String, dynamic> stop) {
       paymentStatus == 'paid_cash' ||
       stop['is_paid'] == true;
 
-  if (unpaidToday || (isDone && isCod && !isPaid && cashCollected == 0 && !isSub && !isAdvancePaid)) {
-    if (unpaidToday) return HandoverMode.unpaidUdhaar;
+  if (unpaidToday) {
+    return HandoverMode.unpaidUdhaar;
   }
   if ((isSub || isAdvancePaid) && !isMonthlyDues) {
     return HandoverMode.dailySubscription;
@@ -47,12 +47,12 @@ HandoverMode resolveHandoverMode(Map<String, dynamic> stop) {
   if (isCod && (isPaid || (isDone && cashCollected > 0))) {
     return HandoverMode.paidCash;
   }
+  if (isDone && isCod && cashCollected == 0 && !isPaid) {
+    return HandoverMode.unpaidUdhaar;
+  }
   if (!isSub && isCod && amountDue > 0) {
     return HandoverMode.standardCod;
   }
-  if (isPaid || amountDue == 0) {
-    return HandoverMode.prepaid;
-  }
-  return HandoverMode.standardCod;
+  return HandoverMode.prepaid;
 }
 

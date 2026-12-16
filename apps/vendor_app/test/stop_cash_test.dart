@@ -75,6 +75,6 @@ void main() {
     await tester.pump();
 
     expect(cashCalls, 1);
-    expect(find.text('Cash jama ho gaya'), findsOneWidget);
+    expect(find.text('Cash recorded'), findsOneWidget);
   });
 }

@@ -93,7 +93,7 @@ class ShiftScreen extends StatelessWidget {
                             24,
                             0,
                             24,
-                            BottomPadding.of(context, minimum: 116),
+                            64 + MediaQuery.viewPaddingOf(context).bottom + 24,
                           ),
                           children: [
                             LiquidGlassCard(
@@ -198,17 +198,18 @@ class ShiftScreen extends StatelessWidget {
                                   ),
                                   const Divider(height: 20),
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Text(
-                                        'Cash collected today',
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: ShodashaTheme.muted,
+                                      const Expanded(
+                                        child: Text(
+                                          'Cash collected today',
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: ShodashaTheme.muted,
+                                          ),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       DewFlow(
                                         value: (cashCollectedPaise / 100).round(),
                                         format: (v) => '₹$v',
@@ -216,6 +217,9 @@ class ShiftScreen extends StatelessWidget {
                                           fontSize: 18,
                                           fontWeight: FontWeight.w700,
                                           color: ShodashaTheme.ink,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
                                         ),
                                       ),
                                     ],

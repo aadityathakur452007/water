@@ -539,13 +539,18 @@ class _StaleDeliveryReconciliationCardState
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Delivery confirmed! 20L jar added to your account.'),
-          backgroundColor: ShodashaTheme.blue,
-        ),
+      showAppToast(
+        context,
+        'Delivery confirmed! 20L jar added to your account.',
+        tone: AppToastTone.success,
       );
       widget.onCompleted();
+    } else {
+      showAppToast(
+        context,
+        'Could not confirm delivery. Please try again.',
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -600,6 +605,17 @@ class _StaleDeliveryReconciliationCardState
     );
 
     if (action == null || !mounted) return;
+    if (action == 'cancel') {
+      final confirmCancel = await showConfirmSheet(
+        context: context,
+        title: 'Cancel this order?',
+        message: 'This cancels the unconfirmed delivery with no cancellation fee.',
+        confirmLabel: 'Yes, cancel order',
+        cancelLabel: 'Keep order',
+        destructive: true,
+      );
+      if (confirmCancel != true || !mounted) return;
+    }
     setState(() => _busy = true);
     final ok = await widget.controller.confirmDelivery(
       widget.order.id,
@@ -609,15 +625,20 @@ class _StaleDeliveryReconciliationCardState
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(action == 'reschedule'
-              ? 'Order rescheduled for today morning route!'
-              : 'Order cancelled successfully.'),
-          backgroundColor: ShodashaTheme.ink,
-        ),
+      showAppToast(
+        context,
+        action == 'reschedule'
+            ? 'Order rescheduled for today morning route!'
+            : 'Order cancelled successfully.',
+        tone: AppToastTone.success,
       );
       widget.onCompleted();
+    } else {
+      showAppToast(
+        context,
+        'Could not update order. Please try again.',
+        tone: AppToastTone.error,
+      );
     }
   }
 

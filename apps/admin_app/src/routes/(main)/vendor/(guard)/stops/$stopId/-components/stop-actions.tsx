@@ -68,10 +68,11 @@ function Stepper({
   );
 }
 
-function parsedTriple(raw: string | null): Record<string, number> {
+function parsedTriple(raw: string | Record<string, unknown> | null | undefined): Record<string, number> {
   if (!raw) return {};
   try {
-    const t = JSON.parse(raw) as Record<string, unknown>;
+    const t = (typeof raw === "string" ? JSON.parse(raw) : raw) as Record<string, unknown>;
+    if (!t || typeof t !== "object") return {};
     const pick = (k: string): number => (typeof t[k] === "number" ? (t[k] as number) : 0);
     return { fulls: pick("fulls_given"), empties: pick("empties_back"), cash: pick("cash"), upi: pick("upi") };
   } catch {
@@ -82,7 +83,7 @@ function parsedTriple(raw: string | null): Record<string, number> {
 /**
  * Stop execution — triple steppers (idempotent via client key), COD cash
  * post (unpaid only; same-amount retry replays, never double-posts), and
- * the OTP-gated PoD dialog. No delete affordance anywhere.
+ * the OTP-gated (or offline-bypassed) PoD dialog.
  */
 export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => void }) {
   const invalidate = useInvalidateVendor();
@@ -99,8 +100,8 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
   }, []);
 
   const prev = React.useMemo(() => parsedTriple(stop.triple), [stop.triple]);
-  const [fulls, setFulls] = React.useState(prev.fulls ?? 0);
-  const [empties, setEmpties] = React.useState(prev.empties ?? 0);
+  const [fulls, setFulls] = React.useState(prev.fulls ?? stop.fulls_exp ?? 0);
+  const [empties, setEmpties] = React.useState(prev.empties ?? stop.empties_exp ?? 0);
   // Wire money is integer paise (vendor_app triple_sheet: whole-Rs inputs × 100).
   const [cashRs, setCashRs] = React.useState(Math.round((prev.cash ?? 0) / 100));
   const [upiRs, setUpiRs] = React.useState(Math.round((prev.upi ?? 0) / 100));
@@ -109,20 +110,41 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
   const [cashAmount, setCashAmount] = React.useState("");
   const [podOpen, setPodOpen] = React.useState(false);
   const [otp, setOtp] = React.useState("");
-  const [podEmpties, setPodEmpties] = React.useState(0);
+  const [podEmpties, setPodEmpties] = React.useState(prev.empties ?? stop.empties_exp ?? 0);
 
-  // Phase 5 S5.2: same paid predicate as vendor_app stop_detail — partial
-  // collects the remainder (never the full total again); a sent UPI link
-  // asks for verification, never cash.
+  React.useEffect(() => {
+    setFulls(prev.fulls ?? stop.fulls_exp ?? 0);
+    setEmpties(prev.empties ?? stop.empties_exp ?? 0);
+    setCashRs(Math.round((prev.cash ?? 0) / 100));
+    setUpiRs(Math.round((prev.upi ?? 0) / 100));
+    setPodEmpties(prev.empties ?? stop.empties_exp ?? 0);
+  }, [stop.fulls_exp, stop.empties_exp, prev.fulls, prev.empties, prev.cash, prev.upi]);
+
   const paidSum = stop.paid_sum ?? 0;
-  const isPaid = stop.payment_status === "paid_upi" || stop.payment_status === "paid_cash";
-  const isPartial = stop.payment_status === "partial_dues";
+  const isPaid =
+    stop.payment_status === "paid" || stop.payment_status === "paid_upi" || stop.payment_status === "paid_cash";
+  const isPartial = stop.payment_status === "partial_dues" || stop.payment_status === "partial";
   const isLinkSent = stop.payment_status === "link_sent";
-  const remaining = !isPaid && !isLinkSent ? Math.max(0, (stop.total ?? 0) - (isPartial ? paidSum : 0)) : 0;
+  const isOffline = Boolean(stop.is_offline_customer);
+  const holdBlocked = Boolean(stop.hold_blocked);
+  const remaining =
+    typeof stop.amount_due === "number"
+      ? Math.max(0, stop.amount_due)
+      : stop.is_subscription || stop.is_advance_paid || stop.unpaid_today || isPaid || isLinkSent
+        ? 0
+        : Math.max(0, (stop.total ?? 0) - (isPartial ? paidSum : 0));
   const codUnpaid = stop.payment_mode !== "upi" && remaining > 0;
 
   async function submitTriple() {
-    if (!idemKey) return;
+    if (!idemKey || holdBlocked) return;
+    if (caps > empties) {
+      toast.add({
+        title: "Invalid cap count",
+        description: "Missing caps cannot exceed empty jars returned.",
+        type: "error",
+      });
+      return;
+    }
     setBusy(true);
     try {
       await vendorPostServer({
@@ -140,9 +162,8 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
           idempotencyKey: idemKey,
         },
       });
-      toast.add({ title: "Triple jama", description: `${num(fulls)} full · ${num(empties)} khaali` });
+      toast.add({ title: "Handover saved", description: `${num(fulls)} full · ${num(empties)} empty` });
       try {
-        // Fresh key for the next triple — same-key resubmits stay replay-safe.
         setIdemKey(crypto.randomUUID());
       } catch {
         /* keep the old key — replay stays safe */
@@ -150,49 +171,64 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
       invalidate("/v1/vendor");
       onDone();
     } catch (err) {
-      toast.add({ title: "Triple failed", description: vendorErrorMessage(err), type: "error" });
+      toast.add({ title: "Save failed", description: vendorErrorMessage(err), type: "error" });
     } finally {
       setBusy(false);
     }
   }
 
   async function submitCash() {
+    if (holdBlocked) return;
     const amountRs = Number(cashAmount);
     if (!Number.isFinite(amountRs) || amountRs <= 0) return;
-    const amount = amountRs * 100; // whole-Rs input → paise on the wire
+    const amount = Math.round(amountRs * 100);
+    if (remaining > 0 && amount > remaining) {
+      toast.add({
+        title: "Amount exceeds due",
+        description: `Maximum collectible for this stop is ${rupees(remaining)}.`,
+        type: "error",
+      });
+      return;
+    }
     setBusy(true);
     try {
       await vendorPostServer({ data: { path: `/v1/vendor/stops/${stop.id}/cash`, body: { amount } } });
-      toast.add({ title: "Cash jama", description: rupees(amount) });
+      toast.add({ title: "Cash recorded", description: rupees(amount) });
       setCashAmount("");
       invalidate("/v1/vendor");
       onDone();
     } catch (err) {
       const msg = vendorErrorMessage(err);
       const replay = /already|pehle se/i.test(msg);
-      toast.add({ title: replay ? "Pehle se jama hai" : "Cash failed", description: msg, type: "error" });
+      toast.add({ title: replay ? "Already recorded" : "Cash failed", description: msg, type: "error" });
     } finally {
       setBusy(false);
     }
   }
 
   async function submitPod() {
-    if (!otp.trim()) return;
+    if (holdBlocked) return;
+    if (!isOffline && !otp.trim()) return;
     setBusy(true);
     try {
       await vendorPostServer({
         data: {
           path: `/v1/vendor/stops/${stop.id}/pod`,
-          body: { delivery_otp: otp.trim(), empties_count: podEmpties, cash: 0, seal_ok: sealOk },
+          body: {
+            delivery_otp: isOffline ? "" : otp.trim(),
+            empties_count: podEmpties,
+            cash: 0,
+            seal_ok: sealOk,
+          },
         },
       });
-      toast.add({ title: "Delivery poori", description: "PoD recorded." });
+      toast.add({ title: "Delivery completed", description: "Proof of delivery recorded." });
       setPodOpen(false);
       setOtp("");
       invalidate("/v1/vendor");
       onDone();
     } catch (err) {
-      toast.add({ title: "PoD failed", description: vendorErrorMessage(err), type: "error" });
+      toast.add({ title: "Completion failed", description: vendorErrorMessage(err), type: "error" });
     } finally {
       setBusy(false);
     }
@@ -263,35 +299,39 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
         </p>
       ) : null}
 
-      <Dialog open={podOpen} onOpenChange={(open) => !open && setPodOpen(false)}>
+      <Dialog open={podOpen} onOpenChange={(open) => !open && !busy && setPodOpen(false)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>PoD — delivery OTP</DialogTitle>
+            <DialogTitle>Complete delivery (PoD)</DialogTitle>
             <DialogDescription>
-              Customer ko mila OTP daliye. Galat OTP fail hoga, GPS drift sirf flag hoga.
+              {isOffline
+                ? "Offline customer — no delivery OTP required."
+                : "Enter the customer's delivery OTP to confirm handover."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="sa-otp">Delivery OTP</Label>
-              <Input
-                id="sa-otp"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="6-digit OTP"
-                className="tabular-nums"
-              />
-            </div>
-            <Stepper id="sa-pod-empties" label="Khaali liye" value={podEmpties} onChange={setPodEmpties} />
+            {!isOffline ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="sa-otp">Delivery OTP</Label>
+                <Input
+                  id="sa-otp"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="4–6 digit OTP"
+                  className="tabular-nums"
+                />
+              </div>
+            ) : null}
+            <Stepper id="sa-pod-empties" label="Empties returned" value={podEmpties} onChange={setPodEmpties} />
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPodOpen(false)}>
+            <Button variant="outline" disabled={busy} onClick={() => setPodOpen(false)}>
               Cancel
             </Button>
-            <Button disabled={busy || !otp.trim()} onClick={() => void submitPod()}>
-              {busy ? "Working…" : "Confirm PoD"}
+            <Button disabled={busy || (!isOffline && !otp.trim()) || holdBlocked} onClick={() => void submitPod()}>
+              {busy ? "Completing…" : "Confirm delivery"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -174,7 +174,7 @@ class _DuesStrip extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               const Text(
-                'Pay cash to your delivery partner on the next visit.',
+                'Clear dues via UPI or pay cash to your delivery partner.',
                 style: TextStyle(
                   fontSize: 12,
                   color: ShodashaTheme.muted,
@@ -183,17 +183,33 @@ class _DuesStrip extends StatelessWidget {
             ],
           ),
         ),
-        if (onOpenWallet != null) ...[
-          const SizedBox(width: 8),
-          OutlinedButton(
-            onPressed: busy ? null : onOpenWallet,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: ShodashaTheme.blue,
-              side: const BorderSide(color: ShodashaTheme.blue),
+        const SizedBox(width: 8),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            FilledButton(
+              onPressed: busy ? null : onPay,
+              style: FilledButton.styleFrom(
+                backgroundColor: ShodashaTheme.blue,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(88, 48),
+              ),
+              child: const Text('Pay dues'),
             ),
-            child: Text(subStrings['wallet']!),
-          ),
-        ],
+            if (onOpenWallet != null) ...[
+              const SizedBox(height: 4),
+              TextButton(
+                onPressed: busy ? null : onOpenWallet,
+                style: TextButton.styleFrom(
+                  foregroundColor: ShodashaTheme.blue,
+                  minimumSize: const Size(64, 48),
+                ),
+                child: Text(subStrings['wallet']!),
+              ),
+            ],
+          ],
+        ),
       ],
     ),
   );
@@ -341,12 +357,14 @@ class _PlanCard extends StatelessWidget {
               children: [
                 const Icon(Icons.schedule, size: 14, color: ShodashaTheme.blue),
                 const SizedBox(width: 6),
-                Text(
-                  '${subStrings['nextRun']}: $next',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.blue,
+                Expanded(
+                  child: Text(
+                    '${subStrings['nextRun']}: $next',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.blue,
+                    ),
                   ),
                 ),
               ],
@@ -408,23 +426,29 @@ class _PlanCard extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                           color: ShodashaTheme.blue,
                           letterSpacing: 4,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                       if (sub.todayRiderName != null &&
                           sub.todayRiderName!.isNotEmpty) ...[
-                        const Spacer(),
-                        Icon(
+                        const SizedBox(width: 8),
+                        const Icon(
                           Icons.delivery_dining_outlined,
                           size: 16,
                           color: ShodashaTheme.blue,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          sub.todayRiderName!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: ShodashaTheme.blue,
+                        Expanded(
+                          child: Text(
+                            sub.todayRiderName!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: ShodashaTheme.blue,
+                            ),
                           ),
                         ),
                       ],
@@ -537,41 +561,54 @@ class _PlanCard extends StatelessWidget {
             const Divider(height: 1, color: ShodashaTheme.border),
             const SizedBox(height: AppSpacing.xs),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (sub.isPrepaid)
-                  TextButton.icon(
-                    onPressed: busy ? null : onTopUp,
-                    style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.blue,
-                    ),
-                    icon: const Icon(Icons.add_card, size: 16),
-                    label: Text(subStrings['addTopUp']!),
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (sub.isPrepaid)
+                        TextButton.icon(
+                          onPressed: busy ? null : onTopUp,
+                          style: TextButton.styleFrom(
+                            foregroundColor: ShodashaTheme.blue,
+                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                          ),
+                          icon: const Icon(Icons.add_card, size: 16),
+                          label: Text(subStrings['addTopUp']!),
+                        ),
+                      if (sub.lifecycle == SubscriptionLifecycle.paused)
+                        TextButton(
+                          onPressed: busy ? null : onResume,
+                          style: TextButton.styleFrom(
+                            foregroundColor: ShodashaTheme.blue,
+                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                          ),
+                          child: Text(subStrings['resume']!),
+                        )
+                      else if (sub.lifecycle == SubscriptionLifecycle.active)
+                        TextButton(
+                          onPressed: busy ? null : onPause,
+                          style: TextButton.styleFrom(
+                            foregroundColor: ShodashaTheme.blue,
+                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                          ),
+                          child: Text(subStrings['pause']!),
+                        ),
+                      if (sub.lifecycle == SubscriptionLifecycle.active)
+                        TextButton(
+                          onPressed: busy ? null : onSkip,
+                          style: TextButton.styleFrom(
+                            foregroundColor: ShodashaTheme.blue,
+                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                          ),
+                          child: Text(subStrings['skipToday']!),
+                        ),
+                    ],
                   ),
-                if (sub.lifecycle == SubscriptionLifecycle.paused)
-                  TextButton(
-                    onPressed: busy ? null : onResume,
-                    style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.blue,
-                    ),
-                    child: Text(subStrings['resume']!),
-                  )
-                else if (sub.lifecycle == SubscriptionLifecycle.active)
-                  TextButton(
-                    onPressed: busy ? null : onPause,
-                    style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.blue,
-                    ),
-                    child: Text(subStrings['pause']!),
-                  ),
-                if (sub.lifecycle == SubscriptionLifecycle.active)
-                  TextButton(
-                    onPressed: busy ? null : onSkip,
-                    style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.blue,
-                    ),
-                    child: Text(subStrings['skipToday']!),
-                  ),
-                const Spacer(),
+                ),
                 PopupMenuButton<String>(
                   tooltip: 'More options',
                   icon: const Icon(

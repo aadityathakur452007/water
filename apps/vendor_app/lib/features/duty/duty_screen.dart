@@ -211,27 +211,47 @@ class _DutyScreenState extends State<DutyScreen> {
                           ),
                         ),
                       ),
+                      if (c.updating) ...[
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: ShodashaTheme.blue,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
                       AppSwitch(
                         value: c.onDuty,
                         activeColor: ShodashaTheme.blue,
                         semanticLabel: c.onDuty
                             ? vtr('ड्यूटी पर', 'On Duty')
                             : vtr('छुट्टी', 'Off Duty'),
-                        onChanged: (v) async {
-                          if (!v && c.onDuty) {
-                            final ok = await showConfirmSheet(
-                              context: context,
-                              title: 'Turn off duty?',
-                              message:
-                                  'Remaining pending stops for today will be paused and repooled. Are you sure?',
-                              confirmLabel: 'Yes, turn off',
-                              cancelLabel: 'Keep on duty',
-                              destructive: true,
-                            );
-                            if (ok != true || !mounted) return;
-                          }
-                          await c.setDuty(v);
-                        },
+                        onChanged: c.updating
+                            ? (_) {}
+                            : (v) async {
+                                if (!v && c.onDuty) {
+                                  final ok = await showConfirmSheet(
+                                    context: context,
+                                    title: 'Turn off duty?',
+                                    message:
+                                        'Remaining pending stops for today will be paused and repooled. Are you sure?',
+                                    confirmLabel: 'Yes, turn off',
+                                    cancelLabel: 'Keep on duty',
+                                    destructive: true,
+                                  );
+                                  if (ok != true || !mounted) return;
+                                }
+                                final changed = await c.setDuty(v);
+                                if (!changed && mounted && c.error != null) {
+                                  showAppToast(
+                                    context,
+                                    c.error!,
+                                    tone: AppToastTone.error,
+                                  );
+                                }
+                              },
                       ),
                     ],
                   ),

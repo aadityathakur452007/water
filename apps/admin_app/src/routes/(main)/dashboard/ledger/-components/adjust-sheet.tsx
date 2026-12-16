@@ -38,17 +38,23 @@ export function AdjustSheet({ row, onClose }: { row: LedgerRow | null; onClose: 
     }
   }, [row]);
 
+  const parsedHeld = Number(dHeld || 0);
+  const parsedDeposit = Number(dDeposit || 0);
+  const parsedDues = Number(dDues || 0);
+  const validNums = Number.isInteger(parsedHeld) && Number.isFinite(parsedDeposit) && Number.isFinite(parsedDues);
+  const allZero = parsedHeld === 0 && parsedDeposit === 0 && parsedDues === 0;
+
   async function submit() {
-    if (!row || reason.trim().length < 1) return;
+    if (!row || !validNums || allZero || reason.trim().length < 1 || busy) return;
     setBusy(true);
     try {
       await adminPostServer({
         data: {
           path: `/v1/admin/ledger/${row.customer_id}/adjust`,
           body: {
-            d_held: Number(dHeld || 0),
-            d_deposit: Math.round(Number(dDeposit || 0) * 100),
-            d_dues: Math.round(Number(dDues || 0) * 100),
+            d_held: parsedHeld,
+            d_deposit: Math.round(parsedDeposit * 100),
+            d_dues: Math.round(parsedDues * 100),
             reason: reason.trim(),
           },
         },
@@ -63,10 +69,8 @@ export function AdjustSheet({ row, onClose }: { row: LedgerRow | null; onClose: 
     }
   }
 
-  const allZero = Number(dHeld || 0) === 0 && Number(dDeposit || 0) === 0 && Number(dDues || 0) === 0;
-
   return (
-    <Dialog open={row != null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={row != null} onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Adjust ledger — {row?.customer_name ?? row?.customer_id}</DialogTitle>
@@ -117,10 +121,10 @@ export function AdjustSheet({ row, onClose }: { row: LedgerRow | null; onClose: 
           />
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || allZero || reason.trim().length < 1} onClick={() => void submit()}>
+          <Button disabled={busy || !validNums || allZero || reason.trim().length < 1} onClick={() => void submit()}>
             {busy ? "Working…" : "Confirm adjust"}
           </Button>
         </DialogFooter>

@@ -107,27 +107,37 @@ export function SupportQueue() {
         </Table>
       </CardContent>
 
-      <Dialog open={target != null} onOpenChange={(open) => !open && setTarget(null)}>
+      <Dialog open={target != null} onOpenChange={(open) => !open && !busy && setTarget(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{`Verify ${target?.reason_code ?? ""}`}</DialogTitle>
             <DialogDescription>
-              Agree = complaint sahi, resolved. Disagree = 48h admin triage ke liye freeze.
+              Agree = confirm complaint & resolve (requires at least 10 characters in note). Disagree = freeze 48h for
+              admin review.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="sp-note">Note (optional)</Label>
-            <Input id="sp-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Kya hua tha?" />
+            <Label htmlFor="sp-note">Note (min 10 chars to confirm)</Label>
+            <Input
+              id="sp-note"
+              value={note}
+              disabled={busy}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Explain what happened at delivery"
+            />
+            {note.trim().length > 0 && note.trim().length < 10 ? (
+              <p className="text-muted-foreground text-xs">{`${10 - note.trim().length} more characters needed to confirm.`}</p>
+            ) : null}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setTarget(null)}>
+            <Button variant="outline" disabled={busy} onClick={() => setTarget(null)}>
               Cancel
             </Button>
             <Button variant="destructive" disabled={busy} onClick={() => void verify(false)}>
-              {busy ? "Working…" : "Galat hai"}
+              {busy ? "Working…" : "Disagree"}
             </Button>
-            <Button disabled={busy} onClick={() => void verify(true)}>
-              {busy ? "Working…" : "Sahi hai"}
+            <Button disabled={busy || note.trim().length < 10} onClick={() => void verify(true)}>
+              {busy ? "Working…" : "Confirm complaint"}
             </Button>
           </DialogFooter>
         </DialogContent>

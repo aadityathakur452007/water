@@ -301,10 +301,16 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
   @override
   Widget build(BuildContext context) {
     final limit = (widget.allowance?['daily_limit'] as num?)?.toInt() ?? 10;
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottom),
-      child: SingleChildScrollView(
+    final bottom = math.max(
+      MediaQuery.viewPaddingOf(context).bottom,
+      MediaQuery.viewInsetsOf(context).bottom,
+    );
+    return SafeArea(
+      top: false,
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottom),
+        child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -339,6 +345,11 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
                 ),
                 const Spacer(),
                 IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: 'Decrease extra jars',
                   onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
                   icon: const Icon(Icons.remove_circle_outline),
                 ),
@@ -369,6 +380,11 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
                   ),
                 ),
                 IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: 'Increase extra jars',
                   onPressed: _qty < 20 ? () => setState(() => _qty++) : null,
                   icon: const Icon(Icons.add_circle_outline),
                 ),
@@ -424,6 +440,7 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
           ],
         ),
       ),
+    ),
     );
   }
 }

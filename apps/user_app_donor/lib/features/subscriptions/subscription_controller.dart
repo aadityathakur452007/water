@@ -438,9 +438,9 @@ class SubscriptionController extends ChangeNotifier {
     _notify();
   }
 
-  /// Pause with range validation (end > start). Returns a copy key, or null.
+  /// Pause with range validation (end >= start). Returns a copy key, or null.
   Future<String?> pause(String id, String from, String to) async {
-    if (to.compareTo(from) <= 0) return 'errRange';
+    if (to.compareTo(from) < 0) return 'errRange';
     _busy = true;
     _notify();
     try {
