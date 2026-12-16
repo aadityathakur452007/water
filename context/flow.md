@@ -12,6 +12,11 @@
 
 ## Overview
 
+- Commit/Merge & Gateway Authz Verification (`main`, 2026-12-16, ADR-294):
+  1. **Repo**: `054-customer-source-separation` (`f26a73e`) merged `--no-ff` to `main` (`3d694bc`), pushed. Worker deploys pending owner `wrangler login` (ambient token lacks Workers Scripts write).
+  2. **Gateway routing (`entry_gateway.route_binding_for_path`)**: segment-aware `_seg()` prefixes — `/v1/admin|auth/admin|refunds` → `WATER_ADMIN`, `/v1/vendor|auth/vendor` → `WATER_VENDOR`, `/v1/rider|auth/rider` → `WATER_RIDER`, `*/tracking/*` + order tracking → `WATER_TRACK`, else `WATER_USER`; lookalikes (`/v1/administrator`) fall through to user worker. Gateway performs no authentication: per-worker session/role/suspended checks + HMAC WS tickets are the authz boundary (live: unauthenticated admin/vendor/rider through gateway → `401 UNAUTH`).
+  3. **TLS/topology**: client→`*.workers.dev` TLS terminates at Cloudflare edge (verified); gateway→role workers via internal service bindings (no public plaintext hop). Residual risk: origin workers still directly reachable at their `workers.dev` URLs until custom-domain ingress lands — authz applies there too.
+
 - Phase 2 Backend: Day-Rollup Read Model, Jittered Cache & Gateway Hardening (`054-customer-source-separation`, 2026-12-16, ADR-293):
   1. **Rollup writes**: `pod_complete()` (`services/vendor/routes.py`, inside `WRITE_LOCK` before commit), `_record_counter_sale_tx()` + `commit_daily_sheet()` customer stops (`sheet_and_analytics.py`) -> `bump_vendor_rollup()` (`services/vendor/rollup.py`) delta-upserts `vendor_day_rollup` (044) and `memo.invalidate_prefix("vendor-analytics:{vendor}:")`. Replay/idempotent-counter paths return before the bump (no double-count).
   2. **Rollup reads**: `analytics_dashboard()` probes `vendor_day_rollup_columns()` — present: one indexed `day BETWEEN` scan feeds the same totals/buckets + the customer/subscription/dues batch stmts; absent: legacy stops+counter aggregation. Result cached under `vendor-analytics:{vendor}:{days}` as `(version, payload)` with `memo.set_jittered(30s)`; fill discarded if `memo.version` moved mid-compute.

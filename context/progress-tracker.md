@@ -4,6 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**COMMIT/MERGE/PUSH DONE; WORKER DEPLOY BLOCKED ON TOKEN SCOPE (`main`, 2026-12-16, ADR-294):**
+- Committed `054-customer-source-separation` (`f26a73e`), merged to `main` (`3d694bc`), pushed to origin. Gateway routing tightened to segment-aware prefixes + `tests/test_gateway_routing.py` (backend: **600 passed, 1 skipped**).
+- Live verification on production `water-gateway`: health 200 (verified TLS), unauthenticated admin/vendor/rider routes all `401` through gateway; wrong-role writes covered by `test_phase01_authz` (403, zero rows). Gateway steers by path only — per-worker session/role authz is the actual gate; edge→binding hops are internal (no plaintext internet hop).
+- **Deploy blocked:** ambient `CLOUDFLARE_API_TOKEN` lacks Workers Scripts write (`No access to the specified service`). Chat-pasted tokens NOT used (revoke them). Next: owner runs `wrangler login` then deploys (gateway/vendor/rider/admin/user/ops + admin_app), re-verify `401`s + analytics live.
+
 **PHASE 2 BACKEND: DAY-ROLLUP READ MODEL, JITTERED CACHE & GATEWAY HARDENING (`054-customer-source-separation`, 2026-12-16, ADR-293):**
 - **1. Read model (`044_vendor_day_rollup.sql`, applied remote):** `vendor_day_rollup` per vendor/day maintained by delta upserts inside PoD/counter-sale/daily-sheet write txs (`rollup.bump_vendor_rollup`); backfilled from historical stops (triple `json_extract`) + counter sales. `analytics_dashboard` reads rollup (legacy aggregation fallback pre-044).
 - **2. Cache (`core/memo.py`):** jittered TTL (±20%), per-key versions + prefix invalidation on writes — stale fills discarded (last-write-wins), no synchronized expiry.
