@@ -4,6 +4,8 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**PRODUCTION DEPLOYED (`main` @ `23381ec`, 2026-12-16, ADR-295):** all workers deployed (gateway `869e98fc`, vendor `998038c0`, rider `8f090cbc`, admin `d392b64d`, user `d52a3c89`, ops `23a3ac5e`, admin app `1dfbdc9f`) using a one-time owner token (revoke after use — instructed). Live-verified: gateway health 200, unauthenticated admin/vendor/analytics/rider via gateway = 401, public catalog 200 by design, admin app 307→login. Remaining: rebuild/reinstall Flutter apps (POS tabs/gateway URLs are client-side), revoke the one-time token, prior chat-pasted tokens reported revoked by owner.
+
 **COMMIT/MERGE/PUSH DONE; WORKER DEPLOY BLOCKED ON TOKEN SCOPE (`main`, 2026-12-16, ADR-294):**
 - Committed `054-customer-source-separation` (`f26a73e`), merged to `main` (`3d694bc`), pushed to origin. Gateway routing tightened to segment-aware prefixes + `tests/test_gateway_routing.py` (backend: **600 passed, 1 skipped**).
 - Live verification on production `water-gateway`: health 200 (verified TLS), unauthenticated admin/vendor/rider routes all `401` through gateway; wrong-role writes covered by `test_phase01_authz` (403, zero rows). Gateway steers by path only — per-worker session/role authz is the actual gate; edge→binding hops are internal (no plaintext internet hop).

@@ -12,6 +12,8 @@
 
 ## Overview
 
+- Production Deploy ADR-291..294 (`main` @ `23381ec`, 2026-12-16, ADR-295): gateway `869e98fc`, vendor `998038c0`, rider `8f090cbc`, admin `d392b64d`, user `d52a3c89`, ops `23a3ac5e`, admin app `1dfbdc9f`; live: health 200, unauth admin/vendor/analytics/rider via gateway `401`, catalog public `200`, admin app `307`→login. Flutter app rebuilds still required for POS tabs/gateway defaults.
+
 - Commit/Merge & Gateway Authz Verification (`main`, 2026-12-16, ADR-294):
   1. **Repo**: `054-customer-source-separation` (`f26a73e`) merged `--no-ff` to `main` (`3d694bc`), pushed. Worker deploys pending owner `wrangler login` (ambient token lacks Workers Scripts write).
   2. **Gateway routing (`entry_gateway.route_binding_for_path`)**: segment-aware `_seg()` prefixes — `/v1/admin|auth/admin|refunds` → `WATER_ADMIN`, `/v1/vendor|auth/vendor` → `WATER_VENDOR`, `/v1/rider|auth/rider` → `WATER_RIDER`, `*/tracking/*` + order tracking → `WATER_TRACK`, else `WATER_USER`; lookalikes (`/v1/administrator`) fall through to user worker. Gateway performs no authentication: per-worker session/role/suspended checks + HMAC WS tickets are the authz boundary (live: unauthenticated admin/vendor/rider through gateway → `401 UNAUTH`).
