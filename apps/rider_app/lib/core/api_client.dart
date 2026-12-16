@@ -13,7 +13,8 @@ class ApiClient {
   ApiClient({
     this.baseUrl = const String.fromEnvironment(
       'SHODASHA_API_BASE',
-      defaultValue: 'https://water-ops.adityathakur452007.workers.dev',
+      // ADR-292: HTTP via water-gateway only; WS via server ws_origin.
+      defaultValue: 'https://water-gateway.adityathakur452007.workers.dev',
     ),
     http.Client? client,
     FlutterSecureStorage? storage,
@@ -247,21 +248,32 @@ class ApiClient {
         ));
   }
 
+  /// Track-worker origin from the latest ws-ticket response (ADR-292).
+  String? _wsOrigin;
+
   Future<String?> issueTrackingWsTicket() async {
     final url = Uri.parse('$baseUrl/v1/rider/tracking/ws-ticket');
     final res = await _sendAuthed((headers) => _client.post(url, headers: headers));
+    final origin = res['ws_origin']?.toString();
+    if (origin != null && origin.isNotEmpty) _wsOrigin = origin;
     return res['ticket']?.toString();
   }
 
   Uri wsTrackingUri({String? ticket}) {
-    final base = Uri.parse(baseUrl);
+    final origin = _wsOrigin;
+    final base = Uri.parse(
+      (origin != null && origin.isNotEmpty) ? origin : baseUrl,
+    );
     final scheme = base.scheme == 'https' ? 'wss' : 'ws';
     final cleanPath = base.path.endsWith('/')
         ? base.path.substring(0, base.path.length - 1)
         : base.path;
+    final prefix = (origin != null && origin.isNotEmpty)
+        ? (cleanPath.isEmpty ? '/v1' : cleanPath)
+        : '$cleanPath/v1';
     return base.replace(
       scheme: scheme,
-      path: '$cleanPath/v1/rider/tracking/ws',
+      path: '$prefix/rider/tracking/ws',
       queryParameters: (ticket != null && ticket.isNotEmpty)
           ? {'ticket': ticket}
           : null,
@@ -334,6 +346,44 @@ class ApiClient {
       body: jsonEncode({
         'cancel_otp': cancelOtp.trim(),
         'reason': reason.trim(),
+      }),
+    ));
+  }
+
+  Future<Map<String, dynamic>> getVendorCustomers() async {
+    final url = Uri.parse('$baseUrl/v1/rider/customers');
+    return _sendAuthed((headers) => _client.get(url, headers: headers));
+  }
+
+  Future<Map<String, dynamic>> recordCounterSale({
+    String saleKind = 'extra_jars',
+    String? customerId,
+    String customerLabel = '',
+    String sku = 'refill_20l',
+    required int qty,
+    int emptiesReturned = 0,
+    int? unitPaise,
+    String paymentMode = 'cash',
+    int? collectedPaise,
+    String note = '',
+    String? idempotencyKey,
+  }) async {
+    final url = Uri.parse('$baseUrl/v1/rider/counter-sale');
+    return _sendAuthed((headers) => _client.post(
+      url,
+      headers: headers,
+      body: jsonEncode({
+        'sale_kind': saleKind,
+        if (customerId != null && customerId.isNotEmpty) 'customer_id': customerId,
+        'customer_label': customerLabel,
+        'sku': sku,
+        'qty': qty,
+        'empties_returned': emptiesReturned,
+        'unit_paise': ?unitPaise,
+        'payment_mode': paymentMode,
+        'collected_paise': ?collectedPaise,
+        'note': note,
+        'idempotency_key': ?idempotencyKey,
       }),
     ));
   }

@@ -298,5 +298,61 @@ void main() {
 
       controller.dispose();
     });
+
+    testWidgets('CustomersScreen separates vendor-added vs app users', (tester) async {
+      final mock = MockClient((req) async {
+        return http.Response(
+          jsonEncode({
+            'customers': [
+              {
+                'customer_id': 'c-off',
+                'customer_name': 'Mohan Offline',
+                'customer_phone': '9826000011',
+                'is_offline_customer': true,
+                'created_via': 'vendor',
+                'is_vendor_created': true,
+                'stops': [],
+              },
+              {
+                'customer_id': 'c-app',
+                'customer_name': 'Sita App',
+                'customer_phone': '9826000022',
+                'is_offline_customer': false,
+                'created_via': 'app',
+                'is_vendor_created': false,
+                'stops': [],
+              },
+            ],
+          }),
+          200,
+        );
+      });
+      final api = ApiClient(client: mock, deviceId: 'test-device');
+      final controller = CustomersController(api: api);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          builder: (_, child) => ShodashaGlassHost(child: child!),
+          home: CustomersScreen(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Offline · Added by you'), findsOneWidget);
+      expect(find.text('App user'), findsOneWidget);
+
+      await tester.tap(find.text('Vendor-added'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mohan Offline'), findsOneWidget);
+      expect(find.text('Sita App'), findsNothing);
+
+      await tester.tap(find.text('App users'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mohan Offline'), findsNothing);
+      expect(find.text('Sita App'), findsOneWidget);
+
+      controller.dispose();
+    });
   });
 }

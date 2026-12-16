@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-table";
 
 import { format } from "date-fns";
-import { Search } from "lucide-react";
+import { Search, UserPlus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,6 +33,7 @@ import type { UserRow as ApiUserRow } from "@/lib/admin-types";
 import { dataTableFeatures } from "@/lib/data-table-features";
 import { adminPostServer } from "@/server/admin-api";
 
+import { AddCustomerDialog } from "./add-customer-dialog";
 import { AssignVendorDialog } from "./assign-vendor-dialog";
 import { filters, type UserRow, type UserStatus } from "./data";
 import { usersColumns } from "./users-columns";
@@ -54,6 +55,10 @@ function statusFor(u: ApiUserRow): UserStatus {
 function adapt(u: ApiUserRow): UserRow {
   const status: UserStatus = statusFor(u);
   const created = new Date(u.created_at);
+  const isOffline = Boolean(Number(u.is_offline_customer ?? 0));
+  const createdVia = u.created_via ?? (isOffline ? "vendor" : "app");
+  const source: UserRow["source"] =
+    u.role !== "user" ? "Staff" : createdVia === "vendor" ? "Vendor-added" : "App signup";
   return {
     id: u.id,
     name: u.name ?? u.phone ?? u.id,
@@ -61,6 +66,10 @@ function adapt(u: ApiUserRow): UserRow {
     phone: u.phone,
     role: ROLE_LABEL[u.role] ?? u.role,
     status,
+    source,
+    isOfflineCustomer: isOffline,
+    createdVia,
+    createdByVendorName: u.created_by_vendor_name ?? u.assigned_vendor_name ?? null,
     joinedDate: Number.isNaN(created.getTime()) ? u.created_at : format(created, "dd MMM yyyy, h:mm a"),
     assigned_vendor_id: u.assigned_vendor_id ?? null,
     assigned_vendor_name: u.assigned_vendor_name ?? null,
@@ -73,11 +82,6 @@ export function Users() {
   const navigate = useNavigate();
   const invalidate = useInvalidateAdmin();
 
-  // Cursor-follow: page 1 loads, Load more appends. The table paginates the
-  // loaded rows — counts below are loaded rows, never server totals.
-  const { rows: serverRows, nextCursor, loadMore, isError, error } = useCursorPages<ApiUserRow>("/v1/admin/users");
-  const rows = React.useMemo(() => serverRows.map(adapt), [serverRows]);
-
   const [rowSelection, setRowSelection] = React.useState({});
   const [sorting, setSorting] = React.useState<SortingState>([{ id: "joinedDate", desc: true }]);
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([]);
@@ -85,6 +89,19 @@ export function Users() {
     search: false,
   });
   const [pagination, setPagination] = React.useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+
+  const activeSourceFilter = columnFilters.find((f) => f.id === "source")?.value;
+  const usersPath =
+    activeSourceFilter === "Vendor-added"
+      ? "/v1/admin/users?source=vendor"
+      : activeSourceFilter === "App signup"
+        ? "/v1/admin/users?source=app"
+        : "/v1/admin/users";
+
+  // Cursor-follow: page 1 loads, Load more appends. The table paginates the
+  // loaded rows — counts below are loaded rows, never server totals.
+  const { rows: serverRows, nextCursor, loadMore, isError, error } = useCursorPages<ApiUserRow>(usersPath);
+  const rows = React.useMemo(() => serverRows.map(adapt), [serverRows]);
 
   const { data: vendorsData } = useAdminQuery<{ data: ApiUserRow[] }>("/v1/admin/vendors");
 
@@ -98,6 +115,7 @@ export function Users() {
   const [assignTarget, setAssignTarget] = React.useState<UserRow | null>(null);
   const [selectedVendor, setSelectedVendor] = React.useState<string>("none");
   const [assignBusy, setAssignBusy] = React.useState(false);
+  const [addOpen, setAddOpen] = React.useState(false);
 
   const table = useTable({
     features: dataTableFeatures,
@@ -131,6 +149,7 @@ export function Users() {
   const searchQuery = (table.getColumn("search")?.getFilterValue() as string | undefined) ?? "";
   const roleFilter = (table.getColumn("role")?.getFilterValue() as string | undefined) ?? filters.role[0];
   const statusFilter = (table.getColumn("status")?.getFilterValue() as string | undefined) ?? filters.status[0];
+  const sourceFilter = (table.getColumn("source")?.getFilterValue() as string | undefined) ?? filters.source[0];
 
   function setColumnSelectFilter(columnId: string, value: string | null) {
     table.getColumn(columnId)?.setFilterValue(!value || value === "All" ? undefined : value);
@@ -197,6 +216,10 @@ export function Users() {
           Customers, delivery partners and admins — block with a typed reason; every action is audited.
         </CardDescription>
         <CardAction className="col-start-1 row-start-auto flex w-full flex-wrap justify-start gap-2 justify-self-stretch md:col-start-2 md:row-span-2 md:row-start-1 md:w-auto md:flex-nowrap md:justify-end md:justify-self-end">
+          <Button size="sm" variant="default" onClick={() => setAddOpen(true)}>
+            <UserPlus className="mr-1.5 size-3.5" />
+            Add customer
+          </Button>
           <InputGroup className="h-7 w-full md:w-64">
             <InputGroupAddon align="inline-start">
               <Search className="size-3.5" />
@@ -240,6 +263,21 @@ export function Users() {
               <SelectContent align="start" alignItemWithTrigger={false}>
                 <SelectGroup>
                   {filters.status.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <Select value={sourceFilter} onValueChange={(value) => setColumnSelectFilter("source", value)}>
+              <SelectTrigger size="sm">
+                <span className="text-muted-foreground">Origin:</span>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="start" alignItemWithTrigger={false}>
+                <SelectGroup>
+                  {filters.source.map((option) => (
                     <SelectItem key={option} value={option}>
                       {option}
                     </SelectItem>
@@ -334,6 +372,13 @@ export function Users() {
         onOpenChange={(open) => (!open ? setAssignTarget(null) : undefined)}
         onSelectVendor={setSelectedVendor}
         onSubmit={() => void submitAssignVendor()}
+      />
+
+      <AddCustomerDialog
+        open={addOpen}
+        vendors={vendorsData?.data ?? []}
+        onOpenChange={setAddOpen}
+        onCreated={() => invalidate("/v1/admin")}
       />
     </Card>
   );

@@ -1,5 +1,6 @@
-// VendorShell: 4-tab shell (Route · Earnings · Support · More) with floating
-// crystal-clear LiquidGlassNavBar, emerald off-duty lock, and gated tab motion.
+// VendorShell: POS-style 5-tab shell (Today · Money · Customers · Riders ·
+// More) with floating crystal-clear LiquidGlassNavBar and off-duty lock.
+// Support/complaints live inside More, off the home tab (ADR-292).
 
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -184,20 +185,17 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
               api: widget.api,
               tracking: widget.tracking,
               onOpenStop: (s) => _openStop(context, s),
-              onOpenCustomers: () =>
-                  _push(CustomersScreen(controller: widget.customers)),
+              onOpenCustomers: () => _selectTab(2),
               onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
               earnings: widget.earnings,
               customers: widget.customers,
             ),
       1 => EarningsScreen(controller: widget.earnings),
-      2 => SupportScreen(controller: widget.support),
-      3 => MoreHubScreen(
-          onOpenCustomers: () =>
-              _push(CustomersScreen(controller: widget.customers)),
-          onOpenRiders: () => _push(
-            RidersScreen(api: widget.api, tracking: widget.tracking),
-          ),
+      2 => CustomersScreen(controller: widget.customers),
+      3 => RidersScreen(api: widget.api, tracking: widget.tracking),
+      4 => MoreHubScreen(
+          onOpenSupport: () =>
+              _push(SupportScreen(controller: widget.support)),
           onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
           onOpenDuty: () =>
               _push(DutyScreen(controller: widget.duty, api: widget.api)),
@@ -265,6 +263,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
                 _bodyFor(1, isOffDuty, pending),
                 _bodyFor(2, isOffDuty, pending),
                 _bodyFor(3, isOffDuty, pending),
+                _bodyFor(4, isOffDuty, pending),
               ],
             ),
           ),
@@ -275,19 +274,24 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
         onDestinationSelected: _selectTab,
         items: [
           const LiquidNavItem(
-            icon: Icons.route_outlined,
-            selectedIcon: Icons.route_rounded,
-            label: 'Route',
+            icon: Icons.today_outlined,
+            selectedIcon: Icons.today_rounded,
+            label: 'Today',
           ),
           const LiquidNavItem(
             icon: Icons.payments_outlined,
             selectedIcon: Icons.payments_rounded,
-            label: 'Earnings',
+            label: 'Money',
           ),
           const LiquidNavItem(
-            icon: Icons.support_agent_outlined,
-            selectedIcon: Icons.support_agent_rounded,
-            label: 'Support',
+            icon: Icons.people_outline_rounded,
+            selectedIcon: Icons.people_rounded,
+            label: 'Customers',
+          ),
+          const LiquidNavItem(
+            icon: Icons.two_wheeler_outlined,
+            selectedIcon: Icons.two_wheeler_rounded,
+            label: 'Riders',
           ),
           LiquidNavItem(
             icon: Icons.grid_view_outlined,

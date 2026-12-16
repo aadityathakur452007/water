@@ -40,6 +40,23 @@ function toStatus(u: ApiUserDetail["user"]): UserStatus {
   return u.kyc_status === "pending" ? "Pending KYC" : "Active";
 }
 
+function originBadgeInfo(u: ApiUserDetail["user"]): { label: string; className: string } {
+  if (u.created_via !== "vendor") {
+    return { label: "App signup", className: "text-muted-foreground" };
+  }
+  const byVendor = u.created_by_vendor_name ? ` (${u.created_by_vendor_name})` : "";
+  const isOffline = Number(u.is_offline_customer ?? 0) !== 0;
+  return isOffline
+    ? {
+        label: `Vendor-entered · Offline${byVendor}`,
+        className: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+      }
+    : {
+        label: `Vendor-entered · App claimed${byVendor}`,
+        className: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+      };
+}
+
 export function UserDetail() {
   const { userId } = useParams({ strict: false }) as { userId: string };
   const invalidate = useInvalidateAdmin();
@@ -158,6 +175,16 @@ export function UserDetail() {
               {status}
             </Badge>
             <Badge variant="outline">{u.role}</Badge>
+            {u.role === "user"
+              ? (() => {
+                  const ob = originBadgeInfo(u);
+                  return (
+                    <Badge variant="outline" className={ob.className}>
+                      {ob.label}
+                    </Badge>
+                  );
+                })()
+              : null}
           </CardTitle>
           <CardDescription>
             {`${phoneMasked(u.phone)} · joined ${dateTime(u.created_at)}${u.suspended_reason ? ` · ${u.suspended_reason}` : ""}`}

@@ -62,6 +62,10 @@ export type UserRow = {
   assigned_vendor_name?: string | null;
   custom_refill_paise?: number | null;
   custom_container_paise?: number | null;
+  is_offline_customer?: boolean | number;
+  created_via?: "app" | "vendor" | string;
+  created_by_vendor_id?: string | null;
+  created_by_vendor_name?: string | null;
   /** Live vendor-profile join — present on /v1/admin/vendors rows only. */
   on_duty?: number | null;
   in_hand?: number | null;
@@ -94,6 +98,23 @@ export type UserDetail = {
   }>;
 };
 
+export type VendorCustomerRow = {
+  id: string;
+  name: string | null;
+  phone: string | null;
+  suspended: number;
+  created_at: string;
+  assigned_vendor_id?: string | null;
+  created_via?: "app" | "vendor" | string;
+  created_by_vendor_id?: string | null;
+  is_offline_customer?: boolean | number;
+  is_vendor_created?: boolean;
+  held: number;
+  dues: number;
+  custom_refill_paise?: number | null;
+  custom_container_paise?: number | null;
+};
+
 export type VendorDetail = {
   vendor: UserRow;
   profile: {
@@ -120,6 +141,22 @@ export type VendorDetail = {
     created_at: string;
   }>;
   strikes: Array<{ id: string; kind: string; severity: number; note: string; created_at: string }>;
+  customers?: VendorCustomerRow[];
+  customer_summary?: {
+    total: number;
+    vendor_entered: number;
+    vendor_offline: number;
+    vendor_claimed: number;
+    app_assigned: number;
+  };
+  daily_series?: Array<{
+    date: string;
+    stops: number;
+    jars: number;
+    counter_jars: number;
+    cash_paise: number;
+    upi_paise: number;
+  }>;
 };
 
 export type PaymentRow = {

@@ -34,6 +34,9 @@ class VendorTrackingController extends ChangeNotifier {
   int _reconnectAttempt = 0;
   bool _running = false;
   bool _disposed = false;
+  // ADR-292: socket generation — stale closes/connects from a superseded
+  // socket must not schedule reconnects or leak (connection-abort fix).
+  int _wsGen = 0;
 
   VendorStreamState get state => _state;
   List<VendorLiveRider> get riders => _riders;
@@ -133,6 +136,7 @@ class VendorTrackingController extends ChangeNotifier {
       return;
     }
     _closeWs();
+    final gen = _wsGen;
     try {
       String? ticket;
       try {
@@ -140,12 +144,25 @@ class VendorTrackingController extends ChangeNotifier {
       } catch (_) {
         ticket = null;
       }
+      if (gen != _wsGen || !_running || _disposed) return;
       final uri = _api.trackingWsUri(ticket: ticket);
-      final socket = await WebSocket.connect(
+      final pending = WebSocket.connect(
         uri.toString(),
         headers: ticket == null ? {'Authorization': 'Bearer $token'} : null,
-      ).timeout(const Duration(seconds: 8));
-      if (!_running || _disposed) {
+      );
+      WebSocket socket;
+      try {
+        socket = await pending.timeout(const Duration(seconds: 8));
+      } catch (_) {
+        // Timed-out connect may still complete later: close that socket
+        // instead of leaking it (server-side connection aborts).
+        unawaited(
+          pending.then<void>((s) => s.close()).catchError((_) {}),
+        );
+        if (gen == _wsGen) _onWsClosed();
+        return;
+      }
+      if (gen != _wsGen || !_running || _disposed) {
         await socket.close();
         return;
       }
@@ -158,12 +175,16 @@ class VendorTrackingController extends ChangeNotifier {
 
       _wsSub = socket.listen(
         _onWsMessage,
-        onError: (_) => _onWsClosed(),
-        onDone: _onWsClosed,
+        onError: (_) {
+          if (gen == _wsGen) _onWsClosed();
+        },
+        onDone: () {
+          if (gen == _wsGen) _onWsClosed();
+        },
         cancelOnError: true,
       );
     } catch (_) {
-      _onWsClosed();
+      if (gen == _wsGen) _onWsClosed();
     }
   }
 
@@ -295,6 +316,7 @@ class VendorTrackingController extends ChangeNotifier {
   }
 
   void _closeWs() {
+    _wsGen++;
     _wsSub?.cancel();
     _wsSub = null;
     final sock = _ws;

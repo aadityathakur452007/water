@@ -747,6 +747,34 @@ class VendorRoutesMixin:
                         )
                     except Exception:
                         pass
+                # ADR-293 read-model delta (same tx): legacy derivation from
+                # the final triple, keyed by the route's day.
+                try:
+                    from app.services.vendor.rollup import bump_vendor_rollup  # noqa: PLC0415
+                    from app.services.vendor.sheet_and_analytics import _stop_cash_upi  # noqa: PLC0415
+
+                    rrow = (await self._conn.execute(
+                        "SELECT date FROM routes WHERE id = ?", (fresh.get("route_id"),)
+                    )).fetchone()
+                    if rrow is not None:
+                        r_cash, r_upi = _stop_cash_upi(current)
+                        r_jars = int(current.get("fulls_given") or fresh.get("fulls_exp") or 1)
+                        r_rider = fresh.get("rider_id") if "rider_id" in fresh.keys() else None
+                        await bump_vendor_rollup(
+                            self._conn, vendor_id, str(rrow["date"])[:10],
+                            stops=1,
+                            jars=r_jars,
+                            sub_jars=r_jars if is_sub_stop else 0,
+                            app_jars=0 if is_sub_stop else r_jars,
+                            sub_collected_paise=(r_cash + r_upi) if is_sub_stop else 0,
+                            app_collected_paise=0 if is_sub_stop else (r_cash + r_upi),
+                            cash_paise=r_cash,
+                            upi_paise=r_upi,
+                            rider_cash_paise=r_cash if r_rider else 0,
+                            vendor_cash_paise=0 if r_rider else r_cash,
+                        )
+                except Exception:
+                    pass  # rollup is a read model; never fail a delivery on it
                 await write_audit(self._conn, actor=vendor_id, action="vendor.pod",
                                   entity="stops", entity_id=stop_id)
                 self._conn.commit()

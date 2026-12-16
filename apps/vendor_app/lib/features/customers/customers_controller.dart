@@ -46,10 +46,18 @@ class VendorCustomer {
     this.hasCustomRate = false,
     this.dailyLimit = 10,
     this.isOfflineCustomer = false,
+    this.createdVia = 'app',
+    this.isVendorCreated = false,
     this.billingCycle = 'monthly',
     this.paidThroughDate,
     this.paidDaysRemaining = 0,
     this.dailyRatePaise = 0,
+    this.subscriptionId,
+    this.subscriptionStatus,
+    this.subscriptionSchedule = 'daily',
+    this.subscriptionQty = 1,
+    this.subscriptionSkuMix = 'refill',
+    this.billingMode = 'monthly_postpaid',
   });
 
   final String id;
@@ -67,10 +75,20 @@ class VendorCustomer {
   final bool hasCustomRate;
   final int dailyLimit;
   final bool isOfflineCustomer;
+  final String createdVia;
+  final bool isVendorCreated;
   final String billingCycle;
   final String? paidThroughDate;
   final int paidDaysRemaining;
   final int dailyRatePaise;
+  final String? subscriptionId;
+  final String? subscriptionStatus;
+  final String subscriptionSchedule;
+  final int subscriptionQty;
+  final String subscriptionSkuMix;
+  final String billingMode;
+
+  bool get hasActiveSubscription => subscriptionStatus == 'active';
 
   int get total => stops.length;
   int get pending => total - done;
@@ -93,38 +111,69 @@ class VendorCustomer {
         hasCustomRate: j['has_custom_rate'] == true,
         dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
         isOfflineCustomer: j['is_offline_customer'] == true,
+        createdVia: (j['created_via'] as String?) ??
+            (j['is_offline_customer'] == true ? 'vendor' : 'app'),
+        isVendorCreated: j['is_vendor_created'] == true ||
+            j['created_via'] == 'vendor' ||
+            j['is_offline_customer'] == true,
         billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
         paidThroughDate: j['paid_through_date'] as String?,
         paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
         dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt() ?? 0,
+        subscriptionId: j['subscription_id'] as String?,
+        subscriptionStatus: j['subscription_status'] as String?,
+        subscriptionSchedule: (j['subscription_schedule'] as String?) ?? 'daily',
+        subscriptionQty: (j['subscription_qty'] as num?)?.toInt() ?? 1,
+        subscriptionSkuMix: (j['subscription_sku_mix'] as String?) ?? 'refill',
+        billingMode: (j['billing_mode'] as String?) ?? 'monthly_postpaid',
       );
 }
 
 enum CustomersState { loading, loaded, empty, error, offline }
 
+enum CustomerOriginFilter { all, vendorAdded, appUsers }
+
 class CustomersController extends ChangeNotifier {
   CustomersController({required ApiClient api}) : _api = api;
 
   final ApiClient _api;
+  ApiClient get api => _api;
 
   CustomersState _state = CustomersState.loading;
   String? _error;
   List<VendorCustomer> _items = const [];
   String _query = '';
+  CustomerOriginFilter _originFilter = CustomerOriginFilter.all;
 
   CustomersState get state => _state;
   String? get error => _error;
   String get query => _query;
+  CustomerOriginFilter get originFilter => _originFilter;
 
   List<VendorCustomer> get items {
-    if (_query.isEmpty) return _items;
+    Iterable<VendorCustomer> list = _items;
+    switch (_originFilter) {
+      case CustomerOriginFilter.vendorAdded:
+        list = list.where((c) => c.isVendorCreated);
+      case CustomerOriginFilter.appUsers:
+        list = list.where((c) => !c.isVendorCreated);
+      case CustomerOriginFilter.all:
+        break;
+    }
+    if (_query.isEmpty) return list.toList(growable: false);
     final q = _query.toLowerCase();
-    return _items
+    return list
         .where((c) =>
             c.name.toLowerCase().contains(q) ||
             c.id.toLowerCase().contains(q) ||
             (c.phone ?? '').contains(q))
-        .toList();
+        .toList(growable: false);
+  }
+
+  void setOriginFilter(CustomerOriginFilter filter) {
+    if (_originFilter == filter) return;
+    _originFilter = filter;
+    notifyListeners();
   }
 
   void setQuery(String q) {
@@ -260,5 +309,29 @@ class CustomersController extends ChangeNotifier {
       dailyLimit: dailyLimit,
     );
     await load();
+  }
+
+  Future<Map<String, dynamic>> upsertSubscription({
+    required String customerId,
+    required String status,
+    required int qty,
+    required String scheduleType,
+    required String skuMix,
+    required String billingCycle,
+    required String billingMode,
+    int paidDays = 0,
+  }) async {
+    final res = await _api.upsertCustomerSubscription(
+      customerId: customerId,
+      status: status,
+      qty: qty,
+      scheduleType: scheduleType,
+      skuMix: skuMix,
+      billingCycle: billingCycle,
+      billingMode: billingMode,
+      paidDays: paidDays,
+    );
+    await load();
+    return res;
   }
 }

@@ -19,12 +19,13 @@ from app.services.vendor._common import (
 
 class VendorFleetMixin:
     async def earnings(self, vendor_id: str, shift: str | None = None) -> dict:
-        from app.db_schema import stop_columns  # noqa: PLC0415
+        from app.db_schema import stop_columns, vendor_counter_sales_columns  # noqa: PLC0415
 
         day = shift or _today()
         stop_cols = await stop_columns(self._conn)
+        vcs_cols = await vendor_counter_sales_columns(self._conn)
         rid_sel = ", s.rider_id" if "rider_id" in stop_cols else ", NULL AS rider_id"
-        res_stops, res_prof = await self._conn.batch([
+        stmts: list[tuple[str, tuple]] = [
             (
                 f"SELECT s.triple{rid_sel} FROM stops s"
                 " JOIN routes r ON r.id = s.route_id"
@@ -37,7 +38,20 @@ class VendorFleetMixin:
                 "SELECT in_hand, per_stop_fee FROM vendor_profile WHERE user_id = ?",
                 (vendor_id,),
             ),
-        ])
+        ]
+        if vcs_cols:
+            stmts.append((
+                "SELECT recorded_by_role, COALESCE(SUM(cash_paise), 0) AS cash_p,"
+                " COALESCE(SUM(upi_paise), 0) AS upi_p,"
+                " COALESCE(SUM(udhaar_paise), 0) AS udhaar_p,"
+                " COALESCE(SUM(qty), 0) AS jars_qty,"
+                " COUNT(*) AS cnt"
+                " FROM vendor_counter_sales WHERE vendor_id = ? AND sale_date = ?"
+                " GROUP BY recorded_by_role",
+                (vendor_id, day),
+            ))
+        res_batch = await self._conn.batch(stmts)
+        res_stops, res_prof = res_batch[0], res_batch[1]
         rows = res_stops.fetchall()
         cash = upi = rider_cash = vendor_cash = held_cash = held_upi = flagged = done = 0
         for r in rows:
@@ -59,6 +73,24 @@ class VendorFleetMixin:
                 flagged += 1
                 held_cash += c
                 held_upi += u
+
+        counter_cash = counter_upi = counter_udhaar = counter_jars = counter_count = 0
+        if len(res_batch) > 2:
+            for cr in res_batch[2].fetchall():
+                cc = int(cr["cash_p"] or 0)
+                cu = int(cr["upi_p"] or 0)
+                counter_cash += cc
+                counter_upi += cu
+                counter_udhaar += int(cr["udhaar_p"] or 0)
+                counter_jars += int(cr["jars_qty"] or 0)
+                counter_count += int(cr["cnt"] or 0)
+                cash += cc
+                upi += cu
+                if cr["recorded_by_role"] == "rider":
+                    rider_cash += cc
+                else:
+                    vendor_cash += cc
+
         prof_row = res_prof.fetchone()
         in_hand = int(prof_row["in_hand"]) if prof_row and prof_row["in_hand"] is not None else 0
         per_stop_fee = int(prof_row["per_stop_fee"]) if prof_row and prof_row["per_stop_fee"] is not None else 0
@@ -71,6 +103,11 @@ class VendorFleetMixin:
             "rider_cash_today": rider_cash,
             "vendor_cash_today": vendor_cash,
             "upi_total": upi,
+            "counter_cash_today": counter_cash,
+            "counter_upi_today": counter_upi,
+            "counter_udhaar_today": counter_udhaar,
+            "counter_jars_today": counter_jars,
+            "counter_count_today": counter_count,
             "in_hand": in_hand,
             "per_stop_fee": per_stop_fee,
             "earned_payout": earned_payout,
@@ -200,11 +237,14 @@ class VendorFleetMixin:
         day = date or _today()
         user_cols = await user_columns(self._conn)
         has_assigned = "assigned_vendor_id" in user_cols
+        has_origin = "created_via" in user_cols and "created_by_vendor_id" in user_cols
+        u_off_sel = ", u.is_offline_customer" if "is_offline_customer" in user_cols else ""
+        u_orig_sel = ", u.created_via, u.created_by_vendor_id" if has_origin else ""
 
         batch1: list[tuple[str, tuple]] = [
             (
-                "SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
-                " s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone"
+                f"SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
+                f" s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone{u_off_sel}{u_orig_sel}"
                 " FROM stops s JOIN routes r ON r.id = s.route_id"
                 " LEFT JOIN users u ON u.id = s.customer_id"
                 " WHERE r.vendor_id = ? AND r.date = ? ORDER BY s.seq",
@@ -220,8 +260,9 @@ class VendorFleetMixin:
             arch_filter = " AND COALESCE(is_archived, 0) = 0" if "is_archived" in user_cols else ""
             pw_sel = ", password_hash" if "password_hash" in user_cols else ""
             off_sel = ", is_offline_customer" if "is_offline_customer" in user_cols else ""
+            orig_sel = ", created_via, created_by_vendor_id" if has_origin else ""
             batch1.append((
-                f"SELECT id, name, phone{pw_sel}{off_sel} FROM users"
+                f"SELECT id, name, phone{pw_sel}{off_sel}{orig_sel} FROM users"
                 f" WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0{arch_filter}"
                 " ORDER BY created_at DESC",
                 (vendor_id,),
@@ -244,6 +285,13 @@ class VendorFleetMixin:
                 "customer_phone": r["customer_phone"],
                 "stops": [], "fulls_exp": 0, "empties_exp": 0, "done": 0,
             })
+            if "is_offline_customer" in user_cols:
+                g["is_offline_customer"] = bool(int(r["is_offline_customer"] or 0))
+            if has_origin:
+                cv = str(r["created_via"] or "app")
+                g["created_via"] = cv
+                g["created_by_vendor_id"] = r["created_by_vendor_id"]
+                g["is_vendor_created"] = cv == "vendor"
             g["stops"].append({"stop_id": r["stop_id"], "seq": r["seq"],
                                "status": r["status"], "order_id": r["order_id"]})
             g["fulls_exp"] += int(r["fulls_exp"] or 0)
@@ -273,6 +321,11 @@ class VendorFleetMixin:
                     "stops": [], "fulls_exp": 0, "empties_exp": 0, "done": 0,
                 })
                 entry["is_offline_customer"] = is_offline
+                if has_origin:
+                    cv = str(br["created_via"] or "app")
+                    entry["created_via"] = cv
+                    entry["created_by_vendor_id"] = br["created_by_vendor_id"]
+                    entry["is_vendor_created"] = cv == "vendor"
 
         cids = [cid for cid in grouped if cid]
         held_by_cid: dict[str, int] = {}
@@ -282,6 +335,8 @@ class VendorFleetMixin:
             ph = ",".join("?" for _ in cids)
             sub_cols = await subscription_columns(self._conn)
             bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
+            bm_sel = "billing_mode" if "billing_mode" in sub_cols else "'monthly_postpaid' AS billing_mode"
+            ca_sel = "canceled_at" if "canceled_at" in sub_cols else "NULL AS canceled_at"
             pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
             pd_sel = "paid_days_count" if "paid_days_count" in sub_cols else "0 AS paid_days_count"
             res2 = await self._conn.batch([
@@ -290,7 +345,7 @@ class VendorFleetMixin:
                     tuple(cids),
                 ),
                 (
-                    f"SELECT user_id, status, qty, sku_mix, {bc_sel}, {pt_sel}, {pd_sel}"  # noqa: S608
+                    f"SELECT id, user_id, status, schedule_type, qty, sku_mix, {bm_sel}, {bc_sel}, {ca_sel}, {pt_sel}, {pd_sel}"  # noqa: S608
                     f" FROM subscriptions WHERE user_id IN ({ph})",
                     tuple(cids),
                 ),
@@ -316,10 +371,24 @@ class VendorFleetMixin:
             g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE
             g["has_custom_rate"] = custom is not None
             g.setdefault("is_offline_customer", False)
+            g.setdefault("created_via", "vendor" if g["is_offline_customer"] else "app")
+            g.setdefault("created_by_vendor_id", None)
+            g["is_vendor_created"] = g["created_via"] == "vendor"
             sub = sub_by_cid.get(cid)
+            sub_status = (
+                "canceled"
+                if (sub and sub.get("canceled_at"))
+                else (str(sub.get("status") or "") if sub else None)
+            )
+            g["subscription_id"] = sub.get("id") if sub else None
+            g["subscription_status"] = sub_status
+            g["subscription_schedule"] = str((sub.get("schedule_type") if sub else None) or "daily")
+            g["subscription_qty"] = max(1, int((sub.get("qty") if sub else None) or 1))
+            g["subscription_sku_mix"] = str((sub.get("sku_mix") if sub else None) or "refill").strip().lower()
+            g["billing_mode"] = str((sub.get("billing_mode") if sub else None) or "monthly_postpaid")
             g["billing_cycle"] = (sub.get("billing_cycle") or "monthly") if sub else "monthly"
             sub_qty = max(1, int((sub.get("qty") if sub else None) or g.get("fulls_exp") or 1))
-            sub_sku = str((sub.get("sku_mix") if sub else None) or "refill").strip().lower()
+            sub_sku = g["subscription_sku_mix"]
             unit_p = g["container_paise"] if sub_sku == "container" else g["refill_paise"]
             g["daily_rate_paise"] = sub_qty * unit_p
             pt = sub.get("paid_through_date") if sub else None
@@ -377,8 +446,10 @@ class VendorFleetMixin:
         user_cols = await table_cols(self._conn, "users")
         now = utc_now_iso()
 
+        has_origin = "created_via" in user_cols and "created_by_vendor_id" in user_cols
+        orig_sel = ", created_via, created_by_vendor_id" if has_origin else ""
         existing = (await self._conn.execute(
-            "SELECT id, name, role, assigned_vendor_id FROM users WHERE phone = ?",
+            f"SELECT id, name, role, assigned_vendor_id{orig_sel} FROM users WHERE phone = ?",
             (phone,),
         )).fetchone()
 
@@ -396,9 +467,13 @@ class VendorFleetMixin:
                 )
             customer_id = str(existing["id"])
             is_new = False
+            created_via = str(existing["created_via"] or "app") if has_origin else "app"
+            created_by_vendor_id = existing["created_by_vendor_id"] if has_origin else None
         else:
             customer_id = uuid.uuid4().hex
             is_new = True
+            created_via = "vendor"
+            created_by_vendor_id = vendor_id
 
         addr_id: str | None = None
         sub_id: str | None = None
@@ -407,7 +482,14 @@ class VendorFleetMixin:
             try:
                 if is_new:
                     is_off_val = 1 if payload.get("is_offline_customer", True) else 0
-                    if "assigned_vendor_id" in user_cols and "is_offline_customer" in user_cols:
+                    if has_origin and "assigned_vendor_id" in user_cols and "is_offline_customer" in user_cols:
+                        await self._conn.execute(
+                            "INSERT INTO users(id, phone, name, role, suspended, assigned_vendor_id,"
+                            " is_offline_customer, created_via, created_by_vendor_id, created_at)"
+                            " VALUES (?, ?, ?, 'user', 0, ?, ?, 'vendor', ?, ?)",
+                            (customer_id, phone, name, vendor_id, is_off_val, vendor_id, now),
+                        )
+                    elif "assigned_vendor_id" in user_cols and "is_offline_customer" in user_cols:
                         await self._conn.execute(
                             "INSERT INTO users(id, phone, name, role, suspended, assigned_vendor_id, is_offline_customer, created_at)"
                             " VALUES (?, ?, ?, 'user', 0, ?, ?, ?)",
@@ -538,6 +620,8 @@ class VendorFleetMixin:
             "opening_dues_paise": opening_dues,
             "subscription_id": sub_id,
             "is_new": is_new,
+            "created_via": created_via,
+            "created_by_vendor_id": created_by_vendor_id,
         }
 
     async def set_customer_rate(

@@ -12,7 +12,10 @@ export 'package:shodasha_core/shodasha_core.dart' show ApiException;
 
 const String kApiBaseUrl = String.fromEnvironment(
   'SHODASHA_API_BASE',
-  defaultValue: 'http://localhost:8787/v1',
+  // ADR-292: HTTP goes through water-gateway only (role-isolated workers
+  // behind service bindings); WS upgrades connect to the track worker via
+  // the server-issued ws_origin (bindings cannot forward WS upgrades).
+  defaultValue: 'https://water-gateway.adityathakur452007.workers.dev/v1',
 );
 
 const String kSupportPhone = ShodashaSupport.phone;
@@ -63,15 +66,24 @@ class ApiClient {
 
   String? get currentAccessToken => _token;
 
+  /// Track-worker origin from the latest ws-ticket response (ADR-292).
+  String? _wsOrigin;
+
   Uri trackingWsUri({String? ticket}) {
-    final uri = Uri.parse(baseUrl);
+    final origin = _wsOrigin;
+    final uri = Uri.parse(
+      (origin != null && origin.isNotEmpty) ? origin : baseUrl,
+    );
     final wsScheme = uri.scheme == 'https' ? 'wss' : 'ws';
     final basePath = uri.path.endsWith('/')
         ? uri.path.substring(0, uri.path.length - 1)
         : uri.path;
+    final prefix = (origin != null && origin.isNotEmpty)
+        ? (basePath.isEmpty ? '/v1' : basePath)
+        : basePath;
     return uri.replace(
       scheme: wsScheme,
-      path: '$basePath/vendor/tracking/ws',
+      path: '$prefix/vendor/tracking/ws',
       queryParameters: (ticket != null && ticket.isNotEmpty)
           ? {'ticket': ticket}
           : null,
@@ -81,6 +93,8 @@ class ApiClient {
   Future<String?> issueTrackingWsTicket() async {
     final raw = await send('POST', '/vendor/tracking/ws-ticket');
     if (raw is Map && raw['ticket'] != null) {
+      final origin = raw['ws_origin']?.toString();
+      if (origin != null && origin.isNotEmpty) _wsOrigin = origin;
       return raw['ticket'].toString();
     }
     return null;
@@ -751,5 +765,67 @@ class ApiClient {
     );
     if (raw is Map) return Map<String, dynamic>.from(raw);
     return {'ok': true};
+  }
+
+  // ── Subscriptions, Excel daily sheet & real D1 analytics ──────────────
+  Future<Map<String, dynamic>> upsertCustomerSubscription({
+    required String customerId,
+    required String status,
+    required int qty,
+    required String scheduleType,
+    required String skuMix,
+    required String billingCycle,
+    required String billingMode,
+    int paidDays = 0,
+  }) async {
+    final raw = await send(
+      'PUT',
+      '/vendor/customers/$customerId/subscription',
+      body: {
+        'status': status,
+        'qty': qty,
+        'schedule_type': scheduleType,
+        'sku_mix': skuMix,
+        'billing_cycle': billingCycle,
+        'billing_mode': billingMode,
+        'paid_days': paidDays,
+      },
+    );
+    return Map<String, dynamic>.from(raw as Map);
+  }
+
+  Future<Map<String, dynamic>> vendorDailySheet({String? date}) async {
+    final raw = await send(
+      'GET',
+      '/vendor/daily-sheet',
+      query: (date != null && date.isNotEmpty) ? {'date': date} : null,
+    );
+    return Map<String, dynamic>.from(raw as Map);
+  }
+
+  Future<Map<String, dynamic>> commitDailySheet({
+    String? date,
+    List<Map<String, dynamic>> customerEntries = const [],
+    List<Map<String, dynamic>> guestEntries = const [],
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/daily-sheet/commit',
+      body: {
+        if (date != null && date.isNotEmpty) 'date': date,
+        'customer_entries': customerEntries,
+        'guest_entries': guestEntries,
+      },
+    );
+    return Map<String, dynamic>.from(raw as Map);
+  }
+
+  Future<Map<String, dynamic>> vendorAnalytics({int days = 7}) async {
+    final raw = await send(
+      'GET',
+      '/vendor/analytics',
+      query: {'days': '$days'},
+    );
+    return Map<String, dynamic>.from(raw as Map);
   }
 }

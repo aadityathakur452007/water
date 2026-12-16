@@ -30,9 +30,10 @@ from app.services.vendor._common import (  # noqa: F401
 from app.services.vendor.duty import VendorDutyMixin
 from app.services.vendor.fleet_and_profile import VendorFleetMixin
 from app.services.vendor.routes import VendorRoutesMixin
+from app.services.vendor.sheet_and_analytics import VendorSheetAnalyticsMixin
 
 
-class VendorService(VendorDutyMixin, VendorRoutesMixin, VendorFleetMixin):
+class VendorService(VendorDutyMixin, VendorRoutesMixin, VendorFleetMixin, VendorSheetAnalyticsMixin):
     """Service-per-use-case for vendor ops."""
 
     def __init__(self, conn: Conn):

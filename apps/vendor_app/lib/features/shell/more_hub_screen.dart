@@ -7,22 +7,20 @@ import '../../core/vendor_locale.dart';
 class MoreHubScreen extends StatefulWidget {
   const MoreHubScreen({
     super.key,
-    required this.onOpenCustomers,
     required this.onOpenSync,
     required this.onOpenDuty,
     required this.onOpenProfile,
-    this.onOpenRiders,
+    required this.onOpenSupport,
     required this.onWhatsApp,
     required this.onLogout,
     this.pendingSyncCount = 0,
     this.onDuty = false,
   });
 
-  final VoidCallback onOpenCustomers;
   final VoidCallback onOpenSync;
   final VoidCallback onOpenDuty;
   final VoidCallback onOpenProfile;
-  final VoidCallback? onOpenRiders;
+  final VoidCallback onOpenSupport;
   final VoidCallback onWhatsApp;
   final VoidCallback onLogout;
   final int pendingSyncCount;
@@ -117,48 +115,6 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                           _MenuCard(
                             children: [
                               ListTile(
-                                leading: const Icon(
-                                  Icons.people_outline_rounded,
-                                  color: ShodashaTheme.emeraldDark,
-                                ),
-                                title: Text(vtr('ग्राहक', 'Customers')),
-                                subtitle: Text(
-                                  vtr(
-                                    'आज के ग्राहक और खोज',
-                                    'Customer directory & custom rates',
-                                  ),
-                                ),
-                                trailing: const Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: ShodashaTheme.muted,
-                                ),
-                                onTap: widget.onOpenCustomers,
-                              ),
-                              if (widget.onOpenRiders != null) ...[
-                                const Divider(height: 1),
-                                ListTile(
-                                  leading: const Icon(
-                                    Icons.two_wheeler_outlined,
-                                    color: ShodashaTheme.emeraldDark,
-                                  ),
-                                  title: Text(
-                                    vtr('डिलीवरी राइडर', 'Delivery Riders'),
-                                  ),
-                                  subtitle: Text(
-                                    vtr(
-                                      'राइडर जोड़ें व क्रेडेंशियल्स देखें',
-                                      'Manage fleet riders & sign-in codes',
-                                    ),
-                                  ),
-                                  trailing: const Icon(
-                                    Icons.chevron_right_rounded,
-                                    color: ShodashaTheme.muted,
-                                  ),
-                                  onTap: widget.onOpenRiders,
-                                ),
-                              ],
-                              const Divider(height: 1),
-                              ListTile(
                                 leading: Badge(
                                   isLabelVisible: widget.pendingSyncCount > 0,
                                   backgroundColor: ShodashaTheme.danger,
@@ -185,6 +141,25 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                           const SectionHeader(title: 'Account & support'),
                           _MenuCard(
                             children: [
+                              ListTile(
+                                leading: const Icon(
+                                  Icons.support_agent_outlined,
+                                  color: ShodashaTheme.emeraldDark,
+                                ),
+                                title: Text(vtr('सहायता और शिकायत', 'Support & complaints')),
+                                subtitle: Text(
+                                  vtr(
+                                    'शिकायत दर्ज करें या मदद मांगें',
+                                    'Raise a complaint or ask for help',
+                                  ),
+                                ),
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: ShodashaTheme.muted,
+                                ),
+                                onTap: widget.onOpenSupport,
+                              ),
+                              const Divider(height: 1),
                               ListTile(
                                 leading: const Icon(
                                   Icons.person_outline_rounded,

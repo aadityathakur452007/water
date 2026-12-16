@@ -4,6 +4,49 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**PHASE 2 BACKEND: DAY-ROLLUP READ MODEL, JITTERED CACHE & GATEWAY HARDENING (`054-customer-source-separation`, 2026-12-16, ADR-293):**
+- **1. Read model (`044_vendor_day_rollup.sql`, applied remote):** `vendor_day_rollup` per vendor/day maintained by delta upserts inside PoD/counter-sale/daily-sheet write txs (`rollup.bump_vendor_rollup`); backfilled from historical stops (triple `json_extract`) + counter sales. `analytics_dashboard` reads rollup (legacy aggregation fallback pre-044).
+- **2. Cache (`core/memo.py`):** jittered TTL (±20%), per-key versions + prefix invalidation on writes — stale fills discarded (last-write-wins), no synchronized expiry.
+- **3. Gateway (`entry_gateway.py`):** per-surface rate limits (auth 60/min, tracking 900/min, default 300/min per IP) + 2MB body cap → 413.
+- **4. Verification:** `pytest` **594 passed, 1 skipped** (incl. new rollup/cache-invalidation test + analytics parity), remote D1 `044` applied (backfill 1 row/4 jars), gateway+vendor `wrangler deploy --dry-run` OK. Workers not yet deployed — pending go-ahead. Phase 1 UI (ADR-292) below remains uncommitted on this branch.
+
+**POS UI REDESIGN PHASE 1, GATEWAY-ONLY APPS & RIDER ABORT FIX (`054-customer-source-separation`, 2026-12-16, ADR-292):**
+- **1. Vendor POS tabs (`apps/vendor_app`):** `VendorShell` now `Today · Money · Customers · Riders · More`; Customers/Riders promoted to tabs, Support/complaints moved into More hub (off home), `DailySheetScreen` list gained `Scrollbar`+controller (`flutter-ui-essentials`/`unslop`/`ui-checklist` audit on touched screens).
+- **2. Gateway-only apps + WS origin:** all 3 Flutter apps default HTTP to `water-gateway...workers.dev` (`SHODASHA_API_BASE` override unchanged); vendor/rider ws-ticket clients cache server `ws_origin` so WS connects direct to the track worker (bindings can't forward upgrades).
+- **3. Rider abort fix:** generation guards + timed-out-socket cleanup in rider/vendor tracking controllers, rider single-flight `_loadRoute` (diagnosis: WS built from HTTP origin, leaked timed-out connects, `onDone` reconnect races).
+- **4. Admin vendor charts:** `vendor_detail` gained 30-day `daily_series` (same batch, index-backed); new `VendorCharts` recharts stacked jars + customer-origin bars on vendor detail. Real D1 data only.
+- **5. Phase 2 spec (not built):** read-model summary tables + TTL cache with jitter & version-stamped last-write-wins + gateway hardening — see `Feature_docs/pos-ui-redesign/spec.md`. **Security: two Cloudflare tokens pasted in chat 2026-12-16 must be revoked/rotated by owner.**
+- **6. Verification:** `workers/api` pytest **593 passed, 1 skipped**; `vendor_app` analyze 0 / **105 passed**; `rider_app` analyze 0 / **15 passed**; `user_app_donor` analyze 0 / **134 passed**; `admin_app` biome 0 errors, build OK (2 pre-existing `recharts` tsc errors in untouched `default/`). Uncommitted; workers not deployed this round.
+
+**VENDOR OPS EXCEL LEDGER, SUBSCRIPTIONS, RIDER SYNC, ADMIN ADD CUSTOMER & UNSLOP ANALYTICS (`054-customer-source-separation`, 2026-12-16, ADR-291):**
+- **1. D1 & Backend (`043_vendor_counter_sales.sql`, `workers/api`):**
+  - Applied migration `043` on remote `shodasha`: `vendor_counter_sales` guest/extra ledger (`guest_order | extra_order | extra_jars`, cash/upi/udhaar, idempotency) + `idx_vcs_vendor_date`, `idx_vcs_customer_date`, `idx_users_vendor_role_created` (verified via `sqlite_master`).
+  - `VendorSheetAnalyticsMixin` (`sheet_and_analytics.py`): `PUT /v1/vendor/customers/{id}/subscription` (upsert/pause/cancel on existing customers), `GET /v1/vendor/daily-sheet`, atomic `POST /v1/vendor/daily-sheet/commit` (≤200 rows, today−7d, one `WRITE_LOCK` tx over stops/ledger/counter-sales/`in_hand`), batched `GET /v1/vendor/analytics?days=7|14|30` (1 roundtrip; cash/UPI/udhaar, guest/extra/sub/app jars, vendor vs Shodasha customers, new vs prev window, dues), `GET /v1/rider/customers`, `POST /v1/rider/counter-sale`, and admin `POST /v1/admin/users` with explicit `created_via` origin.
+- **2. Apps:**
+  - `apps/vendor_app`: Excel-style `DailySheetScreen` (steppers, guest/extra rows, sticky totals, single Save) + `EarningsScreen` rebuilt as real-DB analytics (7D/30D, cobalt cash-vs-UPI bars, origin split, collection mix; `unslop`: quiet chrome, tabular figures, no emoji/glow) + subscription editor on existing customers.
+  - `apps/rider_app`: vendor-customer sync screen + `Vendor customer · No OTP` / `Shodasha customer` badges on stops; OTP-free counter-sale recording.
+  - `apps/admin_app`: `AddCustomerDialog` on `/dashboard/users` (origin + vendor + rates + optional subscription).
+  - Bug fixes from verification: sheet `TextEditingController`s were disposed while exit animation still rebuilt fields (removed premature disposes in 3 customer sheets) and success toasts used just-popped sheet contexts (toast now fires before pops).
+- **3. Verification:**
+  - `workers/api`: `uv run pytest -q` -> **593 passed, 1 skipped** (incl. `tests/test_vendor_sheet_analytics_and_sync.py`); `wrangler deploy --dry-run` OK (remote worker deploy pending explicit go-ahead).
+  - `apps/vendor_app`: `flutter analyze` (0 issues), `flutter test` (**105 passed**, incl. `vendor_sheet_analytics_test.dart`).
+  - `apps/rider_app`: `flutter analyze` (0 issues), `flutter test` (**15 passed**).
+  - `apps/admin_app`: `biome check` (0 errors on edited files after `--write` format; 2 pre-existing warnings), `tsc --noEmit` (only 2 pre-existing `recharts` errors in untouched `default/`), `NITRO_PRESET=cloudflare_module pnpm build` succeeded.
+
+**VENDOR-ENTERED VS APP-SIGNUP CUSTOMER ORIGIN SEPARATION (`054-customer-source-separation`, 2026-12-16, ADR-290):**
+- **1. D1 Schema & Backend (`042_customer_origin.sql`, `workers/api`):**
+  - Created `Feature_docs/customer-source-separation/spec.md` and applied D1 migration `042_customer_origin.sql` on remote `shodasha` (`created_via TEXT NOT NULL DEFAULT 'app'`, `created_by_vendor_id TEXT`, `idx_users_created_via`, plus idempotent backfill from `is_offline_customer`, `password_hash`, `audit_log`, and `ledger_events`).
+  - Updated `VendorFleetMixin.add_customer()` (`fleet_and_profile.py`) to stamp immutable `created_via = 'vendor'` + `created_by_vendor_id = vendor_id` on new customers while leaving `UserRepo.claim_precreated_user()` preserving those columns when the customer later signs up on the mobile app.
+  - Updated `VendorFleetMixin.today_customers()` to return `created_via`, `created_by_vendor_id`, and `is_vendor_created`.
+  - Updated `AdminReadRepo` (`users_page()`, `user_detail()`, `vendor_detail()`) and `GET /v1/admin/users` (`admin/users.py`) with `source` (`vendor | app`) and `vendor_id` filters, `created_via`/`created_by_vendor_name`/`is_offline_customer` fields, and `vendor_detail` batched `customers` + `customer_summary`.
+- **2. Admin Dashboard (`apps/admin_app`) & Vendor App (`apps/vendor_app`):**
+  - `apps/admin_app`: updated `admin-types.ts`, `/dashboard/users` (`Origin` column badge `Vendor · Offline` / `Vendor · App` / `App signup` + `Origin` filter dropdown wired to server `?source=`), `/dashboard/users/$userId` header origin badge, and `/dashboard/vendors/$vendorId` `Customers` panel (`All` / `Vendor-entered` / `App signup` filter + held jars/dues/custom rates).
+  - `apps/vendor_app`: updated `VendorCustomer` (`customers_controller.dart`) with `CustomerOriginFilter`, `createdVia`, and `isVendorCreated`; added `All` / `Vendor-added` / `App users` filter chips and `_CustomerOriginBadge` (`Offline · Added by you` / `Vendor-added · App` / `App user`) to `CustomersScreen` + detail sheet.
+- **3. Verification:**
+  - `workers/api`: `uv run pytest -q` -> **590 passed, 1 skipped** (including `tests/test_customer_origin.py`).
+  - `apps/admin_app`: `biome check` (0 errors on 7 edited files), `tsc --noEmit` (0 errors on edited files), `NITRO_PRESET=cloudflare_module pnpm build` (succeeded).
+  - `apps/vendor_app`: `flutter analyze` (0 issues), `flutter test --reporter compact` (**102 passed**, including `CustomersScreen` origin separation test).
+
 **OPAQUE WHITE SHEETS/TOASTS/STEPPERS & ADMIN D1 ACCESS UPDATE (`053-white-sheets-opacity-fix`, 2026-12-16, ADR-289):**
 - **1. D1 Admin Access Update & Live Verification (`shodasha` remote D1):**
   - Audited `users` and `access_codes` on production D1 (`da762aad-1d5c-46eb-992e-acc79505cc95`): existing admin `+917828442476` (`1a276f3033644bc496e31f115c5950f2`) had zero active rows in `access_codes`, and `+919302190067` (`030bcbc57602440fae6ef947fd888ba7`) existed as `role='user'`.

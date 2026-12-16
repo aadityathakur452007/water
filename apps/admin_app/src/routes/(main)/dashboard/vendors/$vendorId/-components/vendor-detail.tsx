@@ -335,6 +335,9 @@ export function VendorDetail() {
         vendorId={vendorId}
         payouts={data.payouts}
         strikes={data.strikes}
+        customers={data.customers}
+        customerSummary={data.customer_summary}
+        dailySeries={data.daily_series}
         period={period}
         busy={busy}
         onPeriodChange={setPeriod}

@@ -295,6 +295,90 @@ async def vendor_record_payment_days(customer_id: str, payload: PaymentDaysIn,
     return await _svc(conn).record_payment_days(_uid(user), customer_id, payload.model_dump(mode="json"))
 
 
+class SubscriptionUpsertIn(BaseModel):
+    status: str = Field(default="active", pattern=r"^(active|paused|canceled|cancelled)$")
+    qty: int = Field(default=1, ge=1, le=20)
+    schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate|weekly)$")
+    sku_mix: str = Field(default="refill", max_length=24)
+    billing_cycle: str = Field(default="monthly", pattern=r"^(daily|weekly|15_days|monthly)$")
+    billing_mode: str = Field(default="monthly_postpaid", pattern=r"^(per_delivery|monthly_prepaid|monthly_postpaid)$")
+    paid_days: int = Field(default=0, ge=0, le=365)
+
+
+class SheetCustomerEntryIn(BaseModel):
+    customer_id: str = Field(min_length=1, max_length=64)
+    delivery_qty: int = Field(default=0, ge=0, le=50)
+    extra_qty: int = Field(default=0, ge=0, le=50)
+    sku: str = Field(default="refill_20l", max_length=24)
+    empties_returned: int = Field(default=0, ge=0, le=50)
+    payment_mode: str = Field(default="cash", pattern=r"^(cash|upi|udhaar|advance)$")
+    collected_paise: int = Field(default=0, ge=0, le=10000000)
+    dues_collected_paise: int = Field(default=0, ge=0, le=10000000)
+    note: str = Field(default="", max_length=300)
+
+
+class SheetGuestEntryIn(BaseModel):
+    sale_kind: str = Field(default="guest_order", pattern=r"^(guest_order|extra_order|extra_jars)$")
+    customer_id: str | None = Field(default=None, max_length=64)
+    customer_label: str = Field(default="", max_length=100)
+    sku: str = Field(default="refill_20l", max_length=24)
+    qty: int = Field(ge=1, le=100)
+    empties_returned: int = Field(default=0, ge=0, le=100)
+    unit_paise: int | None = Field(default=None, ge=2000, le=10000)
+    payment_mode: str = Field(default="cash", pattern=r"^(cash|upi|udhaar)$")
+    collected_paise: int | None = Field(default=None, ge=0, le=10000000)
+    note: str = Field(default="", max_length=300)
+    idempotency_key: str | None = Field(default=None, max_length=80)
+
+
+class DailySheetCommitIn(BaseModel):
+    date: str | None = Field(default=None, max_length=16)
+    customer_entries: list[SheetCustomerEntryIn] = Field(default_factory=list)
+    guest_entries: list[SheetGuestEntryIn] = Field(default_factory=list)
+
+
+@router.put("/vendor/customers/{customer_id}/subscription")
+async def vendor_upsert_customer_subscription(
+    customer_id: str,
+    payload: SubscriptionUpsertIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).upsert_customer_subscription(
+        _uid(user), customer_id, payload.model_dump(mode="json"),
+    )
+
+
+@router.get("/vendor/daily-sheet")
+async def vendor_daily_sheet(
+    date: str | None = Query(default=None, max_length=16),
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).get_daily_sheet(_uid(user), date)
+
+
+@router.post("/vendor/daily-sheet/commit")
+async def vendor_commit_daily_sheet(
+    payload: DailySheetCommitIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).commit_daily_sheet(
+        _uid(user), payload.model_dump(mode="json"),
+        actor_id=_uid(user), actor_role="vendor",
+    )
+
+
+@router.get("/vendor/analytics")
+async def vendor_analytics(
+    days: int = Query(default=7, ge=7, le=30),
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).analytics_dashboard(_uid(user), days)
+
+
 @router.get("/vendor/complaints")
 async def vendor_complaints(limit: int = Query(default=100, ge=1, le=200),
                      cursor: str = Query(default=""),
