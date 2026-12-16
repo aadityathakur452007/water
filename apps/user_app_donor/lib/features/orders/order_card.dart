@@ -130,9 +130,9 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                 end: Alignment.bottomRight,
                 colors: _expanded
                     ? const [Color(0xFFEFF6FF), Color(0xFFFFFFFF)]
-                    : [
-                        Colors.white.withValues(alpha: 0.92),
-                        const Color(0xFFF8FAFC).withValues(alpha: 0.95),
+                    : const [
+                        Colors.white,
+                        Color(0xFFF8FAFC),
                       ],
               ),
               border: Border.all(

@@ -85,7 +85,7 @@ class AppStepper extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 44),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint.withValues(alpha: 0.72),
+              color: ShodashaTheme.blueTint,
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
                 color: ShodashaTheme.blue.withValues(alpha: 0.22),

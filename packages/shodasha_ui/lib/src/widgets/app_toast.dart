@@ -190,8 +190,8 @@ class _DewToastOverlayState extends State<_DewToastOverlay>
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [
-                                widget.spec.top.withValues(alpha: 0.94),
-                                widget.spec.bottom.withValues(alpha: 0.98),
+                                widget.spec.top,
+                                widget.spec.bottom,
                               ],
                             ),
                             border: Border.all(

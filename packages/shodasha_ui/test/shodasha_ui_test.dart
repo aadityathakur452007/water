@@ -241,6 +241,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Pickup details'), findsOneWidget);
     expect(find.text('20L empty jar ready'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Pickup details'))).pop();
+    await tester.pumpAndSettle();
+
+    // Even a bare child inside showAppSheet gets an opaque white (#FFFFFF) sheet.
+    showAppSheet<void>(
+      context: tester.element(find.byType(AppStepper)),
+      builder: (_) => const Padding(
+        padding: EdgeInsets.all(20),
+        child: Text('Bare white sheet'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bare white sheet'), findsOneWidget);
+    final bs = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    expect(bs.backgroundColor, ShodashaTheme.surface);
+    expect(bs.backgroundColor?.a, 1.0);
     expect(tester.takeException(), isNull);
   });
 }
