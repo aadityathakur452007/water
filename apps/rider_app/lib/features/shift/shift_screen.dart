@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
+import '../tracking/permission_primer_sheet.dart';
+import '../tracking/tracking_service.dart';
 
 enum DutyToggleState { idle, updating }
 
@@ -14,6 +16,7 @@ class ShiftScreen extends StatelessWidget {
     required this.summary,
     required this.onToggleDuty,
     required this.onLogout,
+    this.tracking,
   });
 
   final ApiClient api;
@@ -22,6 +25,7 @@ class ShiftScreen extends StatelessWidget {
   final Map<String, dynamic> summary;
   final Future<void> Function() onToggleDuty;
   final VoidCallback onLogout;
+  final RiderTrackingController? tracking;
 
   Future<void> _confirmDutyChange(BuildContext context) async {
     if (dutyState == DutyToggleState.updating) return;
@@ -161,6 +165,10 @@ class ShiftScreen extends StatelessWidget {
                               ),
                             ),
 
+                            if (tracking != null) ...[
+                              const SectionHeader(title: 'Location sharing'),
+                              TrackingStatusCard(tracking: tracking!),
+                            ],
                             const SectionHeader(title: "Today's progress"),
                             LiquidGlassCard(
                               child: Column(

@@ -43,6 +43,8 @@ dependencies:
     path: ../../packages/shodasha_core
   shodasha_ui:
     path: ../../packages/shodasha_ui
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:

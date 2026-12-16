@@ -223,6 +223,39 @@ class ApiClient {
     return _sendAuthed((headers) => _client.get(url, headers: headers));
   }
 
+  Future<Map<String, dynamic>> getTrackingPolicy() async {
+    final url = Uri.parse('$baseUrl/v1/rider/tracking/policy');
+    return _sendAuthed((headers) => _client.get(url, headers: headers));
+  }
+
+  Future<Map<String, dynamic>> setTrackingSession(String action) async {
+    final url = Uri.parse('$baseUrl/v1/rider/tracking/session');
+    return _sendAuthed((headers) => _client.post(
+          url,
+          headers: headers,
+          body: jsonEncode({'action': action}),
+        ));
+  }
+
+  Future<Map<String, dynamic>> sendTrackingPing(
+      Map<String, dynamic> event) async {
+    final url = Uri.parse('$baseUrl/v1/rider/tracking/ping');
+    return _sendAuthed((headers) => _client.post(
+          url,
+          headers: headers,
+          body: jsonEncode(event),
+        ));
+  }
+
+  Uri wsTrackingUri() {
+    final base = Uri.parse(baseUrl);
+    final scheme = base.scheme == 'https' ? 'wss' : 'ws';
+    final cleanPath = base.path.endsWith('/')
+        ? base.path.substring(0, base.path.length - 1)
+        : base.path;
+    return base.replace(scheme: scheme, path: '$cleanPath/v1/rider/tracking/ws');
+  }
+
   Future<Map<String, dynamic>> completeDelivery({
     required String stopId,
     required String deliveryOtp,

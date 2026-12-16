@@ -6,16 +6,21 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/api_client.dart';
 import '../delivery/delivery_screen.dart';
 import '../shift/shift_screen.dart';
+import '../tracking/permission_primer_sheet.dart';
+import '../tracking/tracking_service.dart';
+import '../tracking/tracking_state.dart';
 
 class RiderShell extends StatefulWidget {
   const RiderShell({
     super.key,
     required this.api,
     required this.onLogout,
+    this.enableLocationHardware = true,
   });
 
   final ApiClient api;
   final VoidCallback onLogout;
+  final bool enableLocationHardware;
 
   @override
   State<RiderShell> createState() => _RiderShellState();
@@ -30,10 +35,15 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   String _dutyStatus = 'on_duty';
   String? _errorMessage;
   Timer? _pollTimer;
+  late final RiderTrackingController _tracking;
 
   @override
   void initState() {
     super.initState();
+    _tracking = RiderTrackingController(
+      api: widget.api,
+      enableHardwarePlugins: widget.enableLocationHardware,
+    );
     WidgetsBinding.instance.addObserver(this);
     _loadRoute();
     _startPolling();
@@ -65,6 +75,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
+    _tracking.dispose();
     super.dispose();
   }
 
@@ -93,6 +104,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
           _loadState =
               stops.isEmpty ? RouteLoadState.empty : RouteLoadState.ready;
         });
+        unawaited(_tracking.syncFromRoutePayload(data));
       }
     } catch (e) {
       if (mounted && !silent) {
@@ -107,6 +119,14 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   Future<void> _toggleDuty() async {
     if (_dutyState == DutyToggleState.updating) return;
     final next = _dutyStatus == 'on_duty' ? 'off_duty' : 'on_duty';
+    if (next == 'on_duty' &&
+        _tracking.snapshot.state == RiderTrackingState.permissionRequired &&
+        mounted) {
+      final agreed = await showLocationPrimerSheet(context);
+      if (agreed) {
+        await _tracking.requestPermissionsAndStart();
+      }
+    }
     setState(() => _dutyState = DutyToggleState.updating);
     try {
       final res = await widget.api.setDuty(next);
@@ -118,12 +138,28 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         });
         showAppToast(
           context,
-          updated == 'on_duty' ? 'You are now on duty' : 'You are now off duty',
+          updated == 'on_duty'
+              ? 'Shift active · Location sharing follows active stops'
+              : 'You are now off duty · Location sharing stopped',
           tone: AppToastTone.info,
         );
         if (updated == 'on_duty') {
+          try {
+            await widget.api.setTrackingSession('start');
+          } catch (_) {
+            // Best-effort; route sync reconciles session state.
+          }
           _startPolling();
-          _loadRoute(silent: true);
+          await _loadRoute(silent: true);
+        } else {
+          try {
+            await widget.api.setTrackingSession('stop');
+          } catch (_) {
+            // Server stops tracking on setDuty('off_duty') too.
+          }
+          await _tracking.stopTracking(
+            targetState: RiderTrackingState.trackingStopped,
+          );
         }
       }
     } catch (e) {
@@ -157,6 +193,8 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             dutyStatus: _dutyStatus,
             errorMessage: _errorMessage,
             onRefresh: _loadRoute,
+            tracking: _tracking,
+            onOpenShift: () => setState(() => _selectedIndex = 1),
           ),
           ShiftScreen(
             key: const ValueKey('tab_shift'),
@@ -165,7 +203,11 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             dutyState: _dutyState,
             summary: _summary,
             onToggleDuty: _toggleDuty,
-            onLogout: widget.onLogout,
+            tracking: _tracking,
+            onLogout: () async {
+              await _tracking.stopTracking();
+              widget.onLogout();
+            },
           ),
         ],
       ),

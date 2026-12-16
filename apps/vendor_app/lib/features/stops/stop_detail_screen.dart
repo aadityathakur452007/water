@@ -8,6 +8,11 @@ import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
 import '../sync/sync_controller.dart';
+import '../tracking/assign_rider_sheet.dart';
+import '../tracking/fleet_map_sheet.dart';
+import '../tracking/rider_live_card.dart';
+import '../tracking/tracking_controller.dart';
+import '../tracking/tracking_models.dart';
 import 'handover_sheet.dart';
 import 'stops_controller.dart';
 
@@ -21,6 +26,7 @@ class StopDetailScreen extends StatefulWidget {
     required this.stopLabel,
     this.jarsHeld,
     this.outbox,
+    this.tracking,
     this.onCompleted,
   });
 
@@ -29,6 +35,7 @@ class StopDetailScreen extends StatefulWidget {
   final String stopLabel;
   final int? jarsHeld;
   final SyncController? outbox;
+  final VendorTrackingController? tracking;
   final VoidCallback? onCompleted;
 
   @override
@@ -99,6 +106,145 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final local =
         digits.length > 10 ? digits.substring(digits.length - 10) : digits;
     return RegExp(r'^[6-9]\d{9}$').hasMatch(local);
+  }
+
+  Future<void> _openAssignRider(
+    BuildContext context,
+    StopsController c,
+    String? currentRiderId,
+  ) async {
+    final assigned = await showAssignRiderSheet(
+      context: context,
+      api: c.api,
+      stopId: widget.stopId,
+      currentRiderId: currentRiderId,
+      tracking: widget.tracking,
+      onAssign: (riderId) => c.assignRider(
+        stopId: widget.stopId,
+        riderId: riderId,
+      ),
+    );
+    if (assigned) {
+      widget.onCompleted?.call();
+    }
+  }
+
+  Widget _riderAssignmentSection(
+    Map<String, dynamic> s,
+    StopsController c, {
+    required String riderName,
+    required bool stopDone,
+    required bool stopFailed,
+    required bool isCancelled,
+  }) {
+    final riderId = (s['rider_id'] ?? '').toString();
+    final canAssign = !stopDone && !stopFailed && !isCancelled;
+
+    Widget buildCard(VendorLiveRider? liveRider) {
+      final hasRider = riderName.isNotEmpty || riderId.isNotEmpty;
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: ShodashaTheme.surface,
+          border: Border.all(color: ShodashaTheme.border),
+          borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.two_wheeler_rounded,
+              size: 20,
+              color: ShodashaTheme.emeraldDark,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          hasRider
+                              ? (riderName.isNotEmpty
+                                  ? riderName
+                                  : (liveRider?.riderName ?? 'Assigned Rider'))
+                              : vtr('कोई राइडर असाइन नहीं', 'No rider assigned'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                      ),
+                      if (liveRider != null) ...[
+                        const SizedBox(width: 8),
+                        RiderFreshnessBadge(freshness: liveRider.freshness),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    liveRider != null
+                        ? '${liveRider.ageLabel}${liveRider.speedMps != null ? ' · ${(liveRider.speedMps! * 3.6).toStringAsFixed(0)} km/h' : ''}'
+                        : hasRider
+                            ? 'Assigned to this delivery'
+                            : 'Assign one of your riders to track live delivery progress',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ShodashaTheme.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (liveRider != null && widget.tracking != null)
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => VendorFleetMapScreen(
+                      controller: widget.tracking!,
+                      initialRiderId: liveRider.riderId,
+                    ),
+                  ),
+                ),
+                child: const Text('Track'),
+              ),
+            if (canAssign)
+              TextButton(
+                onPressed: c.submitting
+                    ? null
+                    : () => _openAssignRider(
+                          context,
+                          c,
+                          riderId.isNotEmpty ? riderId : liveRider?.riderId,
+                        ),
+                child: Text(hasRider ? 'Change' : 'Assign'),
+              ),
+          ],
+        ),
+      );
+    }
+
+    final tracking = widget.tracking;
+    if (tracking == null) return buildCard(null);
+    return ListenableBuilder(
+      listenable: tracking,
+      builder: (_, _) {
+        VendorLiveRider? live = tracking.riderById(riderId);
+        if (live == null && riderName.isNotEmpty) {
+          for (final r in tracking.riders) {
+            if (r.riderName.toLowerCase() == riderName.toLowerCase()) {
+              live = r;
+              break;
+            }
+          }
+        }
+        return buildCard(live);
+      },
+    );
   }
 
   Future<void> _postCash(StopsController c, int amountPaise) async {
@@ -622,6 +768,15 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   ],
                 ],
               ),
+            ),
+            const SizedBox(height: 12),
+            _riderAssignmentSection(
+              s,
+              c,
+              riderName: riderName,
+              stopDone: stopDone,
+              stopFailed: stopFailed,
+              isCancelled: isCancelled,
             ),
             const SizedBox(height: 12),
             Container(

@@ -1,0 +1,305 @@
+// ignore_for_file: prefer_initializing_formals
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show WebSocket;
+
+import 'package:flutter/foundation.dart';
+
+import '../../core/api_client.dart';
+import 'tracking_models.dart';
+
+enum VendorStreamState { idle, loading, live, polling, error }
+
+class VendorTrackingController extends ChangeNotifier {
+  VendorTrackingController({
+    required ApiClient api,
+    this.enableWebSocket = true,
+  }) : _api = api;
+
+  final ApiClient _api;
+  final bool enableWebSocket;
+
+  VendorStreamState _state = VendorStreamState.idle;
+  List<VendorLiveRider> _riders = const [];
+  VendorTrackingMapConfig _mapConfig = const VendorTrackingMapConfig();
+  String? _error;
+  DateTime? _lastUpdatedAt;
+
+  WebSocket? _ws;
+  StreamSubscription<dynamic>? _wsSub;
+  Timer? _pollTimer;
+  Timer? _reconnectTimer;
+  Timer? _freshnessTimer;
+  int _reconnectAttempt = 0;
+  bool _running = false;
+  bool _disposed = false;
+
+  VendorStreamState get state => _state;
+  List<VendorLiveRider> get riders => _riders;
+  VendorTrackingMapConfig get mapConfig => _mapConfig;
+  String? get error => _error;
+  DateTime? get lastUpdatedAt => _lastUpdatedAt;
+
+  int get liveCount =>
+      _riders.where((r) => r.freshness == VendorRiderFreshness.live).length;
+
+  int get staleCount =>
+      _riders.where((r) => r.freshness == VendorRiderFreshness.stale).length;
+
+  VendorLiveRider? riderById(String? riderId) {
+    if (riderId == null || riderId.isEmpty) return null;
+    for (final r in _riders) {
+      if (r.riderId == riderId) return r;
+    }
+    return null;
+  }
+
+  Future<void> start() async {
+    if (_disposed || _running) return;
+    _running = true;
+    await refresh();
+    if (!_running || _disposed) return;
+    _startFreshnessTick();
+    if (enableWebSocket) {
+      unawaited(_connectWs());
+    } else {
+      _startPolling();
+    }
+  }
+
+  void stop() {
+    _running = false;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _freshnessTimer?.cancel();
+    _freshnessTimer = null;
+    _closeWs();
+  }
+
+  Future<void> refresh({bool silent = false}) async {
+    if (_disposed) return;
+    if (!silent && _riders.isEmpty) {
+      _state = VendorStreamState.loading;
+      _error = null;
+      notifyListeners();
+    }
+    try {
+      final raw = await _api.getLiveTracking();
+      if (_disposed) return;
+      _applySnapshot(raw);
+      _error = null;
+      if (_ws != null) {
+        _state = VendorStreamState.live;
+      } else {
+        _state = VendorStreamState.polling;
+      }
+      notifyListeners();
+    } on ApiException catch (e) {
+      if (_disposed) return;
+      _error = e.message;
+      if (_riders.isEmpty) _state = VendorStreamState.error;
+      notifyListeners();
+    } catch (_) {
+      if (_disposed) return;
+      _error = 'Could not load fleet status';
+      if (_riders.isEmpty) _state = VendorStreamState.error;
+      notifyListeners();
+    }
+  }
+
+  void _applySnapshot(Map<String, dynamic> raw) {
+    final rows = raw['riders'] as List<dynamic>? ?? const [];
+    _riders = rows
+        .whereType<Map>()
+        .map((r) => VendorLiveRider.fromJson(Map<String, dynamic>.from(r)))
+        .toList(growable: false);
+    final mc = raw['map_config'];
+    if (mc is Map) {
+      _mapConfig = VendorTrackingMapConfig.fromJson(
+        Map<String, dynamic>.from(mc),
+      );
+    }
+    _lastUpdatedAt = DateTime.now();
+  }
+
+  Future<void> _connectWs() async {
+    if (!_running || _disposed) return;
+    final token = _api.currentAccessToken;
+    if (token == null || token.isEmpty) {
+      _startPolling();
+      return;
+    }
+    _closeWs();
+    try {
+      final uri = _api.trackingWsUri();
+      final socket = await WebSocket.connect(
+        uri.toString(),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8));
+      if (!_running || _disposed) {
+        await socket.close();
+        return;
+      }
+      _ws = socket;
+      _reconnectAttempt = 0;
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      _state = VendorStreamState.live;
+      notifyListeners();
+
+      _wsSub = socket.listen(
+        _onWsMessage,
+        onError: (_) => _onWsClosed(),
+        onDone: _onWsClosed,
+        cancelOnError: true,
+      );
+    } catch (_) {
+      _onWsClosed();
+    }
+  }
+
+  void _onWsMessage(dynamic raw) {
+    if (_disposed || raw is! String) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final msg = Map<String, dynamic>.from(decoded);
+      final type = (msg['type'] ?? '').toString();
+      if (type == 'snapshot') {
+        _applySnapshot(msg);
+        notifyListeners();
+      } else if (type == 'location') {
+        _applyLocationDelta(msg);
+      } else if (type == 'rider_stopped' || type == 'rider_paused') {
+        final rid = (msg['rider_id'] ?? '').toString();
+        _riders = _riders
+            .map(
+              (r) => r.riderId == rid
+                  ? r.copyWith(
+                      trackingState:
+                          type == 'rider_stopped' ? 'stopped' : 'paused',
+                      freshness: type == 'rider_stopped'
+                          ? VendorRiderFreshness.stopped
+                          : VendorRiderFreshness.stale,
+                    )
+                  : r,
+            )
+            .toList(growable: false);
+        notifyListeners();
+      }
+    } catch (_) {
+      // Ignore malformed frame.
+    }
+  }
+
+  void _applyLocationDelta(Map<String, dynamic> ev) {
+    final rid = (ev['rider_id'] ?? '').toString();
+    if (rid.isEmpty) return;
+    final idx = _riders.indexWhere((r) => r.riderId == rid);
+    if (idx < 0) {
+      unawaited(refresh(silent: true));
+      return;
+    }
+    final cur = _riders[idx];
+    final nextSeq = (ev['last_seq'] ?? ev['seq']) as num?;
+    if (nextSeq != null &&
+        cur.lastSeq != null &&
+        nextSeq.toInt() < cur.lastSeq!) {
+      return;
+    }
+    final updated = cur.copyWith(
+      lat: (ev['lat'] as num?)?.toDouble(),
+      lng: (ev['lng'] as num?)?.toDouble(),
+      accuracyM: (ev['accuracy_m'] as num?)?.toDouble(),
+      headingDeg: (ev['heading_deg'] as num?)?.toDouble(),
+      speedMps: (ev['speed_mps'] as num?)?.toDouble(),
+      trackingState: (ev['tracking_state'] ?? 'transmitting').toString(),
+      connectivity: (ev['connectivity'] ?? 'online').toString(),
+      batteryPct: (ev['battery_pct'] as num?)?.toInt(),
+      lastSeq: nextSeq?.toInt(),
+      serverTs: ev['server_ts']?.toString(),
+      activeOrderId: ev['active_order_id']?.toString(),
+      activeStopId: ev['active_stop_id']?.toString(),
+      freshness: VendorRiderFreshness.live,
+      ageSeconds: 0,
+      hasLocation: true,
+    );
+    final next = List<VendorLiveRider>.of(_riders);
+    next[idx] = updated;
+    _riders = next;
+    _lastUpdatedAt = DateTime.now();
+    notifyListeners();
+  }
+
+  void _onWsClosed() {
+    _closeWs();
+    if (!_running || _disposed) return;
+    _state = VendorStreamState.polling;
+    notifyListeners();
+    _startPolling();
+    _reconnectAttempt += 1;
+    final delaySec = (2 * (1 << (_reconnectAttempt.clamp(0, 4)))).clamp(2, 30);
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(Duration(seconds: delaySec), () {
+      if (_running && !_disposed) unawaited(_connectWs());
+    });
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (_running && !_disposed && _ws == null) {
+        unawaited(refresh(silent: true));
+      }
+    });
+  }
+
+  void _startFreshnessTick() {
+    _freshnessTimer?.cancel();
+    _freshnessTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_disposed || _riders.isEmpty) return;
+      var changed = false;
+      final next = _riders.map((r) {
+        if (!r.hasLocation ||
+            r.freshness == VendorRiderFreshness.stopped ||
+            r.freshness == VendorRiderFreshness.idle ||
+            r.ageSeconds == null) {
+          return r;
+        }
+        final age = r.ageSeconds! + 15;
+        final VendorRiderFreshness fresh;
+        if (age >= _mapConfig.offlineAfterS) {
+          fresh = VendorRiderFreshness.offline;
+        } else if (age >= _mapConfig.staleAfterS) {
+          fresh = VendorRiderFreshness.stale;
+        } else {
+          fresh = VendorRiderFreshness.live;
+        }
+        changed = true;
+        return r.copyWith(ageSeconds: age, freshness: fresh);
+      }).toList(growable: false);
+      if (changed) {
+        _riders = next;
+        notifyListeners();
+      }
+    });
+  }
+
+  void _closeWs() {
+    _wsSub?.cancel();
+    _wsSub = null;
+    final sock = _ws;
+    _ws = null;
+    if (sock != null) unawaited(sock.close());
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    stop();
+    super.dispose();
+  }
+}

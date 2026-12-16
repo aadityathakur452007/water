@@ -1,0 +1,172 @@
+import 'package:flutter/foundation.dart';
+
+enum VendorRiderFreshness { live, stale, offline, stopped, idle }
+
+VendorRiderFreshness parseVendorFreshness(String? raw) => switch (raw) {
+      'live' => VendorRiderFreshness.live,
+      'stale' => VendorRiderFreshness.stale,
+      'offline' => VendorRiderFreshness.offline,
+      'stopped' => VendorRiderFreshness.stopped,
+      _ => VendorRiderFreshness.idle,
+    };
+
+@immutable
+class VendorLiveRider {
+  const VendorLiveRider({
+    required this.riderId,
+    required this.riderName,
+    this.riderPhone,
+    required this.vendorId,
+    this.dutyStatus = 'off_duty',
+    this.pendingStops = 0,
+    this.completedStops = 0,
+    this.activeOrderId,
+    this.activeStopId,
+    this.lat,
+    this.lng,
+    this.accuracyM,
+    this.headingDeg,
+    this.speedMps,
+    this.trackingState,
+    this.connectivity,
+    this.batteryPct,
+    this.lastSeq,
+    this.serverTs,
+    this.freshness = VendorRiderFreshness.idle,
+    this.ageSeconds,
+    this.hasLocation = false,
+  });
+
+  final String riderId;
+  final String riderName;
+  final String? riderPhone;
+  final String vendorId;
+  final String dutyStatus;
+  final int pendingStops;
+  final int completedStops;
+  final String? activeOrderId;
+  final String? activeStopId;
+  final double? lat;
+  final double? lng;
+  final double? accuracyM;
+  final double? headingDeg;
+  final double? speedMps;
+  final String? trackingState;
+  final String? connectivity;
+  final int? batteryPct;
+  final int? lastSeq;
+  final String? serverTs;
+  final VendorRiderFreshness freshness;
+  final int? ageSeconds;
+  final bool hasLocation;
+
+  bool get hasCoordinates =>
+      hasLocation && lat != null && lng != null && !(lat == 0 && lng == 0);
+
+  String get ageLabel {
+    final s = ageSeconds;
+    if (s == null) return 'No GPS yet';
+    if (s < 10) return 'Just now';
+    if (s < 60) return '${s}s ago';
+    final m = s ~/ 60;
+    if (m < 60) return '${m}m ago';
+    return '${m ~/ 60}h ago';
+  }
+
+  factory VendorLiveRider.fromJson(Map<String, dynamic> j) {
+    final name = (j['rider_name'] ?? j['name'] ?? '').toString().trim();
+    return VendorLiveRider(
+      riderId: (j['rider_id'] ?? '').toString(),
+      riderName: name.isEmpty ? 'Rider' : name,
+      riderPhone: j['rider_phone']?.toString(),
+      vendorId: (j['vendor_id'] ?? '').toString(),
+      dutyStatus: (j['duty_status'] ?? 'off_duty').toString(),
+      pendingStops: (j['pending_stops'] as num?)?.toInt() ?? 0,
+      completedStops: (j['completed_stops'] as num?)?.toInt() ?? 0,
+      activeOrderId: j['active_order_id']?.toString(),
+      activeStopId: j['active_stop_id']?.toString(),
+      lat: (j['lat'] as num?)?.toDouble(),
+      lng: (j['lng'] as num?)?.toDouble(),
+      accuracyM: (j['accuracy_m'] as num?)?.toDouble(),
+      headingDeg: (j['heading_deg'] as num?)?.toDouble(),
+      speedMps: (j['speed_mps'] as num?)?.toDouble(),
+      trackingState: j['tracking_state']?.toString(),
+      connectivity: j['connectivity']?.toString(),
+      batteryPct: (j['battery_pct'] as num?)?.toInt(),
+      lastSeq: (j['last_seq'] as num?)?.toInt(),
+      serverTs: j['server_ts']?.toString(),
+      freshness: parseVendorFreshness(j['freshness']?.toString()),
+      ageSeconds: (j['age_seconds'] as num?)?.toInt(),
+      hasLocation: j['has_location'] == true ||
+          (j['lat'] != null && j['lng'] != null),
+    );
+  }
+
+  VendorLiveRider copyWith({
+    double? lat,
+    double? lng,
+    double? accuracyM,
+    double? headingDeg,
+    double? speedMps,
+    String? trackingState,
+    String? connectivity,
+    int? batteryPct,
+    int? lastSeq,
+    String? serverTs,
+    VendorRiderFreshness? freshness,
+    int? ageSeconds,
+    bool? hasLocation,
+    String? activeOrderId,
+    String? activeStopId,
+  }) {
+    return VendorLiveRider(
+      riderId: riderId,
+      riderName: riderName,
+      riderPhone: riderPhone,
+      vendorId: vendorId,
+      dutyStatus: dutyStatus,
+      pendingStops: pendingStops,
+      completedStops: completedStops,
+      activeOrderId: activeOrderId ?? this.activeOrderId,
+      activeStopId: activeStopId ?? this.activeStopId,
+      lat: lat ?? this.lat,
+      lng: lng ?? this.lng,
+      accuracyM: accuracyM ?? this.accuracyM,
+      headingDeg: headingDeg ?? this.headingDeg,
+      speedMps: speedMps ?? this.speedMps,
+      trackingState: trackingState ?? this.trackingState,
+      connectivity: connectivity ?? this.connectivity,
+      batteryPct: batteryPct ?? this.batteryPct,
+      lastSeq: lastSeq ?? this.lastSeq,
+      serverTs: serverTs ?? this.serverTs,
+      freshness: freshness ?? this.freshness,
+      ageSeconds: ageSeconds ?? this.ageSeconds,
+      hasLocation: hasLocation ?? this.hasLocation,
+    );
+  }
+}
+
+@immutable
+class VendorTrackingMapConfig {
+  const VendorTrackingMapConfig({
+    this.rasterTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    this.staleAfterS = 45,
+    this.offlineAfterS = 180,
+  });
+
+  final String rasterTileUrl;
+  final int staleAfterS;
+  final int offlineAfterS;
+
+  factory VendorTrackingMapConfig.fromJson(Map<String, dynamic>? j) {
+    if (j == null) return const VendorTrackingMapConfig();
+    final rawUrl = (j['raster_tile_url'] ?? '').toString().trim();
+    return VendorTrackingMapConfig(
+      rasterTileUrl: rawUrl.isNotEmpty
+          ? rawUrl
+          : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      staleAfterS: (j['stale_after_s'] as num?)?.toInt() ?? 45,
+      offlineAfterS: (j['offline_after_s'] as num?)?.toInt() ?? 180,
+    );
+  }
+}

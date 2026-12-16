@@ -78,9 +78,8 @@ def get_db_conn(request: Request):
     callers work identically in both). Non-converted routers keep get_db.
     """
     from app.core.worker_env import current_env  # noqa: PLC0415
-    from app.db import get_connection  # noqa: PLC0415
+    from app.db import get_d1, get_pooled_connection  # noqa: PLC0415
     from app.db_d1 import AsyncSqliteConn, D1Conn  # noqa: PLC0415
-    from app.db import get_d1  # noqa: PLC0415
 
     if isinstance(_TEST_CONNECTION, (D1Conn, AsyncSqliteConn)):
         return _TEST_CONNECTION
@@ -90,4 +89,4 @@ def get_db_conn(request: Request):
     binding = get_d1(env)
     if binding is not None:
         return D1Conn(binding)
-    return AsyncSqliteConn(get_connection())
+    return AsyncSqliteConn(get_pooled_connection())

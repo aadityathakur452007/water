@@ -1,0 +1,353 @@
+"""Live Rider Tracking REST & WebSocket endpoints (Rider, Vendor, Admin)."""
+
+from __future__ import annotations
+
+import json
+import time
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import Response
+
+from app.api.auth_deps import require_role
+from app.api.deps import get_db_conn
+from app.core.errors import ConflictError, get_trace_id
+from app.core.http_utils import user_id as _uid
+from app.core.worker_env import current_env, env_get
+from app.repositories.session_repo import SessionRepo
+from app.repositories.tracking_repo import TrackingRepo
+from app.services.tracking_service import (
+    MAX_WS_FRAME_BYTES,
+    LocationPingIn,
+    RateLimitExceededError,
+    TrackingConfigPatchIn,
+    TrackingNotEligibleError,
+    TrackingService,
+    TrackingSessionIn,
+    invalidate_tracking_config_cache,
+    local_shard_hub,
+    mint_ws_ticket,
+    shard_for_vendor,
+    verify_ws_ticket,
+)
+
+rider_tracking_router = APIRouter(tags=["rider-tracking"])
+vendor_tracking_router = APIRouter(tags=["vendor-tracking"])
+admin_tracking_router = APIRouter(tags=["admin-tracking"])
+
+_rider = require_role("rider")
+_vendor = require_role("vendor")
+_admin = require_role("admin")
+
+# Per-isolate HTTP fallback rate limiter (30 req/min per key)
+_HTTP_LIMIT_WINDOW_S = 60.0
+_HTTP_LIMIT_MAX = 30
+_http_hits: dict[str, list[float]] = {}
+
+
+def _enforce_http_rate(key: str) -> None:
+    now = time.monotonic()
+    hits = [t for t in _http_hits.get(key, []) if now - t < _HTTP_LIMIT_WINDOW_S]
+    if len(hits) >= _HTTP_LIMIT_MAX:
+        raise RateLimitExceededError("Too many tracking requests.", {"retry_after_s": 5})
+    hits.append(now)
+    if len(_http_hits) > 4096:
+        _http_hits.clear()
+    _http_hits[key] = hits
+
+
+def _do_namespace(request: Request | None = None):
+    env = None
+    if request is not None:
+        env = request.scope.get("env")
+    env = env or current_env()
+    if env is None:
+        return None
+    return getattr(env, "TRACKING_SHARD", None)
+
+
+async def _auth_ws_bearer(conn, token: str, allowed_roles: set[str]) -> dict[str, Any] | None:
+    import hashlib
+    from app.core.time_utils import is_expired
+
+    if not token:
+        return None
+    su = await SessionRepo(conn).find_session_user_by_access_hash(hashlib.sha256(token.encode()).hexdigest())
+    if su is None or su.get("revoked_at") is not None or is_expired(su.get("expires_at", "")):
+        return None
+    if su.get("role") not in allowed_roles or bool(su.get("suspended")):
+        return None
+    return {
+        "id": su["user_id"],
+        "role": su["role"],
+        "name": su.get("name"),
+        "phone": su.get("phone"),
+    }
+
+
+def _shard_stub(ns: Any, shard_id: int):
+    name = f"shard-{shard_id}"
+    if hasattr(ns, "getByName"):
+        return ns.getByName(name)
+    return ns.get(ns.idFromName(name))
+
+
+async def _forward_ws_to_do(request: Request, ns: Any, *, shard_id: int, role: str, user_id: str, vendor_id: str = "", min_interval_s: int = 5):
+    stub = _shard_stub(ns, shard_id)
+    url = (
+        f"https://track.internal/internal/ws"
+        f"?role={role}&user_id={user_id}&vendor_id={vendor_id}&min_interval_s={min_interval_s}"
+    )
+    do_resp = await stub.fetch(url, headers=dict(request.headers))
+    ws_obj = getattr(do_resp, "webSocket", None)
+    return Response(status_code=do_resp.status, headers={"Upgrade": "websocket"}, media_type=None) if ws_obj is None else do_resp
+
+
+# -- Rider Tracking Routes -----------------------------------------------------
+
+@rider_tracking_router.get("/rider/tracking/policy")
+async def get_rider_tracking_policy(conn=Depends(get_db_conn), user=Depends(_rider)):
+    return await TrackingService(conn).evaluate_rider_eligibility(_uid(user), require_armed=True)
+
+
+@rider_tracking_router.post("/rider/tracking/session")
+async def set_rider_tracking_session(
+    payload: TrackingSessionIn,
+    request: Request,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    rid = _uid(user)
+    res = await TrackingService(conn).set_session_state(rid, payload.action)
+    ns = _do_namespace(request)
+    if ns is not None and payload.action in ("stop", "pause") and res.get("vendor_id"):
+        try:
+            stub = _shard_stub(ns, int(res["shard_id"]))
+            await stub.fetch(
+                "https://track.internal/internal/rider-event",
+                method="POST",
+                headers={"content-type": "application/json"},
+                body=json.dumps({
+                    "type": "rider_stopped" if payload.action == "stop" else "rider_paused",
+                    "rider_id": rid,
+                    "vendor_id": res["vendor_id"],
+                }),
+            )
+        except Exception:
+            pass
+    return res
+
+
+@rider_tracking_router.post("/rider/tracking/ping")
+async def post_rider_tracking_ping(
+    payload: LocationPingIn,
+    request: Request,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    rid = _uid(user)
+    _enforce_http_rate(f"rider:{rid}")
+    return await TrackingService(conn).ingest_http_ping(
+        rid, payload, do_namespace=_do_namespace(request)
+    )
+
+
+@rider_tracking_router.websocket("/rider/tracking/ws")
+async def rider_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
+    auth = websocket.headers.get("authorization", "")
+    _, _, bearer = auth.partition(" ")
+    token = bearer.strip() or websocket.query_params.get("token", "").strip()
+    user = await _auth_ws_bearer(conn, token, {"rider"})
+    if user is None:
+        await websocket.close(code=4401)
+        return
+
+    svc = TrackingService(conn)
+    try:
+        policy = await svc.evaluate_rider_eligibility(str(user["id"]), require_armed=False)
+    except TrackingNotEligibleError:
+        await websocket.close(code=4403)
+        return
+
+    if not policy["eligible"]:
+        await websocket.close(code=4403)
+        return
+
+    await websocket.accept()
+    vendor_id = str(policy["vendor_id"])
+    shard_id = int(policy["shard_id"])
+    min_interval = int(policy["policy"]["min_ping_interval_s"])
+    await websocket.send_text(json.dumps({"type": "connected", "shard_id": shard_id, "policy": policy["policy"]}))
+
+    hub = local_shard_hub()
+    try:
+        while True:
+            raw = await websocket.receive_text()
+            if len(raw.encode("utf-8")) > MAX_WS_FRAME_BYTES:
+                await websocket.close(code=1009)
+                return
+            data = json.loads(raw)
+            if data.get("type") == "ping":
+                await websocket.send_text('{"type":"pong"}')
+                continue
+            ping = LocationPingIn.model_validate(data)
+            try:
+                res = await hub.ingest(
+                    shard_id=shard_id,
+                    rider_id=str(user["id"]),
+                    vendor_id=vendor_id,
+                    ping=ping,
+                    min_interval_s=min_interval,
+                )
+                if res["status"] == "accepted":
+                    await TrackingRepo(conn).upsert_live_status(res["event"])
+                await websocket.send_text(json.dumps({
+                    "type": "ack",
+                    "status": res["status"],
+                    "seq": res["event"].get("last_seq"),
+                    "server_ts": res["event"].get("server_ts"),
+                }))
+            except RateLimitExceededError as exc:
+                await websocket.send_text(json.dumps({"type": "error", "code": exc.code, "message": exc.message}))
+    except WebSocketDisconnect:
+        return
+
+
+# -- Vendor Tracking Routes (strictly vendor-scoped) ---------------------------
+
+@vendor_tracking_router.get("/vendor/tracking/live")
+async def get_vendor_live_tracking(
+    request: Request,
+    status: str | None = Query(default=None),
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    vid = _uid(user)
+    _enforce_http_rate(f"vendor:{vid}")
+    return await TrackingService(conn).get_live_snapshot(
+        vendor_id=vid,
+        status_filter=status,
+        do_namespace=_do_namespace(request),
+    )
+
+
+@vendor_tracking_router.websocket("/vendor/tracking/ws")
+async def vendor_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
+    auth = websocket.headers.get("authorization", "")
+    _, _, bearer = auth.partition(" ")
+    token = bearer.strip() or websocket.query_params.get("token", "").strip()
+    user = await _auth_ws_bearer(conn, token, {"vendor"})
+    if user is None:
+        await websocket.close(code=4401)
+        return
+
+    vid = str(user["id"])
+    await websocket.accept()
+    hub = local_shard_hub()
+    tag = f"vendor:{vid}"
+    hub.subscribe(tag, websocket)
+    try:
+        snapshot = await TrackingService(conn).get_live_snapshot(vendor_id=vid)
+        await websocket.send_text(json.dumps({"type": "snapshot", **snapshot}))
+        while True:
+            msg = await websocket.receive_text()
+            if msg.strip() == "ping":
+                await websocket.send_text('{"type":"pong"}')
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.unsubscribe(tag, websocket)
+
+
+# -- Admin Tracking Routes (global view + config) ------------------------------
+
+@admin_tracking_router.post("/admin/tracking/ws-ticket")
+async def issue_admin_ws_ticket(user=Depends(_admin)):
+    _enforce_http_rate(f"admin_ticket:{_uid(user)}")
+    ticket = mint_ws_ticket(user, ttl_s=60)
+    ops_origin = env_get("TRACK_WS_ORIGIN") or ""
+    return {**ticket, "ws_origin": ops_origin}
+
+
+@admin_tracking_router.get("/admin/tracking/live")
+async def get_admin_live_tracking(
+    request: Request,
+    vendor_id: str | None = Query(default=None),
+    zone_id: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=80),
+    conn=Depends(get_db_conn),
+    user=Depends(_admin),
+):
+    _enforce_http_rate(f"admin_live:{_uid(user)}")
+    return await TrackingService(conn).get_live_snapshot(
+        vendor_id=vendor_id,
+        zone_id=zone_id,
+        status_filter=status,
+        query=q,
+        do_namespace=_do_namespace(request),
+    )
+
+
+@admin_tracking_router.get("/admin/config/tracking")
+async def get_admin_tracking_config(conn=Depends(get_db_conn), user=Depends(_admin)):
+    return {"config": await TrackingRepo(conn).get_tracking_config()}
+
+
+@admin_tracking_router.patch("/admin/config/tracking")
+async def patch_admin_tracking_config(
+    payload: TrackingConfigPatchIn,
+    request: Request,
+    conn=Depends(get_db_conn),
+    user=Depends(_admin),
+):
+    raw = payload.model_dump(exclude_unset=True)
+    if "tracking_window_start_ist" in raw and "tracking_window_end_ist" in raw:
+        if str(raw["tracking_window_start_ist"]) >= str(raw["tracking_window_end_ist"]):
+            raise ConflictError("tracking_window_start_ist must be before tracking_window_end_ist.", {})
+    updates: dict[str, str] = {}
+    for k, v in raw.items():
+        if isinstance(v, bool):
+            updates[k] = "1" if v else "0"
+        elif v is not None:
+            updates[k] = str(v)
+    updated = await TrackingRepo(conn).set_tracking_config(
+        updates, updated_by=_uid(user), trace_id=get_trace_id(request)
+    )
+    invalidate_tracking_config_cache()
+    return {"config": updated}
+
+
+@admin_tracking_router.websocket("/admin/tracking/ws")
+async def admin_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
+    ticket = websocket.query_params.get("ticket", "").strip()
+    user = None
+    if ticket:
+        user = verify_ws_ticket(ticket, expected_role="admin")
+    if user is None:
+        auth = websocket.headers.get("authorization", "")
+        _, _, bearer = auth.partition(" ")
+        token = bearer.strip() or websocket.cookies.get("sh_session", "")
+        user = await _auth_ws_bearer(conn, token, {"admin"})
+    if user is None:
+        await websocket.close(code=4401)
+        return
+
+    await websocket.accept()
+    hub = local_shard_hub()
+    hub.subscribe("admin", websocket)
+    try:
+        snapshot = await TrackingService(conn).get_live_snapshot()
+        await websocket.send_text(json.dumps({"type": "snapshot", **snapshot}))
+        while True:
+            msg = await websocket.receive_text()
+            if msg.strip() == "ping":
+                await websocket.send_text('{"type":"pong"}')
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.unsubscribe("admin", websocket)
+
+
+def compute_ws_shard_for_rider(vendor_id: str, shard_count: int) -> int:
+    return shard_for_vendor(vendor_id, shard_count)

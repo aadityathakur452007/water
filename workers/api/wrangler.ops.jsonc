@@ -19,6 +19,15 @@
 			"migrations_dir": "src/app/db/migrations"
 		}
 	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "TRACKING_SHARD",
+				"class_name": "TrackingShardDO",
+				"script_name": "water-track"
+			}
+		]
+	},
 	"vars": {
 		// No money/OTP secrets on this Worker: vendor + rider login use the
 		// D1 access_codes table. FIREBASE_PROJECT_ID stays because AuthService

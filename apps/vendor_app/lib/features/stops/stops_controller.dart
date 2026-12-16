@@ -113,6 +113,29 @@ class StopsController extends ChangeNotifier {
     return _api.issueCancelOtp(stopId);
   }
 
+  Future<bool> assignRider({
+    required String stopId,
+    required String? riderId,
+  }) async {
+    _submitting = true;
+    _notice = null;
+    notifyListeners();
+    try {
+      await _api.assignStopRider(stopId: stopId, riderId: riderId);
+      await load(stopId);
+      _notice = riderId == null ? 'Rider unassigned' : 'Rider assigned';
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _notice = e.isNetwork ? 'Network nahi — dobara try karein' : e.message;
+      notifyListeners();
+      return false;
+    } finally {
+      _submitting = false;
+      notifyListeners();
+    }
+  }
+
   StopDetailState _state = StopDetailState.loading;
   String? _error;
   Map<String, dynamic>? _stop;

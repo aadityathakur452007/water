@@ -80,8 +80,25 @@ CREATE TABLE IF NOT EXISTS audit_log (
 """
 
 
+_POOL_LOCK = threading.Lock()
+_SQLITE_POOL: dict[str, sqlite3.Connection] = {}
+
+
+def _apply_sqlite_pragmas(conn: sqlite3.Connection, *, persistent: bool = False) -> None:
+    """Tune SQLite for low-latency concurrent reads and safe write serialization."""
+    try:
+        conn.execute("PRAGMA temp_store = MEMORY")
+        conn.execute("PRAGMA cache_size = -8000")
+        conn.execute("PRAGMA busy_timeout = 5000")
+        if persistent:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA synchronous = NORMAL")
+    except sqlite3.Error:
+        pass
+
+
 def get_connection(path: str | os.PathLike | None = None) -> sqlite3.Connection:
-    """Open a SQLite connection with ``Row`` row factory.
+    """Open a SQLite connection with ``Row`` row factory and tuned PRAGMAs.
 
     Args:
         path: DB file path. Defaults to ``SHODASHA_DB_PATH`` env var,
@@ -89,9 +106,32 @@ def get_connection(path: str | os.PathLike | None = None) -> sqlite3.Connection:
     """
     if path is None:
         path = os.environ.get("SHODASHA_DB_PATH", ":memory:")
-    conn = sqlite3.connect(str(path), check_same_thread=False)
+    raw = str(path)
+    conn = sqlite3.connect(raw, check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    _apply_sqlite_pragmas(conn, persistent=raw != ":memory:")
     return conn
+
+
+def get_pooled_connection(path: str | os.PathLike | None = None) -> sqlite3.Connection:
+    """Reuse a tuned persistent SQLite connection per resolved path in local dev."""
+    if path is None:
+        path = os.environ.get("SHODASHA_DB_PATH", ":memory:")
+    raw = str(path)
+    if raw == ":memory:":
+        return get_connection(raw)
+    key = os.path.abspath(raw)
+    with _POOL_LOCK:
+        conn = _SQLITE_POOL.get(key)
+        if conn is not None:
+            try:
+                conn.execute("SELECT 1")
+                return conn
+            except sqlite3.Error:
+                _SQLITE_POOL.pop(key, None)
+        conn = get_connection(raw)
+        _SQLITE_POOL[key] = conn
+        return conn
 
 
 def init_schema(conn: sqlite3.Connection) -> None:

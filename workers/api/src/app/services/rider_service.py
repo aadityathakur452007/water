@@ -87,24 +87,31 @@ class RiderService:
     async def set_duty(self, rider_id: str, new_status: str) -> dict:
         from app.core.state_machines import validate_rider_duty_transition
         from app.db import WRITE_LOCK
+        from app.db_schema import rider_profile_columns
+        from app.services.tracking_service import local_shard_hub
 
-        await self._get_rider(rider_id)
+        rider = await self._get_rider(rider_id)
         prof = await self.ensure_rider_profile(rider_id)
         current = prof.get("duty_status", "on_duty")
         validate_rider_duty_transition(current, new_status)
         now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
+        rp_cols = await rider_profile_columns(self._conn)
+        armed_sql = ", tracking_armed = ?" if "tracking_armed" in rp_cols else ""
+        armed_val = (1 if new_status == "on_duty" else 0,) if "tracking_armed" in rp_cols else ()
         with WRITE_LOCK:
             if new_status == "on_duty":
                 await self._conn.execute(
-                    "UPDATE rider_profile SET duty_status = ?, duty_on = ?, duty_off = NULL, updated_at = ? WHERE user_id = ?",
-                    (new_status, now_iso, now_iso, rider_id),
+                    f"UPDATE rider_profile SET duty_status = ?, duty_on = ?, duty_off = NULL{armed_sql}, updated_at = ? WHERE user_id = ?",  # noqa: S608
+                    (new_status, now_iso, *armed_val, now_iso, rider_id),
                 )
             else:
                 await self._conn.execute(
-                    "UPDATE rider_profile SET duty_status = ?, duty_off = ?, updated_at = ? WHERE user_id = ?",
-                    (new_status, now_iso, now_iso, rider_id),
+                    f"UPDATE rider_profile SET duty_status = ?, duty_off = ?{armed_sql}, updated_at = ? WHERE user_id = ?",  # noqa: S608
+                    (new_status, now_iso, *armed_val, now_iso, rider_id),
                 )
             self._conn.commit()
+        if new_status != "on_duty" and rider.get("assigned_vendor_id"):
+            await local_shard_hub().mark_ended(rider_id, str(rider["assigned_vendor_id"]))
         return await self.get_duty(rider_id)
 
     async def routes_today(self, rider_id: str, date: str | None = None) -> dict:
@@ -388,6 +395,15 @@ class RiderService:
         pending = sum(1 for s in stops if s["status"] == "pending")
         cash_collected_today = sum(int(s.get("cash_collected") or 0) for s in stops if s["status"] == "done")
         prof = dict(prof_row) if prof_row is not None else await self.ensure_rider_profile(rider_id)
+        tracking_policy = None
+        try:
+            from app.services.tracking_service import TrackingService  # noqa: PLC0415
+
+            tracking_policy = await TrackingService(self._conn).evaluate_rider_eligibility(
+                rider_id, require_armed=True
+            )
+        except Exception:
+            tracking_policy = None
 
         return {
             "rider": rider,
@@ -401,6 +417,7 @@ class RiderService:
                 "pending": pending,
                 "cash_collected_today": cash_collected_today,
             },
+            "tracking_policy": tracking_policy,
         }
 
     async def complete_stop(self, rider_id: str, stop_id: str, payload: dict) -> dict:

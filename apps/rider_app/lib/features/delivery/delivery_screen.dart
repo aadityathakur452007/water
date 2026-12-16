@@ -4,6 +4,8 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../tracking/permission_primer_sheet.dart';
+import '../tracking/tracking_service.dart';
 import 'widgets/pod_sheet.dart';
 
 part 'widgets/delivery_badges.dart';
@@ -22,6 +24,8 @@ class DeliveryScreen extends StatefulWidget {
     required this.dutyStatus,
     required this.errorMessage,
     required this.onRefresh,
+    this.tracking,
+    this.onOpenShift,
   });
 
   final ApiClient api;
@@ -31,6 +35,8 @@ class DeliveryScreen extends StatefulWidget {
   final String dutyStatus;
   final String? errorMessage;
   final Future<void> Function({bool silent}) onRefresh;
+  final RiderTrackingController? tracking;
+  final VoidCallback? onOpenShift;
 
   @override
   State<DeliveryScreen> createState() => _DeliveryScreenState();
@@ -134,6 +140,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             : () => widget.onRefresh(silent: false),
                       ),
                     ),
+                    if (widget.tracking != null)
+                      TrackingStatusPill(
+                        tracking: widget.tracking!,
+                        onTap: widget.onOpenShift,
+                      ),
                     Expanded(
                       child: _buildBody(
                         total: total,

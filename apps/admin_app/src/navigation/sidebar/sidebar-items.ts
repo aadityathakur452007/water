@@ -5,6 +5,7 @@ import {
   Layers,
   type LucideIcon,
   MapPin,
+  Radio,
   Route,
   ScrollText,
   Settings2,
@@ -73,6 +74,13 @@ export const sidebarItems: NavGroup[] = [
         title: "Overview",
         url: "/dashboard",
         icon: ChartBarBig,
+      },
+      {
+        id: "live-fleet",
+        title: "Live fleet",
+        url: "/dashboard/live",
+        icon: Radio,
+        badge: "new",
       },
       {
         id: "analytics",

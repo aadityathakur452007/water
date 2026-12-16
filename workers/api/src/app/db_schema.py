@@ -65,6 +65,14 @@ async def vendor_customer_rates_columns(conn: Conn) -> frozenset[str]:
     return await _table_cols(conn, "vendor_customer_rates")
 
 
+async def rider_profile_columns(conn: Conn) -> frozenset[str]:
+    return await _table_cols(conn, "rider_profile")
+
+
+async def rider_live_status_columns(conn: Conn) -> frozenset[str]:
+    return await _table_cols(conn, "rider_live_status")
+
+
 def is_rates_table_ready() -> bool:
     return _rates_table_ready
 

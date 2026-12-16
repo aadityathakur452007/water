@@ -110,6 +110,100 @@ export function resolveFixture(path: string, method: "GET" | "POST" | "PATCH", _
   if (path.startsWith("/v1/admin/custody")) return { data: custodyFixture };
   if (path.startsWith("/v1/admin/dunning")) return { data: dunningFixture };
   if (path.startsWith("/v1/admin/reconciliation")) return reconciliationResponseFixture;
+  if (path.startsWith("/v1/admin/tracking/live")) {
+    return {
+      riders: [
+        {
+          rider_id: "r_mock_1",
+          rider_name: "Arjun Verma",
+          rider_phone: "+919876500101",
+          vendor_id: "v_1",
+          vendor_name: "PureDrop Dairy & Water",
+          zone_id: "z_indiranagar",
+          duty_status: "on_duty",
+          pending_stops: 4,
+          completed_stops: 9,
+          active_order_id: "ord_101",
+          active_stop_id: "stop_201",
+          lat: 12.9784,
+          lng: 77.6408,
+          accuracy_m: 8.5,
+          heading_deg: 64,
+          speed_mps: 6.2,
+          tracking_state: "transmitting",
+          connectivity: "online",
+          is_mock: false,
+          battery_pct: 84,
+          last_seq: 12,
+          device_ts: new Date().toISOString(),
+          server_ts: new Date().toISOString(),
+          freshness: "live",
+          age_seconds: 6,
+          has_location: true,
+        },
+        {
+          rider_id: "r_mock_2",
+          rider_name: "Kiran Rao",
+          rider_phone: "+919876500102",
+          vendor_id: "v_1",
+          vendor_name: "PureDrop Dairy & Water",
+          zone_id: "z_koramangala",
+          duty_status: "on_duty",
+          pending_stops: 2,
+          completed_stops: 11,
+          active_order_id: "ord_102",
+          active_stop_id: "stop_202",
+          lat: 12.9352,
+          lng: 77.6245,
+          accuracy_m: 14,
+          heading_deg: 180,
+          speed_mps: 0,
+          tracking_state: "transmitting",
+          connectivity: "online",
+          is_mock: false,
+          battery_pct: 61,
+          last_seq: 8,
+          device_ts: new Date(Date.now() - 75_000).toISOString(),
+          server_ts: new Date(Date.now() - 72_000).toISOString(),
+          freshness: "stale",
+          age_seconds: 72,
+          has_location: true,
+        },
+      ],
+      counts: { live: 1, stale: 1, offline: 0, stopped: 0, idle: 0 },
+      shard_count: 8,
+      map_config: {
+        tile_style_url: "https://tiles.openfreemap.org/styles/liberty",
+        raster_tile_url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        stale_after_s: 45,
+        offline_after_s: 180,
+      },
+      generated_at: new Date().toISOString(),
+    };
+  }
+  if (path.startsWith("/v1/admin/tracking/ws-ticket")) {
+    return { ticket: "mock-ws-ticket", expires_in_s: 60 };
+  }
+  if (path.startsWith("/v1/admin/config/tracking")) {
+    return {
+      config: {
+        tracking_enabled: "1",
+        tracking_window_start_ist: "07:45",
+        tracking_window_end_ist: "12:30",
+        tracking_post_window_grace_min: "60",
+        tracking_moving_interval_s: "10",
+        tracking_stationary_interval_s: "45",
+        tracking_distance_filter_m: "25",
+        tracking_min_ping_interval_s: "5",
+        tracking_stale_after_s: "45",
+        tracking_offline_after_s: "180",
+        tracking_shard_count: "8",
+        tracking_d1_flush_s: "30",
+        map_tile_style_url: "https://tiles.openfreemap.org/styles/liberty",
+        map_raster_tile_url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      },
+    };
+  }
   if (path.startsWith("/v1/admin/config")) return { data: configFixture };
   return {};
 }

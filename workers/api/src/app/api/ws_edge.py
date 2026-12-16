@@ -1,0 +1,129 @@
+"""Edge WebSocket upgrade bridge for Cloudflare Python Workers -> TrackingShardDO.
+
+Intercepts WebSocket Upgrade requests inside WorkerEntrypoint.fetch() before
+ASGI (since ASGI does not carry Cloudflare's 101 WebSocketPair response from
+a Durable Object stub). Authenticates via D1 session or signed Admin WS ticket,
+checks role/eligibility, and forwards directly to the consistent-hashed
+TrackingShardDO instance.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from urllib.parse import parse_qs, urlparse
+
+from app.core.time_utils import is_expired
+from app.db_d1 import D1Conn
+from app.repositories.session_repo import SessionRepo
+from app.services.tracking_service import (
+    TrackingNotEligibleError,
+    TrackingService,
+    load_tracking_config,
+    shard_for_vendor,
+    verify_ws_ticket,
+)
+
+
+def _bearer_from_request(request, qs: dict[str, list[str]]) -> str:
+    auth = request.headers.get("Authorization") or request.headers.get("authorization") or ""
+    scheme, _, token = auth.partition(" ")
+    if scheme.lower() == "bearer" and token.strip():
+        return token.strip()
+    return (qs.get("token") or [""])[0].strip()
+
+
+async def _auth_d1_user(conn: D1Conn, token: str, allowed_roles: set[str]) -> dict | None:
+    if not token:
+        return None
+    su = await SessionRepo(conn).find_session_user_by_access_hash(
+        hashlib.sha256(token.encode()).hexdigest()
+    )
+    if su is None or su.get("revoked_at") is not None or is_expired(su.get("expires_at", "")):
+        return None
+    if su.get("role") not in allowed_roles or bool(su.get("suspended")):
+        return None
+    return {
+        "id": su["user_id"],
+        "role": su["role"],
+        "name": su.get("name"),
+        "phone": su.get("phone"),
+    }
+
+
+def _shard_stub(ns, shard_id: int):
+    name = f"shard-{shard_id}"
+    if hasattr(ns, "getByName"):
+        return ns.getByName(name)
+    return ns.get(ns.idFromName(name))
+
+
+async def maybe_handle_ws_upgrade(request, env, *, surface: str):
+    """Return a DO WebSocket Response if request is a tracked WS upgrade, else None."""
+    upgrade = (request.headers.get("Upgrade") or request.headers.get("upgrade") or "").lower()
+    if upgrade != "websocket":
+        return None
+
+    parsed = urlparse(str(request.url))
+    path = parsed.path
+    qs = parse_qs(parsed.query)
+    ns = getattr(env, "TRACKING_SHARD", None)
+    db = getattr(env, "DB", None)
+    if ns is None or db is None:
+        return None
+
+    from workers import Response
+
+    conn = D1Conn(db)
+    cfg = await load_tracking_config(conn)
+    shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
+    min_interval = int(cfg.get("tracking_min_ping_interval_s", "5") or 5)
+
+    if path == "/v1/rider/tracking/ws" and surface in ("all", "ops", "rider", "track"):
+        token = _bearer_from_request(request, qs)
+        user = await _auth_d1_user(conn, token, {"rider"})
+        if user is None:
+            return Response("Unauthorized", status=401)
+        try:
+            policy = await TrackingService(conn).evaluate_rider_eligibility(str(user["id"]), require_armed=False)
+        except TrackingNotEligibleError as exc:
+            return Response(exc.message, status=403)
+        if not policy["eligible"]:
+            return Response(f"Tracking inactive: {policy['reason']}", status=403)
+        stub = _shard_stub(ns, int(policy["shard_id"]))
+        target = (
+            f"https://track.internal/internal/ws"
+            f"?role=rider&user_id={user['id']}&vendor_id={policy['vendor_id']}&min_interval_s={min_interval}"
+        )
+        return await stub.fetch(target, request)
+
+    if path == "/v1/vendor/tracking/ws" and surface in ("all", "ops", "vendor", "track"):
+        token = _bearer_from_request(request, qs)
+        user = await _auth_d1_user(conn, token, {"vendor"})
+        if user is None:
+            return Response("Unauthorized", status=401)
+        vid = str(user["id"])
+        shard_id = shard_for_vendor(vid, shard_count)
+        stub = _shard_stub(ns, shard_id)
+        target = f"https://track.internal/internal/ws?role=vendor&user_id={vid}&vendor_id={vid}"
+        return await stub.fetch(target, request)
+
+    if path == "/v1/admin/tracking/ws" and surface in ("all", "admin", "track"):
+        ticket = (qs.get("ticket") or [""])[0].strip()
+        user = verify_ws_ticket(ticket, expected_role="admin") if ticket else None
+        if user is not None:
+            uid = str(user["uid"])
+        else:
+            token = _bearer_from_request(request, qs)
+            authed = await _auth_d1_user(conn, token, {"admin"})
+            if authed is None:
+                return Response("Unauthorized", status=401)
+            uid = str(authed["id"])
+        try:
+            shard_id = max(0, min(shard_count - 1, int((qs.get("shard") or ["0"])[0] or 0)))
+        except ValueError:
+            shard_id = 0
+        stub = _shard_stub(ns, shard_id)
+        target = f"https://track.internal/internal/ws?role=admin&user_id={uid}"
+        return await stub.fetch(target, request)
+
+    return None
