@@ -90,20 +90,47 @@ class _PauseSheetState extends State<_PauseSheet> {
         ('indefinite', 'Until I Resume'),
         ('custom', 'Custom Dates'),
       ])
-        ChoiceChip(
-          label: Text(s.$2),
-          selected: _scenario == s.$1,
-          selectedColor: Color(0xFFEFF6FF),
-          labelStyle: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: _scenario == s.$1 ? ShodashaTheme.blue : ShodashaTheme.ink,
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _applyScenario(s.$1),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: ShodashaTheme.minTarget,
+            ),
+            child: _scenario == s.$1
+                ? DewBeadSurface(
+                    tone: AppGlassTone.blue,
+                    borderRadius: BorderRadius.circular(12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    shadowEnabled: false,
+                    child: Text(
+                      s.$2,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  )
+                : InkSurface(
+                    borderRadius: BorderRadius.circular(12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Text(
+                      s.$2,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                  ),
           ),
-          side: BorderSide(
-            color: _scenario == s.$1 ? ShodashaTheme.blue : ShodashaTheme.border,
-          ),
-          backgroundColor: ShodashaTheme.surface,
-          onSelected: (_) => _applyScenario(s.$1),
         ),
     ],
   );
@@ -121,20 +148,14 @@ class _PauseSheetState extends State<_PauseSheet> {
     } else {
       text = 'Pause from ${_from.day}/${_from.month} to ${_to.day}/${_to.month}.';
     }
-    return Container(
-      width: double.infinity,
+    return InkSurface(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Color(0xFFEFF6FF),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.3)),
-      ),
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 12,
+          fontSize: 12.5,
           fontWeight: FontWeight.w600,
-          color: ShodashaTheme.blue,
+          color: ShodashaTheme.ink,
           height: 1.35,
         ),
       ),
@@ -142,26 +163,18 @@ class _PauseSheetState extends State<_PauseSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      16,
-      16,
-      16,
-      16 + MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) => AppSheet(
+    title: subStrings['pauseTitle']!,
+    onClose: () => Navigator.of(context).pop(),
+    footer: AppButton(
+      label: subStrings['pauseConfirm']!,
+      kind: AppButtonKind.primary,
+      onPressed: _confirm,
     ),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          subStrings['pauseTitle']!,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: ShodashaTheme.ink,
-          ),
-        ),
-        const SizedBox(height: 4),
         Text(
           subStrings['pauseBody']!,
           style: const TextStyle(
@@ -174,25 +187,31 @@ class _PauseSheetState extends State<_PauseSheet> {
         _scenarioChips(),
         const SizedBox(height: 12),
         _scenarioSummary(),
-        if (_scenario == 'custom') ...[
-          const SizedBox(height: 12),
-          _dateRow(
-            label: subStrings['fromDate']!,
-            date: _from,
-            onTap: () => _pickDate(isFrom: true),
+        AppReveal(
+          visible: _scenario == 'custom',
+          child: Column(
+            children: [
+              const SizedBox(height: 12),
+              _dateRow(
+                label: subStrings['fromDate']!,
+                date: _from,
+                onTap: () => _pickDate(isFrom: true),
+              ),
+              const SizedBox(height: 8),
+              _dateRow(
+                label: subStrings['toDate']!,
+                date: _to,
+                onTap: () => _pickDate(isFrom: false),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
-          _dateRow(
-            label: subStrings['toDate']!,
-            date: _to,
-            onTap: () => _pickDate(isFrom: false),
-          ),
-        ],
-        if (_error != null)
-          Padding(
+        ),
+        AppReveal(
+          visible: _error != null,
+          child: Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              _error!,
+              _error ?? '',
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -200,11 +219,6 @@ class _PauseSheetState extends State<_PauseSheet> {
               ),
             ),
           ),
-        const SizedBox(height: 16),
-        AppButton(
-          label: subStrings['pauseConfirm']!,
-          kind: AppButtonKind.primary,
-          onPressed: _confirm,
         ),
       ],
     ),
@@ -240,7 +254,8 @@ class _CancelSheet extends StatefulWidget {
 }
 
 class _CancelSheetState extends State<_CancelSheet> {
-  String _reason = 'I don\'t need jars anymore';
+  String _reason = "I don't need jars anymore";
+  final GlobalKey _reasonKey = GlobalKey();
 
   void _confirm() {
     Navigator.of(context).pop({'reason': _reason});
@@ -255,102 +270,117 @@ class _CancelSheetState extends State<_CancelSheet> {
   ];
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(
-      16,
-      12,
-      16,
-      16 + MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) => AppSheet(
+    title: subStrings['cancelTitle']!,
+    onClose: () => Navigator.of(context).pop(),
+    footer: AppButton(
+      label: subStrings['cancelConfirm']!,
+      kind: AppButtonKind.danger,
+      onPressed: _confirm,
     ),
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkSurface(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.cancel_outlined,
-                color: ShodashaTheme.danger,
-                size: 24,
+              const AppIcon(
+                AppIcons.closeCircle,
+                color: InkHues.red,
+                size: 18,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  subStrings['cancelTitle']!,
+                  subStrings['cancelBody']!,
                   style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: ShodashaTheme.ink,
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: ShodashaTheme.muted,
                   ),
                 ),
               ),
-              IconButton(
-                tooltip: subStrings['close'],
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
-              ),
             ],
           ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: ShodashaTheme.bg,
-              border: Border.all(color: ShodashaTheme.border),
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            ),
-            child: Text(
-              subStrings['cancelBody']!,
-              style: const TextStyle(
-                fontSize: 12,
-                height: 1.35,
-                color: ShodashaTheme.muted,
-              ),
-            ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          subStrings['cancelReason']!,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: ShodashaTheme.ink,
           ),
-          const SizedBox(height: 14),
-          Text(
-            subStrings['cancelReason']!,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: ShodashaTheme.ink,
-            ),
-          ),
-          const SizedBox(height: 6),
-          DropdownButtonFormField<String>(
-            initialValue: _reason,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              contentPadding: EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 10,
-              ),
-            ),
-            items: [
-              for (final reason in _reasons)
-                DropdownMenuItem(
-                  value: reason,
-                  child: Text(
-                    reason,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13),
+        ),
+        const SizedBox(height: 6),
+        Builder(
+          builder: (btnCtx) => InkSurface(
+            key: _reasonKey,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () async {
+                final picked = await showInkPopover<String>(
+                  context: btnCtx,
+                  anchorKey: _reasonKey,
+                  width: 280,
+                  options: [
+                    for (final reason in _reasons)
+                      InkMenuOption(
+                        value: reason,
+                        label: reason,
+                        icon: reason == _reason
+                            ? AppIcons.checkCircle
+                            : AppIcons.help,
+                        iconColor: reason == _reason
+                            ? InkHues.blue
+                            : InkHues.amber,
+                        selected: reason == _reason,
+                      ),
+                  ],
+                );
+                if (picked != null && mounted) {
+                  setState(() => _reason = picked);
+                }
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: ShodashaTheme.minTarget,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _reason,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: ShodashaTheme.ink,
+                          ),
+                        ),
+                      ),
+                      const AppIcon(
+                        AppIcons.chevronDown,
+                        size: 18,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ],
                   ),
                 ),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _reason = value);
-            },
+              ),
+            ),
           ),
-          const SizedBox(height: 18),
-          AppButton(
-            label: subStrings['cancelConfirm']!,
-            kind: AppButtonKind.danger,
-            onPressed: _confirm,
-          ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

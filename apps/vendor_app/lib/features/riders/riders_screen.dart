@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import '../tracking/fleet_map_sheet.dart';
 import '../tracking/rider_live_card.dart';
@@ -79,7 +81,12 @@ class _RidersScreenState extends State<RidersScreen> {
 
     showAppSheet<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => AppSheetDisposeScope(
+        onDispose: () {
+          nameCtrl.dispose();
+          phoneCtrl.dispose();
+        },
+        child: StatefulBuilder(
         builder: (ctx, setModalState) => AppSheet(
           title: vtr('नया राइडर जोड़ें', 'Add delivery rider'),
           onClose: () => Navigator.of(ctx).pop(),
@@ -159,8 +166,7 @@ class _RidersScreenState extends State<RidersScreen> {
                   }
                   if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
                     setModalState(
-                      () => formError =
-                          'Enter a valid 10-digit phone number (starting 6–9)',
+                        () => formError = 'Enter a valid 10-digit phone number (starting 6–9)',
                     );
                     return;
                   }
@@ -200,10 +206,8 @@ class _RidersScreenState extends State<RidersScreen> {
           ),
         ),
       ),
-    ).whenComplete(() {
-      nameCtrl.dispose();
-      phoneCtrl.dispose();
-    });
+      ),
+    );
   }
 
   Future<void> _showCodeSheet(String name, String phone, String code) {
@@ -235,10 +239,10 @@ class _RidersScreenState extends State<RidersScreen> {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.emeraldTint,
+                  color: ShodashaTheme.blueTint,
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                   border: Border.all(
-                    color: ShodashaTheme.emerald.withValues(alpha: 0.35),
+                    color: ShodashaTheme.blue.withValues(alpha: 0.35),
                   ),
                 ),
                 child: SelectableText(
@@ -248,7 +252,7 @@ class _RidersScreenState extends State<RidersScreen> {
                     fontWeight: FontWeight.w700,
                     letterSpacing: 6,
                     fontFeatures: [FontFeature.tabularFigures()],
-                    color: ShodashaTheme.emeraldDark,
+                    color: ShodashaTheme.blueDark,
                   ),
                 ),
               ),
@@ -356,6 +360,7 @@ class _RidersScreenState extends State<RidersScreen> {
                         BubbleIconAction(
                           icon: Icons.map_outlined,
                           tooltip: vtr('लाइव मैप', 'Live fleet map'),
+                          color: InkHues.blue,
                           onPressed: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
                               builder: (_) => VendorFleetMapScreen(
@@ -367,6 +372,7 @@ class _RidersScreenState extends State<RidersScreen> {
                       BubbleIconAction(
                         icon: Icons.refresh_rounded,
                         tooltip: 'Refresh',
+                        color: InkHues.violet,
                         onPressed: _loadState == _RidersLoadState.loading
                             ? () {}
                             : _loadRiders,
@@ -410,7 +416,10 @@ class _RidersScreenState extends State<RidersScreen> {
                   iconSize: 28,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text(_error ?? 'Could not load riders', textAlign: TextAlign.center),
+                Text(
+                  _error ?? 'Could not load riders',
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 AppButton(
                   label: 'Retry',
@@ -435,6 +444,7 @@ class _RidersScreenState extends State<RidersScreen> {
                 BottomPadding.of(context, minimum: 116),
               ),
               children: [
+                if (_riders.isEmpty) ...[
                 LiquidGlassCard(
                   tinted: true,
                   padding: const EdgeInsets.all(14),
@@ -443,7 +453,7 @@ class _RidersScreenState extends State<RidersScreen> {
                     children: [
                       const Icon(
                         Icons.info_outline_rounded,
-                        color: ShodashaTheme.emeraldDark,
+                          color: ShodashaTheme.blueDark,
                         size: 20,
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -459,7 +469,7 @@ class _RidersScreenState extends State<RidersScreen> {
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13.5,
-                                color: ShodashaTheme.emeraldDeep,
+                                  color: ShodashaTheme.blueDeep,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -480,6 +490,8 @@ class _RidersScreenState extends State<RidersScreen> {
                     ],
                   ),
                 ),
+                  const SizedBox(height: 12),
+                ],
                 SectionHeader(
                   title: vtr(
                     'पंजीकृत राइडर (${_riders.length})',
@@ -539,7 +551,8 @@ class _RidersScreenState extends State<RidersScreen> {
                     ),
                   )
                 else
-                  for (final r in _riders) _riderTile(Map<String, dynamic>.from(r as Map)),
+                  for (final r in _riders)
+                    _riderTile(Map<String, dynamic>.from(r as Map)),
               ],
             ),
           ),
@@ -567,35 +580,53 @@ class _RidersScreenState extends State<RidersScreen> {
             leading: CircleAvatar(
               backgroundColor: isSuspended
                   ? ShodashaTheme.border
-                  : ShodashaTheme.emeraldTint,
+                  : ShodashaTheme.blueTint,
               child: Icon(
                 Icons.two_wheeler_rounded,
                 color: isSuspended
                     ? ShodashaTheme.muted
-                    : ShodashaTheme.emeraldDark,
+                    : ShodashaTheme.blueDark,
                 size: 20,
               ),
             ),
-            title: Row(
-              children: [
-                Expanded(
-                  child: Text(
+            title: Text(
                     name,
-                    maxLines: 1,
+              maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       fontSize: 14.5,
                     ),
                   ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  live != null ? '$phone · ${live.ageLabel}' : phone,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.muted,
                 ),
-                const SizedBox(width: 6),
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
                   decoration: BoxDecoration(
                     color: isSuspended
                         ? ShodashaTheme.border
-                        : ShodashaTheme.emeraldTint,
+                            : ShodashaTheme.blueTint,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
@@ -605,23 +636,15 @@ class _RidersScreenState extends State<RidersScreen> {
                       fontWeight: FontWeight.w700,
                       color: isSuspended
                           ? ShodashaTheme.muted
-                          : ShodashaTheme.emeraldDark,
+                              : ShodashaTheme.blueDark,
                     ),
                   ),
                 ),
-                if (live != null) ...[
-                  const SizedBox(width: 6),
+                    if (live != null)
                   RiderFreshnessBadge(freshness: live.freshness),
                 ],
+            ),
               ],
-            ),
-          subtitle: Text(
-            live != null ? '$phone · ${live.ageLabel}' : phone,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontFeatures: [FontFeature.tabularFigures()],
-              color: ShodashaTheme.muted,
-            ),
           ),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,

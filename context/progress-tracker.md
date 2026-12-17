@@ -4,6 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**DEW + INK UI/MOTION UPGRADE — ALL WAVES DONE & VERIFIED (`feat/ui-motion-ink-dew-upgrade`, 2026-12-17, ADR-298):**
+- **Spec:** `Feature_docs/ui-motion-ink-dew-upgrade/spec.md` (A1–A4 locked) + audits for shared UI, customer, vendor, rider apps.
+- **Wave 1 (`packages/shodasha_ui`):** Lucide `AppIcon`/`AppIcons`, 5-layer `DewBeadSurface`, Paper Ink `InkSurface`/`InkSegmentedBar`/`InkMenuButton`, `AppStepContainer`/`AppReveal`/`AppSheetDisposeScope`, retargetable keyboard-aware `AppToast`, upgraded buttons/switch/stepper/flow/pipeline/nav bar, promoted `AppBanner`/`StatusPill`.
+- **Wave 2 (`apps/user_app_donor`):** `ScaffoldMessenger` → `showAppToast` everywhere, sheets → `AppSheet`+step/reveal choreography, inline 2-chip order receipt (no pop-then-confirm sheet), decorative gradients purged, `AppIcons`+`InkHues`.
+- **Wave 3 (`apps/vendor_app`):** `AppSheetDisposeScope` on all sheet controllers (daily/RTO/duty/profile/riders/customers), toast-before-pop + keep-open `PlacedSheet`, deferred `clearNotice`, offline-PoD info toast, 48dp + 1.35x fixes, `HandoverSheet` step container + `DewPipeline` + deferred OTP focus, `AppSheet.footer` (AddCustomer, RTO), `InkSegmentedBar` filters, `DewFlow`/`AppSwitch`, distinct More-hub icon hues, `emerald*`→`blue*` tokens, off-duty duplicate banner suppressed, sync result persists.
+- **Wave 4 (`apps/rider_app`):** `_CollectDuesSheet` → `AppSheet.footer`; `PodSheet` in-sheet payment-days mode (settle-dues recalc fixed, no stacked sheet/toast collision); `RiderCustomersScreen` silent reload + footer + `AppStepper`; `DeliveryScreen` full-width progress `Wrap` + tweened bar; 48dp targets (`_FilterChipPill`, Collect CTA, cash row); trimmed copy (no `!`/em-dash), collapsed passive tracking pill, primer/help sheet footers.
+- **Verification (2026-12-17):** `flutter analyze` 0 issues in all 4 packages; `flutter test` — `shodasha_ui` 6/6, `user_app_donor` 134/134, `vendor_app` 105/105, `rider_app` 16/16. All changes on `feat/ui-motion-ink-dew-upgrade` (uncommitted at time of writing; `main` untouched).
+
 **COD-ONLY ENFORCEMENT ACROSS ALL APPS & RIDER MONEY POS (`2026-12-17`, ADR-297):**
 - **Spec & Decisions:** `Feature_docs/cod-only-and-rider-dues-pos/spec.md` (A1–A4 locked).
 - **1. D1 & Backend (`045_dues_collection_requests.sql`, `dues_collection_service.py`):**

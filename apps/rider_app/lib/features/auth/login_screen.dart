@@ -123,11 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      await widget.api.loginRider(
-        phone: rawPhone,
-        name: name,
-        code: code,
-      );
+      await widget.api.loginRider(phone: rawPhone, name: name, code: code);
       _rateLimitStrikes = 0;
       _rateLimitUntil = null;
       TextInput.finishAutofillContext();
@@ -142,11 +138,14 @@ class _LoginScreenState extends State<LoginScreen> {
             _rateLimitStrikes++;
             final gradual = 60 * (1 << (_rateLimitStrikes - 1).clamp(0, 5));
             final serverWait = e.retryAfterSeconds ?? 60;
-            final wait =
-                (serverWait > gradual ? serverWait : gradual).clamp(60, 1800);
+            final wait = (serverWait > gradual ? serverWait : gradual).clamp(
+              60,
+              1800,
+            );
             _rateLimitUntil = DateTime.now().add(Duration(seconds: wait));
             _startRateTimer();
-            _errorMessage = 'Too many attempts — please wait before trying again';
+            _errorMessage =
+                'Too many attempts — please wait before trying again';
           } else if (e is ApiException) {
             _errorMessage = e.message.isNotEmpty
                 ? e.message
@@ -171,39 +170,38 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (ctx) => AppSheet(
         title: 'Need your sign-in code?',
         onClose: () => Navigator.of(ctx).pop(),
-        child: Column(
+        footer: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Your 6-digit sign-in code is created by your vendor. '
-              'Ask your vendor for your code, or contact Shodasha support for help.',
-              style: TextStyle(
-                fontSize: 14.5,
-                height: 1.45,
-                color: ShodashaTheme.inkSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
             AppGradientButton(
               label: 'Call Support',
-              icon: Icons.call_rounded,
+              icon: AppIcons.phone,
               onTap: () async {
-                Navigator.of(ctx).pop();
                 await _launch(call);
+                if (ctx.mounted) Navigator.of(ctx).pop();
               },
             ),
             const SizedBox(height: AppSpacing.sm),
             AppButton(
               label: 'Message on WhatsApp',
               kind: AppButtonKind.secondary,
-              icon: Icons.chat_bubble_outline_rounded,
+              icon: AppIcons.chat,
               onPressed: () async {
-                Navigator.of(ctx).pop();
                 await _launch(whatsapp);
+                if (ctx.mounted) Navigator.of(ctx).pop();
               },
             ),
           ],
+        ),
+        child: const Text(
+          'Your 6-digit sign-in code is created by your vendor. '
+          'Ask your vendor for your code, or contact Shodasha support for help.',
+          style: TextStyle(
+            fontSize: 14.5,
+            height: 1.45,
+            color: ShodashaTheme.inkSecondary,
+          ),
         ),
       ),
     );
@@ -212,6 +210,12 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _launch(Uri uri) async {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      showAppToast(
+        context,
+        'Could not open this link',
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -284,10 +288,7 @@ class _LoginScreenState extends State<LoginScreen> {
             SizedBox(
               width: double.infinity,
               height: heroHeight,
-              child: Image.asset(
-                'assets/logo.png',
-                fit: BoxFit.contain,
-              ),
+              child: Image.asset('assets/logo.png', fit: BoxFit.contain),
             ),
             const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -482,8 +483,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         suffix: IconButton(
                           onPressed: busy
                               ? null
-                              : () =>
-                                  setState(() => _obscureCode = !_obscureCode),
+                              : () => setState(
+                                  () => _obscureCode = !_obscureCode,
+                                ),
                           tooltip: _obscureCode ? 'Show code' : 'Hide code',
                           icon: Icon(
                             _obscureCode
@@ -552,16 +554,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: ShodashaTheme.ink,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: ShodashaTheme.ink,
+      ),
+    ),
+  );
 
   InputDecoration _decoration({
     required String hint,
@@ -573,7 +575,8 @@ class _LoginScreenState extends State<LoginScreen> {
       hintText: hint,
       hintStyle: const TextStyle(fontSize: 14, color: ShodashaTheme.muted),
       counterText: '',
-      prefixIcon: prefix ??
+      prefixIcon:
+          prefix ??
           (icon == null
               ? null
               : Icon(icon, size: 20, color: ShodashaTheme.muted)),

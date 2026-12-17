@@ -5,14 +5,11 @@
 // real catalog / address / subscription state owned by the 032 controllers.
 // Clean, decluttered mobile layout without duplicate profile or cart chrome.
 
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/incoming_order_sheet.dart';
 import '../addresses/address_screen.dart';
 import '../booking/booking_controller.dart';
@@ -178,6 +175,11 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
       ),
     );
     if (sent == true && mounted) {
+      showAppToast(
+        context,
+        'Extra jar request sent to your vendor',
+        tone: AppToastTone.success,
+      );
       await _loadAllowance();
     }
   }
@@ -191,20 +193,8 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
         final addressStatus = widget.addresses.status;
         final ratesOffline = widget.booking.ratesOffline;
 
-        return DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF93C5FD), // Deep sky-water top
-                Color(0xFFBAE6FD), // Water sky-blue
-                Color(0xFFE0F2FE), // Light sky mist
-                ShodashaTheme.bg, // Fades smoothly into page ground
-              ],
-              stops: [0.0, 0.18, 0.42, 0.68],
-            ),
-          ),
+        return ColoredBox(
+          color: ShodashaTheme.bg,
           child: Column(
             children: [
               DonorTopBar(

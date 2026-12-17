@@ -67,11 +67,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify plan card is rendered with kebab menu
-    expect(find.byType(PopupMenuButton<String>), findsOneWidget);
+    // Verify plan card is rendered with Ink kebab menu
+    expect(find.byType(InkMenuButton<String>), findsOneWidget);
 
-    // Tap kebab menu to open popup
-    await tester.tap(find.byType(PopupMenuButton<String>));
+    // Tap kebab menu to open popover
+    await tester.tap(find.byType(InkMenuButton<String>));
     await tester.pumpAndSettle();
 
     // Verify Cancel option is in the popup menu

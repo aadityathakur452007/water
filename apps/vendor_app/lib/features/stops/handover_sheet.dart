@@ -1,12 +1,15 @@
 // Handover sheet: Unified 2-step doorstep completion modal with explicit
 // _HandoverStep state machine, emerald glass badges, and gated transitions.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import '../sync/sync_controller.dart';
 import 'stops_controller.dart';
@@ -67,6 +70,8 @@ class _HandoverSheetState extends State<HandoverSheet> {
 
   // Step 2 state
   final TextEditingController _otp = TextEditingController();
+  final FocusNode _otpFocus = FocusNode();
+  Timer? _otpFocusTimer;
   bool _sealOk = true;
   bool _unpaidToday = false;
   bool _submitting = false;
@@ -96,17 +101,34 @@ class _HandoverSheetState extends State<HandoverSheet> {
     _maxEmpties = baseCap < 0 ? 0 : baseCap;
     _empties = widget.emptiesExp.clamp(0, _maxEmpties);
 
-    final initialCash =
-        (_allowCashCollection && widget.collectPaise > 0)
+    final initialCash = (_allowCashCollection && widget.collectPaise > 0)
             ? _maxCashRupees.toString()
             : '0';
     _cash = TextEditingController(text: initialCash);
+    if (_step == _HandoverStep.customerOtp) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _requestOtpFocus());
+    }
+  }
+
+  void _requestOtpFocus() {
+    if (!mounted || _step != _HandoverStep.customerOtp) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _otpFocus.requestFocus();
+      return;
+    }
+    // Wait for the step transition to settle before focusing.
+    _otpFocusTimer?.cancel();
+    _otpFocusTimer = Timer(AppMotion.normal, () {
+      if (mounted) _otpFocus.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    _otpFocusTimer?.cancel();
     _cash.dispose();
     _otp.dispose();
+    _otpFocus.dispose();
     super.dispose();
   }
 
@@ -132,7 +154,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
     int? maxValue,
     Color? color,
   }) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final atMax = maxValue != null && value >= maxValue;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -151,7 +172,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
           IconButton(
             icon: const Icon(Icons.remove_circle_outline_rounded),
             iconSize: 30,
-            color: value > 0 ? ShodashaTheme.inkSecondary : ShodashaTheme.border,
+            color: value > 0
+                ? ShodashaTheme.inkSecondary
+                : ShodashaTheme.border,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: value > 0
                 ? () {
@@ -162,16 +185,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
           ),
           SizedBox(
             width: 38,
-            child: AnimatedSwitcher(
-              duration: reduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 140),
-              transitionBuilder: (child, anim) =>
-                  FadeTransition(opacity: anim, child: child),
-              child: Text(
-                '$value',
-                key: ValueKey(value),
-                textAlign: TextAlign.center,
+            child: Center(
+              child: DewFlow(
+                value: value,
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -185,7 +201,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
               Icons.add_circle_outline_rounded,
               color: atMax
                   ? ShodashaTheme.muted
-                  : (color ?? ShodashaTheme.emerald),
+                  : (color ?? ShodashaTheme.blue),
             ),
             iconSize: 30,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -262,16 +278,25 @@ class _HandoverSheetState extends State<HandoverSheet> {
         unpaidToday: _allowCashCollection && _unpaidToday,
       );
 
+      var queuedOffline = false;
       if (!podOk && c.lastWasNetwork && widget.outbox != null) {
         await widget.outbox!.enqueuePod(
           stopId: widget.stopId,
           pod: podBody,
           cashAmountPaise: cashPaise,
         );
+        queuedOffline = true;
       }
 
       if (mounted) {
-        if (podOk || (c.lastWasNetwork && widget.outbox != null)) {
+        if (podOk || queuedOffline) {
+          if (queuedOffline) {
+            showAppToast(
+              context,
+              'Saved offline · Ready to sync',
+              tone: AppToastTone.info,
+            );
+          }
           widget.onCompleted?.call();
           Navigator.of(context).pop();
         } else {
@@ -298,7 +323,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final capRs = capChargeRs(_caps);
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
 
     return AppSheet(
       title: _step == _HandoverStep.bottlesAndCash
@@ -309,32 +333,25 @@ class _HandoverSheetState extends State<HandoverSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: ShodashaTheme.emeraldTint,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: ShodashaTheme.emerald.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: Text(
-                  _step == _HandoverStep.bottlesAndCash
-                      ? 'Step 1 of 2 · Bottles'
-                      : 'Step 2 of 2 · Verify',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.emeraldDark,
-                  ),
-                ),
+          DewPipeline(
+            at: _step == _HandoverStep.bottlesAndCash ? 1 : 2,
+            stages: const [
+              DewStage(
+                id: 'bottles',
+                label: 'Bottles',
+                icon: AppIcons.droplet,
+                detail: 'Step 1 of 2',
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
+              DewStage(
+                id: 'verify',
+                label: 'Verify',
+                icon: AppIcons.shield,
+                detail: 'Step 2 of 2',
+                ),
+            ],
+              ),
+          const SizedBox(height: 6),
+          Text(
                   vtr(
                     'उम्मीद: ${widget.fullsExp} भरे • ${widget.emptiesExp} खाली',
                     '${widget.fullsExp} full · ${widget.emptiesExp} empty',
@@ -347,9 +364,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
                     color: ShodashaTheme.muted,
                   ),
                 ),
-              ),
-            ],
-          ),
           if (widget.isAdvancePaid) ...[
             const SizedBox(height: 6),
             const Text(
@@ -357,7 +371,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.emeraldDark,
+                color: ShodashaTheme.blueDark,
               ),
             ),
           ] else if (widget.isSubscription) ...[
@@ -370,7 +384,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.emeraldDark,
+                color: ShodashaTheme.blueDark,
               ),
             ),
           ] else if (_allowCashCollection && widget.collectPaise > 0) ...[
@@ -383,15 +397,14 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
                 fontFeatures: [FontFeature.tabularFigures()],
-                color: ShodashaTheme.emeraldDark,
+                color: ShodashaTheme.blueDark,
               ),
             ),
           ],
           const Divider(height: 24),
-          AnimatedSwitcher(
-            duration: reduceMotion ? Duration.zero : AppMotion.normal,
-            switchInCurve: AppMotion.easeOut,
-            switchOutCurve: AppMotion.easeOut,
+          AppStepContainer(
+            stepKey: _step,
+            direction: _step == _HandoverStep.customerOtp ? 1 : -1,
             child: _step == _HandoverStep.bottlesAndCash
                 ? _buildStepOne(capRs)
                 : _buildStepTwo(c),
@@ -491,25 +504,35 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 'पहला ऑर्डर — कोई खाली जार वापस नहीं लेना है',
                 'First-time order — 0 empty jars to collect',
               ),
-              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.muted,
+              ),
             ),
           ),
         if (_allowCashCollection) ...[
           const SizedBox(height: 10),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            value: _unpaidToday,
-            title: const Text(
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
               'Customer did not pay today (Udhaar)',
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
             ),
+              ),
+              AppSwitch(
+                value: _unpaidToday,
+                semanticLabel: 'Customer did not pay today (Udhaar)',
             onChanged: (v) => setState(() {
               _unpaidToday = v;
               if (v) _cash.text = '0';
             }),
           ),
-          if (!_unpaidToday)
-            TextField(
+            ],
+          ),
+          AppReveal(
+            visible: !_unpaidToday,
+            child: TextField(
               controller: _cash,
               keyboardType: TextInputType.number,
               maxLength: 6,
@@ -518,10 +541,13 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 LengthLimitingTextInputFormatter(6),
               ],
               onChanged: (_) => setState(() {}),
-              style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
               decoration: InputDecoration(
                 labelText: vtr('कैश लिया (₹)', 'Cash Collected (₹)'),
-                helperText: 'Max ${rupees(widget.collectPaise)} (cannot exceed DB bill + dues)',
+                helperText:
+                    'Max ${rupees(widget.collectPaise)} (cannot exceed DB bill + dues)',
                 errorText: _cashExceedsCap
                     ? 'Cannot exceed ${rupees(widget.collectPaise)}'
                     : null,
@@ -529,6 +555,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 isDense: true,
               ),
             ),
+          ),
         ],
         const SizedBox(height: 20),
         AppGradientButton(
@@ -537,7 +564,12 @@ class _HandoverSheetState extends State<HandoverSheet> {
           enabled: !_cashExceedsCap,
           onTap: _cashExceedsCap
               ? null
-              : () => setState(() => _step = _HandoverStep.customerOtp),
+              : () {
+                  setState(() => _step = _HandoverStep.customerOtp);
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _requestOtpFocus(),
+                  );
+                },
         ),
       ],
     );
@@ -552,9 +584,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: ShodashaTheme.emeraldTint,
+            color: ShodashaTheme.blueTint,
             border: Border.all(
-              color: ShodashaTheme.emerald.withValues(alpha: 0.25),
+              color: ShodashaTheme.blue.withValues(alpha: 0.25),
             ),
             borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
           ),
@@ -572,9 +604,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
               else if (_allowCashCollection)
                 _RecapStat(
                   label: vtr('रकम', 'Collected'),
-                  value: _unpaidToday
-                      ? 'Udhaar'
-                      : rupees(_rs(_cash) * 100),
+                  value: _unpaidToday ? 'Udhaar' : rupees(_rs(_cash) * 100),
                   highlight: true,
                 ),
             ],
@@ -600,9 +630,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
         else
           TextField(
             controller: _otp,
+            focusNode: _otpFocus,
             keyboardType: TextInputType.number,
             maxLength: 4,
-            autofocus: true,
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(4),
@@ -626,7 +656,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
           contentPadding: EdgeInsets.zero,
           title: Text(vtr('सील ठीक है', 'Seal intact')),
           value: _sealOk,
-          activeColor: ShodashaTheme.emerald,
+          activeColor: ShodashaTheme.blue,
           onChanged: (v) => setState(() => _sealOk = v ?? true),
         ),
         AnimatedSize(
@@ -642,8 +672,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: ShodashaTheme.dangerTint,
-                      borderRadius:
-                          BorderRadius.circular(ShodashaTheme.radiusSm),
+                      borderRadius: BorderRadius.circular(
+                        ShodashaTheme.radiusSm,
+                      ),
                       border: Border.all(
                         color: ShodashaTheme.danger.withValues(alpha: 0.3),
                       ),
@@ -697,12 +728,14 @@ class _HandoverSheetState extends State<HandoverSheet> {
                     ? vtr('पूरा हो रहा है…', 'Completing…')
                     : vtr('डिलीवरी पूरी करें', 'Complete Delivery'),
                 busy: _submitting || c.submitting,
-                enabled: (widget.isOfflineCustomer ||
+                enabled:
+                    (widget.isOfflineCustomer ||
                         _otp.text.trim().length >= 4) &&
                     !_cashExceedsCap &&
                     !_submitting &&
                     !c.submitting,
                 icon: Icons.check_rounded,
+                tone: AppGlassTone.green,
                 onTap: _submitHandover,
               ),
             ),
@@ -739,7 +772,7 @@ class _RecapStat extends StatelessWidget {
             fontWeight: FontWeight.w700,
             fontSize: 16,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: highlight ? ShodashaTheme.emeraldDark : ShodashaTheme.ink,
+            color: highlight ? ShodashaTheme.blueDark : ShodashaTheme.ink,
           ),
         ),
       ],

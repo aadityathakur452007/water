@@ -259,4 +259,105 @@ void main() {
     expect(bs.backgroundColor?.a, 1.0);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('AppStepContainer, AppReveal, InkSegmentedBar, and AppToast retargeting', (
+    tester,
+  ) async {
+    var step = 1;
+    var showDetail = false;
+    var filter = 'all';
+    var switched = false;
+    var disposed = false;
+
+    await tester.pumpWidget(
+      _wrapHost(
+        StatefulBuilder(
+          builder: (ctx, setState) => Column(
+            children: [
+              InkSegmentedBar<String>(
+                selected: filter,
+                onSelected: (v) => setState(() => filter = v),
+                options: const [
+                  InkSegmentOption(value: 'all', label: 'All', count: 5),
+                  InkSegmentOption(value: 'due', label: 'Unpaid', count: 2),
+                ],
+              ),
+              AppSwitch(
+                value: switched,
+                semanticLabel: 'Duty',
+                onChanged: (v) => setState(() => switched = v),
+              ),
+              AppStepContainer(
+                stepKey: step,
+                child: step == 1
+                    ? const SizedBox(height: 40, child: Text('Step One'))
+                    : const SizedBox(height: 120, child: Text('Step Two')),
+              ),
+              AppReveal(
+                visible: showDetail,
+                child: const Text('Conditional Field'),
+              ),
+              AppButton(
+                label: 'Next',
+                onPressed: () {
+                  setState(() {
+                    step = step == 1 ? 2 : 1;
+                    showDetail = !showDetail;
+                  });
+                  showAppToast(ctx, 'First toast');
+                  showAppToast(ctx, 'Updated toast', tone: AppToastTone.success);
+                },
+              ),
+              AppButton(
+                label: 'Open Scoped Sheet',
+                kind: AppButtonKind.secondary,
+                onPressed: () {
+                  showAppSheet<void>(
+                    context: ctx,
+                    builder: (sCtx) => AppSheetDisposeScope(
+                      onDispose: () => disposed = true,
+                      child: AppSheet(
+                        title: 'Scoped',
+                        onClose: () => Navigator.of(sCtx).pop(),
+                        child: const Text('Body'),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Unpaid'));
+    await tester.pumpAndSettle();
+    expect(filter, 'due');
+
+    await tester.tap(find.bySemanticsLabel('Duty'));
+    await tester.pumpAndSettle();
+    expect(switched, isTrue);
+
+    await tester.tap(find.text('Next'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(find.text('Step Two'), findsOneWidget);
+    expect(find.text('Conditional Field'), findsOneWidget);
+    expect(find.text('First toast'), findsNothing);
+    expect(find.text('Updated toast'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('Updated toast'), findsNothing);
+
+    await tester.tap(find.text('Open Scoped Sheet'));
+    await tester.pumpAndSettle();
+    expect(disposed, isFalse);
+    Navigator.of(tester.element(find.text('Scoped'))).pop();
+    await tester.pumpAndSettle();
+    expect(disposed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

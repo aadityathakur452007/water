@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_state_view.dart';
 
 /// One receipt row from GET /v1/payments/me. Field names mirror the server
@@ -145,23 +144,18 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Stack(
-        children: [
-          const SkyWaterBackdrop(height: 240),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                const SkyWaterPageHeader(
-                  title: 'Payments & deposits',
-                  showBack: true,
-                ),
-                Expanded(child: _buildBody()),
-              ],
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const SkyWaterPageHeader(
+              title: 'Payments & deposits',
+              showBack: true,
             ),
-          ),
-        ],
+            Expanded(child: _buildBody()),
+          ],
+        ),
       ),
     );
   }

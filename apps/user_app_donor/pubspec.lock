@@ -481,10 +481,10 @@ packages:
     dependency: transitive
     description:
       name: lucide_icons_flutter
-      sha256: d350446fb7a7ab3ef8550e3cb5aab72f4e9da54d54111244ab09489bb8a2a1ff
+      sha256: "2e334dc01ad910044085cdb9a1b63ca0ef03123cad66aa74a62e28b24ab2c1d2"
       url: "https://pub.dev"
     source: hosted
-    version: "3.1.25"
+    version: "4.0.5"
   matcher:
     dependency: transitive
     description:
@@ -665,10 +665,10 @@ packages:
     dependency: "direct main"
     description:
       name: shadcn_ui
-      sha256: ec2d12a6692d962702a19bd8a23fab0b90102b32022975d0babc48e3f09c3c6a
+      sha256: "8e0797241e264c057a4008dd5b9cf560af1e453ed3256233b3dc0fdd84f07dbe"
       url: "https://pub.dev"
     source: hosted
-    version: "0.59.0"
+    version: "0.61.2"
   shared_preferences:
     dependency: "direct main"
     description:

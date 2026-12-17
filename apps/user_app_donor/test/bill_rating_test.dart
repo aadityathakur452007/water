@@ -38,7 +38,7 @@ void main() {
 
       final helpBtn = tester.widget<AppButton>(find.byType(AppButton));
       expect(helpBtn.label, 'Help on WhatsApp');
-      expect(helpBtn.icon, Icons.chat_outlined);
+      expect(helpBtn.icon, AppIcons.chat);
     });
   });
 

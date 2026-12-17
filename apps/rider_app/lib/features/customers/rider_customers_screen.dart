@@ -45,11 +45,13 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final raw = await widget.api.getVendorCustomers();
       final list = (raw['customers'] as List?) ?? const [];
@@ -65,7 +67,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = e.toString().replaceFirst('Exception: ', '');
+        if (!silent || _customers.isEmpty) {
+          _error = e.toString().replaceFirst('Exception: ', '');
+        }
       });
     }
   }
@@ -141,189 +145,204 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
 
     await showAppSheet<void>(
       context: context,
-      builder: (sCtx) => StatefulBuilder(
-        builder: (sCtx, setS) {
-          final unitPaise = sku == 'container_20l' ? containerP : refillP;
-          final totalRs = (qty * unitPaise) ~/ 100;
-          return AppSheet(
-            title: isGuest
-                ? 'Guest / Walk-in Delivery'
-                : 'Quick Deliver · ${customer['customer_name']}',
-            onClose: () => Navigator.of(sCtx).pop(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (isGuest) ...[
-                  TextField(
-                    controller: labelCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Guest / Shop name',
-                      hintText: 'Walk-in or local event',
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ] else ...[
-                  Text(
-                    customer['is_offline_customer'] == true
-                        ? 'Vendor-added customer · No OTP needed · $held jars held'
-                        : 'Shodasha customer · Extra jar delivery · $held jars held',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      color: ShodashaTheme.muted,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'refill_20l', label: Text('20L Refill')),
-                    ButtonSegment(value: 'container_20l', label: Text('With Jar')),
-                  ],
-                  selected: {sku},
-                  onSelectionChanged: (v) => setS(() => sku = v.first),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Full jars given',
-                        style: TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: qty > 1 ? () => setS(() => qty--) : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    Text(
-                      '$qty',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => setS(() => qty++),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Empties returned',
-                        style: TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: empties > 0 ? () => setS(() => empties--) : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    Text(
-                      '$empties',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => setS(() => empties++),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'cash', label: Text('Cash')),
-                    ButtonSegment(value: 'udhaar', label: Text('Udhaar')),
-                  ],
-                  selected: {pmode == 'upi' ? 'cash' : pmode},
-                  onSelectionChanged: (v) => setS(() {
-                    pmode = v.first;
-                    sheetError = null;
-                  }),
-                ),
-                if (sheetError != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    sheetError!,
-                    style: const TextStyle(
-                      color: ShodashaTheme.danger,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.lg),
-                AppButton(
-                  label: pmode == 'udhaar'
-                      ? 'Record Udhaar · ₹$totalRs'
-                      : 'Confirm Delivery · ₹$totalRs',
-                  kind: AppButtonKind.primary,
-                  busy: busy,
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final lbl = labelCtrl.text.trim();
-                          if (isGuest && pmode == 'udhaar' && lbl.length < 2) {
-                            setS(() => sheetError = 'Enter guest name for Udhaar credit');
-                            return;
-                          }
-                          setS(() {
-                            busy = true;
-                            sheetError = null;
-                          });
-                          try {
-                            await widget.api.recordCounterSale(
-                              saleKind: isGuest ? 'guest_order' : 'extra_jars',
-                              customerId: customer?['customer_id']?.toString(),
-                              customerLabel: isGuest
-                                  ? (lbl.isEmpty ? 'Walk-in guest' : lbl)
-                                  : (customer['customer_name'] ?? '').toString(),
-                              sku: sku,
-                              qty: qty,
-                              emptiesReturned: empties,
-                              unitPaise: unitPaise,
-                              paymentMode: pmode,
-                              idempotencyKey: sheetIdemKey,
-                            );
-                            if (sCtx.mounted) Navigator.of(sCtx).pop();
-                            if (mounted) {
-                              HapticFeedback.mediumImpact();
-                              showAppToast(
-                                context,
-                                'Synced with vendor ledger',
-                                tone: AppToastTone.success,
+      builder: (sCtx) => AppSheetDisposeScope(
+        onDispose: labelCtrl.dispose,
+        child: StatefulBuilder(
+          builder: (sCtx, setS) {
+            return AppSheet(
+              title: isGuest
+                  ? 'Guest / Walk-in Delivery'
+                  : 'Quick Deliver · ${customer['customer_name']}',
+              onClose: () => Navigator.of(sCtx).pop(),
+              footer: Builder(
+                builder: (fCtx) {
+                  final unitPaise = sku == 'container_20l'
+                      ? containerP
+                      : refillP;
+                  final totalRs = (qty * unitPaise) ~/ 100;
+                  return AppGradientButton(
+                    label: pmode == 'udhaar'
+                        ? 'Record Udhaar · ₹$totalRs'
+                        : 'Confirm Delivery · ₹$totalRs',
+                    tone: pmode == 'udhaar'
+                        ? AppGlassTone.blue
+                        : AppGlassTone.green,
+                    busy: busy,
+                    onTap: busy
+                        ? null
+                        : () async {
+                            final lbl = labelCtrl.text.trim();
+                            if (isGuest &&
+                                pmode == 'udhaar' &&
+                                lbl.length < 2) {
+                              setS(
+                                () => sheetError =
+                                    'Enter guest name for Udhaar credit',
                               );
+                              return;
                             }
-                            await _load();
-                            await widget.onSyncedAction(silent: true);
-                          } on ApiException catch (e) {
-                            if (sCtx.mounted) {
-                              setS(() {
-                                busy = false;
-                                sheetError = e.message;
-                              });
+                            setS(() {
+                              busy = true;
+                              sheetError = null;
+                            });
+                            try {
+                              await widget.api.recordCounterSale(
+                                saleKind: isGuest
+                                    ? 'guest_order'
+                                    : 'extra_jars',
+                                customerId: customer?['customer_id']
+                                    ?.toString(),
+                                customerLabel: isGuest
+                                    ? (lbl.isEmpty ? 'Walk-in guest' : lbl)
+                                    : (customer['customer_name'] ?? '')
+                                          .toString(),
+                                sku: sku,
+                                qty: qty,
+                                emptiesReturned: empties,
+                                unitPaise: unitPaise,
+                                paymentMode: pmode,
+                                idempotencyKey: sheetIdemKey,
+                              );
+                              if (mounted) {
+                                HapticFeedback.mediumImpact();
+                                showAppToast(
+                                  context,
+                                  pmode == 'udhaar'
+                                      ? '$qty× 20L · ₹$totalRs udhaar'
+                                      : '$qty× 20L · ₹$totalRs cash',
+                                  tone: AppToastTone.success,
+                                );
+                              }
+                              if (sCtx.mounted) Navigator.of(sCtx).pop();
+                              await _load(silent: true);
+                              await widget.onSyncedAction(silent: true);
+                            } on ApiException catch (e) {
+                              if (sCtx.mounted) {
+                                setS(() {
+                                  busy = false;
+                                  sheetError = e.message;
+                                });
+                              }
+                            } catch (_) {
+                              if (sCtx.mounted) {
+                                setS(() {
+                                  busy = false;
+                                  sheetError = 'Could not record delivery';
+                                });
+                              }
                             }
-                          } catch (_) {
-                            if (sCtx.mounted) {
-                              setS(() {
-                                busy = false;
-                                sheetError = 'Could not record delivery';
-                              });
-                            }
-                          }
-                        },
-                ),
-              ],
-            ),
-          );
-        },
+                          },
+                  );
+                },
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (isGuest) ...[
+                    TextField(
+                      controller: labelCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Guest / Shop name',
+                        hintText: 'Walk-in or local event',
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ] else ...[
+                    Text(
+                      customer['is_offline_customer'] == true
+                          ? 'Vendor-added customer · No OTP needed · $held jars held'
+                          : 'Shodasha customer · Extra jar delivery · $held jars held',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  InkSegmentedBar<String>(
+                    options: const [
+                      InkSegmentOption(
+                        value: 'refill_20l',
+                        label: '20L Refill',
+                      ),
+                      InkSegmentOption(
+                        value: 'container_20l',
+                        label: 'With Jar',
+                      ),
+                    ],
+                    selected: sku,
+                    onSelected: (v) => setS(() => sku = v),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Full jars given',
+                          style: TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      AppStepper(
+                        value: qty,
+                        min: 1,
+                        max: 20,
+                        semanticLabel: 'Full jars given',
+                        onChanged: (v) => setS(() => qty = v),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Empties returned',
+                          style: TextStyle(fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                      AppStepper(
+                        value: empties,
+                        min: 0,
+                        max: 20,
+                        semanticLabel: 'Empties returned',
+                        onChanged: (v) => setS(() => empties = v),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  InkSegmentedBar<String>(
+                    options: const [
+                      InkSegmentOption(value: 'cash', label: 'Cash'),
+                      InkSegmentOption(value: 'udhaar', label: 'Udhaar'),
+                    ],
+                    selected: pmode == 'upi' ? 'cash' : pmode,
+                    onSelected: (v) => setS(() {
+                      pmode = v;
+                      sheetError = null;
+                    }),
+                  ),
+                  AppReveal(
+                    visible: sheetError != null,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: Text(
+                        sheetError ?? '',
+                        style: const TextStyle(
+                          color: ShodashaTheme.danger,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
-    labelCtrl.dispose();
   }
 
   @override
@@ -344,7 +363,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   children: [
                     RiderPageHeader(
                       title: 'Vendor customers',
-                      subtitle: '${_customers.length} synced · OTP-less offline ready',
+                      subtitle: '${_customers.length} synced',
                       trailing: BubbleIconGroup(
                         actions: [
                           BubbleIconAction(
@@ -369,41 +388,49 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                             onChanged: (v) => setState(() => _query = v.trim()),
                             decoration: InputDecoration(
                               hintText: 'Search name or phone',
-                              prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                              prefixIcon: const Icon(
+                                Icons.search_rounded,
+                                size: 18,
+                              ),
                               isDense: true,
                               filled: true,
                               fillColor: ShodashaTheme.surface,
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: ShodashaTheme.border),
+                                borderSide: const BorderSide(
+                                  color: ShodashaTheme.border,
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: ShodashaTheme.border),
+                                borderSide: const BorderSide(
+                                  color: ShodashaTheme.border,
+                                ),
                               ),
                             ),
                           ),
                           const SizedBox(height: 8),
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                for (final opt in const [
-                                  (_RiderCustFilter.all, 'All'),
-                                  (_RiderCustFilter.vendor, 'Vendor (No OTP)'),
-                                  (_RiderCustFilter.app, 'Shodasha App'),
-                                  (_RiderCustFilter.subscribed, 'Monthly Plan'),
-                                ])
-                                  Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: ChoiceChip(
-                                      label: Text(opt.$2),
-                                      selected: _filter == opt.$1,
-                                      onSelected: (_) => setState(() => _filter = opt.$1),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                          InkSegmentedBar<_RiderCustFilter>(
+                            options: const [
+                              InkSegmentOption(
+                                value: _RiderCustFilter.all,
+                                label: 'All',
+                              ),
+                              InkSegmentOption(
+                                value: _RiderCustFilter.vendor,
+                                label: 'Vendor',
+                              ),
+                              InkSegmentOption(
+                                value: _RiderCustFilter.app,
+                                label: 'App',
+                              ),
+                              InkSegmentOption(
+                                value: _RiderCustFilter.subscribed,
+                                label: 'Monthly',
+                              ),
+                            ],
+                            selected: _filter,
+                            onSelected: (v) => setState(() => _filter = v),
                           ),
                         ],
                       ),
@@ -412,56 +439,57 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                       child: _loading
                           ? const Center(child: CircularProgressIndicator())
                           : _error != null
-                              ? Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(_error!),
-                                        const SizedBox(height: 12),
-                                        AppButton(
-                                          label: 'Retry sync',
-                                          expand: false,
-                                          onPressed: _load,
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(_error!),
+                                    const SizedBox(height: 12),
+                                    AppButton(
+                                      label: 'Retry sync',
+                                      expand: false,
+                                      onPressed: _load,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : RefreshIndicator(
+                              onRefresh: _load,
+                              child: visible.isEmpty
+                                  ? ListView(
+                                      children: const [
+                                        Padding(
+                                          padding: EdgeInsets.all(32),
+                                          child: Text(
+                                            'No matching customers',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: ShodashaTheme.muted,
+                                            ),
+                                          ),
                                         ),
                                       ],
+                                    )
+                                  : ListView.separated(
+                                      padding: EdgeInsets.fromLTRB(
+                                        20,
+                                        4,
+                                        20,
+                                        64 +
+                                            MediaQuery.viewPaddingOf(context)
+                                                .bottom +
+                                            24,
+                                      ),
+                                      itemCount: visible.length,
+                                      separatorBuilder: (_, _) =>
+                                          const SizedBox(height: 10),
+                                      itemBuilder: (_, idx) =>
+                                          _customerCard(visible[idx]),
                                     ),
-                                  ),
-                                )
-                              : RefreshIndicator(
-                                  onRefresh: _load,
-                                  child: visible.isEmpty
-                                      ? ListView(
-                                          children: const [
-                                            Padding(
-                                              padding: EdgeInsets.all(32),
-                                              child: Text(
-                                                'No matching customers',
-                                                textAlign: TextAlign.center,
-                                                style: TextStyle(color: ShodashaTheme.muted),
-                                              ),
-                                            ),
-                                          ],
-                                        )
-                                      : ListView.separated(
-                                          padding: EdgeInsets.fromLTRB(
-                                            20,
-                                            4,
-                                            20,
-                                            64 +
-                                                MediaQuery.viewPaddingOf(
-                                                  context,
-                                                ).bottom +
-                                                24,
-                                          ),
-                                          itemCount: visible.length,
-                                          separatorBuilder: (_, _) =>
-                                              const SizedBox(height: 10),
-                                          itemBuilder: (_, idx) =>
-                                              _customerCard(visible[idx]),
-                                        ),
-                                ),
+                            ),
                     ),
                   ],
                 ),
@@ -476,7 +504,8 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
   Widget _customerCard(Map<String, dynamic> c) {
     final name = (c['customer_name'] ?? 'Customer').toString();
     final phone = (c['customer_phone'] ?? '').toString();
-    final isVendor = c['is_vendor_created'] == true || c['created_via'] == 'vendor';
+    final isVendor =
+        c['is_vendor_created'] == true || c['created_via'] == 'vendor';
     final isOffline = c['is_offline_customer'] == true;
     final subStatus = c['subscription_status']?.toString();
     final held = (c['held'] as num?)?.toInt() ?? 0;
@@ -526,7 +555,11 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                     minHeight: ShodashaTheme.minTarget,
                   ),
                   tooltip: 'Call customer',
-                  icon: const Icon(Icons.call_rounded, size: 18, color: ShodashaTheme.blueDark),
+                  icon: const Icon(
+                    Icons.call_rounded,
+                    size: 18,
+                    color: ShodashaTheme.blueDark,
+                  ),
                   onPressed: () => _call(phone),
                 ),
             ],
@@ -537,7 +570,10 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
               addr,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.inkSecondary),
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.inkSecondary,
+              ),
             ),
           ],
           const SizedBox(height: 8),
@@ -552,7 +588,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
-                  color: isVendor ? ShodashaTheme.blueDark : ShodashaTheme.muted,
+                  color: isVendor
+                      ? ShodashaTheme.blueDark
+                      : ShodashaTheme.muted,
                 ),
               ),
               if (subStatus == 'active')
@@ -585,7 +623,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
           ),
           const SizedBox(height: 10),
           AppButton(
-            label: isOffline ? 'Quick Deliver (No OTP)' : 'Deliver Extra Jars',
+            label: isOffline ? 'Quick Deliver' : 'Deliver Extra Jars',
             kind: AppButtonKind.secondary,
             onPressed: () => _openQuickDeliver(customer: c),
           ),

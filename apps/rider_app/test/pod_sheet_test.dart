@@ -30,15 +30,18 @@ void main() {
       expect(resolveHandoverMode(stop), equals(HandoverMode.monthEndDues));
     });
 
-    test('standard COD with amount_due > 0 resolves to HandoverMode.standardCod', () {
-      final stop = {
-        'is_subscription': false,
-        'is_monthly_dues': false,
-        'amount_due': 2800,
-        'payment_mode': 'cod',
-      };
-      expect(resolveHandoverMode(stop), equals(HandoverMode.standardCod));
-    });
+    test(
+      'standard COD with amount_due > 0 resolves to HandoverMode.standardCod',
+      () {
+        final stop = {
+          'is_subscription': false,
+          'is_monthly_dues': false,
+          'amount_due': 2800,
+          'payment_mode': 'cod',
+        };
+        expect(resolveHandoverMode(stop), equals(HandoverMode.standardCod));
+      },
+    );
 
     test('prepaid UPI resolves to HandoverMode.prepaid', () {
       final stop = {
@@ -76,41 +79,45 @@ void main() {
   });
 
   group('PodSheet UI Mode Rendering', () {
-    testWidgets('daily subscription renders monthly banner and hides cash collection checkbox', (tester) async {
-      final stop = {
-        'id': 'stop-sub-1',
-        'customer_name': 'Aaditya',
-        'customer_phone': '+919713710316',
-        'quantity': 1,
-        'empties_expected': 1,
-        'is_subscription': true,
-        'is_monthly_dues': false,
-        'amount_due': 0,
-        'payment_mode': 'cod',
-        'address': {'formatted': 'E-8 Arera Colony', 'has_lift': true},
-      };
+    testWidgets(
+      'daily subscription renders monthly banner and hides cash collection checkbox',
+      (tester) async {
+        final stop = {
+          'id': 'stop-sub-1',
+          'customer_name': 'Aaditya',
+          'customer_phone': '+919713710316',
+          'quantity': 1,
+          'empties_expected': 1,
+          'is_subscription': true,
+          'is_monthly_dues': false,
+          'amount_due': 0,
+          'payment_mode': 'cod',
+          'address': {'formatted': 'E-8 Arera Colony', 'has_lift': true},
+        };
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PodSheet(
-              stop: stop,
-              api: _FakeApiClient(),
-              onSuccess: () {},
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PodSheet(
+                stop: stop,
+                api: _FakeApiClient(),
+                onSuccess: () {},
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      // Verify monthly plan banner is displayed
-      expect(find.text('Monthly plan'), findsOneWidget);
-      expect(find.text('Do NOT collect daily cash — ₹0 due today'), findsOneWidget);
+        // Verify monthly plan banner is displayed
+        expect(find.text('Monthly plan · ₹0 due today'), findsOneWidget);
 
-      // Verify cash collection checkbox is NOT present
-      expect(find.byType(Checkbox), findsNothing);
-    });
+        // Verify cash collection checkbox is NOT present
+        expect(find.byType(Checkbox), findsNothing);
+      },
+    );
 
-    testWidgets('month-end dues renders monthly bill cash checkbox', (tester) async {
+    testWidgets('month-end dues renders monthly bill cash checkbox', (
+      tester,
+    ) async {
       final stop = {
         'id': 'stop-dues-1',
         'customer_name': 'Aaditya',
@@ -127,11 +134,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PodSheet(
-              stop: stop,
-              api: _FakeApiClient(),
-              onSuccess: () {},
-            ),
+            body: PodSheet(stop: stop, api: _FakeApiClient(), onSuccess: () {}),
           ),
         ),
       );

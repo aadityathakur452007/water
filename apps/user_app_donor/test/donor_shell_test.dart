@@ -54,28 +54,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pure water, delivered.'), findsOneWidget);
-    expect(_tabIcon(Icons.receipt_long_outlined), findsOneWidget);
-    expect(_tabIcon(Icons.calendar_month_outlined), findsOneWidget);
-    expect(_tabIcon(Icons.account_balance_wallet_outlined), findsOneWidget);
-    expect(_tabIcon(Icons.person_outline_rounded), findsOneWidget);
+    expect(_tabIcon(AppIcons.orders), findsOneWidget);
+    expect(_tabIcon(AppIcons.plans), findsOneWidget);
+    expect(_tabIcon(AppIcons.wallet), findsOneWidget);
+    expect(_tabIcon(AppIcons.profile), findsOneWidget);
 
-    await tester.tap(_tabIcon(Icons.receipt_long_outlined));
+    await tester.tap(_tabIcon(AppIcons.orders));
     await tester.pumpAndSettle();
     expect(find.text('My orders'), findsOneWidget);
 
-    await tester.tap(_tabIcon(Icons.calendar_month_outlined));
+    await tester.tap(_tabIcon(AppIcons.plans));
     await tester.pumpAndSettle();
     expect(find.text('Subscriptions'), findsWidgets);
 
-    await tester.tap(_tabIcon(Icons.account_balance_wallet_outlined));
+    await tester.tap(_tabIcon(AppIcons.wallet));
     await tester.pumpAndSettle();
     expect(find.text('Wallet'), findsWidgets);
 
-    await tester.tap(_tabIcon(Icons.person_outline_rounded));
+    await tester.tap(_tabIcon(AppIcons.profile));
     await tester.pumpAndSettle();
     expect(find.text('Profile'), findsWidgets);
 
-    await tester.tap(_tabIcon(Icons.home_outlined));
+    await tester.tap(_tabIcon(AppIcons.home));
     await tester.pumpAndSettle();
     expect(find.text('Pure water, delivered.'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -124,7 +124,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. Switch to Orders tab
-      await tester.tap(_tabIcon(Icons.receipt_long_outlined));
+      await tester.tap(_tabIcon(AppIcons.orders));
       await tester.pumpAndSettle();
       expect(find.text('My orders'), findsOneWidget);
 

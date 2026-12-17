@@ -87,19 +87,18 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       api: widget.api,
       onSignIn: widget.onSignIn,
       onAddAddress: widget.onAddAddress,
+      showSuccessToast: false,
     );
     if (res == null || !mounted) return;
     unawaited(ConfirmSound.play());
     await _controller.load();
     if (!mounted) return;
-    // Doorstep Cash on Delivery (COD) activation — bypass external gateway redirect (Point 4)
     final estimate = res['first_cycle_estimate'];
     final total = estimate is Map ? (estimate['total'] as num?)?.toInt() : null;
     _showMessage(
       total == null
           ? subStrings['planStarted']!
-          : '${subStrings['planStarted']} First delivery estimate '
-                '${rupeesLabel(total)} — billed as usual.',
+          : 'Plan started · Est. ${rupeesLabel(total)}/delivery',
       tone: AppToastTone.success,
     );
   }
@@ -231,23 +230,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final amt = req is Map
         ? (req['requested_amount_paise'] as num?)?.toInt()
         : _controller.duesPaise;
-    await showAppDialog<void>(
-      context: context,
-      title: 'Cash pickup requested',
-      message:
-          'Your delivery rider has been notified to collect ${amt != null ? rupeesLabel(amt) : 'your dues'} in cash.'
-          '${code.isNotEmpty ? '\n\nShare 4-digit settlement code: $code when paying your rider.' : ''}',
-      actions: [
-        if (widget.onOpenWallet != null)
-          AppDialogAction<void>(
-            label: subStrings['wallet']!,
-            onPressed: () => widget.onOpenWallet!(),
-          ),
-        AppDialogAction<void>(
-          label: subStrings['ok']!,
-          isDefault: true,
-        ),
-      ],
+    _showMessage(
+      'Pickup requested${amt != null ? ' · ${rupeesLabel(amt)}' : ''}'
+      '${code.isNotEmpty ? ' · Code $code' : ''}',
+      tone: AppToastTone.success,
     );
   }
 
@@ -340,25 +326,22 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Stack(
-        children: [
-          const SkyWaterBackdrop(height: 240),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                SkyWaterPageHeader(
-                  title: subStrings['title']!,
-                  trailing: ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) => WaterBubbleIconButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: subStrings['refresh']!,
-                      onPressed: _controller.busy ? null : _controller.load,
-                    ),
-                  ),
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SkyWaterPageHeader(
+              title: subStrings['title']!,
+              trailing: ListenableBuilder(
+                listenable: _controller,
+                builder: (context, _) => WaterBubbleIconButton(
+                  icon: AppIcons.sync,
+                  tooltip: subStrings['refresh']!,
+                  onPressed: _controller.busy ? null : _controller.load,
                 ),
+              ),
+            ),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: _controller,
@@ -431,7 +414,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   if (!c.items.any((s) => !s.canceled))
                     OutlinedButton.icon(
                       onPressed: c.busy ? null : _openBuilder,
-                      icon: const Icon(Icons.add),
+                      icon: const AppIcon(AppIcons.plus, size: 18),
                       label: Text(subStrings['buildPlan']!),
                     )
                   else
@@ -456,8 +439,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               ],
             ),
           ),
-        ],
-      ),
     );
   }
 }

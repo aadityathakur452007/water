@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-import '../../shared/ui/status_pill.dart';
 import 'orders_controller.dart';
 
 class DonorOrderCard extends StatefulWidget {
@@ -80,16 +79,16 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
   (StatusPillTone, IconData) get _statusTone => switch (order.state) {
     OrderState.delivered => (
       StatusPillTone.success,
-      Icons.check_circle_outline,
+      AppIcons.checkCircle,
     ),
-    OrderState.cancelled => (StatusPillTone.neutral, Icons.block_outlined),
+    OrderState.cancelled => (StatusPillTone.neutral, AppIcons.ban),
     OrderState.rejected ||
-    OrderState.failed => (StatusPillTone.danger, Icons.error_outline),
+    OrderState.failed => (StatusPillTone.danger, AppIcons.error),
     OrderState.dispatched || OrderState.assigned => (
       StatusPillTone.warning,
-      Icons.local_shipping_outlined,
+      AppIcons.truck,
     ),
-    _ => (StatusPillTone.info, Icons.schedule_outlined),
+    _ => (StatusPillTone.info, AppIcons.clock),
   };
 
   void _handleTap() {
@@ -120,43 +119,17 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
           duration: Duration(milliseconds: _pressed ? 100 : 160),
           curve: const Cubic(0.23, 1.0, 0.32, 1.0),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+            duration: AppMotion.responsive(context, AppMotion.reveal),
+            curve: AppMotion.spring,
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
+              color: InkColors.paper,
               borderRadius: BorderRadius.circular(18),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: _expanded
-                    ? const [Color(0xFFEFF6FF), Color(0xFFFFFFFF)]
-                    : const [
-                        Colors.white,
-                        Color(0xFFF8FAFC),
-                      ],
-              ),
               border: Border.all(
-                color: activeHighlight
-                    ? const Color(0xFF93C5FD).withValues(
-                        alpha: _expanded ? 0.9 : 0.6,
-                      )
-                    : Colors.white.withValues(alpha: 0.9),
+                color: activeHighlight ? ShodashaTheme.blue : InkColors.ring,
                 width: _expanded ? 1.3 : 1.0,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: ShodashaTheme.blue.withValues(
-                    alpha: activeHighlight ? 0.10 : 0.05,
-                  ),
-                  blurRadius: activeHighlight ? 18 : 12,
-                  offset: const Offset(0, 5),
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
-              ],
+              boxShadow: ShodashaTheme.subtleCardShadow,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,21 +256,16 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                     ),
                   ],
                   const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [ShodashaTheme.blue, Color(0xFF0284C7)],
-                      ),
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    alignment: Alignment.center,
+                  DewBeadSurface(
+                    tone: AppGlassTone.blue,
+                    borderRadius: BorderRadius.circular(11),
+                    pressed: _pressed,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
                     child: const Row(
-                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          Icons.near_me_rounded,
+                        AppIcon(
+                          AppIcons.navigate,
                           size: 15,
                           color: Colors.white,
                         ),

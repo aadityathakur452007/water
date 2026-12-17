@@ -21,7 +21,6 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(SkyWaterBackdrop), findsOneWidget);
       expect(find.byType(SkyWaterPageHeader), findsOneWidget);
 
       final title = tester.widget<Text>(find.text('Notifications'));

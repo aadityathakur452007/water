@@ -4,7 +4,7 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import 'tracking_models.dart';
 
 Color freshnessColor(VendorRiderFreshness f) => switch (f) {
-      VendorRiderFreshness.live => ShodashaTheme.emeraldDark,
+      VendorRiderFreshness.live => ShodashaTheme.blueDark,
       VendorRiderFreshness.stale => ShodashaTheme.warning,
       VendorRiderFreshness.offline => ShodashaTheme.danger,
       VendorRiderFreshness.stopped || VendorRiderFreshness.idle => ShodashaTheme.muted,

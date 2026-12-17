@@ -192,40 +192,21 @@ class _AddressGlassCapsule extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: addressError
-                          ? [
-                              ShodashaTheme.danger.withValues(alpha: 0.14),
-                              ShodashaTheme.danger.withValues(alpha: 0.08),
-                            ]
-                          : [
-                              const Color(0xFFE0F2FE),
-                              ShodashaTheme.blue.withValues(alpha: 0.18),
-                            ],
-                    ),
-                  ),
+                InkSurface(
+                  padding: const EdgeInsets.all(8),
+                  borderRadius: BorderRadius.circular(999),
                   child: addressLoading
-                      ? const Padding(
-                          padding: EdgeInsets.all(9),
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: ShodashaTheme.blue,
                           ),
                         )
-                      : Icon(
-                          addressError
-                              ? Icons.location_off_rounded
-                              : Icons.location_on_rounded,
-                          color: addressError
-                              ? ShodashaTheme.danger
-                              : ShodashaTheme.blue,
+                      : AppIcon(
+                          addressError ? AppIcons.ban : AppIcons.mapPin,
+                          color: addressError ? InkHues.red : InkHues.blue,
                           size: 18,
                         ),
                 ),

@@ -3,10 +3,12 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
+import 'app_icon.dart';
+import 'dew_bead.dart';
 
 /// Rolling digit motion inspired by Dew (`flow.tsx`): changing digits slide
 /// softly in the direction the figure moved, keyed from the right so units
-/// stay aligned and columns open cleanly.
+/// stay aligned and columns open cleanly without scale shrink-pops.
 class DewFlow extends StatefulWidget {
   const DewFlow({
     super.key,
@@ -52,18 +54,25 @@ class _DewFlowState extends State<DewFlow> {
     return Semantics(
       label: formatted,
       excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < chars.length; i++)
-            _FlowColumn(
-              key: ValueKey('${_isDigit(chars[i]) ? 'd' : 's'}${chars.length - i}'),
-              char: chars[i],
-              isDigit: _isDigit(chars[i]),
-              direction: dir,
-              style: baseStyle,
-            ),
-        ],
+      child: AnimatedSize(
+        duration: AppMotion.flow,
+        curve: AppMotion.spring,
+        alignment: Alignment.centerRight,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < chars.length; i++)
+              _FlowColumn(
+                key: ValueKey(
+                  '${_isDigit(chars[i]) ? 'd' : 's'}${chars.length - i}',
+                ),
+                char: chars[i],
+                isDigit: _isDigit(chars[i]),
+                direction: dir,
+                style: baseStyle,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -95,45 +104,38 @@ class _FlowColumn extends StatelessWidget {
       return Text(char, style: style);
     }
 
-    return AnimatedSize(
-      duration: AppMotion.flow,
-      curve: AppMotion.spring,
-      child: ClipRect(
-        child: AnimatedSwitcher(
-          duration: AppMotion.flow,
-          switchInCurve: AppMotion.spring,
-          switchOutCurve: AppMotion.easeOut,
-          layoutBuilder: (currentChild, previousChildren) => Stack(
-            alignment: Alignment.center,
-            children: [
-              ...previousChildren,
-              if (currentChild != null) currentChild,
-            ],
-          ),
-          transitionBuilder: (child, animation) {
-            final isEntering = child.key == ValueKey(char);
-            final dy = isEntering ? direction * 0.42 : -direction * 0.42;
-            final offset = Tween<Offset>(
-              begin: Offset(0, dy),
-              end: Offset.zero,
-            ).animate(animation);
-            final scale = Tween<double>(begin: 0.92, end: 1.0).animate(animation);
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: offset,
-                child: ScaleTransition(
-                  scale: scale,
-                  child: child,
-                ),
-              ),
-            );
-          },
-          child: Text(
-            char,
-            key: ValueKey(char),
-            style: style,
-          ),
+    return ClipRect(
+      child: AnimatedSwitcher(
+        duration: AppMotion.flow,
+        reverseDuration: AppMotion.fast,
+        switchInCurve: AppMotion.spring,
+        switchOutCurve: AppMotion.easeOut,
+        layoutBuilder: (currentChild, previousChildren) => Stack(
+          alignment: Alignment.center,
+          children: [
+            ...previousChildren,
+            if (currentChild != null) currentChild,
+          ],
+        ),
+        transitionBuilder: (child, animation) {
+          final isEntering = child.key == ValueKey(char);
+          final dy = isEntering ? direction * 0.35 : -direction * 0.35;
+          final offset = Tween<Offset>(
+            begin: Offset(0, dy),
+            end: Offset.zero,
+          ).animate(animation);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: offset,
+              child: child,
+            ),
+          );
+        },
+        child: Text(
+          char,
+          key: ValueKey(char),
+          style: style,
         ),
       ),
     );
@@ -195,7 +197,10 @@ class _DewPipelineState extends State<DewPipeline>
 
   void _syncSpin() {
     final reduce = mounted && MediaQuery.disableAnimationsOf(context);
-    if (widget.working && !reduce && widget.at > 0 && widget.at <= widget.stages.length) {
+    if (widget.working &&
+        !reduce &&
+        widget.at > 0 &&
+        widget.at <= widget.stages.length) {
       if (!_spin.isAnimating) _spin.repeat();
     } else {
       if (_spin.isAnimating) _spin.stop();
@@ -228,15 +233,15 @@ class _DewPipelineState extends State<DewPipeline>
         return Stack(
           alignment: Alignment.topCenter,
           children: [
-            // Recessed connecting well + liquid fill pouring left-to-right.
+            // Recessed connecting well + clip-poured liquid fill left-to-right.
             Positioned(
-              top: 20,
+              top: 19,
               left: tubeLeft,
               width: tubeWidth,
-              height: 8,
-              child: Container(
+              height: 10,
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
+                  color: ShodashaTheme.well,
                   borderRadius: BorderRadius.circular(999),
                   boxShadow: const [
                     BoxShadow(
@@ -246,19 +251,29 @@ class _DewPipelineState extends State<DewPipeline>
                     ),
                   ],
                 ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: AnimatedContainer(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: fraction),
                     duration: reduce ? Duration.zero : AppMotion.pourDuration,
                     curve: AppMotion.pour,
-                    width: tubeWidth * fraction,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [spec.top, spec.mid, spec.bottom],
+                    builder: (context, value, child) => Align(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: value.clamp(0.0, 1.0),
+                      child: child,
+                    ),
+                    child: SizedBox(
+                      width: tubeWidth,
+                      height: 10,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [spec.top, spec.mid, spec.bottom],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -272,8 +287,10 @@ class _DewPipelineState extends State<DewPipeline>
                   Expanded(
                     child: _PipelineBeadColumn(
                       stage: widget.stages[i],
-                      isDone: i < widget.at - 1 || (i == widget.at - 1 && !widget.working),
+                      isDone: i < widget.at - 1 ||
+                          (i == widget.at - 1 && !widget.working),
                       isWorking: i == widget.at - 1 && widget.working,
+                      tone: widget.tone,
                       spec: spec,
                       spin: _spin,
                       reduceMotion: reduce,
@@ -293,6 +310,7 @@ class _PipelineBeadColumn extends StatelessWidget {
     required this.stage,
     required this.isDone,
     required this.isWorking,
+    required this.tone,
     required this.spec,
     required this.spin,
     required this.reduceMotion,
@@ -301,6 +319,7 @@ class _PipelineBeadColumn extends StatelessWidget {
   final DewStage stage;
   final bool isDone;
   final bool isWorking;
+  final AppGlassTone tone;
   final AppGlassToneSpec spec;
   final Animation<double> spin;
   final bool reduceMotion;
@@ -308,119 +327,82 @@ class _PipelineBeadColumn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = isDone || isWorking;
-    final whiteSpec = AppGlassToneSpec.of(AppGlassTone.white);
-    final duration = reduceMotion ? Duration.zero : AppMotion.flow;
+    final beadTone = active ? tone : AppGlassTone.white;
+    final beadSpec = AppGlassToneSpec.of(beadTone);
+    final inkShadows =
+        active && beadSpec.inkShadow != null ? [beadSpec.inkShadow!] : null;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 48,
-          height: 48,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (isWorking && !reduceMotion)
-                Positioned.fill(
-                  child: RotationTransition(
-                    turns: spin,
-                    child: CustomPaint(
-                      painter: _BeadRingPainter(color: spec.mid),
-                    ),
-                  ),
-                ),
-              AnimatedContainer(
-                duration: duration,
-                curve: AppMotion.spring,
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: active
-                        ? [spec.top, spec.mid, spec.bottom]
-                        : [whiteSpec.top, whiteSpec.mid, whiteSpec.bottom],
-                  ),
-                  border: Border.all(
-                    color: active ? spec.edge : const Color(0x260F172A),
-                    width: 0.9,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: active ? spec.shadow : const Color(0x1F0F172A),
-                      blurRadius: active ? 12 : 8,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Specular top gloss cap
-                    Positioned(
-                      top: 2,
-                      left: 7,
-                      right: 7,
-                      height: 14,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              active ? spec.gloss : const Color(0xD9FFFFFF),
-                              const Color(0x00FFFFFF),
-                            ],
-                          ),
-                        ),
+    return Semantics(
+      label: stage.label,
+      selected: isWorking,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: ShodashaTheme.minTarget,
+            height: ShodashaTheme.minTarget,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                if (isWorking && !reduceMotion)
+                  Positioned.fill(
+                    child: RotationTransition(
+                      turns: spin,
+                      child: CustomPaint(
+                        painter: _BeadRingPainter(color: spec.mid),
                       ),
                     ),
-                    Icon(
-                      isDone ? Icons.check_rounded : stage.icon,
-                      size: 19,
-                      color: active ? Colors.white : ShodashaTheme.muted,
-                      shadows: active && spec.inkShadow != null
-                          ? [spec.inkShadow!]
-                          : null,
+                  ),
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: DewBeadSurface(
+                    tone: beadTone,
+                    shape: BoxShape.circle,
+                    shadowEnabled: active,
+                    child: Center(
+                      child: AppIcon(
+                        isDone ? AppIcons.check : stage.icon,
+                        size: 18,
+                        color: active ? Colors.white : ShodashaTheme.muted,
+                        shadows: inkShadows,
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          stage.label,
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-            color: active ? ShodashaTheme.ink : ShodashaTheme.muted,
-            height: 1.15,
-          ),
-        ),
-        if (stage.detail != null) ...[
-          const SizedBox(height: 2),
-          Text(
-            stage.detail!,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: ShodashaTheme.muted,
-              fontFeatures: [FontFeature.tabularFigures()],
+              ],
             ),
           ),
+          const SizedBox(height: 6),
+          Text(
+            stage.label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+              color: active ? ShodashaTheme.ink : ShodashaTheme.muted,
+              height: 1.15,
+            ),
+          ),
+          if (stage.detail != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              stage.detail!,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: ShodashaTheme.muted,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -438,7 +420,13 @@ class _BeadRingPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;
     final rect = Offset.zero & size;
-    canvas.drawArc(rect.deflate(1.2), -math.pi / 2, math.pi * 0.72, false, paint);
+    canvas.drawArc(
+      rect.deflate(1.2),
+      -math.pi / 2,
+      math.pi * 0.72,
+      false,
+      paint,
+    );
   }
 
   @override

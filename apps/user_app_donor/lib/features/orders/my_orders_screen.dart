@@ -5,7 +5,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
-import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_state_view.dart';
 import 'bill_screen.dart';
 import 'order_card.dart';
@@ -75,8 +74,10 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
         ),
       );
       if (cancelled == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(ordersStrings['cancelledBanner']!)),
+        showAppToast(
+          context,
+          ordersStrings['cancelledBanner']!,
+          tone: AppToastTone.info,
         );
         widget.controller.load();
       }
@@ -110,22 +111,19 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Stack(
-        children: [
-          const SkyWaterBackdrop(height: 240),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                SkyWaterPageHeader(
-                  title: 'My orders',
-                  trailing: WaterBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh orders',
-                    onPressed: widget.controller.load,
-                  ),
-                ),
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SkyWaterPageHeader(
+              title: 'My orders',
+              trailing: WaterBubbleIconButton(
+                icon: AppIcons.sync,
+                tooltip: 'Refresh orders',
+                onPressed: widget.controller.load,
+              ),
+            ),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: widget.controller,
@@ -293,8 +291,6 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
               ],
             ),
           ),
-        ],
-      ),
     );
   }
 
@@ -327,7 +323,7 @@ class _DeliveredSummaryCard extends StatelessWidget {
       child: Row(
         children: [
           const LiquidGlassIcon(
-            icon: Icons.water_drop_rounded,
+            icon: AppIcons.droplet,
             size: 48,
             iconSize: 22,
             color: ShodashaTheme.blue,

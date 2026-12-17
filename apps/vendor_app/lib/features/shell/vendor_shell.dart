@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone, ApiClient;
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import '../auth/auth_controller.dart';
 import '../auth/vendor_strings.dart';
@@ -174,7 +176,8 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
   Widget _bodyFor(int index, bool isOffDuty, int pending) {
     if (!_mounted.contains(index)) return const SizedBox.shrink();
     return switch (index) {
-      0 => isOffDuty
+      0 =>
+        isOffDuty
           ? _OffDutyRouteLock(
               loading: widget.duty.state == DutyState.loading,
               onGoOnDuty: () => widget.duty.setDuty(true),
@@ -194,8 +197,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
       2 => CustomersScreen(controller: widget.customers),
       3 => RidersScreen(api: widget.api, tracking: widget.tracking),
       4 => MoreHubScreen(
-          onOpenSupport: () =>
-              _push(SupportScreen(controller: widget.support)),
+        onOpenSupport: () => _push(SupportScreen(controller: widget.support)),
           onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
           onOpenDuty: () =>
               _push(DutyScreen(controller: widget.duty, api: widget.api)),
@@ -237,7 +239,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
               message: widget.duty.error ?? 'Could not verify duty status.',
               onRetry: () => widget.duty.load(),
             )
-          else if (isOffDuty)
+          else if (isOffDuty && _tab != 0)
             _OffDutyBanner(
               loading: widget.duty.updating,
               onGoOnDuty: () => widget.duty.setDuty(true),
@@ -245,18 +247,18 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
           if (widget.auth.capExpiresSoon)
             SafeArea(
               bottom: false,
-              top: !isOffDuty && !dutyError,
+              top: !(isOffDuty && _tab != 0) && !dutyError,
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.xl,
                   vertical: AppSpacing.sm,
                 ),
-                color: ShodashaTheme.emeraldTint,
+                color: ShodashaTheme.blueTint,
                 child: Text(
                   vendorStringsHi['capExpiring']!,
                   style: const TextStyle(
-                    color: ShodashaTheme.emeraldDeep,
+                    color: ShodashaTheme.blueDeep,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
@@ -266,7 +268,10 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
           Expanded(
             child: MediaQuery.removePadding(
               context: context,
-              removeTop: dutyError || isOffDuty || widget.auth.capExpiresSoon,
+              removeTop:
+                  dutyError ||
+                  (isOffDuty && _tab != 0) ||
+                  widget.auth.capExpiresSoon,
               child: IndexedStack(
                 index: _tab,
                 children: [
@@ -318,10 +323,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
 }
 
 class _DutyErrorBanner extends StatelessWidget {
-  const _DutyErrorBanner({
-    required this.message,
-    required this.onRetry,
-  });
+  const _DutyErrorBanner({required this.message, required this.onRetry});
 
   final String message;
   final VoidCallback onRetry;
@@ -377,10 +379,7 @@ class _DutyErrorBanner extends StatelessWidget {
 }
 
 class _OffDutyBanner extends StatelessWidget {
-  const _OffDutyBanner({
-    required this.loading,
-    required this.onGoOnDuty,
-  });
+  const _OffDutyBanner({required this.loading, required this.onGoOnDuty});
 
   final bool loading;
   final VoidCallback onGoOnDuty;
@@ -437,7 +436,7 @@ class _OffDutyBanner extends StatelessWidget {
                     vertical: 8,
                   ),
                   minimumSize: const Size(64, ShodashaTheme.minTarget),
-                  backgroundColor: ShodashaTheme.emerald,
+                  backgroundColor: ShodashaTheme.blue,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
@@ -484,7 +483,9 @@ class _OffDutyRouteLock extends StatelessWidget {
     return Stack(
       children: [
         const EmeraldGlassBackdrop(height: 220),
-        Center(
+        SafeArea(
+          bottom: false,
+          child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(24, 24, 24, 116),
             child: ConstrainedBox(
@@ -535,6 +536,7 @@ class _OffDutyRouteLock extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ],
     );

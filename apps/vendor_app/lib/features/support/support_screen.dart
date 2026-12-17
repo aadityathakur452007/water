@@ -4,7 +4,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/cascade.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import 'support_controller.dart';
 
@@ -117,7 +119,7 @@ class _SupportScreenState extends State<SupportScreen> {
         trailing: Text(
           (q['status'] ?? '').toString(),
           style: const TextStyle(
-            color: ShodashaTheme.emeraldDark,
+            color: ShodashaTheme.blueDark,
             fontWeight: FontWeight.w600,
             fontSize: 12,
           ),
@@ -225,7 +227,7 @@ class _SupportScreenState extends State<SupportScreen> {
                                 children: [
                                   Icon(
                                     Icons.check_circle_outline_rounded,
-                                    color: ShodashaTheme.emeraldDark,
+                                    color: ShodashaTheme.blueDark,
                                   ),
                                   SizedBox(width: AppSpacing.md),
                                   Expanded(
@@ -334,7 +336,8 @@ class _SupportScreenState extends State<SupportScreen> {
                                         label: vtr('सहमत हैं', 'Agree'),
                                         kind: AppButtonKind.primary,
                                         busy: c.submitting,
-                                        onPressed: c.submitting ||
+                                        onPressed:
+                                            c.submitting ||
                                                 _id.text.trim().isEmpty
                                             ? null
                                             : () => _submit(true),
@@ -345,7 +348,8 @@ class _SupportScreenState extends State<SupportScreen> {
                                       child: AppButton(
                                         label: vtr('असहमत', 'Disagree'),
                                         kind: AppButtonKind.secondary,
-                                        onPressed: c.submitting ||
+                                        onPressed:
+                                            c.submitting ||
                                                 _id.text.trim().isEmpty
                                             ? null
                                             : () => _submit(false),
