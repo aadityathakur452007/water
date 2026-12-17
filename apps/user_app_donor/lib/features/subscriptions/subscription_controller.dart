@@ -99,9 +99,8 @@ const Map<String, String> subStrings = {
   'cancelConfirm': 'Cancel plan',
   'cancelDone': 'Plan canceled',
   'cancelDoneBody':
-      'Future deliveries are stopped. If a refund is due, we will process it '
-      'to your UPI after pickup. Nothing is refunded for deliveries that were '
-      'never paid.',
+      'Future deliveries are stopped. Any refundable deposit will be '
+      'returned in cash when we collect the jars.',
   'cancelNoRefund': 'No refund is due because no deliveries were prepaid.',
   'planTitle': 'Build a delivery plan',
   'planEyebrow': 'NEW PLAN',
@@ -144,9 +143,7 @@ const Map<String, String> subStrings = {
   'billPerDeliveryNote':
       "No payment is collected now. You'll pay at each delivery.",
   'billPrepaidNote':
-      "You'll pay one month of water up front by UPI. Each delivery is "
-      'deducted from that balance. The jar deposit is charged on the first '
-      'delivery.',
+      'No payment is collected now. Deliveries are collected via Cash on Delivery.',
   'billPostpaidNote':
       'No payment is collected now. Deliveries add to your monthly bill, '
       'collected via Cash on Delivery at month end.',
@@ -399,6 +396,9 @@ class SubscriptionController extends ChangeNotifier {
   /// Outstanding dues from `GET /billing/dues`; null = unknown (hidden, never
   /// a fake Rs 0).
   int? _duesPaise;
+  String? _activeDuesRequestId;
+  int? _activeDuesRequestAmountPaise;
+  String? _activeDuesRequestCode;
 
   /// Stable per dues amount — server replays the same intent for the same key.
   String _duesIdemKey = const Uuid().v4();
@@ -408,6 +408,9 @@ class SubscriptionController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   bool get busy => _busy;
   int? get duesPaise => _duesPaise;
+  String? get activeDuesRequestId => _activeDuesRequestId;
+  int? get activeDuesRequestAmountPaise => _activeDuesRequestAmountPaise;
+  String? get activeDuesRequestCode => _activeDuesRequestCode;
 
   Future<void> load() async {
     if (_status == SubStatus.loading) return;
@@ -507,29 +510,23 @@ class SubscriptionController extends ChangeNotifier {
     }
   }
 
-  /// Full-dues UPI intent (S7 transport gap closed via the sanctioned
-  /// [ApiClient.send]). Returns the server `{payment, link, provider_ref}` or
-  /// `{'error': message}`; the link is informational only and must never be
-  /// auto-launched (fake provider — Razorpay webhook is the money truth).
+  /// Notify assigned rider to collect pending dues in cash (COD + 4-digit code).
   Future<Map<String, dynamic>?> payDues() async {
     final dues = _duesPaise;
     if (_busy || dues == null || dues <= 0) return null;
     _busy = true;
     _notify();
     try {
-      final res = await _api.send(
-        'POST',
-        '/payments/dues-intent',
-        body: const <String, dynamic>{},
+      final res = await _api.requestDuesCashPickup(
         idempotencyKey: _duesIdemKey,
       );
-      return res is Map<String, dynamic>
-          ? res
-          : {'error': subStrings['duesPayFailed']};
+      _duesIdemKey = const Uuid().v4();
+      await _loadDues();
+      return res;
     } on ApiException catch (e) {
-      // 409/422 = dues moved (already settled or nothing left) — refresh so
-      // the strip tells the truth instead of repeating a dead intent.
-      if (e.statusCode == 409 || e.statusCode == 422) await _loadDues();
+      if (e.statusCode == 409 || e.statusCode == 422 || e.statusCode == 400) {
+        await _loadDues();
+      }
       return {
         'error': e.isOffline
             ? subStrings['offline']
@@ -539,6 +536,24 @@ class SubscriptionController extends ChangeNotifier {
       };
     } catch (_) {
       return {'error': subStrings['duesPayFailed']};
+    } finally {
+      _busy = false;
+      _notify();
+    }
+  }
+
+  Future<bool> cancelDuesPickup() async {
+    final reqId = _activeDuesRequestId;
+    if (_busy || reqId == null || reqId.isEmpty) return false;
+    _busy = true;
+    _notify();
+    try {
+      await _api.cancelDuesCashPickup(reqId);
+      _duesIdemKey = const Uuid().v4();
+      await _loadDues();
+      return true;
+    } catch (_) {
+      return false;
     } finally {
       _busy = false;
       _notify();
@@ -662,8 +677,22 @@ class SubscriptionController extends ChangeNotifier {
       final dues = await _api.billingDues();
       final value = (dues['dues'] as num?)?.toInt();
       _duesPaise = value != null && value > 0 ? value : null;
+      final req = dues['active_request'];
+      if (req is Map) {
+        _activeDuesRequestId = (req['id'] ?? '').toString();
+        _activeDuesRequestAmountPaise =
+            (req['requested_amount_paise'] as num?)?.toInt();
+        _activeDuesRequestCode = (req['verification_code'] ?? '').toString();
+      } else {
+        _activeDuesRequestId = null;
+        _activeDuesRequestAmountPaise = null;
+        _activeDuesRequestCode = null;
+      }
     } catch (_) {
       _duesPaise = null; // unknown, not zero
+      _activeDuesRequestId = null;
+      _activeDuesRequestAmountPaise = null;
+      _activeDuesRequestCode = null;
     }
     // A changed (or newly known) amount is a new money request; an unchanged
     // one keeps its key so repeat taps replay the same intent.

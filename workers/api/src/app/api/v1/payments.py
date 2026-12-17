@@ -36,6 +36,11 @@ class SubscriptionIntentIn(BaseModel):
     subscription_id: str = Field(min_length=1)
 
 
+class DuesPickupRequestIn(BaseModel):
+    amount_paise: int | None = Field(default=None, ge=100, le=10000000)
+    note: str | None = Field(default=None, max_length=240)
+
+
 from app.core.http_utils import require_idempotency_key as _require_idem, user_id as _uid
 
 
@@ -84,24 +89,70 @@ async def subscription_intent(payload: SubscriptionIntentIn, conn=Depends(get_db
         _uid(user), payload.subscription_id.strip(), _require_idem(idem))
 
 
+@router.post("/billing/dues/request", status_code=201)
+async def request_dues_cash_pickup(
+    payload: DuesPickupRequestIn | None = None,
+    conn=Depends(get_db_conn),
+    user=Depends(_user),
+    idem: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+    body = payload or DuesPickupRequestIn()
+    return await DuesCollectionService(conn).request_cash_pickup(
+        _uid(user),
+        requested_paise=body.amount_paise,
+        note=body.note,
+        idem_key=_require_idem(idem),
+    )
+
+
+@router.delete("/billing/dues/request/{request_id}")
+async def cancel_dues_cash_pickup(
+    request_id: str,
+    conn=Depends(get_db_conn),
+    user=Depends(_user),
+):
+    from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+    return await DuesCollectionService(conn).cancel_cash_pickup(_uid(user), request_id)
+
+
 @router.get("/billing/dues")
 async def billing_dues(conn=Depends(get_db_conn), user=Depends(get_current_user)):
-    return await _service(conn).get_dues(_uid(user))
+    from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+    uid = _uid(user)
+    dues_out = await _service(conn).get_dues(uid)
+    status_out = await DuesCollectionService(conn).get_customer_status(uid)
+    return {
+        **dues_out,
+        "cod_only": True,
+        "active_request": status_out["active_request"],
+        "recent_receipt": status_out["recent_receipt"],
+    }
 
 
 # 014: wallet truth for the app (held + deposit wallet + dues in one call).
 # The Flutter ledgerMe() already calls GET /ledger/me — it 404'd before.
 @router.get("/ledger/me")
 async def ledger_me(conn=Depends(get_db_conn), user=Depends(get_current_user)):
-    led = await LedgerRepo(conn).get(_uid(user))
+    from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+    uid = _uid(user)
+    led = await LedgerRepo(conn).get(uid)
     paid = int(led.get("deposit_paid", 0))
     refunded = int(led.get("deposit_refunded", 0))
+    status_out = await DuesCollectionService(conn).get_customer_status(uid)
     return {
         "held": int(led.get("held", 0)),
         "deposit_paid": paid,
         "deposit_refunded": refunded,
         "wallet_held": max(0, paid - refunded),
         "dues": int(led.get("dues", 0)),
+        "cod_only": True,
+        "active_request": status_out["active_request"],
+        "recent_receipt": status_out["recent_receipt"],
     }
 
 

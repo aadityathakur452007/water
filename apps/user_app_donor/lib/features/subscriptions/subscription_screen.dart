@@ -219,10 +219,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     );
   }
 
-  /// Full dues → one idempotent UPI intent. The returned deep link is opened in
-  /// the user's UPI app; the webhook remains the only settlement truth. If the
-  /// launch fails the dialog still offers Copy link and Wallet, never a dead
-  /// end.
   Future<void> _payDues() async {
     final res = await _controller.payDues();
     if (!mounted || res == null) return;
@@ -230,82 +226,18 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       _showMessage(res['error'].toString(), tone: AppToastTone.error);
       return;
     }
-    final ref = (res['provider_ref'] ?? '').toString();
-    final link = (res['link'] ?? res['upi_link'] ?? '').toString();
-    if (link.isEmpty) {
-      await showAppDialog<void>(
-        context: context,
-        title: 'Payment link unavailable',
-        message:
-            'No payment was collected. Open Wallet to review your dues, or '
-            'call support if this keeps happening.',
-        actions: [
-          if (widget.onOpenWallet != null)
-            AppDialogAction<void>(
-              label: subStrings['wallet']!,
-              onPressed: () => widget.onOpenWallet!(),
-            ),
-          AppDialogAction<void>(
-            label: subStrings['ok']!,
-            isDefault: true,
-          ),
-        ],
-      );
-      return;
-    }
-
-    var launched = false;
-    try {
-      launched = await launchUrl(
-        Uri.parse(link),
-        mode: LaunchMode.externalApplication,
-      );
-    } catch (_) {
-      launched = false;
-    }
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
+    final req = res['request'];
+    final code = req is Map ? (req['verification_code'] ?? '').toString() : '';
+    final amt = req is Map
+        ? (req['requested_amount_paise'] as num?)?.toInt()
+        : _controller.duesPaise;
     await showAppDialog<void>(
       context: context,
-      title: launched ? subStrings['duesPayTitle']! : 'Payment link ready',
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            launched
-                ? subStrings['duesPayBody']!
-                : 'Your UPI app did not open. Copy the link and pay in any '
-                    'UPI app — dues clear after the provider confirms.',
-            style: const TextStyle(
-              fontSize: 13.5,
-              height: 1.4,
-              color: ShodashaTheme.inkSecondary,
-            ),
-          ),
-          if (ref.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              '${subStrings['duesPayRef']}: $ref',
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: ShodashaTheme.muted,
-              ),
-            ),
-          ],
-        ],
-      ),
+      title: 'Cash pickup requested',
+      message:
+          'Your delivery rider has been notified to collect ${amt != null ? rupeesLabel(amt) : 'your dues'} in cash.'
+          '${code.isNotEmpty ? '\n\nShare 4-digit settlement code: $code when paying your rider.' : ''}',
       actions: [
-        AppDialogAction<void>(
-          label: 'Copy link',
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: link));
-            messenger.showSnackBar(
-              const SnackBar(content: Text('Payment link copied.')),
-            );
-          },
-        ),
         if (widget.onOpenWallet != null)
           AppDialogAction<void>(
             label: subStrings['wallet']!,
@@ -317,8 +249,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         ),
       ],
     );
-    // Pick up a fast webhook; if it has not landed the strip stays honest.
-    if (mounted) await _controller.load();
   }
 
   Future<void> _cancelSheet(SubscriptionEntry sub) async {
@@ -474,8 +404,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 if (c.duesPaise != null) ...[
                   _DuesStrip(
                     duesPaise: c.duesPaise!,
+                    activeRequestCode: c.activeDuesRequestCode,
+                    activeRequestAmountPaise: c.activeDuesRequestAmountPaise,
                     busy: c.busy,
                     onPay: _payDues,
+                    onCancelRequest: c.cancelDuesPickup,
                     onOpenWallet: widget.onOpenWallet,
                   ),
                   const SizedBox(height: 12),

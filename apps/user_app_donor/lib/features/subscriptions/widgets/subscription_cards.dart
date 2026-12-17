@@ -127,92 +127,121 @@ class _DuesStrip extends StatelessWidget {
     required this.duesPaise,
     required this.busy,
     required this.onPay,
+    this.activeRequestCode,
+    this.activeRequestAmountPaise,
+    this.onCancelRequest,
     this.onOpenWallet,
   });
 
   final int duesPaise;
+  final String? activeRequestCode;
+  final int? activeRequestAmountPaise;
   final bool busy;
   final VoidCallback onPay;
+  final VoidCallback? onCancelRequest;
   final VoidCallback? onOpenWallet;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: Color(0xFFEFF6FF),
-      border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.25)),
-      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-    ),
-    child: Row(
-      children: [
-        const Icon(
-          Icons.receipt_long_outlined,
-          size: 20,
-          color: ShodashaTheme.blue,
+  Widget build(BuildContext context) {
+    final hasRequest =
+        activeRequestCode != null && activeRequestCode!.trim().isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: hasRequest ? const Color(0xFFF0FDF4) : const Color(0xFFEFF6FF),
+        border: Border.all(
+          color: hasRequest
+              ? const Color(0xFFBBF7D0)
+              : ShodashaTheme.blue.withValues(alpha: 0.25),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            hasRequest
+                ? Icons.check_circle_outline
+                : Icons.payments_outlined,
+            size: 20,
+            color: hasRequest ? const Color(0xFF15803D) : ShodashaTheme.blue,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  hasRequest ? 'Cash dues pickup requested' : 'Pending water bill',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: hasRequest
+                        ? const Color(0xFF15803D)
+                        : ShodashaTheme.blue,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  rupeesLabel(activeRequestAmountPaise ?? duesPaise),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  hasRequest
+                      ? 'Share settlement code ${activeRequestCode!.split('').join(' ')} when paying your rider.'
+                      : 'Request cash pickup and share your code with the rider.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: ShodashaTheme.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
-                'Pending water bill',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.blue,
+              if (!hasRequest)
+                FilledButton(
+                  onPressed: busy ? null : onPay,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: ShodashaTheme.blue,
+                    foregroundColor: Colors.white,
+                    minimumSize: const Size(88, 48),
+                  ),
+                  child: const Text('Pay dues'),
+                )
+              else if (onCancelRequest != null)
+                OutlinedButton(
+                  onPressed: busy ? null : onCancelRequest,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(88, 44),
+                  ),
+                  child: const Text('Cancel'),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                rupeesLabel(duesPaise),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+              if (onOpenWallet != null) ...[
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: busy ? null : onOpenWallet,
+                  style: TextButton.styleFrom(
+                    foregroundColor: ShodashaTheme.blue,
+                    minimumSize: const Size(64, 44),
+                  ),
+                  child: Text(subStrings['wallet']!),
                 ),
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                'Clear dues via UPI or pay cash to your delivery partner.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: ShodashaTheme.muted,
-                ),
-              ),
+              ],
             ],
           ),
-        ),
-        const SizedBox(width: 8),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            FilledButton(
-              onPressed: busy ? null : onPay,
-              style: FilledButton.styleFrom(
-                backgroundColor: ShodashaTheme.blue,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(88, 48),
-              ),
-              child: const Text('Pay dues'),
-            ),
-            if (onOpenWallet != null) ...[
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: busy ? null : onOpenWallet,
-                style: TextButton.styleFrom(
-                  foregroundColor: ShodashaTheme.blue,
-                  minimumSize: const Size(64, 48),
-                ),
-                child: Text(subStrings['wallet']!),
-              ),
-            ],
-          ],
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _EmptyState extends StatelessWidget {

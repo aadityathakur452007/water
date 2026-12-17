@@ -4,6 +4,17 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**COD-ONLY ENFORCEMENT ACROSS ALL APPS & RIDER MONEY POS (`2026-12-17`, ADR-297):**
+- **Spec & Decisions:** `Feature_docs/cod-only-and-rider-dues-pos/spec.md` (A1–A4 locked).
+- **1. D1 & Backend (`045_dues_collection_requests.sql`, `dues_collection_service.py`):**
+  - Added `dues_collection_requests` (customer pickup requests + 4-digit settlement code + unique open request guard) and `dues_cash_receipts` (immutable receipt ledger + idempotency).
+  - Customer routes: `POST /v1/billing/dues/request`, `DELETE /v1/billing/dues/request/{id}`, plus `active_request` / `recent_receipt` / `cod_only: true` on `GET /v1/billing/dues` and `GET /v1/ledger/me`.
+  - Rider POS routes: `GET /v1/rider/money` (customer dues breakdown, `pickup_requested` / `unpaid` / `paid_today` states, today's cash totals; `verification_code` never exposed to rider), `POST /v1/rider/money/collect` (requires `on_duty`, checks `vendor_id`, strictly rejects `amount_paise <= 0` or `> live ledger.dues` with `DUES_EXCEEDED`, verifies 4-digit code via `hmac.compare_digest` for requested pickups, atomically deducts `ledger.dues`, credits `vendor_profile.in_hand`, writes `dues_cash_receipts` + `audit_log`, and invalidates vendor analytics cache).
+  - Rejected `upi` on `RiderCounterSaleIn`; aligned `VendorFleetMixin.collect_customer_dues` through `DuesCollectionService` and removed "Choose UPI" wording from `order_service.py`/`payment_service.py`; added `dues_cash_collected_today` + `dues_collections` to `GET /v1/admin/reconciliation`.
+- **2. Customer App (`apps/user_app_donor`):** Removed `UPI / Online` / `Cash on Delivery` toggle from `BookingSheet` (COD-only up to `Rs 2,000` cap/dues limit), updated `'Pay online or COD'` -> `'Cash on delivery'` on `login_screen.dart`, converted `ReturnSheet` to Cash on Pickup without UPI input, and replaced UPI dues link minting in `DonorWalletScreen` & `SubscriptionScreen` with **`Pay dues (Cash Pickup)`** + inline 4-digit settlement code + latest cash receipt banner.
+- **3. Rider App (`apps/rider_app`) & Vendor App (`apps/vendor_app`):** Removed `UPI` choice in `RiderCustomersScreen` Quick Deliver and `DailySheetScreen`; added 4th tab **`Money`** (`RiderMoneyScreen` + `RiderMoneyController`) in `RiderShell` with live badge count, KPI summary, `Requested`/`Unpaid`/`Paid` filters, search, receipts list, and server-capped `_CollectDuesSheet` (max live dues + 4-digit verification code input).
+- **4. Super Admin (`apps/admin_app`):** Updated `ReconResponse` & `/dashboard/finance` with the `Cash dues collections today` reconciliation table and updated WhatsApp dues reminder copy in `dunning.tsx`.
+
 **CROSS-PLATFORM STATE MACHINE, UI CHECKLIST, UNSLOP & TAP-TARGET AUDIT (`2026-12-16`, ADR-296):**
 - **5-Surface Audit & Spec:** `Feature_docs/ui-state-machine-audit-and-redesign/spec.md` catalogs implicit state machines, contract mismatches, layout overlaps, text-scale overflows, sub-48dp/32dp tap targets, and `ui-checklist`/`unslop` gaps across `user_app_donor`, `vendor_app`, `rider_app`, Vendor Web (`/vendor/*`), and Super Admin Web (`/dashboard/*`).
 - **Wave 1 (Auth, RPC Errors, State Machines & Accounting):**

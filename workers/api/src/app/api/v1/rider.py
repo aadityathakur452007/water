@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
 
 from app.api.auth_deps import require_role
@@ -54,9 +54,18 @@ class RiderCounterSaleIn(BaseModel):
     qty: int = Field(ge=1, le=100)
     empties_returned: int = Field(default=0, ge=0, le=100)
     unit_paise: int | None = Field(default=None, ge=2000, le=10000)
-    payment_mode: str = Field(default="cash", pattern=r"^(cash|upi|udhaar)$")
+    payment_mode: str = Field(default="cash", pattern=r"^(cash|udhaar)$")
     collected_paise: int | None = Field(default=None, ge=0, le=10000000)
     note: str = Field(default="", max_length=300)
+    idempotency_key: str | None = Field(default=None, max_length=80)
+
+
+class RiderCollectDuesIn(BaseModel):
+    customer_id: str = Field(min_length=1, max_length=64)
+    amount_paise: int = Field(ge=1, le=10000000)
+    request_id: str | None = Field(default=None, max_length=64)
+    verification_code: str | None = Field(default=None, max_length=12)
+    note: str | None = Field(default=None, max_length=240)
     idempotency_key: str | None = Field(default=None, max_length=80)
 
 
@@ -156,5 +165,32 @@ async def rider_record_counter_sale(
     user=Depends(_rider),
 ):
     return await _svc(conn).record_counter_sale(_uid(user), payload.model_dump(mode="json"))
+
+
+@router.get("/rider/money")
+async def rider_money_pos(
+    date: str | None = None,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).money_pos(_uid(user), date=date)
+
+
+@router.post("/rider/money/collect")
+async def rider_collect_dues_cash(
+    payload: RiderCollectDuesIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+    idem: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    return await _svc(conn).collect_dues(
+        _uid(user),
+        customer_id=payload.customer_id.strip(),
+        amount_paise=payload.amount_paise,
+        request_id=(payload.request_id or "").strip() or None,
+        verification_code=(payload.verification_code or "").strip() or None,
+        note=payload.note,
+        idem_key=(idem or payload.idempotency_key or "").strip() or None,
+    )
 
 

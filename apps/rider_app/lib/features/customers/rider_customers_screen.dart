@@ -238,10 +238,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(value: 'cash', label: Text('Cash')),
-                    ButtonSegment(value: 'upi', label: Text('UPI')),
                     ButtonSegment(value: 'udhaar', label: Text('Udhaar')),
                   ],
-                  selected: {pmode},
+                  selected: {pmode == 'upi' ? 'cash' : pmode},
                   onSelectionChanged: (v) => setS(() {
                     pmode = v.first;
                     sheetError = null;

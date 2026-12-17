@@ -182,10 +182,9 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                 SegmentedButton<String>(
                   segments: const [
                     ButtonSegment(value: 'cash', label: Text('Cash')),
-                    ButtonSegment(value: 'upi', label: Text('UPI')),
                     ButtonSegment(value: 'udhaar', label: Text('Udhaar')),
                   ],
-                  selected: {pmode},
+                  selected: {pmode == 'upi' ? 'cash' : pmode},
                   onSelectionChanged: (v) => setS(() {
                     pmode = v.first;
                     err = null;
@@ -674,9 +673,11 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             child: Center(
               child: InkWell(
                 onTap: () {
-                  const modes = ['cash', 'upi', 'udhaar', 'advance'];
+                  const modes = ['cash', 'udhaar', 'advance'];
                   final idx = modes.indexOf(row.draftPaymentMode);
-                  final next = modes[(idx + 1) % modes.length];
+                  final next = idx == -1
+                      ? modes.first
+                      : modes[(idx + 1) % modes.length];
                   c.updateRow(row, (r) => r.draftPaymentMode = next);
                 },
                 borderRadius: BorderRadius.circular(8),

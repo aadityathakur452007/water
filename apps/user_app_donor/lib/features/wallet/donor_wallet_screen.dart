@@ -213,7 +213,11 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   if (c.isOffline || c.isStale)
                     const SizedBox(height: AppSpacing.sm),
                   if (ledger.duesPaise > 0) ...[
-                    _duesCard(ledger.duesPaise),
+                    _duesCard(ledger),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (ledger.recentReceipt != null) ...[
+                    _recentCashReceiptCard(ledger.recentReceipt!),
                     const SizedBox(height: AppSpacing.md),
                   ],
                   _ledgerBody(ledger),
@@ -244,7 +248,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     icon: Icons.receipt_long_outlined,
                     color: ShodashaTheme.blue,
                     title: 'Payments & deposits',
-                    subtitle: 'UPI and cash receipts, plus deposit refunds',
+                    subtitle: 'Cash receipts & jar deposit records',
                     onTap: _openPayments,
                   ),
                   SectionHeader(
@@ -412,7 +416,10 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
     );
   }
 
-  Widget _duesCard(int duesPaise) {
+  Widget _duesCard(LedgerSnapshot ledger) {
+    final duesPaise = ledger.duesPaise;
+    final req = ledger.activeRequest;
+    final busy = _controller.isRequestingPickup;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -444,14 +451,14 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             Row(
               children: [
                 const LiquidGlassIcon(
-                  icon: Icons.receipt_long_outlined,
+                  icon: Icons.payments_outlined,
                   size: 38,
                   iconSize: 19,
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    '${formatInr(duesPaise)} in outstanding dues',
+                    '${formatInr(duesPaise)} pending cash dues',
                     style: const TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
@@ -462,24 +469,187 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            const Text(
-              'Clear dues to keep cash on delivery available and avoid holds on '
-              'future jars. Dues from monthly plans and deliveries are reviewed '
-              'and cleared in the Plans tab.',
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.45,
-                color: ShodashaTheme.muted,
+            if (req != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          size: 18,
+                          color: Color(0xFF15803D),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Rider notified for ${formatInr(req.requestedAmountPaise)} cash pickup',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Share this 4-digit code with your rider when paying cash:',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border.all(color: const Color(0xFF86EFAC)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            req.verificationCode.split('').join(' '),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 2,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            AppGradientButton(
-              label: 'Review dues in Plans',
-              pill: false,
-              onTap: widget.onOpenSubscriptions,
-            ),
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final ok = await _controller.cancelDuesPickup(req.id);
+                          if (mounted && !ok && _controller.pickupError != null) {
+                            showAppToast(
+                              context,
+                              _controller.pickupError!,
+                              tone: AppToastTone.error,
+                            );
+                          }
+                        },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                  ),
+                  child: const Text('Cancel pickup request'),
+                ),
+              ),
+            ] else ...[
+              const Text(
+                'Notify your delivery rider to collect cash dues at your doorstep. '
+                'You will get a 4-digit settlement code to confirm cash payment.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: ShodashaTheme.muted,
+                ),
+              ),
+              if (_controller.pickupError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _controller.pickupError!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: ShodashaTheme.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              AppGradientButton(
+                label: busy
+                    ? 'Notifying rider…'
+                    : 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
+                pill: false,
+                onTap: busy
+                    ? null
+                    : () async {
+                        final ok = await _controller.requestDuesPickup();
+                        if (!mounted) return;
+                        if (ok) {
+                          showAppToast(
+                            context,
+                            'Rider notified for cash dues pickup',
+                            tone: AppToastTone.success,
+                          );
+                        } else if (_controller.pickupError != null) {
+                          showAppToast(
+                            context,
+                            _controller.pickupError!,
+                            tone: AppToastTone.error,
+                          );
+                        }
+                      },
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _recentCashReceiptCard(DuesCashReceipt rec) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FDF4),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.verified_outlined, color: Color(0xFF15803D), size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Cash dues paid: ${formatInr(rec.amountPaise)}',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF166534),
+                  ),
+                ),
+                Text(
+                  'Collected by ${rec.collectorName}${rec.verifiedWithCode ? ' · Code verified' : ''}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF166534),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

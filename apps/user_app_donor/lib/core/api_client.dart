@@ -526,9 +526,31 @@ class ApiClient {
   Future<Map<String, dynamic>> ledgerMe() async =>
       (await send('GET', '/ledger/me')) as Map<String, dynamic>;
 
-  /// GET /billing/dues → {dues, lines, pay_link} (sub Paid-till-now).
+  /// GET /billing/dues → {dues, lines, active_request, recent_receipt, cod_only}.
   Future<Map<String, dynamic>> billingDues() async =>
       (await send('GET', '/billing/dues')) as Map<String, dynamic>;
+
+  /// POST /billing/dues/request → notify rider to collect cash dues + 4-digit code.
+  Future<Map<String, dynamic>> requestDuesCashPickup({
+    int? amountPaise,
+    String? note,
+    required String idempotencyKey,
+  }) async =>
+      (await send(
+            'POST',
+            '/billing/dues/request',
+            body: {
+              'amount_paise': ?amountPaise,
+              if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+            },
+            idempotencyKey: idempotencyKey,
+          ))
+          as Map<String, dynamic>;
+
+  /// DELETE /billing/dues/request/{id} → cancel open cash dues pickup request.
+  Future<Map<String, dynamic>> cancelDuesCashPickup(String requestId) async =>
+      (await send('DELETE', '/billing/dues/request/$requestId'))
+          as Map<String, dynamic>;
 
   /// POST /returns {qty, address_id, upi_id} → request id + 10-working-day SLA.
   Future<Map<String, dynamic>> createReturn({

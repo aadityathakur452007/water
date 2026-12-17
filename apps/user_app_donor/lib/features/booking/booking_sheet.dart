@@ -180,7 +180,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     _loadDamageAcceptance();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      c.paymentMode = c.codAllowed ? PaymentMode.cod : PaymentMode.upi;
+      c.paymentMode = PaymentMode.cod;
       if (_isOnce) {
         _loadSlots();
       } else {
@@ -1057,32 +1057,38 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           const SizedBox(height: 12),
         ],
         if (_isOnce) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('Cash on Delivery'),
-                selected: c.paymentMode == PaymentMode.cod && codOk,
-                onSelected: !busy && codOk
-                    ? (_) => setState(() => c.paymentMode = PaymentMode.cod)
-                    : null,
-              ),
-              ChoiceChip(
-                label: const Text('UPI / Online'),
-                selected: c.paymentMode == PaymentMode.upi || !codOk,
-                onSelected: !busy
-                    ? (_) => setState(() => c.paymentMode = PaymentMode.upi)
-                    : null,
-              ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              border: Border.all(color: const Color(0xFFBBF7D0)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.payments_outlined, size: 18, color: Color(0xFF15803D)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Cash on Delivery only — pay cash when your delivery partner arrives.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF166534),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           if (!codOk)
-            const Padding(
-              padding: EdgeInsets.only(top: 6, bottom: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
               child: Text(
-                'Cash on delivery is unavailable over Rs 2,000 or with dues — pay via UPI.',
-                style: TextStyle(color: ShodashaTheme.danger, fontSize: 13),
+                c.duesPaise > kCodCapPaise
+                    ? 'Pending dues exceed Rs 2,000. Open Wallet and tap Pay dues so your rider can collect cash first.'
+                    : 'Cash on delivery orders are capped at Rs 2,000 per order. Reduce jars to continue.',
+                style: const TextStyle(color: ShodashaTheme.danger, fontSize: 13),
               ),
             ),
         ] else
@@ -1158,23 +1164,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                               height: 40,
                               onPressed: busy ? null : _pay,
                             ),
-                            if (_isOnce &&
-                                codOk &&
-                                c.paymentMode == PaymentMode.upi)
-                              AppButton(
-                                label: 'Choose COD',
-                                kind: AppButtonKind.primary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy
-                                    ? null
-                                    : () {
-                                        setState(
-                                          () => c.paymentMode = PaymentMode.cod,
-                                        );
-                                        _pay();
-                                      },
-                              ),
                           ] else if (_recovery == _Recovery.created) ...[
                             AppButton(
                               label: 'Retry payment',

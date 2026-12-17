@@ -472,6 +472,40 @@ class ApiClient {
     ));
   }
 
+  Future<Map<String, dynamic>> getRiderMoneyPos({String? date}) async {
+    final uri = Uri.parse('$baseUrl/v1/rider/money').replace(
+      queryParameters: date != null && date.isNotEmpty ? {'date': date} : null,
+    );
+    return _sendAuthed((headers) => _client.get(uri, headers: headers));
+  }
+
+  Future<Map<String, dynamic>> collectDuesCash({
+    required String customerId,
+    required int amountPaise,
+    String? requestId,
+    String? verificationCode,
+    String? note,
+    required String idempotencyKey,
+  }) async {
+    final uri = Uri.parse('$baseUrl/v1/rider/money/collect');
+    return _sendAuthed((headers) => _client.post(
+      uri,
+      headers: {
+        ...headers,
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: jsonEncode({
+        'customer_id': customerId,
+        'amount_paise': amountPaise,
+        if (requestId != null && requestId.isNotEmpty) 'request_id': requestId,
+        if (verificationCode != null && verificationCode.isNotEmpty)
+          'verification_code': verificationCode,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        'idempotency_key': idempotencyKey,
+      }),
+    ));
+  }
+
   Future<void> logout() async {
     _accessToken = null;
     _refreshToken = null;

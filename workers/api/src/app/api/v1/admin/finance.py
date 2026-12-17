@@ -87,6 +87,27 @@ async def reconciliation(date: str | None = Query(default=None),
         " WHERE r.date = ? GROUP BY r.id ORDER BY r.id",
         (day,),
     )).fetchall()
+    dues_cash_collected = 0
+    dues_collections: list[dict] = []
+    from app.db_schema import dues_cash_receipts_columns  # noqa: PLC0415
+
+    if await dues_cash_receipts_columns(conn):
+        drows = (await conn.execute(
+            "SELECT d.id, d.vendor_id, d.customer_id, d.actor_id, d.actor_role, d.amount_paise,"
+            " d.dues_before_paise, d.dues_after_paise, d.verified_with_code, d.created_at,"
+            " COALESCE(cu.name, '') AS customer_name, COALESCE(act.name, '') AS collector_name,"
+            " COALESCE(vu.name, '') AS vendor_name"
+            " FROM dues_cash_receipts d"
+            " LEFT JOIN users cu ON cu.id = d.customer_id"
+            " LEFT JOIN users act ON act.id = d.actor_id"
+            " LEFT JOIN users vu ON vu.id = d.vendor_id"
+            " WHERE d.sale_date = ? ORDER BY d.created_at DESC LIMIT 100",
+            (day,),
+        )).fetchall()
+        for dr in drows:
+            dues_cash_collected += int(dr["amount_paise"] or 0)
+            dues_collections.append({**dict(dr), "verified_with_code": bool(dr["verified_with_code"])})
+
     return {"date": day,
             "routes": [{**dict(r), "stops": int(r["stops"]), "delivered": int(r["delivered"] or 0),
                         "failed": int(r["failed"] or 0),
@@ -94,6 +115,8 @@ async def reconciliation(date: str | None = Query(default=None),
                         "cash": int(r["cash"]), "upi": int(r["upi"])} for r in rows],
             "jars_out": int(led["h"]), "deposit_liability": int(led["p"]) - int(led["r"]),
             "dues_receivable": int(led["d"]),
+            "dues_cash_collected_today": dues_cash_collected,
+            "dues_collections": dues_collections,
             "orders_by_state": [{**dict(r)} for r in states]}
 
 

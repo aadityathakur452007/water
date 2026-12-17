@@ -49,7 +49,7 @@ export function Dunning() {
     if (phone.length !== 10 || !/^[6-9]/.test(phone)) return null;
     // FR-31: friendly Hindi reminder — pre-filled, admin sends from their own WhatsApp.
     const msg = encodeURIComponent(
-      `Namaste ${r.name ?? "ji"}\nShodasha Mineral Waters reminder: ₹${(r.dues / 100).toFixed(0)} payment is pending. Please pay via UPI today or cash on delivery.\nThank you.`,
+      `Namaste ${r.name ?? "ji"}\nShodasha Mineral Waters reminder: ₹${(r.dues / 100).toFixed(0)} payment is pending. Please request a cash dues pickup in Wallet or pay cash on delivery.\nThank you.`,
     );
     return `https://wa.me/91${phone}?text=${msg}`;
   }

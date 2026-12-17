@@ -268,12 +268,30 @@ export type Reconciliation = {
   empties_expected: number;
 };
 
+export type DuesCashCollectionRow = {
+  id: string;
+  vendor_id: string;
+  vendor_name: string;
+  customer_id: string;
+  customer_name: string;
+  actor_id: string;
+  actor_role: string;
+  collector_name: string;
+  amount_paise: number;
+  dues_before_paise: number;
+  dues_after_paise: number;
+  verified_with_code: boolean;
+  created_at: string;
+};
+
 export type ReconResponse = {
   date: string;
   routes: Reconciliation[];
   jars_out: number;
   deposit_liability: number;
   dues_receivable: number;
+  dues_cash_collected_today?: number;
+  dues_collections?: DuesCashCollectionRow[];
   orders_by_state: Array<Record<string, number | string>>;
 };
 

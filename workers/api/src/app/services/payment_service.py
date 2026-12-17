@@ -154,8 +154,7 @@ class PaymentService:
             raise ValidationError(message="Order cannot be switched to COD.", details={})
         if int(order["total"]) > COD_MAX_PAISE:
             raise CodNotAllowedError(
-                message="Cash on Delivery is available only up to Rs 2,000. "
-                        "Choose UPI for this order.",
+                message="Cash on Delivery is available only up to Rs 2,000 per order.",
                 details={"total": int(order["total"]), "max": COD_MAX_PAISE},
             )
         led = await self.ledger.get(user_id)

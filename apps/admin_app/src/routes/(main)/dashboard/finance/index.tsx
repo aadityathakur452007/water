@@ -35,6 +35,8 @@ function istTodayIso(): string {
 function FinancePage() {
   const { data: reco } = useAdminQuery<ReconResponse>("/v1/admin/reconciliation");
   const rows = reco?.routes ?? [];
+  const duesCollections = reco?.dues_collections ?? [];
+  const duesCollectedToday = reco?.dues_cash_collected_today ?? 0;
   const invalidate = useInvalidateAdmin();
   const [day, setDay] = React.useState(istTodayIso);
   const [busy, setBusy] = React.useState(false);
@@ -144,6 +146,61 @@ function FinancePage() {
                 <TableRow>
                   <TableCell colSpan={7} className="h-20 text-center text-muted-foreground">
                     No reconciliation rows for today.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Cash dues collections today</CardTitle>
+          <CardDescription>
+            {`Rider & vendor cash dues cleared against customer ledgers · Total ${rupees(duesCollectedToday)}`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-0 pb-2">
+          <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
+            <TableHeader className="[&_tr]:border-t">
+              <TableRow>
+                <TableHead className="py-3">Customer</TableHead>
+                <TableHead className="py-3">Vendor</TableHead>
+                <TableHead className="py-3">Collected by</TableHead>
+                <TableHead className="py-3">Cash collected</TableHead>
+                <TableHead className="py-3">Remaining dues</TableHead>
+                <TableHead className="py-3">Verification</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {duesCollections.length ? (
+                duesCollections.map((d) => (
+                  <TableRow key={d.id} className="border-border/60">
+                    <TableCell className="px-3 py-3 font-medium text-sm">{d.customer_name || d.customer_id}</TableCell>
+                    <TableCell className="px-3 py-3 text-sm text-muted-foreground">
+                      {d.vendor_name || d.vendor_id}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm">
+                      {`${d.collector_name || d.actor_id} (${d.actor_role})`}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm font-semibold text-emerald-700 tabular-nums">
+                      {rupees(d.amount_paise)}
+                    </TableCell>
+                    <TableCell className="px-3 py-3 text-sm tabular-nums">{rupees(d.dues_after_paise)}</TableCell>
+                    <TableCell className="px-3 py-3 text-sm">
+                      {d.verified_with_code ? (
+                        <span className="font-medium text-emerald-600">4-digit code</span>
+                      ) : (
+                        <span className="text-muted-foreground">Walk-up / desk</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={6} className="h-16 text-center text-muted-foreground">
+                    No cash dues collected today.
                   </TableCell>
                 </TableRow>
               )}

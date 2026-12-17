@@ -277,14 +277,13 @@ class OrderService:
                 )
         if payment_mode == "cod" and int(q["total"]) > COD_MAX_PAISE:
             raise CodNotAllowedError(
-                message="Cash on Delivery is available only up to Rs 2,000. "
-                        "Choose UPI for this order.",
+                message="Cash on Delivery orders are capped at Rs 2,000 per order.",
                 details={"total": int(q["total"]), "max": COD_MAX_PAISE},
             )
         if payment_mode == "cod" and int(led_now.get("dues", 0)) > COD_MAX_PAISE:
             raise CodNotAllowedError(
-                message="Cash on Delivery is unavailable with dues over Rs 2,000. "
-                        "Pay your dues or choose UPI.",
+                message="Pending dues exceed Rs 2,000. Request cash dues pickup in Wallet "
+                        "so your rider can collect cash before placing a new order.",
                 details={"dues": int(led_now.get("dues", 0)), "max": COD_MAX_PAISE},
             )
 

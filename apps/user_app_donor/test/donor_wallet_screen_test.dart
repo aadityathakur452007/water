@@ -13,6 +13,7 @@ class _StubWalletApi extends ApiClient {
   final int held;
   final int depositPaid;
   final int dues;
+  Map<String, dynamic>? activeRequest;
 
   @override
   Future<Map<String, dynamic>> ledgerMe() async => {
@@ -21,7 +22,30 @@ class _StubWalletApi extends ApiClient {
         'deposit_refunded': 0,
         'wallet_held': depositPaid,
         'dues': dues,
+        if (activeRequest != null) 'active_request': activeRequest,
       };
+
+  @override
+  Future<Map<String, dynamic>> requestDuesCashPickup({
+    int? amountPaise,
+    String? note,
+    required String idempotencyKey,
+  }) async {
+    activeRequest = {
+      'id': 'req_1',
+      'requested_amount_paise': amountPaise ?? dues,
+      'verification_code': '4829',
+      'status': 'requested',
+      'created_at': '2026-12-17T08:00:00Z',
+    };
+    return {'request': activeRequest, 'dues_paise': dues};
+  }
+
+  @override
+  Future<Map<String, dynamic>> cancelDuesCashPickup(String requestId) async {
+    activeRequest = null;
+    return {'cancelled': true};
+  }
 
   @override
   Future<List<dynamic>> listUserPayments({int limit = 50}) async => [];
@@ -51,18 +75,15 @@ void main() {
     expect(find.text('Payments & deposits'), findsOneWidget);
   });
 
-  testWidgets('active custody deduplicates jars count and shows dues action with Plans context', (tester) async {
+  testWidgets('active custody deduplicates jars count and lets customer request cash dues pickup with 4-digit code', (tester) async {
     final api = _StubWalletApi(held: 2, depositPaid: 30000, dues: 2800);
-    var subscriptionsOpened = false;
 
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: DonorWalletScreen(
             api: api,
-            onOpenSubscriptions: () {
-              subscriptionsOpened = true;
-            },
+            onOpenSubscriptions: () {},
           ),
         ),
       ),
@@ -76,13 +97,14 @@ void main() {
     expect(find.text('Deposit paid'), findsOneWidget);
     expect(find.text('Jars with you'), findsNothing);
 
-    // Outstanding dues card renders unsloped copy and blue-gradient liquid-glass CTA
-    final buttonFinder = find.text('Review dues in Plans');
+    // Outstanding dues card shows cash pickup CTA instead of UPI link minting
+    final buttonFinder = find.text('Pay dues (₹28 Cash Pickup)');
     expect(buttonFinder, findsOneWidget);
 
     await tester.tap(buttonFinder);
     await tester.pumpAndSettle();
 
-    expect(subscriptionsOpened, isTrue);
+    expect(find.text('Rider notified for ₹28 cash pickup'), findsOneWidget);
+    expect(find.text('4 8 2 9'), findsOneWidget);
   });
 }

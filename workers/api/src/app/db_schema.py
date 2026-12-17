@@ -81,6 +81,14 @@ async def vendor_day_rollup_columns(conn: Conn) -> frozenset[str]:
     return await _table_cols(conn, "vendor_day_rollup")
 
 
+async def dues_collection_requests_columns(conn: Conn) -> frozenset[str]:
+    return await _table_cols(conn, "dues_collection_requests")
+
+
+async def dues_cash_receipts_columns(conn: Conn) -> frozenset[str]:
+    return await _table_cols(conn, "dues_cash_receipts")
+
+
 def is_rates_table_ready() -> bool:
     return _rates_table_ready
 

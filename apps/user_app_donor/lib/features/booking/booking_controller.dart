@@ -527,7 +527,7 @@ class BookingController extends ChangeNotifier {
     duesPaise = 0;
     heldJars = 0;
     depositPaidPaise = 0;
-    _paymentMode = PaymentMode.upi;
+    _paymentMode = PaymentMode.cod;
     _deliveryType = DeliveryType.once;
     windowStart = '';
     addressId = '';

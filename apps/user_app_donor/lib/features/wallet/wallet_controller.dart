@@ -6,10 +6,75 @@
 // stays null until the server answers, so a fake ₹0 hero can never flash.
 
 import 'package:flutter/foundation.dart';
+import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
 
 import '../../core/api_client.dart';
 
 enum WalletStatus { initial, loading, loaded, error }
+
+@immutable
+class DuesPickupRequest {
+  const DuesPickupRequest({
+    required this.id,
+    required this.requestedAmountPaise,
+    required this.verificationCode,
+    required this.status,
+    required this.createdAt,
+    this.note = '',
+  });
+
+  final String id;
+  final int requestedAmountPaise;
+  final String verificationCode;
+  final String status;
+  final String createdAt;
+  final String note;
+
+  static DuesPickupRequest? fromApi(Object? raw) {
+    if (raw is! Map) return null;
+    final id = (raw['id'] ?? '').toString();
+    if (id.isEmpty) return null;
+    return DuesPickupRequest(
+      id: id,
+      requestedAmountPaise: _int(raw['requested_amount_paise']),
+      verificationCode: (raw['verification_code'] ?? '').toString(),
+      status: (raw['status'] ?? 'requested').toString(),
+      createdAt: (raw['created_at'] ?? '').toString(),
+      note: (raw['note'] ?? '').toString(),
+    );
+  }
+}
+
+@immutable
+class DuesCashReceipt {
+  const DuesCashReceipt({
+    required this.amountPaise,
+    required this.collectorName,
+    required this.verifiedWithCode,
+    required this.saleDate,
+    required this.createdAt,
+  });
+
+  final int amountPaise;
+  final String collectorName;
+  final bool verifiedWithCode;
+  final String saleDate;
+  final String createdAt;
+
+  static DuesCashReceipt? fromApi(Object? raw) {
+    if (raw is! Map) return null;
+    final amt = _int(raw['amount_paise']);
+    if (amt <= 0) return null;
+    return DuesCashReceipt(
+      amountPaise: amt,
+      collectorName: (raw['collector_name'] ?? 'Delivery partner').toString(),
+      verifiedWithCode: raw['verified_with_code'] == true ||
+          _int(raw['verified_with_code']) == 1,
+      saleDate: (raw['sale_date'] ?? '').toString(),
+      createdAt: (raw['created_at'] ?? '').toString(),
+    );
+  }
+}
 
 @immutable
 class LedgerSnapshot {
@@ -19,6 +84,8 @@ class LedgerSnapshot {
     required this.depositRefundedPaise,
     required this.depositHeldPaise,
     required this.duesPaise,
+    this.activeRequest,
+    this.recentReceipt,
   });
 
   /// Jars currently with the customer (server `held`).
@@ -36,12 +103,23 @@ class LedgerSnapshot {
   /// Outstanding dues (server `dues`, paise).
   final int duesPaise;
 
+  /// Active cash pickup request if customer tapped Pay dues.
+  final DuesPickupRequest? activeRequest;
+
+  /// Most recent cash dues collection receipt.
+  final DuesCashReceipt? recentReceipt;
+
   /// Nothing outstanding on the jar account. This is the server's answer —
   /// the screen swaps the hero for an honest empty state, never a ₹0 hero.
-  bool get isEmpty => heldJars == 0 && depositHeldPaise == 0 && duesPaise == 0;
+  bool get isEmpty =>
+      heldJars == 0 &&
+      depositHeldPaise == 0 &&
+      duesPaise == 0 &&
+      activeRequest == null &&
+      recentReceipt == null;
 
   /// GET /v1/ledger/me:
-  /// `{held, deposit_paid, deposit_refunded, wallet_held, dues}`.
+  /// `{held, deposit_paid, deposit_refunded, wallet_held, dues, active_request, recent_receipt}`.
   /// Legacy aliases stay tolerated so older fixtures keep parsing.
   static LedgerSnapshot fromApi(Map<String, dynamic> j) => LedgerSnapshot(
     heldJars: _int(j['held'] ?? j['held_jars'] ?? j['d_held']),
@@ -51,6 +129,8 @@ class LedgerSnapshot {
       j['wallet_held'] ?? j['deposit_paise'] ?? j['d_deposit'],
     ),
     duesPaise: _int(j['dues'] ?? j['dues_paise'] ?? j['d_dues']),
+    activeRequest: DuesPickupRequest.fromApi(j['active_request']),
+    recentReceipt: DuesCashReceipt.fromApi(j['recent_receipt']),
   );
 }
 
@@ -64,16 +144,21 @@ class WalletController extends ChangeNotifier {
   WalletStatus _status = WalletStatus.initial;
   LedgerSnapshot? _ledger;
   String? _errorMessage;
+  String? _pickupError;
   bool _refreshing = false;
+  bool _requestingPickup = false;
   bool _stale = false;
   bool _isOffline = false;
   bool _isServerError = false;
   bool _disposed = false;
+  String _pickupIdemKey = newIdempotencyKey();
 
   WalletStatus get status => _status;
   LedgerSnapshot? get ledger => _ledger;
   String? get errorMessage => _errorMessage;
+  String? get pickupError => _pickupError;
   bool get isRefreshing => _refreshing;
+  bool get isRequestingPickup => _requestingPickup;
 
   /// True when a refresh failed but the previous ledger is still on screen.
   bool get isStale => _stale;
@@ -89,7 +174,11 @@ class WalletController extends ChangeNotifier {
     if (_ledger == null) _status = WalletStatus.loading;
     _notify();
     try {
+      final beforeDues = _ledger?.duesPaise;
       _ledger = LedgerSnapshot.fromApi(await api.ledgerMe());
+      if (_ledger?.duesPaise != beforeDues) {
+        _pickupIdemKey = newIdempotencyKey();
+      }
       _status = WalletStatus.loaded;
       _stale = false;
       _isOffline = false;
@@ -120,6 +209,61 @@ class WalletController extends ChangeNotifier {
       }
     } finally {
       _refreshing = false;
+      _notify();
+    }
+  }
+
+  /// Notifies the assigned rider to collect pending dues in cash and receives
+  /// a 4-digit settlement code to share at the doorstep.
+  Future<bool> requestDuesPickup({int? amountPaise}) async {
+    if (_requestingPickup) return false;
+    _requestingPickup = true;
+    _pickupError = null;
+    _notify();
+    try {
+      await api.requestDuesCashPickup(
+        amountPaise: amountPaise,
+        idempotencyKey: _pickupIdemKey,
+      );
+      _pickupIdemKey = newIdempotencyKey();
+      _requestingPickup = false;
+      await load();
+      return true;
+    } on ApiException catch (e) {
+      _pickupError = e.message.isNotEmpty
+          ? e.message
+          : 'Could not request cash pickup.';
+      return false;
+    } catch (_) {
+      _pickupError = 'Could not request cash pickup.';
+      return false;
+    } finally {
+      _requestingPickup = false;
+      _notify();
+    }
+  }
+
+  Future<bool> cancelDuesPickup(String requestId) async {
+    if (_requestingPickup) return false;
+    _requestingPickup = true;
+    _pickupError = null;
+    _notify();
+    try {
+      await api.cancelDuesCashPickup(requestId);
+      _pickupIdemKey = newIdempotencyKey();
+      _requestingPickup = false;
+      await load();
+      return true;
+    } on ApiException catch (e) {
+      _pickupError = e.message.isNotEmpty
+          ? e.message
+          : 'Could not cancel request.';
+      return false;
+    } catch (_) {
+      _pickupError = 'Could not cancel request.';
+      return false;
+    } finally {
+      _requestingPickup = false;
       _notify();
     }
   }

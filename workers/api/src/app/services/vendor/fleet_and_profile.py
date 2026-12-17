@@ -687,8 +687,7 @@ class VendorFleetMixin:
 
     async def collect_customer_dues(self, vendor_id: str, customer_id: str, amount_paise: int | None = None) -> dict:
         """Collect pending customer dues in cash and credit vendor_profile.in_hand."""
-        from app.core.db_utils import write_audit  # noqa: PLC0415
-        from app.services.dispatch_service import ensure_profile  # noqa: PLC0415
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
 
         row = (await self._conn.execute(
             "SELECT id, assigned_vendor_id FROM users WHERE id = ? AND role = 'user'",
@@ -701,39 +700,20 @@ class VendorFleetMixin:
         dues = max(0, int(led.get("dues") or 0))
         if dues <= 0:
             return {"customer_id": customer_id, "collected_paise": 0, "remaining_dues_paise": 0}
-        collect = dues if amount_paise is None else max(0, min(dues, int(amount_paise)))
-        if collect <= 0:
-            raise ValidationError(message="Collection amount must be > 0.", details={})
-
-        with WRITE_LOCK:
-            try:
-                await self.ledger.apply_event(
-                    customer_id,
-                    d_dues=-collect,
-                    ref=f"vendor_dues:{vendor_id}",
-                    actor=vendor_id,
-                    reason="vendor collected customer dues",
-                    commit=False,
-                )
-                await ensure_profile(self._conn, vendor_id)
-                await self._conn.execute(
-                    "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
-                    (collect, vendor_id),
-                )
-                await write_audit(
-                    self._conn,
-                    actor=vendor_id,
-                    actor_role="vendor",
-                    action="vendor.customer.collect_dues",
-                    entity="users",
-                    entity_id=customer_id,
-                    after=f"collected_paise={collect}",
-                )
-                self._conn.commit()
-            except Exception:
-                self._conn.rollback()
-                raise
-        return {"customer_id": customer_id, "collected_paise": collect, "remaining_dues_paise": dues - collect}
+        target_paise = dues if amount_paise is None else int(amount_paise)
+        res = await DuesCollectionService(self._conn).collect_dues_cash(
+            actor_id=vendor_id,
+            actor_role="vendor",
+            vendor_id=vendor_id,
+            customer_id=customer_id,
+            amount_paise=target_paise,
+            note="Vendor desk cash collection",
+        )
+        return {
+            "customer_id": customer_id,
+            "collected_paise": int(res["collected_paise"]),
+            "remaining_dues_paise": int(res["remaining_dues_paise"]),
+        }
 
     async def mark_daily_delivery(self, vendor_id: str, customer_id: str, payload: dict) -> dict:
         """Vendor directly marks daily jar delivery/return/payment for an added customer."""

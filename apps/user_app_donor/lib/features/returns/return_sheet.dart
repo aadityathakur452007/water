@@ -67,7 +67,6 @@ class _ReturnSheetState extends State<ReturnSheet> {
 
   bool get _valid =>
       _address != null &&
-      (!widget.requireUpi || isValidUpi(_upi.text)) &&
       _qty >= 1 &&
       _qty <= _maxQty;
 
@@ -253,26 +252,34 @@ class _ReturnSheetState extends State<ReturnSheet> {
                     onTap: _pickAddress,
                   ),
                   const SizedBox(height: 14),
-                  if (widget.requireUpi)
-                    TextField(
-                      controller: _upi,
-                      enabled: !_controller.busy,
-                      autocorrect: false,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.done,
-                      onChanged: (_) => setState(() {}),
-                      style: const TextStyle(fontSize: 16),
-                      decoration: InputDecoration(
-                        labelText: 'UPI ID for deposit refund',
-                        hintText: 'name@bank',
-                        errorText:
-                            _upi.text.trim().isNotEmpty && !isValidUpi(_upi.text)
-                            ? 'Enter a valid UPI ID like name@bank'
-                            : null,
-                        helperText:
-                            'Your deposit refund is sent to this UPI after pickup.',
-                      ),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                      borderRadius: BorderRadius.circular(12),
                     ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.payments_outlined,
+                          size: 18,
+                          color: Color(0xFF15803D),
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Your jar deposit is refunded in cash when your rider collects the empty jars.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFF166534),
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   if (_controller.error != null) ...[
                     const SizedBox(height: 10),
                     Row(

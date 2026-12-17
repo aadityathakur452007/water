@@ -6,6 +6,7 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/api_client.dart';
 import '../customers/rider_customers_screen.dart';
 import '../delivery/delivery_screen.dart';
+import '../money/rider_money_screen.dart';
 import '../shift/shift_screen.dart';
 import '../tracking/permission_primer_sheet.dart';
 import '../tracking/tracking_service.dart';
@@ -30,6 +31,7 @@ class RiderShell extends StatefulWidget {
 class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   int _selectedIndex = 0;
   final Set<int> _mountedTabs = {0};
+  int _moneyRequestCount = 0;
   RouteLoadState _loadState = RouteLoadState.loading;
   DutyToggleState _dutyState = DutyToggleState.idle;
   List<Map<String, dynamic>> _stops = [];
@@ -97,6 +99,21 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
     return fut;
   }
 
+  Future<void> _refreshMoneyBadge() async {
+    try {
+      final raw = await widget.api.getRiderMoneyPos();
+      final sum = raw['summary'];
+      final cnt = sum is Map
+          ? ((sum['requested_count'] as num?)?.toInt() ?? 0)
+          : 0;
+      if (mounted && _moneyRequestCount != cnt) {
+        setState(() => _moneyRequestCount = cnt);
+      }
+    } catch (_) {
+      // Best-effort badge refresh: Money tab loads full state when opened.
+    }
+  }
+
   Future<void> _loadRouteInner({bool silent = false}) async {
     final startEpoch = _dutyEpoch;
     if (!silent && _stops.isEmpty) {
@@ -127,6 +144,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         });
         if (startEpoch == _dutyEpoch) {
           unawaited(_tracking.syncFromRoutePayload(data));
+          unawaited(_refreshMoneyBadge());
         }
       }
     } catch (e) {
@@ -223,8 +241,8 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             onRefresh: _loadRoute,
             tracking: _tracking,
             onOpenShift: () => setState(() {
-              _mountedTabs.add(2);
-              _selectedIndex = 2;
+              _mountedTabs.add(3);
+              _selectedIndex = 3;
             }),
           ),
           if (_mountedTabs.contains(1))
@@ -233,6 +251,20 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
               api: widget.api,
               dutyStatus: _dutyStatus,
               onSyncedAction: _loadRoute,
+            )
+          else
+            const SizedBox.shrink(),
+          if (_mountedTabs.contains(2))
+            RiderMoneyScreen(
+              key: const ValueKey('tab_money'),
+              api: widget.api,
+              dutyStatus: _dutyStatus,
+              onSyncedAction: _loadRoute,
+              onRequestCountChanged: (cnt) {
+                if (mounted && _moneyRequestCount != cnt) {
+                  setState(() => _moneyRequestCount = cnt);
+                }
+              },
             )
           else
             const SizedBox.shrink(),
@@ -268,6 +300,12 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             icon: Icons.people_outline_rounded,
             selectedIcon: Icons.people_rounded,
             label: 'Customers',
+          ),
+          LiquidNavItem(
+            icon: Icons.payments_outlined,
+            selectedIcon: Icons.payments_rounded,
+            label: 'Money',
+            badgeCount: _moneyRequestCount,
           ),
           const LiquidNavItem(
             icon: Icons.badge_outlined,

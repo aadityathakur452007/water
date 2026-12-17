@@ -705,3 +705,43 @@ class RiderService:
             actor_id=rider_id,
             actor_role="rider",
         )
+
+    async def money_pos(self, rider_id: str, date: str | None = None) -> dict:
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+        return await DuesCollectionService(self._conn).get_rider_money_pos(rider_id, day=date)
+
+    async def collect_dues(
+        self,
+        rider_id: str,
+        *,
+        customer_id: str,
+        amount_paise: int,
+        request_id: str | None = None,
+        verification_code: str | None = None,
+        note: str | None = None,
+        idem_key: str | None = None,
+    ) -> dict:
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+        rider = await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        if prof.get("duty_status") != "on_duty":
+            raise ValidationError(
+                "Go On Duty before collecting cash dues.",
+                details={"duty_status": prof.get("duty_status")},
+            )
+        vendor_id = str(rider.get("assigned_vendor_id") or "").strip()
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+        return await DuesCollectionService(self._conn).collect_dues_cash(
+            actor_id=rider_id,
+            actor_role="rider",
+            vendor_id=vendor_id,
+            customer_id=customer_id,
+            amount_paise=amount_paise,
+            request_id=request_id,
+            verification_code=verification_code,
+            note=note,
+            idem_key=idem_key,
+        )
