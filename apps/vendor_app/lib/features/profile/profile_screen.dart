@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone, ApiClient;
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import '../auth/auth_controller.dart';
 
@@ -117,7 +119,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final ok = await showAppSheet<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => AppSheetDisposeScope(
+        onDispose: reasonCtrl.dispose,
+        child: StatefulBuilder(
         builder: (ctx, setSheetState) => AppSheet(
           title: 'Request planned leave',
           onClose: () => Navigator.of(ctx).pop(false),
@@ -134,7 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(
                   Icons.calendar_today_rounded,
-                  color: ShodashaTheme.emeraldDark,
+                    color: ShodashaTheme.blueDark,
                 ),
                 title: Text(
                   start == null
@@ -144,7 +148,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: const Text(
                   'Select',
                   style: TextStyle(
-                    color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.blueDark,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -167,7 +171,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(
                   Icons.event_rounded,
-                  color: ShodashaTheme.emeraldDark,
+                    color: ShodashaTheme.blueDark,
                 ),
                 title: Text(
                   end == null
@@ -177,7 +181,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 trailing: const Text(
                   'Select',
                   style: TextStyle(
-                    color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.blueDark,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -214,6 +218,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ),
+      ),
     );
 
     if (ok == true && start != null && end != null && mounted) {
@@ -222,11 +227,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final eStr =
           '${end!.year}-${end!.month.toString().padLeft(2, '0')}-${end!.day.toString().padLeft(2, '0')}';
       try {
-        await api.requestLeave(
-          startDate: sStr,
-          endDate: eStr,
-          reason: reasonCtrl.text.trim(),
-        );
+        final reason = reasonCtrl.text.trim();
+        await api.requestLeave(startDate: sStr, endDate: eStr, reason: reason);
         if (mounted) {
           showAppToast(
             context,
@@ -248,7 +250,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
       }
     }
-    reasonCtrl.dispose();
   }
 
   Future<void> _whatsapp() async {
@@ -284,7 +285,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         _profile = saved;
-        _profileNotice = vtr('प्रोफ़ाइल सहेजी गई', 'Profile saved');
+        _profileNotice = null;
       });
       showAppToast(
         context,
@@ -347,7 +348,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(_error ?? 'Could not load profile', textAlign: TextAlign.center),
+                Text(
+                  _error ?? 'Could not load profile',
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 AppButton(
                   label: 'Try again',

@@ -34,37 +34,18 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
         scale: _pressed && !reduceMotion ? 0.975 : 1.0,
         duration: Duration(milliseconds: _pressed ? 100 : 160),
         curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-        child: Container(
+        child: InkSurface(
           padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFFEFF6FF), Color(0xFFFFFFFF)],
-            ),
-            border: Border.all(color: const Color(0xFFBAE6FD)),
-            boxShadow: [
-              BoxShadow(
-                color: ShodashaTheme.blue.withValues(alpha: 0.08),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
+          borderRadius: BorderRadius.circular(18),
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: const Icon(
-                  Icons.replay_rounded,
-                  color: ShodashaTheme.blue,
-                  size: 20,
+              InkSurface(
+                padding: const EdgeInsets.all(9),
+                borderRadius: BorderRadius.circular(11),
+                child: const AppIcon(
+                  AppIcons.sync,
+                  color: InkHues.blue,
+                  size: 18,
                 ),
               ),
               const SizedBox(width: 10),
@@ -97,9 +78,8 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
               AppButton(
                 label: 'Reorder',
                 kind: AppButtonKind.primary,
-                skyBlue: true,
                 expand: false,
-                height: 40,
+                height: 48,
                 onPressed: widget.onReorder,
               ),
             ],
@@ -155,55 +135,35 @@ class _ActiveDeliveryCard extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.md,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFFE0F2FE),
-              Color(0xFFFFFFFF),
-            ],
-          ),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: isDispatched
-                ? ShodashaTheme.blue.withValues(alpha: 0.45)
-                : const Color(0xFFBAE6FD),
-            width: isDispatched ? 1.4 : 1.1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: ShodashaTheme.blue.withValues(alpha: 0.10),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      color: isDispatched
-                          ? ShodashaTheme.blue
-                          : Colors.white.withValues(alpha: 0.90),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      isPlaced
-                          ? Icons.schedule_rounded
-                          : Icons.local_shipping_rounded,
-                      color: isDispatched ? Colors.white : ShodashaTheme.blue,
-                      size: 18,
-                    ),
-                  ),
+      child: InkSurface(
+        padding: const EdgeInsets.all(16),
+        borderRadius: BorderRadius.circular(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                isDispatched
+                    ? const DewBeadSurface(
+                        tone: AppGlassTone.blue,
+                        shape: BoxShape.circle,
+                        padding: EdgeInsets.all(8),
+                        shadowEnabled: false,
+                        child: AppIcon(
+                          AppIcons.truck,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      )
+                    : InkSurface(
+                        padding: const EdgeInsets.all(8),
+                        borderRadius: BorderRadius.circular(999),
+                        child: AppIcon(
+                          isPlaced ? AppIcons.clock : AppIcons.truck,
+                          color: isPlaced ? InkHues.amber : InkHues.blue,
+                          size: 18,
+                        ),
+                      ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -256,25 +216,17 @@ class _ActiveDeliveryCard extends StatelessWidget {
               ),
               if (hasOtp) ...[
                 const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
+                InkSurface(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 10,
                   ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.92),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.18),
-                    ),
-                  ),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.pin_rounded,
-                        color: ShodashaTheme.blue,
-                        size: 20,
+                      const AppIcon(
+                        AppIcons.lock,
+                        color: InkHues.blue,
+                        size: 18,
                       ),
                       const SizedBox(width: 10),
                       const Expanded(
@@ -318,7 +270,7 @@ class _ActiveDeliveryCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    icon: const Icon(Icons.near_me_outlined, size: 18),
+                    icon: const AppIcon(AppIcons.navigate, size: 18),
                     label: const Text(
                       'Track delivery',
                       style: TextStyle(
@@ -331,7 +283,6 @@ class _ActiveDeliveryCard extends StatelessWidget {
               ],
             ],
           ),
-        ),
       ),
     );
   }
@@ -471,21 +422,17 @@ class _StaleDeliveryReconciliationCardState
         builder: (ctx) {
           bool paid = true;
           return StatefulBuilder(
-            builder: (ctx, setS) => Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
+            builder: (ctx, setS) => AppSheet(
+              title: 'Doorstep Payment (COD)',
+              onClose: () => Navigator.of(ctx).pop(),
+              footer: AppButton(
+                label: 'Confirm & Complete',
+                onPressed: () => Navigator.of(ctx).pop(paid),
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Doorstep Payment (COD)',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Total amount: ₹${(widget.order.totalPaise / 100).toStringAsFixed(0)}',
                     style: const TextStyle(
@@ -512,14 +459,6 @@ class _StaleDeliveryReconciliationCardState
                     onChanged: (v) => setS(() => paid = v ?? false),
                     title: const Text('No, add to my next water bill'),
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  SizedBox(
-                    width: double.infinity,
-                    child: AppButton(
-                      label: 'Confirm & Complete',
-                      onPressed: () => Navigator.of(ctx).pop(paid),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -541,7 +480,7 @@ class _StaleDeliveryReconciliationCardState
     if (ok) {
       showAppToast(
         context,
-        'Delivery confirmed! 20L jar added to your account.',
+        'Delivery confirmed · 20L jar added to account',
         tone: AppToastTone.success,
       );
       widget.onCompleted();
@@ -558,46 +497,47 @@ class _StaleDeliveryReconciliationCardState
     final action = await showAppSheet<String>(
       context: context,
       expandable: false,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
+      builder: (ctx) => AppSheet(
+        title: 'Water Jar Not Delivered',
+        onClose: () => Navigator.of(ctx).pop(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Water Jar Not Delivered',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            const Text(
-              'We apologize for the delay. How would you like us to proceed?',
+              'How would you like us to proceed?',
               style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
             ),
-            const SizedBox(height: AppSpacing.lg),
-            ListTile(
-              leading: const Icon(Icons.wb_sunny_outlined, color: ShodashaTheme.blue),
-              title: const Text('Deliver Today Morning', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('Reschedule to today morning route (7 AM - 12 PM)'),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                side: const BorderSide(color: ShodashaTheme.border),
+            const SizedBox(height: AppSpacing.md),
+            InkSurface(
+              child: ListTile(
+                leading: const AppIcon(AppIcons.sun, color: InkHues.blue),
+                title: const Text(
+                  'Deliver Today Morning',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'Reschedule to today morning route (7 AM - 12 PM)',
+                ),
+                onTap: () => Navigator.of(ctx).pop('reschedule'),
               ),
-              onTap: () => Navigator.of(ctx).pop('reschedule'),
             ),
             const SizedBox(height: AppSpacing.sm),
-            ListTile(
-              leading: const Icon(Icons.cancel_outlined, color: ShodashaTheme.danger),
-              title: const Text('Cancel Order', style: TextStyle(fontWeight: FontWeight.w700, color: ShodashaTheme.danger)),
-              subtitle: const Text('Cancel this order with no cancellation fees'),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                side: const BorderSide(color: ShodashaTheme.border),
+            InkSurface(
+              child: ListTile(
+                leading: const AppIcon(AppIcons.closeCircle, color: InkHues.red),
+                title: const Text(
+                  'Cancel Order',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.danger,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Cancel this order with no cancellation fees',
+                ),
+                onTap: () => Navigator.of(ctx).pop('cancel'),
               ),
-              onTap: () => Navigator.of(ctx).pop('cancel'),
             ),
           ],
         ),
@@ -628,8 +568,8 @@ class _StaleDeliveryReconciliationCardState
       showAppToast(
         context,
         action == 'reschedule'
-            ? 'Order rescheduled for today morning route!'
-            : 'Order cancelled successfully.',
+            ? 'Order rescheduled for today morning route'
+            : 'Order cancelled',
         tone: AppToastTone.success,
       );
       widget.onCompleted();

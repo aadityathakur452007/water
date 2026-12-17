@@ -23,7 +23,6 @@ import '../../core/api_client.dart';
 import '../../core/constants/app_constants.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
-import '../../shared/ui/app_banner.dart';
 import 'support_controller.dart';
 
 String _supportDate(DateTime value) {
@@ -141,8 +140,10 @@ class _SupportScreenState extends State<SupportScreen> {
         ClipboardData(text: AppConstants.kSupportPhone),
       ).then<void>((_) {}, onError: (_) {}),
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('WhatsApp did not open — number copied.')),
+    showAppToast(
+      context,
+      'WhatsApp did not open · number copied',
+      tone: AppToastTone.info,
     );
   }
 
@@ -163,13 +164,15 @@ class _SupportScreenState extends State<SupportScreen> {
         ClipboardData(text: AppConstants.kSupportPhone),
       ).then<void>((_) {}, onError: (_) {}),
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Call did not open — number copied.')),
+    showAppToast(
+      context,
+      'Call did not open · number copied',
+      tone: AppToastTone.info,
     );
   }
 
   Future<void> _openComplaintForm() async {
-    await showAppSheet<void>(
+    final submitted = await showAppSheet<bool>(
       context: context,
       isDismissible: false,
       enableDrag: false,
@@ -180,66 +183,68 @@ class _SupportScreenState extends State<SupportScreen> {
         orders: widget.orders,
       ),
     );
+    if (submitted == true && mounted) {
+      showAppToast(
+        context,
+        'Complaint submitted',
+        tone: AppToastTone.success,
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Stack(
-        children: [
-          const SkyWaterBackdrop(height: 240),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                const SkyWaterPageHeader(
-                  title: 'Help & support',
-                  showBack: true,
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: ShodashaTheme.blue,
-                    onRefresh: _controller.load,
-                    child: Scrollbar(
-                      child: ListView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          0,
-                          24,
-                          MediaQuery.viewPaddingOf(context).bottom + 24,
-                        ),
-                        children: [
-                          _HelplineCard(
-                            phone: AppConstants.kSupportPhone,
-                            onWhatsApp: _openWhatsApp,
-                            onCall: _openCall,
-                          ),
-                          const SectionHeader(title: 'Complaints'),
-                          _ComplaintEntryCard(
-                            onNewComplaint: _openComplaintForm,
-                          ),
-                          const SectionHeader(title: 'Your complaints'),
-                          ListenableBuilder(
-                            listenable: _controller,
-                            builder: (context, _) =>
-                                _ComplaintsSection(controller: _controller),
-                          ),
-                          const SectionHeader(title: 'Common questions'),
-                  for (final faq in _faqs)
-                    _Faq(question: faq.question, answer: faq.answer),
-                ],
-                      ),
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            const SkyWaterPageHeader(
+              title: 'Help & support',
+              showBack: true,
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                color: ShodashaTheme.blue,
+                onRefresh: _controller.load,
+                child: Scrollbar(
+                  child: ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      0,
+                      24,
+                      MediaQuery.viewPaddingOf(context).bottom + 24,
                     ),
+                    children: [
+                      _HelplineCard(
+                        phone: AppConstants.kSupportPhone,
+                        onWhatsApp: _openWhatsApp,
+                        onCall: _openCall,
+                      ),
+                      const SectionHeader(title: 'Complaints'),
+                      _ComplaintEntryCard(
+                        onNewComplaint: _openComplaintForm,
+                      ),
+                      const SectionHeader(title: 'Your complaints'),
+                      ListenableBuilder(
+                        listenable: _controller,
+                        builder: (context, _) =>
+                            _ComplaintsSection(controller: _controller),
+                      ),
+                      const SectionHeader(title: 'Common questions'),
+                      for (final faq in _faqs)
+                        _Faq(question: faq.question, answer: faq.answer),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -800,10 +805,10 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
     if (id.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: id));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Order ID copied.')));
+    showAppToast(context, 'Order ID copied', tone: AppToastTone.info);
   }
+
+  final GlobalKey _reasonKey = GlobalKey();
 
   @override
   void dispose() {
@@ -826,11 +831,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
     if (!mounted) return;
     setState(() => _sending = false);
     if (error == null) {
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.of(context).pop();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Complaint submitted.')),
-      );
+      Navigator.of(context).pop(true);
       return;
     }
     if (error == 'windowExpired') {
@@ -860,209 +861,243 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
       }
       return;
     }
-    ScaffoldMessenger.of(
+    showAppToast(
       context,
-    ).showSnackBar(SnackBar(content: Text(supportStrings[error] ?? error)));
+      supportStrings[error] ?? error,
+      tone: AppToastTone.error,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: !_sending,
-      child: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 12,
-            bottom: 20 + MediaQuery.of(context).viewInsets.bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _SheetHandle(),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'New complaint',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        color: ShodashaTheme.ink,
-                        letterSpacing: -0.3,
+      child: AppSheet(
+        title: 'New complaint',
+        onClose: _sending ? null : () => Navigator.of(context).pop(),
+        footer: AppButton(
+          key: const Key('complaint-submit'),
+          label: 'Send complaint',
+          busy: _sending,
+          onPressed: _sending ? null : _submit,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Share the order and what happened. We review every complaint.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                color: ShodashaTheme.muted,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Reason',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Builder(
+              builder: (btnCtx) => InkSurface(
+                key: _reasonKey,
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _sending
+                      ? null
+                      : () async {
+                          final picked = await showInkPopover<String>(
+                            context: btnCtx,
+                            anchorKey: _reasonKey,
+                            width: 260,
+                            options: [
+                              for (final entry in kComplaintReasonLabels.entries)
+                                InkMenuOption(
+                                  value: entry.key,
+                                  label: entry.value,
+                                  icon: AppIcons.sliders,
+                                  iconColor: entry.key == _reason
+                                      ? InkHues.blue
+                                      : InkHues.amber,
+                                  selected: entry.key == _reason,
+                                ),
+                            ],
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _reason = picked);
+                          }
+                        },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          const AppIcon(
+                            AppIcons.sliders,
+                            size: 18,
+                            color: InkHues.blue,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              kComplaintReasonLabels[_reason] ?? _reason,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: ShodashaTheme.ink,
+                              ),
+                            ),
+                          ),
+                          const AppIcon(
+                            AppIcons.chevronDown,
+                            size: 18,
+                            color: ShodashaTheme.muted,
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  AppIconButton(
-                    icon: Icons.close,
-                    tooltip: 'Close complaint',
-                    color: ShodashaTheme.muted,
-                    onPressed: _sending
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 4),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              _deadline,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: ShodashaTheme.muted,
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (widget.orders.isNotEmpty) ...[
               const Text(
-                'Share the order and what happened. We review every complaint.',
+                'Delivered orders',
                 style: TextStyle(
                   fontSize: 13,
-                  height: 1.4,
-                  color: ShodashaTheme.muted,
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.ink,
                 ),
-              ),
-              const SizedBox(height: 18),
-              DropdownButtonFormField<String>(
-                initialValue: _reason,
-                decoration: const InputDecoration(
-                  labelText: 'Reason',
-                  prefixIcon: Icon(Icons.tune),
-                ),
-                items: [
-                  for (final entry in kComplaintReasonLabels.entries)
-                    DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _reason = value ?? _reason),
               ),
               const SizedBox(height: 6),
-              Text(
-                _deadline,
-                style: const TextStyle(
-                  fontSize: 12,
-                  height: 1.35,
-                  color: ShodashaTheme.muted,
-                ),
-              ),
-              const SizedBox(height: 14),
-              if (widget.orders.isNotEmpty) ...[
-                const Text(
-                  'Delivered orders',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < widget.orders.length; i++) ...[
-                        if (i > 0) const SizedBox(width: AppSpacing.sm),
-                        ChoiceChip(
-                          label: Text(widget.orders[i].label),
-                          selected:
-                              _orderCtrl.text.trim() == widget.orders[i].id,
-                          showCheckmark: false,
-                          materialTapTargetSize: MaterialTapTargetSize.padded,
-                          selectedColor: Color(0xFFEFF6FF),
-                          backgroundColor: ShodashaTheme.bg,
-                          side: BorderSide(
-                            color:
-                                _orderCtrl.text.trim() == widget.orders[i].id
-                                ? ShodashaTheme.blue
-                                : ShodashaTheme.border,
-                          ),
-                          labelStyle: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color:
-                                _orderCtrl.text.trim() == widget.orders[i].id
-                                ? ShodashaTheme.blue
-                                : ShodashaTheme.ink,
-                          ),
-                          onSelected: (_) => setState(
-                            () => _orderCtrl.text = widget.orders[i].id,
-                          ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < widget.orders.length; i++) ...[
+                      if (i > 0) const SizedBox(width: AppSpacing.sm),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(
+                          () => _orderCtrl.text = widget.orders[i].id,
                         ),
-                      ],
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          child: _orderCtrl.text.trim() == widget.orders[i].id
+                              ? DewBeadSurface(
+                                  tone: AppGlassTone.blue,
+                                  borderRadius: BorderRadius.circular(12),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 12,
+                                  ),
+                                  shadowEnabled: false,
+                                  child: Text(
+                                    widget.orders[i].label,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                )
+                              : InkSurface(
+                                  borderRadius: BorderRadius.circular(12),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 12,
+                                  ),
+                                  child: Text(
+                                    widget.orders[i].label,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: ShodashaTheme.ink,
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
                     ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-              TextField(
-                key: const Key('complaint-order'),
-                controller: _orderCtrl,
-                enabled: !_sending,
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-                style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
-                onChanged: (_) => setState(() => _touched = true),
-                decoration: InputDecoration(
-                  labelText: 'Order ID',
-                  hintText: '32-character order ID',
-                  prefixIcon: const Icon(Icons.receipt_long_outlined),
-                  errorText: _touched && !_orderOk
-                      ? 'Pick a delivered order or enter its full 32-character ID.'
-                      : null,
-                  suffixIcon: _orderCtrl.text.trim().isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Copy order ID',
-                          onPressed: _copyOrderId,
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                        ),
+                  ],
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(
-                key: const Key('complaint-text'),
-                controller: _textCtrl,
-                enabled: !_sending,
-                minLines: 3,
-                maxLines: 5,
-                maxLength: 500,
-                style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
-                onChanged: (_) => setState(() => _touched = true),
-                decoration: InputDecoration(
-                  labelText: 'What happened?',
-                  helperText: '10–500 characters',
-                  counterText: '${_textCtrl.text.trim().length}/500',
-                  alignLabelWithHint: true,
-                  errorText: _touched && !_textOk
-                      ? 'Write at least 10 characters.'
-                      : null,
-                ),
-              ),
-              const SizedBox(height: 18),
-              AppButton(
-                key: const Key('complaint-submit'),
-                label: 'Send complaint',
-                busy: _sending,
-                onPressed: _sending ? null : _submit,
-              ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Shared sheet drag handle (donor checkout chrome, no image assets).
-class _SheetHandle extends StatelessWidget {
-  const _SheetHandle();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 40,
-        height: 4,
-        margin: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(
-          color: ShodashaTheme.border,
-          borderRadius: BorderRadius.circular(2),
+            TextField(
+              key: const Key('complaint-order'),
+              controller: _orderCtrl,
+              enabled: !_sending,
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+              onChanged: (_) => setState(() => _touched = true),
+              decoration: InputDecoration(
+                labelText: 'Order ID',
+                hintText: '32-character order ID',
+                prefixIcon: const AppIcon(
+                  AppIcons.orders,
+                  size: 18,
+                  color: InkHues.blue,
+                ),
+                errorText: _touched && !_orderOk
+                    ? 'Pick a delivered order or enter its full 32-character ID.'
+                    : null,
+                suffixIcon: _orderCtrl.text.trim().isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Copy order ID',
+                        onPressed: _copyOrderId,
+                        icon: const AppIcon(AppIcons.copy, size: 18),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('complaint-text'),
+              controller: _textCtrl,
+              enabled: !_sending,
+              minLines: 3,
+              maxLines: 5,
+              maxLength: 500,
+              style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+              onChanged: (_) => setState(() => _touched = true),
+              decoration: InputDecoration(
+                labelText: 'What happened?',
+                helperText: '10–500 characters',
+                counterText: '${_textCtrl.text.trim().length}/500',
+                alignLabelWithHint: true,
+                errorText: _touched && !_textOk
+                    ? 'Write at least 10 characters.'
+                    : null,
+              ),
+            ),
+          ],
         ),
       ),
     );

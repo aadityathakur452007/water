@@ -53,11 +53,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
         tone: AppToastTone.success,
       );
     } else if (widget.controller.error != null) {
-      showAppToast(
-        context,
-        widget.controller.error!,
-        tone: AppToastTone.error,
-      );
+      showAppToast(context, widget.controller.error!, tone: AppToastTone.error);
     }
   }
 
@@ -73,7 +69,13 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
 
     await showAppSheet<void>(
       context: context,
-      builder: (sCtx) => StatefulBuilder(
+      builder: (sCtx) => AppSheetDisposeScope(
+        onDispose: () {
+          labelCtrl.dispose();
+          rateCtrl.dispose();
+          emptiesCtrl.dispose();
+        },
+        child: StatefulBuilder(
         builder: (sCtx, setS) {
           final unitRs = int.tryParse(rateCtrl.text.trim()) ?? 28;
           final totalRs = qty * unitRs;
@@ -86,8 +88,14 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
               children: [
                 SegmentedButton<String>(
                   segments: const [
-                    ButtonSegment(value: 'guest_order', label: Text('Guest order')),
-                    ButtonSegment(value: 'extra_order', label: Text('Extra order')),
+                      ButtonSegment(
+                        value: 'guest_order',
+                        label: Text('Guest order'),
+                      ),
+                      ButtonSegment(
+                        value: 'extra_order',
+                        label: Text('Extra order'),
+                      ),
                   ],
                   selected: {saleKind},
                   onSelectionChanged: (v) => setS(() => saleKind = v.first),
@@ -103,8 +111,14 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                 const SizedBox(height: AppSpacing.md),
                 SegmentedButton<String>(
                   segments: const [
-                    ButtonSegment(value: 'refill_20l', label: Text('20L Refill')),
-                    ButtonSegment(value: 'container_20l', label: Text('With Jar')),
+                      ButtonSegment(
+                        value: 'refill_20l',
+                        label: Text('20L Refill'),
+                      ),
+                      ButtonSegment(
+                        value: 'container_20l',
+                        label: Text('With Jar'),
+                      ),
                   ],
                   selected: {sku},
                   onSelectionChanged: (v) => setS(() {
@@ -113,9 +127,13 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                   }),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Row(
+                  Wrap(
+                    spacing: AppSpacing.md,
+                    runSpacing: AppSpacing.md,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
+                      SizedBox(
+                        width: 210,
                       child: Row(
                         children: [
                           const Text(
@@ -123,31 +141,24 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                             style: TextStyle(fontWeight: FontWeight.w500),
                           ),
                           const Spacer(),
-                          IconButton(
-                            onPressed: qty > 1 ? () => setS(() => qty--) : null,
-                            icon: const Icon(Icons.remove_circle_outline, size: 20),
-                          ),
-                          Text(
-                            '$qty',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => setS(() => qty++),
-                            icon: const Icon(Icons.add_circle_outline, size: 20),
+                            AppStepper(
+                              value: qty,
+                              min: 1,
+                              max: 99,
+                              onChanged: (v) => setS(() => qty = v),
+                              semanticLabel: 'Quantity',
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: AppSpacing.md),
                     SizedBox(
                       width: 112,
                       child: TextField(
                         controller: rateCtrl,
                         keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
                         onChanged: (_) => setS(() => err = null),
                         style: const TextStyle(
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -167,7 +178,9 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                       child: TextField(
                         controller: emptiesCtrl,
                         keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
                         style: const TextStyle(
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
@@ -220,7 +233,8 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                       customerLabel: lbl.isEmpty ? 'Walk-in guest' : lbl,
                       sku: sku,
                       qty: qty,
-                      emptiesReturned: int.tryParse(emptiesCtrl.text.trim()) ?? 0,
+                        emptiesReturned:
+                            int.tryParse(emptiesCtrl.text.trim()) ?? 0,
                       unitPaise: r * 100,
                       paymentMode: pmode,
                     );
@@ -232,10 +246,8 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
           );
         },
       ),
+      ),
     );
-    labelCtrl.dispose();
-    rateCtrl.dispose();
-    emptiesCtrl.dispose();
   }
 
   @override
@@ -291,7 +303,9 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
           ),
           IconButton(
             tooltip: 'Refresh sheet',
-            onPressed: c.state == DailySheetState.loading ? null : () => c.load(),
+            onPressed: c.state == DailySheetState.loading
+                ? null
+                : () => c.load(),
             icon: const Icon(Icons.refresh_rounded, size: 20),
           ),
         ],
@@ -332,27 +346,25 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final opt in const [
-                        (DailySheetFilter.all, 'All'),
-                        (DailySheetFilter.vendor, 'Vendor'),
-                        (DailySheetFilter.app, 'Shodasha'),
-                        (DailySheetFilter.subscribed, 'Monthly Plan'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(opt.$2),
-                            selected: c.filter == opt.$1,
-                            onSelected: (_) => c.setFilter(opt.$1),
-                          ),
+                InkSegmentedBar<DailySheetFilter>(
+                  selected: c.filter,
+                  onSelected: c.setFilter,
+                  options: const [
+                    InkSegmentOption(value: DailySheetFilter.all, label: 'All'),
+                    InkSegmentOption(
+                      value: DailySheetFilter.vendor,
+                      label: 'Vendor',
+                    ),
+                    InkSegmentOption(
+                      value: DailySheetFilter.app,
+                      label: 'Shodasha',
+                    ),
+                    InkSegmentOption(
+                      value: DailySheetFilter.subscribed,
+                      label: 'Monthly Plan',
                         ),
                     ],
                   ),
-                ),
               ],
             ),
           ),
@@ -392,7 +404,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: SizedBox(
-                        width: 710,
+                        width: 746,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -442,7 +454,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                     label: c.dirtyRowCount > 0
                         ? 'Save ${c.dirtyRowCount} entries'
                         : 'No unsaved changes',
-                    kind: AppButtonKind.primary,
+                    kind: AppButtonKind.money,
                     busy: c.saving,
                     onPressed: c.dirtyRowCount > 0 && !c.saving
                         ? _saveSheet
@@ -503,7 +515,10 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 16),
-                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
                     onPressed: () => c.removeDraftGuest(g.idempotencyKey),
                   ),
                 ],
@@ -550,31 +565,47 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             width: 170,
             child: Text(
               'Customer',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: ShodashaTheme.inkSecondary,
+              ),
             ),
           ),
           SizedBox(
-            width: 116,
+            width: 128,
             child: Text(
               'Regular',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: ShodashaTheme.inkSecondary,
+              ),
             ),
           ),
           SizedBox(
-            width: 116,
+            width: 128,
             child: Text(
               'Extra',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: ShodashaTheme.inkSecondary,
+              ),
             ),
           ),
           SizedBox(
-            width: 116,
+            width: 128,
             child: Text(
               'Empty',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: ShodashaTheme.inkSecondary,
+              ),
             ),
           ),
           SizedBox(
@@ -582,7 +613,11 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             child: Text(
               'Mode',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: ShodashaTheme.inkSecondary,
+              ),
             ),
           ),
           SizedBox(
@@ -590,7 +625,11 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             child: Text(
               'Amount',
               textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: ShodashaTheme.inkSecondary,
+              ),
             ),
           ),
         ],
@@ -603,9 +642,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
     return Container(
       decoration: BoxDecoration(
         color: highlighted ? const Color(0xFFF0F9FF) : ShodashaTheme.surface,
-        border: const Border(
-          bottom: BorderSide(color: ShodashaTheme.border),
-        ),
+        border: const Border(bottom: BorderSide(color: ShodashaTheme.border)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
@@ -639,7 +676,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 116,
+            width: 128,
             child: _CellStepper(
               value: row.draftDeliveryQty,
               onDec: () => c.updateRow(row, (r) {
@@ -649,7 +686,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 116,
+            width: 128,
             child: _CellStepper(
               value: row.draftExtraQty,
               onDec: () => c.updateRow(row, (r) {
@@ -659,7 +696,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
             ),
           ),
           SizedBox(
-            width: 116,
+            width: 128,
             child: _CellStepper(
               value: row.draftEmpties,
               onDec: () => c.updateRow(row, (r) {
@@ -768,7 +805,7 @@ class _CellStepper extends StatelessWidget {
           onTap: value > 0 ? onDec : null,
           borderRadius: BorderRadius.circular(8),
           child: SizedBox(
-            width: 44,
+            width: ShodashaTheme.minTarget,
             height: ShodashaTheme.minTarget,
             child: Icon(
               Icons.remove_rounded,
@@ -778,10 +815,10 @@ class _CellStepper extends StatelessWidget {
           ),
         ),
         SizedBox(
-          width: 24,
-          child: Text(
-            '$value',
-            textAlign: TextAlign.center,
+          width: 32,
+          child: Center(
+            child: DewFlow(
+              value: value,
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: value > 0 ? FontWeight.w600 : FontWeight.w400,
@@ -790,11 +827,12 @@ class _CellStepper extends StatelessWidget {
             ),
           ),
         ),
+        ),
         InkWell(
           onTap: onInc,
           borderRadius: BorderRadius.circular(8),
           child: const SizedBox(
-            width: 44,
+            width: ShodashaTheme.minTarget,
             height: ShodashaTheme.minTarget,
             child: Icon(
               Icons.add_rounded,

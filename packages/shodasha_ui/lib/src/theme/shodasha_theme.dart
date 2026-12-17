@@ -1,16 +1,19 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Unified Sky-Water Blue & Liquid-Glass design tokens across Shodasha apps.
+/// Unified Sky-Water Blue & Dew/Ink design tokens across Shodasha apps.
 abstract final class ShodashaTheme {
   // Neutral ramp
   static const Color bg = Color(0xFFF8FAFC);
   static const Color surface = Color(0xFFFFFFFF);
+  static const Color well = Color(0xFFE2E2E6);
   static const Color ink = Color(0xFF0F172A);
   static const Color inkSecondary = Color(0xFF475569);
   static const Color muted = Color(0xFF64748B);
   static const Color border = Color(0xFFE2E8F0);
   static const Color skeleton = Color(0xFFE2E8F0);
+  static const Color skeletonHighlight = Color(0xFFF1F5F9);
 
   // Sky-Water Blue brand identity
   static const Color blueBright = Color(0xFF0EA5E9);
@@ -87,6 +90,45 @@ abstract final class ShodashaTheme {
   static ThemeData get lightTheme => buildShodashaTheme();
 }
 
+/// Paper Ink chrome tokens (`ink-taste` light mode) + vivid per-sibling icon hues.
+abstract final class InkColors {
+  static const Color paper = Color(0xFFFDFDFD);
+  static const Color paperLifted = Color(0xFFF4F4F6);
+  static const Color ring = Color(0x17000000); // ~9% black hairline
+  static const Color seam = Color(0x12000000); // ~7% engraved divider
+  static const Color innerTopLight = Color(0xCCFFFFFF);
+  static const Color innerBottomShade = Color(0x0D0F172A);
+  static const Color inkPrimary = Color(0xFF0B0B0D);
+  static const Color inkSecondary = Color(0xB80B0B0D); // 72%
+  static const Color inkMuted = Color(0x800B0B0D); // 50%
+
+  static const List<BoxShadow> paperShadow = [
+    BoxShadow(
+      color: Color(0x14000000),
+      blurRadius: 4,
+      offset: Offset(0, 1),
+    ),
+    BoxShadow(
+      color: Color(0x1F0F172A),
+      blurRadius: 24,
+      spreadRadius: -8,
+      offset: Offset(0, 10),
+    ),
+  ];
+}
+
+/// Distinct vivid icon hues calibrated for light Paper Ink surfaces (`-0.1` L).
+abstract final class InkHues {
+  static const Color blue = Color(0xFF0284C7);
+  static const Color green = Color(0xFF15803D);
+  static const Color amber = Color(0xFFD97706);
+  static const Color red = Color(0xFFDC2626);
+  static const Color violet = Color(0xFF7C3AED);
+  static const Color orange = Color(0xFFEA580C);
+  static const Color cyan = Color(0xFF0891B2);
+  static const Color pink = Color(0xFFDB2777);
+}
+
 /// 4/8/12/16/24/32 spacing scale.
 abstract final class AppSpacing {
   static const double xs = 4.0;
@@ -100,7 +142,7 @@ abstract final class AppSpacing {
 /// Phone-first content cap; wider layouts center instead of stretching.
 const double kMaxContentWidth = 560.0;
 
-/// Motion curves and durations with reduced-motion gate.
+/// Motion curves and durations with reduced-motion gate (crisp <= 220ms UI cadence).
 abstract final class AppMotion {
   static const Curve easeOut = Cubic(0.23, 1.0, 0.32, 1.0);
   static const Curve spring = Cubic(0.32, 0.72, 0.2, 1.0);
@@ -109,10 +151,12 @@ abstract final class AppMotion {
   static const Duration press = Duration(milliseconds: 140);
   static const Duration toastIn = Duration(milliseconds: 160);
   static const Duration toastOut = Duration(milliseconds: 90);
+  static const Duration reveal = Duration(milliseconds: 180);
   static const Duration normal = Duration(milliseconds: 220);
-  static const Duration slow = Duration(milliseconds: 300);
-  static const Duration flow = Duration(milliseconds: 420);
-  static const Duration pourDuration = Duration(milliseconds: 620);
+  static const Duration slow = Duration(milliseconds: 260);
+  static const Duration flow = Duration(milliseconds: 300);
+  static const Duration switchFill = Duration(milliseconds: 360);
+  static const Duration pourDuration = Duration(milliseconds: 520);
 
   static Duration responsive(BuildContext ctx, Duration d) {
     return MediaQuery.disableAnimationsOf(ctx) ? Duration.zero : d;
@@ -122,7 +166,7 @@ abstract final class AppMotion {
 /// Dew semantic bead hues: colour arrives as a calibrated glass bead or pill.
 enum AppGlassTone { blue, green, red, white }
 
-/// Calibrated surface colors, gradients, and ink shadows per [AppGlassTone].
+/// Calibrated 5-layer surface colors, gradients, and ink shadows per [AppGlassTone].
 final class AppGlassToneSpec {
   const AppGlassToneSpec({
     required this.top,
@@ -134,6 +178,9 @@ final class AppGlassToneSpec {
     required this.edge,
     required this.shadow,
     required this.gloss,
+    required this.pool,
+    required this.innerRim,
+    required this.sink,
     required this.glassTint,
     this.inkShadow,
   });
@@ -147,6 +194,9 @@ final class AppGlassToneSpec {
   final Color edge;
   final Color shadow;
   final Color gloss;
+  final Color pool;
+  final Color innerRim;
+  final Color sink;
   final Color glassTint;
   final Shadow? inkShadow;
 
@@ -161,6 +211,9 @@ final class AppGlassToneSpec {
             edge: Color(0x59075985),
             shadow: Color(0x520284C7),
             gloss: Color(0x57FFFFFF),
+            pool: Color(0x8A67E8F9),
+            innerRim: Color(0x73BAE6FD),
+            sink: Color(0x3D075985),
             glassTint: Color(0xD90284C7),
             inkShadow: Shadow(
               color: Color(0x73075985),
@@ -178,6 +231,9 @@ final class AppGlassToneSpec {
             edge: Color(0x5914532D),
             shadow: Color(0x5215803D),
             gloss: Color(0x57FFFFFF),
+            pool: Color(0x8A6EE7B7),
+            innerRim: Color(0x73BBF7D0),
+            sink: Color(0x3D14532D),
             glassTint: Color(0xD915803D),
             inkShadow: Shadow(
               color: Color(0x7314532D),
@@ -195,6 +251,9 @@ final class AppGlassToneSpec {
             edge: Color(0x597F1D1D),
             shadow: Color(0x52B91C1C),
             gloss: Color(0x57FFFFFF),
+            pool: Color(0x80FDA4AF),
+            innerRim: Color(0x73FECACA),
+            sink: Color(0x3D7F1D1D),
             glassTint: Color(0xD9DC2626),
             inkShadow: Shadow(
               color: Color(0x737F1D1D),
@@ -210,8 +269,11 @@ final class AppGlassToneSpec {
             disabled: Color(0xFFE2E8F0),
             foreground: Color(0xFF0F172A),
             edge: Color(0x1A000000),
-            shadow: Color(0x33000000),
+            shadow: Color(0x26000000),
             gloss: Color(0xE6FFFFFF),
+            pool: Color(0xF2FFFFFF),
+            innerRim: Color(0xE6FFFFFF),
+            sink: Color(0x1A0F172A),
             glassTint: Color(0xF5FFFFFF),
           ),
       };
@@ -239,7 +301,7 @@ Widget buildFriendlyErrorWidget(FlutterErrorDetails details) {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: const [
-            Icon(Icons.water_drop_outlined, size: 40, color: ShodashaTheme.blue),
+            Icon(LucideIcons.droplet, size: 40, color: ShodashaTheme.blue),
             SizedBox(height: 12),
             Text(
               'Something went wrong displaying this view.',
@@ -290,6 +352,11 @@ ThemeData buildShodashaTheme() {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
+    ),
+    tooltipTheme: const TooltipThemeData(
+      waitDuration: Duration(milliseconds: 400),
+      showDuration: Duration(seconds: 2),
+      exitDuration: Duration.zero,
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

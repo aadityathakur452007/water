@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart' show kSupportPhone;
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 
 class MoreHubScreen extends StatefulWidget {
@@ -51,9 +53,7 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                VendorPageHeader(
-                  title: vtr('अधिक सेवाएं', 'More Tools'),
-                ),
+                VendorPageHeader(title: vtr('अधिक सेवाएं', 'More Tools')),
                 Expanded(
                   child: PrimaryScrollController(
                     controller: _scrollCtrl,
@@ -83,7 +83,7 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                                 size: 42,
                                 iconSize: 22,
                                 color: widget.onDuty
-                                    ? ShodashaTheme.emeraldDark
+                                    ? ShodashaTheme.blueDark
                                     : ShodashaTheme.warning,
                               ),
                               title: Text(
@@ -119,9 +119,9 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                                   isLabelVisible: widget.pendingSyncCount > 0,
                                   backgroundColor: ShodashaTheme.danger,
                                   label: Text('${widget.pendingSyncCount}'),
-                                  child: const Icon(
-                                    Icons.sync_rounded,
-                                    color: ShodashaTheme.emeraldDark,
+                                  child: const AppIcon(
+                                    AppIcons.sync,
+                                    color: InkHues.cyan,
                                   ),
                                 ),
                                 title: Text(vtr('सिंक स्थिति', 'Sync Log')),
@@ -142,11 +142,16 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                           _MenuCard(
                             children: [
                               ListTile(
-                                leading: const Icon(
-                                  Icons.support_agent_outlined,
-                                  color: ShodashaTheme.emeraldDark,
+                                leading: const AppIcon(
+                                  AppIcons.support,
+                                  color: InkHues.violet,
                                 ),
-                                title: Text(vtr('सहायता और शिकायत', 'Support & complaints')),
+                                title: Text(
+                                  vtr(
+                                    'सहायता और शिकायत',
+                                    'Support & complaints',
+                                  ),
+                                ),
                                 subtitle: Text(
                                   vtr(
                                     'शिकायत दर्ज करें या मदद मांगें',
@@ -161,9 +166,9 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                               ),
                               const Divider(height: 1),
                               ListTile(
-                                leading: const Icon(
-                                  Icons.person_outline_rounded,
-                                  color: ShodashaTheme.emeraldDark,
+                                leading: const AppIcon(
+                                  AppIcons.profile,
+                                  color: InkHues.blue,
                                 ),
                                 title: Text(vtr('प्रोफ़ाइल', 'Profile')),
                                 subtitle: Text(
@@ -180,9 +185,9 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                               ),
                               const Divider(height: 1),
                               ListTile(
-                                leading: const Icon(
-                                  Icons.support_agent_outlined,
-                                  color: ShodashaTheme.emeraldDark,
+                                leading: const AppIcon(
+                                  AppIcons.chat,
+                                  color: InkHues.green,
                                 ),
                                 title: Text('WhatsApp Help ($kSupportPhone)'),
                                 subtitle: const Text('Direct desk assistance'),
@@ -195,9 +200,9 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                               ),
                               const Divider(height: 1),
                               ListTile(
-                                leading: const Icon(
-                                  Icons.logout_rounded,
-                                  color: ShodashaTheme.danger,
+                                leading: const AppIcon(
+                                  AppIcons.logout,
+                                  color: InkHues.red,
                                 ),
                                 title: Text(
                                   vtr('लॉग आउट', 'Log out'),

@@ -16,7 +16,6 @@ import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../booking/booking_controller.dart';
 import '../booking/booking_sheet.dart';
-import '../booking/quote_confirm.dart';
 import '../home/customer_home_screen.dart';
 import '../home/notifications_screen.dart';
 import '../orders/orders_controller.dart';
@@ -377,28 +376,33 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
       unawaited(_refreshLedger());
       await showCheckoutSheet(
-      context,
-      controller: c,
-      api: widget.api,
-      razorpayKeyId: widget.razorpayKeyId,
-      address: widget.addresses.resolve(),
-      onChangeAddress: () {
-        Navigator.of(context).pop();
-        _openAddresses();
-      },
-      onDone: (result) {
-        Navigator.of(context).pop();
-        widget.orders.load();
-        showOrderConfirm(
-          context,
-          result: result,
-          onTrackOrder: () => _selectTab(DonorTab.orders),
-          onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
-        );
-        _refreshLedger();
-      },
-      onSignIn: () => unawaited(widget.auth.forceLogout()),
-    );
+        context,
+        controller: c,
+        api: widget.api,
+        razorpayKeyId: widget.razorpayKeyId,
+        address: widget.addresses.resolve(),
+        onChangeAddress: () {
+          Navigator.of(context).pop();
+          _openAddresses();
+        },
+        onDone: (result) {
+          widget.orders.load();
+          _refreshLedger();
+          if (result.isSubscription &&
+              result.deliveryOtp.isEmpty &&
+              !result.attention &&
+              mounted) {
+            showAppToast(
+              context,
+              'Plan created · View in Plans',
+              tone: AppToastTone.success,
+            );
+          }
+        },
+        onTrackOrder: () => _selectTab(DonorTab.orders),
+        onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
+        onSignIn: () => unawaited(widget.auth.forceLogout()),
+      );
     } finally {
       _openingCheckout = false;
     }
@@ -416,28 +420,18 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     final chosen = await showAppSheet<AddressEntry>(
       context: sheetContext,
       expandable: false,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: ListView(
-          shrinkWrap: true,
+      builder: (ctx) => AppSheet(
+        title: 'Pickup address',
+        onClose: () => Navigator.of(ctx).pop(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: Text(
-                'Pickup address',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
             for (final a in widget.addresses.items)
               ListTile(
-                leading: const Icon(
-                  Icons.location_on_outlined,
-                  color: ShodashaTheme.blue,
+                contentPadding: EdgeInsets.zero,
+                leading: const AppIcon(
+                  AppIcons.mapPin,
+                  color: InkHues.blue,
                 ),
                 title: Text(a.label),
                 subtitle: Text(a.addressLine),
@@ -513,28 +507,28 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
           onDestinationSelected: (i) => _selectTab(DonorTab.values[i]),
           items: const [
             LiquidNavItem(
-              icon: Icons.home_outlined,
-              selectedIcon: Icons.home_rounded,
+              icon: AppIcons.home,
+              selectedIcon: AppIcons.home,
               label: 'Home',
             ),
             LiquidNavItem(
-              icon: Icons.receipt_long_outlined,
-              selectedIcon: Icons.receipt_long_rounded,
+              icon: AppIcons.orders,
+              selectedIcon: AppIcons.orders,
               label: 'Orders',
             ),
             LiquidNavItem(
-              icon: Icons.calendar_month_outlined,
-              selectedIcon: Icons.calendar_month_rounded,
+              icon: AppIcons.plans,
+              selectedIcon: AppIcons.plans,
               label: 'Plans',
             ),
             LiquidNavItem(
-              icon: Icons.account_balance_wallet_outlined,
-              selectedIcon: Icons.account_balance_wallet_rounded,
+              icon: AppIcons.wallet,
+              selectedIcon: AppIcons.wallet,
               label: 'Wallet',
             ),
             LiquidNavItem(
-              icon: Icons.person_outline_rounded,
-              selectedIcon: Icons.person_rounded,
+              icon: AppIcons.profile,
+              selectedIcon: AppIcons.profile,
               label: 'Profile',
             ),
           ],
@@ -693,9 +687,8 @@ class _RestoredStrip extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xFFE0F2FE), Color(0xFFEFF6FF)],
-        ),
+        color: InkColors.paper,
+        border: Border(bottom: BorderSide(color: InkColors.ring)),
       ),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
@@ -703,10 +696,10 @@ class _RestoredStrip extends StatelessWidget {
       ),
       child: const Row(
         children: [
-          Icon(
-            Icons.check_circle_outline,
-            size: 18,
-            color: ShodashaTheme.blue,
+          AppIcon(
+            AppIcons.checkCircle,
+            size: 17,
+            color: InkHues.green,
           ),
           SizedBox(width: AppSpacing.sm),
           Text(
@@ -714,7 +707,7 @@ class _RestoredStrip extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.blue,
+              color: ShodashaTheme.ink,
             ),
           ),
         ],

@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/api_client.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
-import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../orders/orders_controller.dart';
@@ -59,7 +58,7 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
           for (final row in rows)
             if (row is Map<String, dynamic>)
               _Note(
-                icon: Icons.autorenew,
+                icon: AppIcons.sync,
                 title: 'Plan · ${_status(row)}',
                 body:
                     '${(row['qty'] ?? 1)} × 20L · next delivery ${_date(row['next_run'])}',
@@ -95,23 +94,20 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Stack(
-        children: [
-          const SkyWaterBackdrop(height: 240),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                SkyWaterPageHeader(
-                  title: 'Notifications',
-                  showBack: true,
-                  trailing: WaterBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh notifications',
-                    onPressed: _refresh,
-                  ),
-                ),
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SkyWaterPageHeader(
+              title: 'Notifications',
+              showBack: true,
+              trailing: WaterBubbleIconButton(
+                icon: AppIcons.sync,
+                tooltip: 'Refresh notifications',
+                onPressed: _refresh,
+              ),
+            ),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: widget.orders,
@@ -195,7 +191,7 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                   AppStateView.empty(
                     title: 'No updates yet',
                     message: 'Order and subscription updates will appear here.',
-                    icon: Icons.notifications_none_rounded,
+                    icon: AppIcons.bell,
                   )
                 else
                   for (final note in notes)
@@ -214,17 +210,15 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
               ],
             ),
           ),
-        ],
-      ),
     );
   }
 
   static IconData _orderIcon(OrderState state) {
-    if (state == OrderState.delivered) return Icons.check_circle_outline;
+    if (state == OrderState.delivered) return AppIcons.checkCircle;
     if (state == OrderState.cancelled || state == OrderState.failed) {
-      return Icons.error_outline;
+      return AppIcons.error;
     }
-    return Icons.local_shipping_outlined;
+    return AppIcons.truck;
   }
 
   static String _status(Map<String, dynamic> row) {
@@ -331,9 +325,9 @@ class _NoteTile extends StatelessWidget {
           if (note.onTap != null)
             const Padding(
               padding: EdgeInsets.only(left: AppSpacing.sm, top: AppSpacing.sm),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                size: 22,
+              child: AppIcon(
+                AppIcons.chevronRight,
+                size: 20,
                 color: ShodashaTheme.muted,
               ),
             ),

@@ -36,14 +36,17 @@ class _PlacedSheetState extends State<_PlacedSheet> {
     if (!mounted) return;
     setState(() => _busyId = null);
     final notice = widget.controller.acceptNotice;
-    if (ok) {
-      Navigator.of(context).pop();
-    }
+    // Toast before any pop: the sheet context is deactivated once popped,
+    // while the root-overlay toast survives. Keep the sheet open while
+    // more placed orders remain to accept.
     showAppToast(
       context,
       notice ?? (ok ? 'Order added to route' : 'Could not accept order'),
       tone: ok ? AppToastTone.success : AppToastTone.error,
     );
+    if (ok && widget.controller.placed.isEmpty && mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -99,10 +102,9 @@ class _PlacedSheetState extends State<_PlacedSheet> {
                     label: 'Accept',
                     kind: AppButtonKind.primary,
                     expand: false,
-                    height: 44,
+                    height: ShodashaTheme.minTarget,
                     busy: _busyId == (rows[i]['order_id'] ?? ''),
-                    onPressed:
-                        _busyId != null ? null : () => _accept(rows[i]),
+                    onPressed: _busyId != null ? null : () => _accept(rows[i]),
                   ),
                 ],
               ),

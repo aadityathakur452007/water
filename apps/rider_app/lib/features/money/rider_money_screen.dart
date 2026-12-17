@@ -13,12 +13,14 @@ class RiderMoneyScreen extends StatefulWidget {
     required this.dutyStatus,
     required this.onSyncedAction,
     this.onRequestCountChanged,
+    this.onOpenShift,
   });
 
   final ApiClient api;
   final String dutyStatus;
   final Future<void> Function({bool silent}) onSyncedAction;
   final ValueChanged<int>? onRequestCountChanged;
+  final VoidCallback? onOpenShift;
 
   @override
   State<RiderMoneyScreen> createState() => _RiderMoneyScreenState();
@@ -80,10 +82,8 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
 
     final saved = await showAppSheet<Map<String, dynamic>>(
       context: context,
-      builder: (_) => _CollectDuesSheet(
-        customer: customer,
-        controller: _controller,
-      ),
+      builder: (_) =>
+          _CollectDuesSheet(customer: customer, controller: _controller),
     );
 
     if (saved != null && mounted) {
@@ -93,8 +93,8 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
       showAppToast(
         context,
         rem == 0
-            ? 'Cleared ${formatInr(col)} cash dues for ${customer.name}'
-            : 'Collected ${formatInr(col)} (${formatInr(rem)} remaining)',
+            ? '${formatInr(col)} collected · ${customer.name} clear'
+            : '${formatInr(col)} collected · ${formatInr(rem)} left',
         tone: AppToastTone.success,
       );
       await widget.onSyncedAction(silent: true);
@@ -159,73 +159,89 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
                               minHeight: ShodashaTheme.minTarget,
                             ),
                             onPressed: _controller.loading ? null : _load,
-                            icon: const Icon(Icons.refresh_rounded),
+                            icon: const AppIcon(
+                              AppIcons.sync,
+                              color: InkHues.blue,
+                            ),
                           ),
                         ],
                       ),
                       if (!_isOnDuty) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFFBEB),
-                            border: Border.all(color: const Color(0xFFFDE68A)),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(
-                                Icons.info_outline,
-                                size: 18,
-                                color: Color(0xFFB45309),
-                              ),
-                              SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'You are Off Duty. Switch On Duty in the Shift tab to collect cash.',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF92400E),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onOpenShift,
+                          child: Container(
+                            constraints: const BoxConstraints(
+                              minHeight: ShodashaTheme.minTarget,
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: ShodashaTheme.surface,
+                              border: Border.all(color: ShodashaTheme.border),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Row(
+                              children: [
+                                AppIcon(
+                                  AppIcons.info,
+                                  size: 18,
+                                  color: InkHues.amber,
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Off duty · Tap to start shift',
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: ShodashaTheme.inkSecondary,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                                AppIcon(
+                                  AppIcons.chevronRight,
+                                  size: 16,
+                                  color: ShodashaTheme.muted,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
                       if (summary != null) ...[
                         const SizedBox(height: AppSpacing.md),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _PosKpiTile(
-                                label: 'Collected today',
-                                value: formatInr(
-                                  summary.totalCashCollectedTodayPaise,
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _PosKpiTile(
+                                  label: 'Collected today',
+                                  valuePaise:
+                                      summary.totalCashCollectedTodayPaise,
+                                  caption:
+                                      'Dues ${formatInr(summary.duesCollectedTodayPaise)} · '
+                                      'Stops ${formatInr(summary.deliveryCashTodayPaise)}',
+                                  accent: InkHues.green,
                                 ),
-                                caption:
-                                    'Dues ${formatInr(summary.duesCollectedTodayPaise)} · '
-                                    'Stops ${formatInr(summary.deliveryCashTodayPaise)}',
-                                accent: const Color(0xFF15803D),
-                                bg: const Color(0xFFF0FDF4),
-                                border: const Color(0xFFBBF7D0),
                               ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: _PosKpiTile(
-                                label: 'Pending dues',
-                                value: formatInr(summary.totalPendingDuesPaise),
-                                caption:
-                                    '${summary.unpaidCount} unpaid · '
-                                    '${summary.requestedCount} pickup req',
-                                accent: ShodashaTheme.blue,
-                                bg: const Color(0xFFEFF6FF),
-                                border: const Color(0xFFBFDBFE),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: _PosKpiTile(
+                                  label: 'Pending dues',
+                                  valuePaise: summary.totalPendingDuesPaise,
+                                  caption:
+                                      '${summary.unpaidCount} unpaid · '
+                                      '${summary.requestedCount} pickup req',
+                                  accent: InkHues.blue,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ],
                       const SizedBox(height: AppSpacing.md),
@@ -234,63 +250,61 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
                         onChanged: _controller.setQuery,
                         decoration: InputDecoration(
                           hintText: 'Search customer name, phone or address',
-                          prefixIcon: const Icon(Icons.search, size: 20),
+                          prefixIcon: const AppIcon(
+                            AppIcons.search,
+                            size: 20,
+                            color: ShodashaTheme.muted,
+                          ),
                           suffixIcon: _controller.query.isNotEmpty
                               ? IconButton(
+                                  tooltip: 'Clear search',
                                   onPressed: () {
                                     _searchCtrl.clear();
                                     _controller.setQuery('');
                                   },
-                                  icon: const Icon(Icons.clear, size: 18),
+                                  icon: const AppIcon(
+                                    AppIcons.close,
+                                    size: 18,
+                                    color: ShodashaTheme.muted,
+                                  ),
                                 )
                               : null,
                         ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _FilterChipPill(
-                              label: 'All (${_controller.customers.length})',
-                              selected:
-                                  _controller.filter == RiderMoneyFilter.all,
-                              onTap: () => _controller.setFilter(
-                                RiderMoneyFilter.all,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterChipPill(
-                              label:
-                                  'Requested (${summary?.requestedCount ?? 0})',
-                              selected:
-                                  _controller.filter ==
-                                  RiderMoneyFilter.requested,
-                              highlight: (summary?.requestedCount ?? 0) > 0,
-                              onTap: () => _controller.setFilter(
-                                RiderMoneyFilter.requested,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterChipPill(
-                              label: 'Unpaid (${summary?.unpaidCount ?? 0})',
-                              selected:
-                                  _controller.filter == RiderMoneyFilter.unpaid,
-                              onTap: () => _controller.setFilter(
-                                RiderMoneyFilter.unpaid,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            _FilterChipPill(
-                              label: 'Paid (${summary?.paidTodayCount ?? 0})',
-                              selected:
-                                  _controller.filter == RiderMoneyFilter.paid,
-                              onTap: () => _controller.setFilter(
-                                RiderMoneyFilter.paid,
-                              ),
-                            ),
-                          ],
-                        ),
+                      InkSegmentedBar<RiderMoneyFilter>(
+                        options: [
+                          InkSegmentOption(
+                            value: RiderMoneyFilter.all,
+                            label: 'All',
+                            icon: AppIcons.list,
+                            iconColor: InkHues.cyan,
+                            count: _controller.customers.length,
+                          ),
+                          InkSegmentOption(
+                            value: RiderMoneyFilter.requested,
+                            label: 'Requested',
+                            icon: AppIcons.bell,
+                            iconColor: InkHues.amber,
+                            count: summary?.requestedCount ?? 0,
+                          ),
+                          InkSegmentOption(
+                            value: RiderMoneyFilter.unpaid,
+                            label: 'Unpaid',
+                            icon: AppIcons.money,
+                            iconColor: InkHues.red,
+                            count: summary?.unpaidCount ?? 0,
+                          ),
+                          InkSegmentOption(
+                            value: RiderMoneyFilter.paid,
+                            label: 'Paid',
+                            icon: AppIcons.checkCircle,
+                            iconColor: InkHues.green,
+                            count: summary?.paidTodayCount ?? 0,
+                          ),
+                        ],
+                        selected: _controller.filter,
+                        onSelected: _controller.setFilter,
                       ),
                     ],
                   ),
@@ -333,12 +347,26 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
               else if (filtered.isEmpty)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Center(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.xl,
+                    ),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 120),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      decoration: BoxDecoration(
+                        color: ShodashaTheme.surface,
+                        border: Border.all(color: ShodashaTheme.border),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                       child: Text(
                         _controller.query.isNotEmpty
                             ? 'No customers match "${_controller.query}"'
                             : 'No customers in this view right now.',
+                        textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 13.5,
                           color: ShodashaTheme.muted,
@@ -402,10 +430,10 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(
-                              Icons.receipt_long_outlined,
+                            const AppIcon(
+                              AppIcons.orders,
                               size: 18,
-                              color: Color(0xFF15803D),
+                              color: InkHues.green,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -420,13 +448,26 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
                                       color: ShodashaTheme.ink,
                                     ),
                                   ),
-                                  Text(
-                                    'Collected by ${rec.collectorName}'
-                                    '${rec.verifiedWithCode ? ' · 4-digit code verified' : ''}',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: ShodashaTheme.muted,
-                                    ),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        rec.collectorName,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: ShodashaTheme.muted,
+                                        ),
+                                      ),
+                                      if (rec.verifiedWithCode)
+                                        const DewPillBadge(
+                                          label: 'Code verified',
+                                          tone: AppGlassTone.green,
+                                          compact: true,
+                                        ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -463,27 +504,23 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
 class _PosKpiTile extends StatelessWidget {
   const _PosKpiTile({
     required this.label,
-    required this.value,
+    required this.valuePaise,
     required this.caption,
     required this.accent,
-    required this.bg,
-    required this.border,
   });
 
   final String label;
-  final String value;
+  final int valuePaise;
   final String caption;
   final Color accent;
-  final Color bg;
-  final Color border;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: bg,
-        border: Border.all(color: border),
+        color: ShodashaTheme.surface,
+        border: Border.all(color: ShodashaTheme.border),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -498,8 +535,9 @@ class _PosKpiTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            value,
+          DewFlow(
+            value: valuePaise,
+            format: (v) => formatInr(v.round()),
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
@@ -510,65 +548,11 @@ class _PosKpiTile extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             caption,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11, color: ShodashaTheme.muted),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _FilterChipPill extends StatelessWidget {
-  const _FilterChipPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.highlight = false,
-  });
-
-  final String label;
-  final bool selected;
-  final bool highlight;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 40),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected
-              ? ShodashaTheme.blue
-              : highlight
-              ? const Color(0xFFF0FDF4)
-              : ShodashaTheme.surface,
-          border: Border.all(
-            color: selected
-                ? ShodashaTheme.blue
-                : highlight
-                ? const Color(0xFF86EFAC)
-                : ShodashaTheme.border,
-          ),
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            color: selected
-                ? Colors.white
-                : highlight
-                ? const Color(0xFF15803D)
-                : ShodashaTheme.ink,
-          ),
-        ),
       ),
     );
   }
@@ -604,43 +588,44 @@ class _CustomerMoneyRow extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            customer.name,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        if (isRequested)
-                          _TagPill(
-                            text: 'Pickup requested · Code',
-                            color: const Color(0xFF15803D),
-                            bg: Colors.white,
-                            border: const Color(0xFF86EFAC),
-                          )
-                        else if (hasDues)
-                          const _TagPill(
-                            text: 'Unpaid',
-                            color: Color(0xFFB45309),
-                            bg: Color(0xFFFFFBEB),
-                            border: Color(0xFFFDE68A),
-                          )
-                        else if (customer.paidToday)
-                          const _TagPill(
-                            text: 'Paid today',
-                            color: Color(0xFF15803D),
-                            bg: Color(0xFFF0FDF4),
-                            border: Color(0xFFBBF7D0),
-                          ),
-                      ],
+                    Text(
+                      customer.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
                     ),
+                    if (isRequested || hasDues || customer.paidToday) ...[
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (isRequested)
+                            const DewPillBadge(
+                              label: 'Pickup requested · Code',
+                              tone: AppGlassTone.green,
+                              compact: true,
+                            )
+                          else if (hasDues)
+                            const DewPillBadge(
+                              label: 'Unpaid',
+                              tone: AppGlassTone.white,
+                              compact: true,
+                            )
+                          else if (customer.paidToday)
+                            const DewPillBadge(
+                              label: 'Paid today',
+                              tone: AppGlassTone.white,
+                              icon: AppIcons.check,
+                              compact: true,
+                            ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(
                       '${customer.address}${customer.phone.isNotEmpty ? ' · ${customer.phone}' : ''}',
@@ -703,11 +688,16 @@ class _CustomerMoneyRow extends StatelessWidget {
           ],
           if (hasDues) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                if (customer.paidTodayPaise > 0)
-                  Expanded(
-                    child: Text(
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (customer.paidTodayPaise > 0)
+                    Text(
                       'Paid today: ${formatInr(customer.paidTodayPaise)} cash',
                       style: const TextStyle(
                         fontSize: 12,
@@ -715,24 +705,14 @@ class _CustomerMoneyRow extends StatelessWidget {
                         color: Color(0xFF15803D),
                       ),
                     ),
-                  )
-                else
-                  const Spacer(),
-                FilledButton.icon(
-                  onPressed: onCollect,
-                  icon: const Icon(Icons.payments_outlined, size: 18),
-                  label: Text(
-                    isRequested ? 'Collect & Verify' : 'Collect Cash',
+                  AppGradientButton(
+                    label: isRequested ? 'Collect & Verify' : 'Collect Cash',
+                    tone: isRequested ? AppGlassTone.green : AppGlassTone.blue,
+                    icon: AppIcons.money,
+                    onTap: onCollect,
                   ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: isRequested
-                        ? const Color(0xFF15803D)
-                        : ShodashaTheme.blue,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(128, 44),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ],
@@ -741,45 +721,8 @@ class _CustomerMoneyRow extends StatelessWidget {
   }
 }
 
-class _TagPill extends StatelessWidget {
-  const _TagPill({
-    required this.text,
-    required this.color,
-    required this.bg,
-    required this.border,
-  });
-
-  final String text;
-  final Color color;
-  final Color bg;
-  final Color border;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        border: Border.all(color: border),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
-      ),
-    );
-  }
-}
-
 class _CollectDuesSheet extends StatefulWidget {
-  const _CollectDuesSheet({
-    required this.customer,
-    required this.controller,
-  });
+  const _CollectDuesSheet({required this.customer, required this.controller});
 
   final RiderMoneyCustomer customer;
   final RiderMoneyController controller;
@@ -801,7 +744,8 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
   void initState() {
     super.initState();
     final customer = widget.customer;
-    final defaultPaise = customer.activeRequest != null &&
+    final defaultPaise =
+        customer.activeRequest != null &&
             customer.activeRequest!.requestedAmountPaise > 0
         ? customer.activeRequest!.requestedAmountPaise.clamp(
             100,
@@ -809,10 +753,35 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
           )
         : customer.duesPaise;
     _amountCtrl = TextEditingController(text: '${defaultPaise ~/ 100}');
+    _amountCtrl.addListener(_onAmountChanged);
+  }
+
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _submit(int enteredPaise, String codeText) async {
+    try {
+      final res = await widget.controller.collectCash(
+        customer: widget.customer,
+        amountPaise: enteredPaise,
+        verificationCode: _needsCode ? codeText : null,
+        note: _noteCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(res);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _sheetError = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
+    _amountCtrl.removeListener(_onAmountChanged);
     _amountCtrl.dispose();
     _codeCtrl.dispose();
     _noteCtrl.dispose();
@@ -835,131 +804,111 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
       if (customer.duesPaise >= 10000) 10000,
       if (customer.duesPaise >= 20000) 20000,
       if (customer.duesPaise >= 50000) 50000,
-    }.where((p) => p <= customer.duesPaise).toList()
-      ..sort();
+    }.where((p) => p <= customer.duesPaise).toList()..sort();
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.md,
-          AppSpacing.lg,
-          AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+    final submitting = widget.controller.submitting;
+    final canSubmit = !submitting && !invalidAmt && !missingCode;
+
+    return AppSheet(
+      title: 'Collect Cash · ${customer.name}',
+      onClose: submitting ? null : () => Navigator.of(context).pop(),
+      footer: AppGradientButton(
+        label:
+            'Confirm Cash ${enteredPaise > 0 ? formatInr(enteredPaise) : ''}',
+        tone: AppGlassTone.green,
+        icon: AppIcons.money,
+        busy: submitting,
+        enabled: canSubmit,
+        onTap: canSubmit ? () => _submit(enteredPaise, codeText) : null,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            customer.address,
+            style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.surface,
+              border: Border.all(color: ShodashaTheme.border),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
               children: [
-                Expanded(
+                const Expanded(
                   child: Text(
-                    'Collect Cash · ${customer.name}',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
+                    'Pending dues',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: ShodashaTheme.inkSecondary,
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Close',
-                  constraints: const BoxConstraints(
-                    minWidth: ShodashaTheme.minTarget,
-                    minHeight: ShodashaTheme.minTarget,
+                Text(
+                  formatInr(customer.duesPaise),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    color: ShodashaTheme.ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close),
                 ),
               ],
             ),
-            Text(
-              customer.address,
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: ShodashaTheme.muted,
-              ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _amountCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() => _sheetError = null),
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
-            const SizedBox(height: AppSpacing.md),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                border: Border.all(
-                  color: ShodashaTheme.blue.withValues(alpha: 0.25),
-                ),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Verified server pending dues (max allowed)',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.blue,
-                      ),
+            decoration: InputDecoration(
+              labelText: 'Cash received (₹)',
+              prefixText: '₹ ',
+              errorText: overCap
+                  ? 'Cannot exceed verified dues (max ₹$maxRupees)'
+                  : parsedRupees <= 0 && _amountCtrl.text.isNotEmpty
+                  ? 'Enter at least ₹1'
+                  : null,
+              helperText: 'Max allowed: ₹$maxRupees',
+            ),
+          ),
+          if (presets.length > 1) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                for (final p in presets)
+                  ActionChip(
+                    label: Text(
+                      p == customer.duesPaise
+                          ? 'Full ${formatInr(p)}'
+                          : formatInr(p),
                     ),
+                    onPressed: () => setState(() {
+                      _amountCtrl.text = '${p ~/ 100}';
+                      _sheetError = null;
+                    }),
                   ),
-                  Text(
-                    formatInr(customer.duesPaise),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: ShodashaTheme.ink,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _amountCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              onChanged: (_) => setState(() => _sheetError = null),
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-              decoration: InputDecoration(
-                labelText: 'Cash received (₹)',
-                prefixText: '₹ ',
-                errorText: overCap
-                    ? 'Cannot exceed verified dues (max ₹$maxRupees)'
-                    : parsedRupees <= 0 && _amountCtrl.text.isNotEmpty
-                    ? 'Enter at least ₹1'
-                    : null,
-                helperText: 'Max allowed: ₹$maxRupees',
-              ),
-            ),
-            if (presets.length > 1) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final p in presets)
-                    ActionChip(
-                      label: Text(
-                        p == customer.duesPaise
-                            ? 'Full ${formatInr(p)}'
-                            : formatInr(p),
-                      ),
-                      onPressed: () => setState(() {
-                        _amountCtrl.text = '${p ~/ 100}';
-                        _sheetError = null;
-                      }),
-                    ),
-                ],
-              ),
-            ],
-            if (_needsCode) ...[
-              const SizedBox(height: AppSpacing.md),
-              TextField(
+          ],
+          AppReveal(
+            visible: _needsCode,
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: TextField(
                 controller: _codeCtrl,
                 keyboardType: TextInputType.number,
                 maxLength: 4,
@@ -979,60 +928,33 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
                       'Ask the customer for the 4-digit code in their Wallet.',
                 ),
               ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: _noteCtrl,
-              maxLength: 120,
-              decoration: const InputDecoration(
-                labelText: 'Note (optional)',
-                hintText: 'e.g. Paid full cash at doorstep',
-                counterText: '',
-              ),
             ),
-            if (_sheetError != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                _sheetError!,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _noteCtrl,
+            maxLength: 120,
+            decoration: const InputDecoration(
+              labelText: 'Note (optional)',
+              hintText: 'e.g. Paid full cash at doorstep',
+              counterText: '',
+            ),
+          ),
+          AppReveal(
+            visible: _sheetError != null,
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm),
+              child: Text(
+                _sheetError ?? '',
                 style: const TextStyle(
                   fontSize: 12.5,
                   color: ShodashaTheme.danger,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            ],
-            const SizedBox(height: AppSpacing.lg),
-            AppButton(
-              label: widget.controller.submitting
-                  ? 'Recording…'
-                  : 'Confirm Cash ${enteredPaise > 0 ? formatInr(enteredPaise) : ''}',
-              kind: AppButtonKind.primary,
-              onPressed: widget.controller.submitting || invalidAmt || missingCode
-                  ? null
-                  : () async {
-                      try {
-                        final res = await widget.controller.collectCash(
-                          customer: customer,
-                          amountPaise: enteredPaise,
-                          verificationCode: _needsCode ? codeText : null,
-                          note: _noteCtrl.text.trim(),
-                        );
-                        if (!context.mounted) return;
-                        Navigator.of(context).pop(res);
-                      } catch (e) {
-                        if (mounted) {
-                          setState(() {
-                            _sheetError = e.toString().replaceFirst(
-                              'Exception: ',
-                              '',
-                            );
-                          });
-                        }
-                      }
-                    },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

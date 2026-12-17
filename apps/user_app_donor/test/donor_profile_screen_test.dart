@@ -103,8 +103,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Verify unified SkyWaterPageHeader over SkyWaterBackdrop
-    expect(find.byType(SkyWaterBackdrop), findsOneWidget);
+    // 1. Verify unified SkyWaterPageHeader on calm Paper ground
     final header = tester.widget<SkyWaterPageHeader>(
       find.byType(SkyWaterPageHeader),
     );

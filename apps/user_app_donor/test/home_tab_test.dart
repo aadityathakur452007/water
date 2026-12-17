@@ -6,7 +6,6 @@ import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/booking/booking_controller.dart';
 import 'package:shodasha_donor/features/home/customer_home_screen.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
-import 'package:shodasha_donor/shared/ui/status_pill.dart';
 
 void main() {
   testWidgets(

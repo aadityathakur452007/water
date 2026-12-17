@@ -303,70 +303,63 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildHeroBanner(showBackButton: Navigator.of(context).canPop()),
-              Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFFFFFFF),
-                      Color(0xFFEFF8FF),
-                      Color(0xFFFFFFFF),
+              ColoredBox(
+                color: InkColors.paper,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (widget.notice != null) ...[
+                        _banner(widget.notice!, tone: _BannerTone.warning),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (_localNotice != null) ...[
+                        _banner(_localNotice!, tone: _BannerTone.info),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      const Text(
+                        'Shodasha',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: ShodashaTheme.blue,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Pure 20L water, delivered to your doorstep',
+                        style: TextStyle(
+                          fontSize: 28,
+                          height: 1.15,
+                          fontWeight: FontWeight.w700,
+                          color: ShodashaTheme.ink,
+                          letterSpacing: -0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      const _WelcomePromiseRow(
+                        icon: AppIcons.sun,
+                        iconColor: InkHues.amber,
+                        title: 'Morning doorstep delivery',
+                        subtitle: 'Fresh 20L jars every day',
+                      ),
+                      const SizedBox(height: 10),
+                      const _WelcomePromiseRow(
+                        icon: AppIcons.shield,
+                        iconColor: InkHues.blue,
+                        title: 'RO + UV purified',
+                        subtitle: 'Sealed food-grade 20L jars',
+                      ),
+                      const SizedBox(height: 10),
+                      const _WelcomePromiseRow(
+                        icon: AppIcons.rupee,
+                        iconColor: InkHues.green,
+                        title: 'Cash on delivery',
+                        subtitle: 'Transparent deposit on new jars',
+                      ),
                     ],
-                    stops: [0.0, 0.24, 0.72],
                   ),
-                ),
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.notice != null) ...[
-                      _banner(widget.notice!, tone: _BannerTone.warning),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_localNotice != null) ...[
-                      _banner(_localNotice!, tone: _BannerTone.info),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    const Text(
-                      'Shodasha',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.blue,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Pure 20L water, delivered to your doorstep',
-                      style: TextStyle(
-                        fontSize: 28,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                        letterSpacing: -0.6,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const _WelcomePromiseRow(
-                      icon: Icons.wb_sunny_outlined,
-                      title: 'Morning doorstep delivery',
-                      subtitle: 'Fresh 20L jars every day',
-                    ),
-                    const SizedBox(height: 10),
-                    const _WelcomePromiseRow(
-                      icon: Icons.verified_outlined,
-                      title: 'RO + UV purified',
-                      subtitle: 'Sealed food-grade 20L jars',
-                    ),
-                    const SizedBox(height: 10),
-                    const _WelcomePromiseRow(
-                      icon: Icons.payments_outlined,
-                      title: 'Cash on delivery',
-                      subtitle: 'Transparent deposit on new jars',
-                    ),
-                  ],
                 ),
               ),
             ],
@@ -450,20 +443,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     return Column(
       children: [
         _buildHeroBanner(showBackButton: true),
-        Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFFFFFFFF),
-                Color(0xFFEFF8FF),
-                Color(0xFFFFFFFF),
-              ],
-              stops: [0.0, 0.22, 0.65],
-            ),
-          ),
+        ColoredBox(
+          color: InkColors.paper,
           child: Column(
             children: [
               if (widget.notice != null)
@@ -989,7 +970,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
 enum _BannerTone { warning, info }
 
-class _PrimaryGradientButton extends StatefulWidget {
+class _PrimaryGradientButton extends StatelessWidget {
   const _PrimaryGradientButton({
     required this.label,
     required this.onPressed,
@@ -1001,73 +982,13 @@ class _PrimaryGradientButton extends StatefulWidget {
   final bool busy;
 
   @override
-  State<_PrimaryGradientButton> createState() => _PrimaryGradientButtonState();
-}
-
-class _PrimaryGradientButtonState extends State<_PrimaryGradientButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final enabled = !widget.busy && widget.onPressed != null;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-      onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-      onTap: enabled
-          ? () {
-              HapticFeedback.lightImpact();
-              widget.onPressed!();
-            }
-          : null,
-      child: AnimatedScale(
-        scale: _pressed && !reduceMotion ? 0.97 : 1.0,
-        duration: Duration(milliseconds: _pressed ? 100 : 160),
-        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-        child: Container(
-          width: double.infinity,
-          height: 52,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
-            gradient: enabled || widget.busy
-                ? const LinearGradient(
-                    colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
-                  )
-                : null,
-            color: enabled || widget.busy ? null : ShodashaTheme.border,
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.28),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
-          ),
-          alignment: Alignment.center,
-          child: widget.busy
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: Colors.white,
-                  ),
-                )
-              : Text(
-                  widget.label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: enabled ? Colors.white : ShodashaTheme.muted,
-                  ),
-                ),
-        ),
-      ),
+    final enabled = !busy && onPressed != null;
+    return AppGradientButton(
+      label: label,
+      busy: busy,
+      enabled: enabled,
+      onTap: onPressed,
     );
   }
 }
@@ -1075,11 +996,13 @@ class _PrimaryGradientButtonState extends State<_PrimaryGradientButton> {
 class _WelcomePromiseRow extends StatelessWidget {
   const _WelcomePromiseRow({
     required this.icon,
+    required this.iconColor,
     required this.title,
     required this.subtitle,
   });
 
   final IconData icon;
+  final Color iconColor;
   final String title;
   final String subtitle;
 
@@ -1090,7 +1013,7 @@ class _WelcomePromiseRow extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 1),
-          child: Icon(icon, size: 18, color: ShodashaTheme.blue),
+          child: AppIcon(icon, size: 18, color: iconColor),
         ),
         const SizedBox(width: 12),
         Expanded(

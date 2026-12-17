@@ -74,7 +74,10 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         scheduleType: _schedule,
         subQty: _subQty,
         billingCycle: _billingCycle,
-        initialPaidDays: (int.tryParse(_paidDays.text.trim()) ?? 0).clamp(0, 365),
+        initialPaidDays: (int.tryParse(_paidDays.text.trim()) ?? 0).clamp(
+          0,
+          365,
+        ),
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -98,6 +101,14 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
     return AppSheet(
       title: vtr('पुराना ग्राहक जोड़ें', 'Add customer'),
       onClose: () => Navigator.of(context).pop(false),
+      footer: AppGradientButton(
+        label: vtr('ग्राहक सेव करें', 'Save customer'),
+        icon: Icons.check_rounded,
+        tone: AppGlassTone.green,
+        busy: _saving,
+        enabled: !_saving,
+        onTap: _submit,
+      ),
       child: Form(
         key: _formKey,
         child: Column(
@@ -181,10 +192,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
             ),
             const SizedBox(height: AppSpacing.xl),
             Text(
-              vtr(
-                'कस्टम जार रेट (₹20 – ₹100)',
-                'Custom jar rate (₹20 – ₹100)',
-              ),
+              vtr('कस्टम जार रेट (₹20 – ₹100)', 'Custom jar rate (₹20 – ₹100)'),
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
@@ -272,22 +280,43 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _startSub,
-              activeTrackColor: ShodashaTheme.blue,
-              title: Text(
-                vtr('मंथली COD प्लान शुरू करें', 'Start monthly COD plan'),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        vtr(
+                          'मंथली COD प्लान शुरू करें',
+                          'Start monthly COD plan',
+                        ),
                 style: const TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              subtitle: const Text(
+                      const Text(
                 'Auto-schedules morning orders with daily OTP',
-                style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AppSwitch(
+                  value: _startSub,
+                  tone: AppGlassTone.blue,
+                  semanticLabel: vtr(
+                    'मंथली COD प्लान शुरू करें',
+                    'Start monthly COD plan',
               ),
               onChanged: (v) => setState(() => _startSub = v),
+            ),
+              ],
             ),
             AnimatedSize(
               duration: MediaQuery.disableAnimationsOf(context)
@@ -312,7 +341,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                                   color: ShodashaTheme.blueTint,
                                   borderRadius: BorderRadius.circular(999),
                                   border: Border.all(
-                                    color: ShodashaTheme.emerald.withValues(
+                                    color: ShodashaTheme.blue.withValues(
                                       alpha: 0.35,
                                     ),
                                   ),
@@ -323,7 +352,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                                     Icon(
                                       Icons.today_rounded,
                                       size: 16,
-                                      color: ShodashaTheme.emeraldDark,
+                                      color: ShodashaTheme.blueDark,
                                     ),
                                     SizedBox(width: 6),
                                     Text(
@@ -331,7 +360,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
-                                        color: ShodashaTheme.emeraldDark,
+                                        color: ShodashaTheme.blueDark,
                                       ),
                                     ),
                                   ],
@@ -369,10 +398,17 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                             ('15_days', '15 Days'),
                             ('monthly', 'Monthly'),
                           ])
-                            ChoiceChip(
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: ShodashaTheme.minTarget,
+                                  ),
+                                  child: ChoiceChip(
                               label: Text(entry.$2),
                               selected: _billingCycle == entry.$1,
-                              onSelected: (_) => setState(() => _billingCycle = entry.$1),
+                                    onSelected: (_) => setState(
+                                      () => _billingCycle = entry.$1,
+                                    ),
+                                  ),
                             ),
                         ],
                       ),
@@ -380,7 +416,9 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                       TextFormField(
                         controller: _paidDays,
                         keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                            ],
                         decoration: const InputDecoration(
                           labelText: 'Days already paid (advance)',
                           suffixText: 'days',
@@ -412,14 +450,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                 ),
               ),
             ],
-            const SizedBox(height: AppSpacing.xl),
-            AppGradientButton(
-              label: vtr('ग्राहक सेव करें', 'Save customer'),
-              icon: Icons.check_rounded,
-              busy: _saving,
-              enabled: !_saving,
-              onTap: _submit,
-            ),
           ],
         ),
       ),

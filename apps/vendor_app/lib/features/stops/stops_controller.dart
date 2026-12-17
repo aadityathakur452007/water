@@ -54,7 +54,10 @@ Map<String, dynamic> buildTripleBody({
 /// Phase 5 §5.5: order-pipeline state → Hindi what-it-means label. Unknown
 /// states map to '' (callers hide the row — raw `order_state` never shows).
 String orderStateLabelHi(String state) => switch (state) {
-      'placed' => vtr('ऑर्डर आया — असाइनमेंट की प्रतीक्षा', 'Order placed — waiting for assignment'),
+  'placed' => vtr(
+    'ऑर्डर आया — असाइनमेंट की प्रतीक्षा',
+    'Order placed — waiting for assignment',
+  ),
       'accepted' => vtr('स्वीकृत — पैक हो रहा है', 'Accepted — preparing'),
       'picked' => vtr('उठाया गया — पैक हो रहा है', 'Picked — packing'),
       'packed' => vtr('पैक हुआ — रूट में जुड़ रहा है', 'Packed — adding to route'),
@@ -130,7 +133,10 @@ class StopsController extends ChangeNotifier {
       return true;
     } on ApiException catch (e) {
       _notice = e.isNetwork
-          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          ? vtr(
+              'नेटवर्क नहीं — दोबारा प्रयास करें',
+              'Network unavailable — please try again',
+            )
           : e.message;
       _noticeIsError = true;
       notifyListeners();
@@ -266,10 +272,7 @@ class StopsController extends ChangeNotifier {
         emptyCondition: emptyCondition,
         unpaidToday: unpaidToday,
       );
-      final raw = await _api.postPod(
-        stopId: stopId,
-        pod: pod,
-      );
+      final raw = await _api.postPod(stopId: stopId, pod: pod);
       _stop = raw;
       _notice = vtr('डिलीवरी पूरी हुई', 'Delivery complete');
       _noticeIsError = false;
@@ -278,10 +281,10 @@ class StopsController extends ChangeNotifier {
       _noticeIsError = true;
       _networkFail = e.isNetwork;
       if (e.isNetwork) {
-        _notice = vtr(
-          'नेटवर्क नहीं — Sync में कतारबद्ध करें',
-          'Network unavailable — queue in Sync',
-        );
+        // Offline enqueue is a valid outcome, not an error: the handover
+        // sheet emits the info toast once the outbox accepts the PoD.
+        _notice = 'Saved offline · Ready to sync';
+        _noticeIsError = false;
       } else if (e.statusCode == 404 || e.code == 'NOT_FOUND') {
         _notice = vtr(
           'गलत डिलीवरी OTP — ग्राहक से जांच कर फिर प्रयास करें',
@@ -325,7 +328,10 @@ class StopsController extends ChangeNotifier {
     } on ApiException catch (e) {
       _noticeIsError = true;
       _notice = e.isNetwork
-          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          ? vtr(
+              'नेटवर्क नहीं — दोबारा प्रयास करें',
+              'Network unavailable — please try again',
+            )
           : e.message;
       return false;
     } finally {
@@ -372,7 +378,10 @@ class StopsController extends ChangeNotifier {
       }
       _noticeIsError = true;
       _notice = e.isNetwork
-          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          ? vtr(
+              'नेटवर्क नहीं — दोबारा प्रयास करें',
+              'Network unavailable — please try again',
+            )
           : e.message;
       notifyListeners();
       return false;
@@ -401,7 +410,8 @@ class StopsController extends ChangeNotifier {
   Future<bool> postCash({
     required String stopId,
     required int amountPaise,
-  }) async {    _submitting = true;
+  }) async {
+    _submitting = true;
     _notice = null;
     _networkFail = false;
     notifyListeners();

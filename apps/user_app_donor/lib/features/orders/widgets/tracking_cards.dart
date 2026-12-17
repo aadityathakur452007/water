@@ -7,16 +7,16 @@ class _HeaderCard extends StatelessWidget {
   (StatusPillTone, IconData) get _tone => switch (order.state) {
     OrderState.delivered => (
       StatusPillTone.success,
-      Icons.check_circle_outline,
+      AppIcons.checkCircle,
     ),
-    OrderState.cancelled => (StatusPillTone.neutral, Icons.block_outlined),
+    OrderState.cancelled => (StatusPillTone.neutral, AppIcons.ban),
     OrderState.rejected ||
-    OrderState.failed => (StatusPillTone.danger, Icons.error_outline),
+    OrderState.failed => (StatusPillTone.danger, AppIcons.error),
     OrderState.dispatched || OrderState.assigned => (
       StatusPillTone.warning,
-      Icons.local_shipping_outlined,
+      AppIcons.truck,
     ),
-    _ => (StatusPillTone.info, Icons.schedule_outlined),
+    _ => (StatusPillTone.info, AppIcons.clock),
   };
 
   @override
@@ -211,40 +211,22 @@ class _TrackingSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final boxes = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _skelBox(72),
-        const SizedBox(height: 14),
-        _skelBox(132),
-        const SizedBox(height: 14),
-        _skelBox(88),
-        const SizedBox(height: 14),
-        _skelBox(80),
-      ],
-    );
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: reduceMotion
-          ? boxes
-          : boxes
-                .animate(onPlay: (c) => c.repeat())
-                .shimmer(
-                  duration: const Duration(milliseconds: 1200),
-                  color: const Color(0x88FFFFFF),
-                ),
+    return const SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ShimmerSkeleton(height: 72, borderRadius: 18),
+          SizedBox(height: 14),
+          ShimmerSkeleton(height: 132, borderRadius: 18),
+          SizedBox(height: 14),
+          ShimmerSkeleton(height: 88, borderRadius: 18),
+          SizedBox(height: 14),
+          ShimmerSkeleton(height: 80, borderRadius: 18),
+        ],
+      ),
     );
   }
-
-  static Widget _skelBox(double height) => Container(
-    height: height,
-    decoration: BoxDecoration(
-      color: const Color(0xFFE0F2FE).withValues(alpha: 0.75),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
-    ),
-  );
 }
 
 class _WindowCard extends StatelessWidget {

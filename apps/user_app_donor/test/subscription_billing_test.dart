@@ -75,8 +75,7 @@ void main() {
 
       expect(find.text('Monthly delivery plan created'), findsOneWidget);
       expect(find.text('Step 2 of 2'), findsNothing);
-      await tester.tap(find.text('Done'));
-      await tester.pumpAndSettle();
+      expect(find.text(subStrings['startPlan']!), findsNothing);
 
       expect(api.createCalls, 1);
       expect(api.billingMode, 'monthly_postpaid');

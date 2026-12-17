@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone;
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import 'auth_controller.dart';
 import 'vendor_strings.dart';
 
@@ -154,6 +156,12 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
   Future<void> _launch(Uri uri) async {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } else if (mounted) {
+      showAppToast(
+        context,
+        'Could not open link. Please try again.',
+        tone: AppToastTone.error,
+      );
     }
   }
 
@@ -253,7 +261,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                     style: const TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.blueDark,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -301,7 +309,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.emeraldDark,
+                        color: ShodashaTheme.blueDark,
                       ),
                     ),
                   ),
@@ -398,10 +406,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 textInputAction: TextInputAction.done,
                 autocorrect: false,
                 maxLength: 32,
-                style: const TextStyle(
-                  fontSize: 16,
-                  color: ShodashaTheme.ink,
-                ),
+                style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
                 decoration: _decoration(
                   hint: vendorStringsHi['codeHint']!,
                   icon: Icons.lock_outline_rounded,
@@ -435,7 +440,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.blueDark,
                     ),
                   ),
                 ),
@@ -482,7 +487,8 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
       hintText: hint,
       hintStyle: const TextStyle(fontSize: 14, color: ShodashaTheme.muted),
       counterText: '',
-      prefixIcon: prefix ??
+      prefixIcon:
+          prefix ??
           (icon == null
               ? null
               : Icon(icon, size: 20, color: ShodashaTheme.muted)),
@@ -589,7 +595,7 @@ class _WelcomePromiseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: ShodashaTheme.emeraldDark),
+        Icon(icon, size: 18, color: ShodashaTheme.blueDark),
         const SizedBox(width: 12),
         Expanded(
           child: Text(

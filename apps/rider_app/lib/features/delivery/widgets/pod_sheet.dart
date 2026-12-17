@@ -7,7 +7,7 @@ import '../../../core/api_client.dart';
 
 part 'handover_mode.dart';
 
-enum _PodSheetMode { handover, cancel }
+enum _PodSheetMode { handover, cancel, paymentDays }
 
 enum _PodSubmitState { idle, submitting }
 
@@ -19,12 +19,16 @@ class PodSheet extends StatefulWidget {
     required this.api,
     required this.onSuccess,
     this.onCancelled,
+    this.onSuccessDetail,
   });
 
   final Map<String, dynamic> stop;
   final ApiClient api;
   final VoidCallback onSuccess;
   final VoidCallback? onCancelled;
+
+  /// Optional (cashPaise, empties) detail for accurate success toasts.
+  final void Function(int cashPaise, int empties)? onSuccessDetail;
 
   @override
   State<PodSheet> createState() => _PodSheetState();
@@ -39,17 +43,26 @@ class _PodSheetState extends State<PodSheet> {
   bool _cashReceived = false;
   bool _unpaidToday = false;
   _PodSheetMode _sheetMode = _PodSheetMode.handover;
+  int _stepDirection = 1;
   _PodSubmitState _submitState = _PodSubmitState.idle;
   String _cancelReason = 'CUSTOMER_UNREACHABLE';
   String? _errorMessage;
+
+  // In-sheet payment-days mode state (replaces stacked nested sheet).
+  final _pdDaysCtrl = TextEditingController(text: '7');
+  final _pdCashCtrl = TextEditingController();
+  bool _pdSettleDues = true;
+  bool _pdBusy = false;
+  String? _pdError;
 
   bool get _isOfflineCustomer => widget.stop['is_offline_customer'] == true;
 
   @override
   void initState() {
     super.initState();
-    final qty =
-        widget.stop['quantity'] is int ? widget.stop['quantity'] as int : 1;
+    final qty = widget.stop['quantity'] is int
+        ? widget.stop['quantity'] as int
+        : 1;
     final jarsHeld = widget.stop['jars_held'] as int?;
     final serverMax = widget.stop['max_empties'] as int?;
     if (serverMax != null) {
@@ -71,7 +84,99 @@ class _PodSheetState extends State<PodSheet> {
     _otpController.dispose();
     _cancelOtpController.dispose();
     _cashController.dispose();
+    _pdDaysCtrl.dispose();
+    _pdCashCtrl.dispose();
     super.dispose();
+  }
+
+  int get _pdDailyRatePaise =>
+      (widget.stop['daily_rate_paise'] as num?)?.toInt() ??
+      (widget.stop['order_amount_due'] as num?)?.toInt() ??
+      (widget.stop['order_amount'] as num?)?.toInt() ??
+      0;
+
+  int get _pdPastDuesPaise => (widget.stop['past_dues'] as num?)?.toInt() ?? 0;
+
+  /// Recalculates payment-days cash from [days] and [settleDues].
+  /// Shared by the days field and the settle-dues switch so toggling the
+  /// switch never leaves a stale cash amount.
+  void _recalcCash(int days, bool settleDues) {
+    if (_pdDailyRatePaise > 0) {
+      _pdCashCtrl.text =
+          '${(days * _pdDailyRatePaise + (settleDues ? _pdPastDuesPaise : 0)) ~/ 100}';
+    }
+  }
+
+  void _toggleCashReceived(bool next, int amountDue) {
+    setState(() {
+      _cashReceived = next;
+      if (_cashReceived) {
+        _unpaidToday = false;
+        if (_cashController.text.trim().isEmpty ||
+            _cashController.text.trim() == '0') {
+          _cashController.text = '${amountDue ~/ 100}';
+        }
+      }
+    });
+  }
+
+  void _switchMode(_PodSheetMode mode) {
+    setState(() {
+      _stepDirection = mode.index >= _sheetMode.index ? 1 : -1;
+      _sheetMode = mode;
+      _errorMessage = null;
+    });
+  }
+
+  void _openPaymentDays() {
+    _pdDaysCtrl.text = '7';
+    _pdSettleDues = true;
+    _recalcCash(7, true);
+    setState(() {
+      _pdBusy = false;
+      _pdError = null;
+    });
+    _switchMode(_PodSheetMode.paymentDays);
+  }
+
+  Future<void> _savePaymentDays() async {
+    if (_pdBusy) return;
+    final daysPaid = int.tryParse(_pdDaysCtrl.text.trim()) ?? 0;
+    final cashRs = int.tryParse(_pdCashCtrl.text.trim()) ?? 0;
+    final maxPaise =
+        daysPaid * _pdDailyRatePaise + (_pdSettleDues ? _pdPastDuesPaise : 0);
+    if (maxPaise > 0 && cashRs * 100 > maxPaise) {
+      setState(() => _pdError = 'Max ₹${maxPaise ~/ 100}');
+      return;
+    }
+    setState(() {
+      _pdBusy = true;
+      _pdError = null;
+    });
+    try {
+      await widget.api.recordPaymentDays(
+        customerId: (widget.stop['customer_id'] ?? '').toString(),
+        daysPaid: daysPaid,
+        cashPaise: cashRs * 100,
+        settleDues: _pdSettleDues,
+      );
+      if (!mounted) return;
+      // Toast from this (parent) context before popping the whole sheet so
+      // it never renders behind a still-mounted PodSheet footer.
+      showAppToast(
+        context,
+        'Payment days recorded',
+        tone: AppToastTone.success,
+      );
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _pdBusy = false;
+          _pdError = e is ApiException ? e.message : 'Could not save payment';
+        });
+      }
+    }
   }
 
   Future<void> _makeCall(String phone) async {
@@ -96,7 +201,8 @@ class _PodSheetState extends State<PodSheet> {
 
     final mode = resolveHandoverMode(widget.stop);
     final amountDue = (widget.stop['amount_due'] as num?)?.toInt() ?? 0;
-    final requiresCash = (mode == HandoverMode.monthEndDues ||
+    final requiresCash =
+        (mode == HandoverMode.monthEndDues ||
             mode == HandoverMode.standardCod) &&
         amountDue > 0;
     if (requiresCash && !_cashReceived && !_unpaidToday) {
@@ -110,7 +216,10 @@ class _PodSheetState extends State<PodSheet> {
     final cashPaise = (requiresCash && _cashReceived && !_unpaidToday)
         ? cashEnteredRs * 100
         : 0;
-    if (requiresCash && _cashReceived && !_unpaidToday && cashPaise > amountDue) {
+    if (requiresCash &&
+        _cashReceived &&
+        !_unpaidToday &&
+        cashPaise > amountDue) {
       setState(
         () => _errorMessage =
             'Cash collected cannot exceed ₹${(amountDue / 100).toStringAsFixed(0)}',
@@ -134,6 +243,7 @@ class _PodSheetState extends State<PodSheet> {
       if (mounted) {
         Navigator.of(context).pop();
         widget.onSuccess();
+        widget.onSuccessDetail?.call(cashPaise, _emptiesCount);
       }
     } catch (e) {
       if (mounted) {
@@ -184,42 +294,64 @@ class _PodSheetState extends State<PodSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final busy = _submitState == _PodSubmitState.submitting;
+    final mode = resolveHandoverMode(widget.stop);
+    final amountDue = (widget.stop['amount_due'] as num?)?.toInt() ?? 0;
+    final requiresCash =
+        (mode == HandoverMode.monthEndDues ||
+            mode == HandoverMode.standardCod) &&
+        amountDue > 0;
+
+    final pdDays = int.tryParse(_pdDaysCtrl.text.trim()) ?? 0;
+    final pdMaxPaise =
+        pdDays * _pdDailyRatePaise + (_pdSettleDues ? _pdPastDuesPaise : 0);
+    final pdCashRs = int.tryParse(_pdCashCtrl.text.trim()) ?? 0;
+    final pdOverCap = pdMaxPaise > 0 && (pdCashRs * 100) > pdMaxPaise;
 
     return AppSheet(
-      title: _sheetMode == _PodSheetMode.handover
-          ? 'Doorstep handover'
-          : 'Cancel stop',
-      onClose: busy ? null : () => Navigator.of(context).pop(),
-      footer: _sheetMode == _PodSheetMode.handover
-          ? AppGradientButton(
-              label: 'Verify & Complete',
-              icon: Icons.verified_rounded,
-              busy: busy,
-              onTap: busy ? null : _submitHandover,
-            )
-          : AppButton(
-              label: busy ? 'Cancelling…' : 'Confirm Cancel',
-              kind: AppButtonKind.danger,
-              busy: busy,
-              onPressed: busy ? null : _submitCancel,
-            ),
-      child: AnimatedSwitcher(
-        duration: reduceMotion ? Duration.zero : AppMotion.normal,
-        switchInCurve: AppMotion.easeOut,
-        switchOutCurve: AppMotion.easeOut,
-        child: _sheetMode == _PodSheetMode.handover
-            ? _buildHandoverView(busy: busy, reduceMotion: reduceMotion)
-            : _buildCancelView(busy: busy, reduceMotion: reduceMotion),
+      title: switch (_sheetMode) {
+        _PodSheetMode.handover => 'Doorstep handover',
+        _PodSheetMode.cancel => 'Cancel stop',
+        _PodSheetMode.paymentDays => 'Mark days paid',
+      },
+      onClose: busy || _pdBusy ? null : () => Navigator.of(context).pop(),
+      footer: switch (_sheetMode) {
+        _PodSheetMode.handover => AppGradientButton(
+          label: 'Verify & Complete',
+          icon: AppIcons.shield,
+          tone: requiresCash ? AppGlassTone.green : AppGlassTone.blue,
+          busy: busy,
+          onTap: busy ? null : _submitHandover,
+        ),
+        _PodSheetMode.cancel => AppGradientButton(
+          label: 'Confirm Cancel',
+          icon: AppIcons.ban,
+          tone: AppGlassTone.red,
+          busy: busy,
+          onTap: busy ? null : _submitCancel,
+        ),
+        _PodSheetMode.paymentDays => AppGradientButton(
+          label: 'Save payment',
+          icon: AppIcons.money,
+          tone: AppGlassTone.green,
+          busy: _pdBusy,
+          enabled: !_pdBusy && !pdOverCap,
+          onTap: _pdBusy || pdOverCap ? null : _savePaymentDays,
+        ),
+      },
+      child: AppStepContainer(
+        stepKey: _sheetMode,
+        direction: _stepDirection,
+        child: switch (_sheetMode) {
+          _PodSheetMode.handover => _buildHandoverView(busy: busy),
+          _PodSheetMode.cancel => _buildCancelView(busy: busy),
+          _PodSheetMode.paymentDays => _buildPaymentDaysView(),
+        },
       ),
     );
   }
 
-  Widget _buildHandoverView({
-    required bool busy,
-    required bool reduceMotion,
-  }) {
+  Widget _buildHandoverView({required bool busy}) {
     final stop = widget.stop;
     final customerName = stop['customer_name']?.toString() ?? 'Customer';
     final phone = stop['customer_phone']?.toString() ?? '';
@@ -289,7 +421,8 @@ class _PodSheetState extends State<PodSheet> {
             if (phone.isNotEmpty) ...[
               const SizedBox(width: 6),
               SkyBubbleIconButton(
-                icon: Icons.call_rounded,
+                icon: AppIcons.phone,
+                color: InkHues.green,
                 tooltip: 'Call customer',
                 size: 38,
                 iconSize: 18,
@@ -311,11 +444,7 @@ class _PodSheetState extends State<PodSheet> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.location_on_rounded,
-                    size: 16,
-                    color: ShodashaTheme.blue,
-                  ),
+                  const AppIcon(AppIcons.mapPin, size: 16, color: InkHues.blue),
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
@@ -383,7 +512,7 @@ class _PodSheetState extends State<PodSheet> {
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
             child: const Text(
-              'Offline customer — no OTP required',
+              'Offline customer · No OTP required',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -442,7 +571,10 @@ class _PodSheetState extends State<PodSheet> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
+                borderSide: const BorderSide(
+                  color: ShodashaTheme.blue,
+                  width: 2,
+                ),
               ),
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
@@ -477,9 +609,9 @@ class _PodSheetState extends State<PodSheet> {
                       _maxEmpties == 0
                           ? 'No empty jars to collect'
                           : (stop['jars_held'] is int &&
-                                  (stop['jars_held'] as int) > 0)
-                              ? '${stop['jars_held']} with customer • max $_maxEmpties'
-                              : 'Doorstep bottle return (max $_maxEmpties)',
+                                (stop['jars_held'] as int) > 0)
+                          ? '${stop['jars_held']} with customer • max $_maxEmpties'
+                          : 'Doorstep bottle return (max $_maxEmpties)',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: ShodashaTheme.muted,
@@ -489,58 +621,14 @@ class _PodSheetState extends State<PodSheet> {
                   ],
                 ),
               ),
-              Row(
-                children: [
-                  IconButton(
-                    constraints: const BoxConstraints(
-                      minWidth: ShodashaTheme.minTarget,
-                      minHeight: ShodashaTheme.minTarget,
-                    ),
-                    onPressed: !busy && _emptiesCount > 0
-                        ? () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _emptiesCount--);
-                          }
-                        : null,
-                    icon: const Icon(Icons.remove_circle_outline_rounded),
-                    color: ShodashaTheme.ink,
-                  ),
-                  AnimatedSwitcher(
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 140),
-                    switchInCurve: AppMotion.easeOut,
-                    switchOutCurve: AppMotion.easeOut,
-                    child: SizedBox(
-                      key: ValueKey(_emptiesCount),
-                      width: 28,
-                      child: Text(
-                        '$_emptiesCount',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    constraints: const BoxConstraints(
-                      minWidth: ShodashaTheme.minTarget,
-                      minHeight: ShodashaTheme.minTarget,
-                    ),
-                    onPressed: !busy && _emptiesCount < _maxEmpties
-                        ? () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _emptiesCount++);
-                          }
-                        : null,
-                    icon: const Icon(Icons.add_circle_outline_rounded),
-                    color: ShodashaTheme.blue,
-                  ),
-                ],
+              AppStepper(
+                value: _emptiesCount,
+                min: 0,
+                max: _maxEmpties,
+                semanticLabel: 'Empty canes collected',
+                onChanged: busy
+                    ? null
+                    : (v) => setState(() => _emptiesCount = v),
               ),
             ],
           ),
@@ -560,15 +648,11 @@ class _PodSheetState extends State<PodSheet> {
             ),
             child: const Row(
               children: [
-                Icon(
-                  Icons.check_circle_outline_rounded,
-                  color: ShodashaTheme.successDark,
-                  size: 20,
-                ),
+                AppIcon(AppIcons.checkCircle, color: InkHues.green, size: 20),
                 SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
-                    'Paid Online (₹0 Cash) — Verify OTP only',
+                    'Paid online · ₹0 cash',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
@@ -595,36 +679,18 @@ class _PodSheetState extends State<PodSheet> {
             ),
             child: Row(
               children: [
-                const Icon(
-                  Icons.calendar_month_rounded,
-                  color: ShodashaTheme.blueDark,
-                  size: 20,
-                ),
+                const AppIcon(AppIcons.calendar, color: InkHues.blue, size: 20),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        stop['is_advance_paid'] == true
-                            ? 'Advance paid'
-                            : 'Monthly plan',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.blueDark,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Do NOT collect daily cash — ₹0 due today',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.ink,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    stop['is_advance_paid'] == true
+                        ? 'Advance paid · ₹0 due today'
+                        : 'Monthly plan · ₹0 due today',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.blueDark,
+                    ),
                   ),
                 ),
               ],
@@ -637,17 +703,16 @@ class _PodSheetState extends State<PodSheet> {
           const SizedBox(height: AppSpacing.md),
           Builder(
             builder: (context) {
-              final orderDue =
-                  (stop['order_amount_due'] as num?)?.toInt() ?? 0;
-              final pastDues =
-                  (stop['past_dues'] as num?)?.toInt() ?? 0;
+              final orderDue = (stop['order_amount_due'] as num?)?.toInt() ?? 0;
+              final pastDues = (stop['past_dues'] as num?)?.toInt() ?? 0;
               final cashRs = int.tryParse(_cashController.text.trim()) ?? 0;
-              final overCap = _cashReceived && !_unpaidToday && (cashRs * 100) > amountDue;
+              final overCap =
+                  _cashReceived && !_unpaidToday && (cashRs * 100) > amountDue;
               final titleText = isMonthlyDues && orderDue > 0 && pastDues > 0
                   ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
                   : isMonthlyDues
-                      ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Dues'
-                      : 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash';
+                  ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Dues'
+                  : 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash';
               return Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
@@ -657,100 +722,128 @@ class _PodSheetState extends State<PodSheet> {
                 ),
                 child: Column(
                   children: [
-                    Row(
-                      children: [
-                        Checkbox(
-                          value: _cashReceived && !_unpaidToday,
-                          activeColor: ShodashaTheme.warningDark,
-                          onChanged: busy
-                              ? null
-                              : (v) => setState(() {
-                                    _cashReceived = v ?? false;
-                                    if (_cashReceived) {
-                                      _unpaidToday = false;
-                                      if (_cashController.text.trim().isEmpty ||
-                                          _cashController.text.trim() == '0') {
-                                        _cashController.text = '${amountDue ~/ 100}';
-                                      }
-                                    }
-                                  }),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: busy
+                          ? null
+                          : () => _toggleCashReceived(
+                              !(_cashReceived && !_unpaidToday),
+                              amountDue,
+                            ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: ShodashaTheme.minTarget,
                         ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                titleText,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.ink,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
+                        child: Row(
+                          children: [
+                            Checkbox(
+                              value: _cashReceived && !_unpaidToday,
+                              activeColor: ShodashaTheme.warningDark,
+                              onChanged: busy
+                                  ? null
+                                  : (v) => _toggleCashReceived(
+                                      v ?? false,
+                                      amountDue,
+                                    ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    titleText,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: ShodashaTheme.ink,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const Text(
+                                    'Confirm exact or partial cash received in hand',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: ShodashaTheme.muted,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const Text(
-                                'Confirm exact or partial cash received in hand',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: ShodashaTheme.muted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_cashReceived && !_unpaidToday) ...[
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _cashController,
-                        enabled: !busy,
-                        keyboardType: TextInputType.number,
-                        maxLength: 6,
-                        inputFormatters: [
-                          FilteringTextInputFormatter.digitsOnly,
-                          LengthLimitingTextInputFormatter(6),
-                        ],
-                        onChanged: (_) => setState(() => _errorMessage = null),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                        decoration: InputDecoration(
-                          labelText: 'Cash collected (₹)',
-                          prefixText: '₹ ',
-                          helperText: 'Max ₹${amountDue ~/ 100}',
-                          errorText: overCap
-                              ? 'Cannot exceed ₹${amountDue ~/ 100}'
-                              : null,
-                          counterText: '',
-                          isDense: true,
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                    AppReveal(
+                      visible: _cashReceived && !_unpaidToday,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: TextField(
+                          controller: _cashController,
+                          enabled: !busy,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
+                          onChanged: (_) =>
+                              setState(() => _errorMessage = null),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Cash collected (₹)',
+                            prefixText: '₹ ',
+                            helperText: 'Max ₹${amountDue ~/ 100}',
+                            errorText: overCap
+                                ? 'Cannot exceed ₹${amountDue ~/ 100}'
+                                : null,
+                            counterText: '',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ),
                     if (!isMonthlyDues) ...[
                       const Divider(height: 12),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          value: _unpaidToday,
-                          title: const Text(
-                            'Customer did not pay today',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Customer did not pay today',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  'Adds amount to customer dues (Udhaar)',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: ShodashaTheme.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                          subtitle: const Text(
-                            'Adds amount to customer dues (Udhaar)',
-                            style: TextStyle(fontSize: 11.5, color: ShodashaTheme.muted),
-                          ),
-                          onChanged: busy
-                              ? null
-                              : (v) => setState(() {
+                          AppSwitch(
+                            value: _unpaidToday,
+                            semanticLabel: 'Customer did not pay today',
+                            onChanged: busy
+                                ? null
+                                : (v) => setState(() {
                                     _unpaidToday = v;
                                     if (v) _cashReceived = false;
                                   }),
-                        ),
+                          ),
+                        ],
                       ),
                     ],
                   ],
@@ -763,35 +856,29 @@ class _PodSheetState extends State<PodSheet> {
         if ((stop['customer_id'] ?? '').toString().isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
           OutlinedButton.icon(
-            onPressed: busy ? null : () => _openRiderPaymentDaysSheet(context),
-            icon: const Icon(Icons.event_repeat_rounded, size: 18),
+            onPressed: busy ? null : _openPaymentDays,
+            icon: const AppIcon(
+              AppIcons.calendar,
+              size: 18,
+              color: InkHues.blue,
+            ),
             label: const Text('Mark Days Paid (Weekly / Monthly)'),
           ),
         ],
 
-        AnimatedSize(
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          curve: AppMotion.easeOut,
-          child: _errorMessage != null
-              ? _errorBanner(_errorMessage!)
-              : const SizedBox.shrink(),
+        AppReveal(
+          visible: _errorMessage != null,
+          child: _errorBanner(_errorMessage ?? ''),
         ),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: TextButton.icon(
-            onPressed: busy
-                ? null
-                : () => setState(() {
-                      _sheetMode = _PodSheetMode.cancel;
-                      _errorMessage = null;
-                    }),
+            onPressed: busy ? null : () => _switchMode(_PodSheetMode.cancel),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
               foregroundColor: ShodashaTheme.danger,
             ),
-            icon: const Icon(Icons.cancel_outlined, size: 17),
+            icon: const AppIcon(AppIcons.ban, size: 17, color: InkHues.red),
             label: const Text(
               'Cancel stop instead',
               style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -802,17 +889,14 @@ class _PodSheetState extends State<PodSheet> {
     );
   }
 
-  Widget _buildCancelView({
-    required bool busy,
-    required bool reduceMotion,
-  }) {
+  Widget _buildCancelView({required bool busy}) {
     return Column(
       key: const ValueKey('pod_cancel'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(
-          'Ask your vendor for the 4-digit cancellation OTP before cancelling this stop.',
+          'Enter vendor 4-digit cancel OTP',
           style: TextStyle(
             fontSize: 14,
             height: 1.45,
@@ -870,28 +954,17 @@ class _PodSheetState extends State<PodSheet> {
           ],
           onChanged: busy
               ? null
-              : (v) => setState(
-                    () => _cancelReason = v ?? 'CUSTOMER_UNREACHABLE',
-                  ),
+              : (v) =>
+                    setState(() => _cancelReason = v ?? 'CUSTOMER_UNREACHABLE'),
         ),
-        AnimatedSize(
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          curve: AppMotion.easeOut,
-          child: _errorMessage != null
-              ? _errorBanner(_errorMessage!)
-              : const SizedBox.shrink(),
+        AppReveal(
+          visible: _errorMessage != null,
+          child: _errorBanner(_errorMessage ?? ''),
         ),
         const SizedBox(height: AppSpacing.md),
         Center(
           child: TextButton(
-            onPressed: busy
-                ? null
-                : () => setState(() {
-                      _sheetMode = _PodSheetMode.handover;
-                      _errorMessage = null;
-                    }),
+            onPressed: busy ? null : () => _switchMode(_PodSheetMode.handover),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
               foregroundColor: ShodashaTheme.muted,
@@ -920,11 +993,7 @@ class _PodSheetState extends State<PodSheet> {
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              color: ShodashaTheme.dangerDark,
-              size: 18,
-            ),
+            const AppIcon(AppIcons.error, color: InkHues.red, size: 18),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
@@ -942,138 +1011,105 @@ class _PodSheetState extends State<PodSheet> {
     );
   }
 
-  Future<void> _openRiderPaymentDaysSheet(BuildContext ctx) async {
-    final customerId = (widget.stop['customer_id'] ?? '').toString();
-    if (customerId.isEmpty) return;
-    final dailyRatePaise = (widget.stop['daily_rate_paise'] as num?)?.toInt() ??
-        (widget.stop['order_amount_due'] as num?)?.toInt() ??
-        (widget.stop['order_amount'] as num?)?.toInt() ??
-        0;
-    final pastDuesPaise = (widget.stop['past_dues'] as num?)?.toInt() ?? 0;
-    final daysCtrl = TextEditingController(text: '7');
-    final cashCtrl = TextEditingController(
-      text: dailyRatePaise > 0
-          ? '${(dailyRatePaise * 7 + pastDuesPaise) ~/ 100}'
-          : '',
-    );
-    var settleDues = true;
-    String? sheetError;
-    var busy = false;
-    await showAppSheet<void>(
-      context: ctx,
-      builder: (sCtx) => StatefulBuilder(
-        builder: (sCtx, setS) {
-          final daysPaid = int.tryParse(daysCtrl.text.trim()) ?? 0;
-          final maxPaise =
-              daysPaid * dailyRatePaise + (settleDues ? pastDuesPaise : 0);
-          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
-          final overCap = maxPaise > 0 && (cashRs * 100) > maxPaise;
-          return AppSheet(
-          title: 'Mark days paid',
-          onClose: () => Navigator.of(sCtx).pop(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: daysCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (v) {
-                        final d = int.tryParse(v.trim()) ?? 0;
-                        setS(() {
-                          if (dailyRatePaise > 0) {
-                            cashCtrl.text =
-                                '${(d * dailyRatePaise + (settleDues ? pastDuesPaise : 0)) ~/ 100}';
-                          }
-                          sheetError = null;
-                        });
-                      },
-                      decoration: const InputDecoration(labelText: 'Days paid'),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: TextField(
-                      controller: cashCtrl,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (_) => setS(() => sheetError = null),
-                      decoration: InputDecoration(
-                        labelText: 'Cash received (₹)',
-                        prefixText: '₹ ',
-                        helperText: maxPaise > 0
-                            ? 'Max ₹${maxPaise ~/ 100}'
-                            : null,
-                        errorText: overCap
-                            ? 'Max ₹${maxPaise ~/ 100}'
-                            : null,
-                      ),
-                    ),
-                  ),
-                ],
+  Widget _buildPaymentDaysView() {
+    final daysPaid = int.tryParse(_pdDaysCtrl.text.trim()) ?? 0;
+    final maxPaise =
+        daysPaid * _pdDailyRatePaise + (_pdSettleDues ? _pdPastDuesPaise : 0);
+    final cashRs = int.tryParse(_pdCashCtrl.text.trim()) ?? 0;
+    final overCap = maxPaise > 0 && (cashRs * 100) > maxPaise;
+    return Column(
+      key: const ValueKey('pod_payment_days'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _pdDaysCtrl,
+                enabled: !_pdBusy,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (v) {
+                  final d = int.tryParse(v.trim()) ?? 0;
+                  setState(() {
+                    _recalcCash(d, _pdSettleDues);
+                    _pdError = null;
+                  });
+                },
+                decoration: const InputDecoration(labelText: 'Days paid'),
               ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: settleDues,
-                title: const Text('Also clear pending dues?', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                onChanged: (v) => setS(() {
-                  settleDues = v;
-                  sheetError = null;
-                }),
-              ),
-              if (sheetError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  sheetError!,
-                  style: const TextStyle(color: ShodashaTheme.danger, fontSize: 12.5, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: TextField(
+                controller: _pdCashCtrl,
+                enabled: !_pdBusy,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                onChanged: (_) => setState(() => _pdError = null),
+                decoration: InputDecoration(
+                  labelText: 'Cash received (₹)',
+                  prefixText: '₹ ',
+                  helperText: maxPaise > 0 ? 'Max ₹${maxPaise ~/ 100}' : null,
+                  errorText: overCap ? 'Max ₹${maxPaise ~/ 100}' : null,
                 ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              AppGradientButton(
-                label: 'Save payment',
-                busy: busy,
-                enabled: !busy && !overCap,
-                onTap: busy || overCap
-                    ? null
-                    : () async {
-                        setS(() {
-                          busy = true;
-                          sheetError = null;
-                        });
-                        try {
-                          await widget.api.recordPaymentDays(
-                            customerId: customerId,
-                            daysPaid: daysPaid,
-                            cashPaise: cashRs * 100,
-                            settleDues: settleDues,
-                          );
-                          if (sCtx.mounted) Navigator.of(sCtx).pop();
-                          if (mounted) {
-                            showAppToast(context, 'Payment days recorded', tone: AppToastTone.success);
-                          }
-                        } catch (e) {
-                          if (sCtx.mounted) {
-                            setS(() {
-                              busy = false;
-                              sheetError = e is ApiException
-                                  ? e.message
-                                  : 'Could not save payment';
-                            });
-                          }
-                        }
-                      },
               ),
-            ],
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Also clear pending dues?',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            AppSwitch(
+              value: _pdSettleDues,
+              semanticLabel: 'Also clear pending dues',
+              onChanged: _pdBusy
+                  ? null
+                  : (v) => setState(() {
+                      _pdSettleDues = v;
+                      _recalcCash(
+                        int.tryParse(_pdDaysCtrl.text.trim()) ?? 0,
+                        v,
+                      );
+                      _pdError = null;
+                    }),
+            ),
+          ],
+        ),
+        AppReveal(
+          visible: _pdError != null,
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Text(
+              _pdError ?? '',
+              style: const TextStyle(
+                color: ShodashaTheme.danger,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
-        );
-        },
-      ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Center(
+          child: TextButton(
+            onPressed: _pdBusy
+                ? null
+                : () => _switchMode(_PodSheetMode.handover),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: const Text(
+              'Back to handover',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+      ],
     );
-    daysCtrl.dispose();
-    cashCtrl.dispose();
   }
 }

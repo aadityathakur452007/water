@@ -23,12 +23,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
-import '../../shared/ui/status_pill.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 import 'bill_screen.dart';
 import 'orders_controller.dart';
@@ -152,9 +150,7 @@ class _TrackingScreenState extends State<TrackingScreen>
     final result = await widget.controller.reissueDeliveryCode(widget.orderId);
     if (!mounted) return;
     if (result.ok) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('New code ready.')));
+      showAppToast(context, 'New code ready', tone: AppToastTone.success);
       return;
     }
     setState(() => _reissueError = result.message);
@@ -331,23 +327,23 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (picked == null || !mounted) return;
     final done = await widget.controller.reschedule(order.id, picked);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          done
-              ? ordersStringsHi['rescheduled']!
-              : ordersStringsHi['rescheduleFailed']!,
-        ),
-      ),
+    showAppToast(
+      context,
+      done
+          ? ordersStringsHi['rescheduled']!
+          : ordersStringsHi['rescheduleFailed']!,
+      tone: done ? AppToastTone.success : AppToastTone.error,
     );
   }
 
   Future<void> _openWhatsApp(Order order) async {
     final opened = await widget.controller.openWhatsApp('order ${order.id}');
     if (!opened && mounted) {
-      ScaffoldMessenger.of(
+      showAppToast(
         context,
-      ).showSnackBar(SnackBar(content: Text(ordersStringsHi['whatsappFail']!)));
+        ordersStringsHi['whatsappFail']!,
+        tone: AppToastTone.info,
+      );
     }
   }
 
@@ -368,28 +364,27 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (phone == null || phone.isEmpty) return;
     final opened = await widget.controller.openDialer(phone);
     if (!opened && mounted) {
-      ScaffoldMessenger.of(
+      showAppToast(
         context,
-      ).showSnackBar(SnackBar(content: Text(ordersStringsHi['callFail']!)));
+        ordersStringsHi['callFail']!,
+        tone: AppToastTone.info,
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Stack(
-        children: [
-          const SkyWaterBackdrop(height: 250),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                SkyWaterPageHeader(
-                  title: 'Track order',
-                  subtitle: '#$_shortOrderRef',
-                  showBack: true,
-                ),
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SkyWaterPageHeader(
+              title: 'Track order',
+              subtitle: '#$_shortOrderRef',
+              showBack: true,
+            ),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: widget.controller,
@@ -523,8 +518,6 @@ class _TrackingScreenState extends State<TrackingScreen>
               ],
             ),
           ),
-        ],
-      ),
     );
   }
 
@@ -568,71 +561,18 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 }
 
-class _BlueGradientButton extends StatefulWidget {
+class _BlueGradientButton extends StatelessWidget {
   const _BlueGradientButton({required this.label, required this.onPressed});
 
   final String label;
   final VoidCallback? onPressed;
 
   @override
-  State<_BlueGradientButton> createState() => _BlueGradientButtonState();
-}
-
-class _BlueGradientButtonState extends State<_BlueGradientButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final enabled = widget.onPressed != null;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-      onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-      onTap: enabled
-          ? () {
-              HapticFeedback.lightImpact();
-              widget.onPressed!();
-            }
-          : null,
-      child: AnimatedScale(
-        scale: _pressed && !reduceMotion ? 0.97 : 1.0,
-        duration: Duration(milliseconds: _pressed ? 100 : 160),
-        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-        child: Container(
-          width: double.infinity,
-          height: 50,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: enabled
-                ? const LinearGradient(
-                    colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
-                  )
-                : null,
-            color: enabled ? null : ShodashaTheme.border,
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.25),
-                      blurRadius: 14,
-                      offset: const Offset(0, 5),
-                    ),
-                  ]
-                : null,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.label,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: enabled ? Colors.white : ShodashaTheme.muted,
-            ),
-          ),
-        ),
-      ),
+    return AppButton(
+      label: label,
+      kind: AppButtonKind.primary,
+      onPressed: onPressed,
     );
   }
 }
@@ -663,230 +603,121 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final mq = MediaQuery.sizeOf(context);
-    final viewBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final bottomPad = viewBottom > 20 ? viewBottom : 20.0;
     final hasRider =
         widget.order.state == OrderState.assigned ||
         widget.order.state == OrderState.dispatched;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: keyboardInset),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: mq.height * 0.88),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x260F172A),
-                blurRadius: 24,
-                offset: Offset(0, -6),
-              ),
-            ],
+    return AppSheet(
+      title: ordersStringsHi['cancelTitle']!,
+      onClose: () => Navigator.of(context).pop(false),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppButton(
+            label: ordersStringsHi['cancelConfirm']!,
+            kind: AppButtonKind.danger,
+            onPressed: () {
+              HapticFeedback.mediumImpact();
+              Navigator.of(context).pop(true);
+            },
           ),
-          child: Scrollbar(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPad),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFCBD5E1),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
+          const SizedBox(height: 6),
+          AppButton(
+            label: ordersStringsHi['cancelKeep']!,
+            kind: AppButtonKind.secondary,
+            onPressed: () => Navigator.of(context).pop(false),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkSurface(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                AppIcon(
+                  hasRider ? AppIcons.truck : AppIcons.info,
+                  size: 17,
+                  color: hasRider ? InkHues.amber : InkHues.red,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    hasRider
+                        ? 'A delivery partner is assigned. Cancelling alerts the rider and vendor immediately.'
+                        : 'Select a reason below. Cancelling updates the vendor immediately.',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      color: ShodashaTheme.ink,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final r in CancelReason.values)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _selected = r);
+                  widget.onReasonChanged(r);
+                },
+                child: AnimatedContainer(
+                  duration: AppMotion.responsive(context, AppMotion.fast),
+                  curve: AppMotion.spring,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: InkColors.paper,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: _selected == r
+                          ? ShodashaTheme.danger
+                          : InkColors.ring,
+                      width: _selected == r ? 1.4 : 1.0,
+                    ),
+                  ),
+                  child: Row(
                     children: [
+                      AppIcon(
+                        _selected == r
+                            ? AppIcons.checkCircle
+                            : AppIcons.closeCircle,
+                        size: 18,
+                        color: _selected == r
+                            ? InkHues.red
+                            : ShodashaTheme.muted,
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          ordersStringsHi['cancelTitle']!,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
+                          r.label,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: _selected == r
+                                ? FontWeight.w700
+                                : FontWeight.w500,
                             color: ShodashaTheme.ink,
                           ),
                         ),
                       ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(false),
-                        tooltip: 'Close',
-                        constraints: const BoxConstraints(
-                          minWidth: ShodashaTheme.minTarget,
-                          minHeight: ShodashaTheme.minTarget,
-                        ),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          size: 20,
-                          color: ShodashaTheme.muted,
-                        ),
-                      ),
                     ],
                   ),
-            const SizedBox(height: 6),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: hasRider
-                    ? const Color(0xFFFFFBEB)
-                    : const Color(0xFFFEF2F2),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: hasRider
-                      ? const Color(0xFFFDE68A)
-                      : const Color(0xFFFECACA),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    hasRider
-                        ? Icons.local_shipping_outlined
-                        : Icons.info_outline_rounded,
-                    size: 17,
-                    color: hasRider
-                        ? const Color(0xFFB45309)
-                        : const Color(0xFFDC2626),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      hasRider
-                          ? 'A delivery partner is assigned. Cancelling alerts the rider and vendor immediately.'
-                          : 'Select a reason below. Cancelling updates the vendor immediately.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        height: 1.35,
-                        color: hasRider
-                            ? const Color(0xFF92400E)
-                            : const Color(0xFF991B1B),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (final r in CancelReason.values)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _selected = r);
-                    widget.onReasonChanged(r);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _selected == r
-                          ? const Color(0xFFFEF2F2)
-                          : const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: _selected == r
-                            ? const Color(0xFFEF4444)
-                            : const Color(0xFFE2E8F0),
-                        width: _selected == r ? 1.4 : 1.0,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          _selected == r
-                              ? Icons.radio_button_checked_rounded
-                              : Icons.radio_button_off_rounded,
-                          size: 18,
-                          color: _selected == r
-                              ? const Color(0xFFDC2626)
-                              : const Color(0xFF94A3B8),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            r.label,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: _selected == r
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton(
-                onPressed: () {
-                  HapticFeedback.mediumImpact();
-                  Navigator.of(context).pop(true);
-                },
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFDC2626),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                child: Text(
-                  ordersStringsHi['cancelConfirm']!,
-                  style: const TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            SizedBox(
-              width: double.infinity,
-              height: ShodashaTheme.minTarget,
-              child: TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFF475569),
-                ),
-                child: Text(
-                  ordersStringsHi['cancelKeep']!,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
-    ),
-    ),
-    ),
     );
   }
 }

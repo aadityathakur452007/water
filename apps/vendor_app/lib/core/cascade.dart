@@ -18,11 +18,7 @@ const double _kStep = 0.08;
 
 /// Provides one entrance controller to descendant [CascadeItem]s.
 class CascadeScope extends StatefulWidget {
-  const CascadeScope({
-    super.key,
-    required this.itemCount,
-    required this.child,
-  });
+  const CascadeScope({super.key, required this.itemCount, required this.child});
 
   /// Number of entering items (headers/static blocks excluded).
   final int itemCount;
@@ -57,9 +53,13 @@ class CascadeScopeState extends State<CascadeScope>
 
   /// Runs once, on the first build that actually has items. Later count
   /// changes reuse the finished controller (no replay on refresh).
-  void _maybeStart() {
+  void _maybeStart(BuildContext context) {
     if (_started || widget.itemCount <= 0) return;
     _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1.0;
+      return;
+    }
     _controller.forward();
   }
 
@@ -73,7 +73,7 @@ class CascadeScopeState extends State<CascadeScope>
 
   @override
   Widget build(BuildContext context) {
-    _maybeStart();
+    _maybeStart(context);
     return _CascadeInherited(state: this, child: widget.child);
   }
 }
@@ -103,10 +103,7 @@ class CascadeItem extends StatelessWidget {
       opacity: anim,
       child: SlideTransition(
         position: anim.drive(
-          Tween<Offset>(
-            begin: const Offset(0, 0.15),
-            end: Offset.zero,
-          ),
+          Tween<Offset>(begin: const Offset(0, 0.15), end: Offset.zero),
         ),
         child: child,
       ),

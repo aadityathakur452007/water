@@ -145,25 +145,21 @@ class _DuesStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasRequest =
         activeRequestCode != null && activeRequestCode!.trim().isNotEmpty;
-    return Container(
+    return InkSurface(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: hasRequest ? const Color(0xFFF0FDF4) : const Color(0xFFEFF6FF),
-        border: Border.all(
-          color: hasRequest
-              ? const Color(0xFFBBF7D0)
-              : ShodashaTheme.blue.withValues(alpha: 0.25),
-        ),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-      ),
+      borderRadius: BorderRadius.circular(14),
       child: Row(
         children: [
-          Icon(
-            hasRequest
-                ? Icons.check_circle_outline
-                : Icons.payments_outlined,
-            size: 20,
-            color: hasRequest ? const Color(0xFF15803D) : ShodashaTheme.blue,
+          DewBeadSurface(
+            tone: hasRequest ? AppGlassTone.green : AppGlassTone.blue,
+            shape: BoxShape.circle,
+            padding: const EdgeInsets.all(8),
+            shadowEnabled: false,
+            child: AppIcon(
+              hasRequest ? AppIcons.check : AppIcons.rupee,
+              size: 16,
+              color: Colors.white,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -175,18 +171,18 @@ class _DuesStrip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: hasRequest
-                        ? const Color(0xFF15803D)
-                        : ShodashaTheme.blue,
+                    color: hasRequest ? InkHues.green : ShodashaTheme.blue,
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  rupeesLabel(activeRequestAmountPaise ?? duesPaise),
+                DewFlow(
+                  value: activeRequestAmountPaise ?? duesPaise,
+                  format: (v) => rupeesLabel(v.toInt()),
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: ShodashaTheme.ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -638,38 +634,20 @@ class _PlanCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                PopupMenuButton<String>(
+                InkMenuButton<String>(
                   tooltip: 'More options',
-                  icon: const Icon(
-                    Icons.more_vert_rounded,
-                    color: ShodashaTheme.muted,
-                    size: 20,
-                  ),
+                  options: [
+                    InkMenuOption(
+                      value: 'cancel',
+                      label: subStrings['cancel']!,
+                      icon: AppIcons.closeCircle,
+                      iconColor: InkHues.red,
+                      destructive: true,
+                    ),
+                  ],
                   onSelected: (value) {
                     if (value == 'cancel' && !busy) onCancel();
                   },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'cancel',
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.cancel_outlined,
-                            size: 18,
-                            color: ShodashaTheme.danger,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            subStrings['cancel']!,
-                            style: const TextStyle(
-                              color: ShodashaTheme.danger,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),

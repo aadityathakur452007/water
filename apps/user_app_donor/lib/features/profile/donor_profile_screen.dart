@@ -6,7 +6,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
-import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../addresses/address_screen.dart';
@@ -101,22 +100,19 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      body: Stack(
-        children: [
-          const SkyWaterBackdrop(height: 240),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                SkyWaterPageHeader(
-                  title: 'Profile',
-                  trailing: WaterBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh profile',
-                    onPressed: _refresh,
-                  ),
-                ),
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            SkyWaterPageHeader(
+              title: 'Profile',
+              trailing: WaterBubbleIconButton(
+                icon: AppIcons.sync,
+                tooltip: 'Refresh profile',
+                onPressed: _refresh,
+              ),
+            ),
                 Expanded(
                   child: ListenableBuilder(
                     listenable: Listenable.merge([
@@ -282,7 +278,8 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 _menuTile(
-                  icon: Icons.location_on_outlined,
+                  icon: AppIcons.mapPin,
+                  iconColor: InkHues.blue,
                   title: 'Saved addresses',
                   subtitle: addresses == 0
                       ? 'Add a delivery address'
@@ -290,7 +287,8 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                   onTap: _openAddresses,
                 ),
                 _menuTile(
-                  icon: Icons.notifications_outlined,
+                  icon: AppIcons.bell,
+                  iconColor: InkHues.amber,
                   title: 'Notifications',
                   subtitle: 'Order and subscription updates',
                   onTap: widget.onOpenNotifications,
@@ -306,19 +304,22 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 _menuTile(
-                  icon: Icons.headset_mic_outlined,
+                  icon: AppIcons.support,
+                  iconColor: InkHues.violet,
                   title: 'Help & support',
                   subtitle: 'Call, WhatsApp or raise a complaint',
                   onTap: widget.onOpenSupport,
                 ),
                 _menuTile(
-                  icon: Icons.verified_outlined,
+                  icon: AppIcons.droplets,
+                  iconColor: InkHues.cyan,
                   title: 'Water quality',
                   subtitle: 'RO + UV + Ozone · 20L sealed jars',
                   onTap: () => _showQuality(),
                 ),
                 _menuTile(
-                  icon: Icons.shield_outlined,
+                  icon: AppIcons.shield,
+                  iconColor: InkHues.green,
                   title: 'Privacy Policy & Terms',
                   subtitle: 'DPDP Act 2023 · Data security · Grievance',
                   onTap: () => PrivacyPolicyScreen.open(context),
@@ -327,7 +328,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 AppButton(
                   label: _loggingOut ? 'Logging out…' : 'Log out',
                   kind: AppButtonKind.danger,
-                  icon: Icons.logout_rounded,
+                  icon: AppIcons.logout,
                   busy: _loggingOut,
                   onPressed: _logout,
                 ),
@@ -353,8 +354,6 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
               ],
             ),
           ),
-        ],
-      ),
     );
   }
 
@@ -402,6 +401,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
 
   Widget _menuTile({
     required IconData icon,
+    required Color iconColor,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
@@ -418,14 +418,10 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
           constraints: const BoxConstraints(minHeight: ShodashaTheme.minTarget),
           child: Row(
             children: [
-              Container(
-                height: 40,
-                width: 40,
-                decoration: BoxDecoration(
-                  color: Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                ),
-                child: Icon(icon, color: ShodashaTheme.blue, size: 20),
+              InkSurface(
+                padding: const EdgeInsets.all(10),
+                borderRadius: BorderRadius.circular(12),
+                child: AppIcon(icon, color: iconColor, size: 20),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
