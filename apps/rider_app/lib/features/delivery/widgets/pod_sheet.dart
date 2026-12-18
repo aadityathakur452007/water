@@ -855,14 +855,11 @@ class _PodSheetState extends State<PodSheet> {
 
         if ((stop['customer_id'] ?? '').toString().isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
-          OutlinedButton.icon(
+          AppButton(
+            label: 'Mark Days Paid (Weekly / Monthly)',
+            kind: AppButtonKind.secondary,
+            icon: AppIcons.calendar,
             onPressed: busy ? null : _openPaymentDays,
-            icon: const AppIcon(
-              AppIcons.calendar,
-              size: 18,
-              color: InkHues.blue,
-            ),
-            label: const Text('Mark Days Paid (Weekly / Monthly)'),
           ),
         ],
 

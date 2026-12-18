@@ -383,12 +383,26 @@ class VendorSheetAnalyticsMixin:
         rates_cache: dict[str, tuple[int, int]] = {}
         ledger_cache: dict[str, tuple[int, int]] = {}
         if cust_id is not None:
+            u_cols = await user_columns(self._conn)
+            off_sel = ", is_offline_customer" if "is_offline_customer" in u_cols else ""
+            pw_sel = ", password_hash" if "password_hash" in u_cols else ""
             urow = (await self._conn.execute(
-                "SELECT id, name, assigned_vendor_id FROM users WHERE id = ? AND role = 'user'",
+                f"SELECT id, name, assigned_vendor_id{off_sel}{pw_sel} FROM users WHERE id = ? AND role = 'user'",  # noqa: S608
                 (cust_id,),
             )).fetchone()
             if urow is None or str(urow["assigned_vendor_id"] or "") != vendor_id:
                 raise NotFoundError("Customer not found.", {"customer_id": cust_id})
+            if "is_offline_customer" in u_cols:
+                is_offline = bool(int(urow["is_offline_customer"] or 0))
+            elif "password_hash" in u_cols:
+                is_offline = not bool(str(urow["password_hash"] or "").strip())
+            else:
+                is_offline = False
+            if actor_role == "rider" and not is_offline:
+                raise ValidationError(
+                    "App customer requires OTP verification. Use Quick Order + OTP handover.",
+                    {"code": "APP_CUSTOMER_OTP_REQUIRED", "customer_id": cust_id},
+                )
             payload = {**payload, "_customer_name": urow["name"] or "Customer"}
             rrow = (await self._conn.execute(
                 "SELECT refill_paise, container_paise FROM vendor_customer_rates"
@@ -615,14 +629,21 @@ class VendorSheetAnalyticsMixin:
                 cids.append(gcid)
         uniq_cids = list(dict.fromkeys(cids))
 
+        from app.core.errors import ConflictError  # noqa: PLC0415
+
         names_cache: dict[str, str] = {}
+        offline_cache: dict[str, bool] = {}
         rates_cache: dict[str, tuple[int, int]] = {}
         ledger_cache: dict[str, tuple[int, int]] = {}
+        pending_stop_cache: dict[str, dict] = {}
+        u_cols = await user_columns(self._conn)
+        off_sel = ", is_offline_customer" if "is_offline_customer" in u_cols else ""
+        pw_sel = ", password_hash" if "password_hash" in u_cols else ""
         if uniq_cids:
             ph = ",".join("?" for _ in uniq_cids)
             res = await self._conn.batch([
                 (
-                    f"SELECT id, name, assigned_vendor_id FROM users WHERE id IN ({ph}) AND role = 'user'",  # noqa: S608
+                    f"SELECT id, name, assigned_vendor_id{off_sel}{pw_sel} FROM users WHERE id IN ({ph}) AND role = 'user'",  # noqa: S608
                     tuple(uniq_cids),
                 ),
                 (
@@ -634,10 +655,25 @@ class VendorSheetAnalyticsMixin:
                     f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
                     tuple(uniq_cids),
                 ),
+                (
+                    f"SELECT s.id, s.customer_id, s.order_id, o.state AS order_state"  # noqa: S608
+                    f" FROM stops s JOIN routes r ON r.id = s.route_id"
+                    f" LEFT JOIN orders o ON o.id = s.order_id"
+                    f" WHERE r.vendor_id = ? AND r.date = ? AND s.status = 'pending'"
+                    f" AND s.customer_id IN ({ph}) ORDER BY s.seq ASC",
+                    (vendor_id, day, *uniq_cids),
+                ),
             ])
             for ur in res[0].fetchall():
                 if str(ur["assigned_vendor_id"] or "") == vendor_id:
-                    names_cache[str(ur["id"])] = str(ur["name"] or "Customer")
+                    uid_s = str(ur["id"])
+                    names_cache[uid_s] = str(ur["name"] or "Customer")
+                    if "is_offline_customer" in u_cols:
+                        offline_cache[uid_s] = bool(int(ur["is_offline_customer"] or 0))
+                    elif "password_hash" in u_cols:
+                        offline_cache[uid_s] = not bool(str(ur["password_hash"] or "").strip())
+                    else:
+                        offline_cache[uid_s] = False
             for cid in uniq_cids:
                 if cid not in names_cache:
                     raise NotFoundError("Customer not found or not assigned to vendor.", {"customer_id": cid})
@@ -645,6 +681,13 @@ class VendorSheetAnalyticsMixin:
                 rates_cache[str(rr["customer_id"])] = (int(rr["refill_paise"]), int(rr["container_paise"]))
             for lr in res[2].fetchall():
                 ledger_cache[str(lr["customer_id"])] = (max(0, int(lr["held"] or 0)), max(0, int(lr["dues"] or 0)))
+            for sr in res[3].fetchall():
+                scid = str(sr["customer_id"])
+                pending_stop_cache.setdefault(scid, {
+                    "id": str(sr["id"]),
+                    "order_id": sr["order_id"],
+                    "order_state": sr["order_state"],
+                })
             for cid in uniq_cids:
                 ledger_cache.setdefault(cid, (0, 0))
 
@@ -695,13 +738,13 @@ class VendorSheetAnalyticsMixin:
                         cash_p = (collected + dues_col) if pmode == "cash" else (dues_col if pmode == "advance" else 0)
                         upi_p = (collected + dues_col) if pmode == "upi" else 0
 
-                        if route_id is None:
-                            route_id = uuid.uuid4().hex
-                            await self._conn.execute(
-                                "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, ?, '', 'active')",
-                                (route_id, day, vendor_id),
+                        pending_stop = pending_stop_cache.pop(cid, None)
+                        if pending_stop and pending_stop.get("order_id") and not offline_cache.get(cid, False):
+                            raise ConflictError(
+                                f"{names_cache[cid]} uses the User App and has a pending order today — complete it with their delivery OTP in Today's Route.",
+                                {"code": "APP_CUSTOMER_PENDING_STOP", "customer_id": cid, "stop_id": pending_stop["id"]},
                             )
-                        stop_id = uuid.uuid4().hex
+
                         triple_data = {
                             "fulls_given": deliv_qty,
                             "empties_back": empties,
@@ -716,20 +759,48 @@ class VendorSheetAnalyticsMixin:
                                 "completed_by": actor,
                             },
                         }
-                        if "failure_reason" in stop_cols:
+                        if pending_stop is not None:
+                            stop_id = str(pending_stop["id"])
+                            clear_otp = ", pod_otp = NULL, pod_attempts = 0" if "pod_otp" in stop_cols else ""
                             await self._conn.execute(
-                                "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
-                                " status, triple, version, synced_at, failure_reason)"
-                                " VALUES (?, ?, ?, 99, ?, ?, 'done', ?, 1, ?, '')",
-                                (stop_id, route_id, cid, deliv_qty, empties, json.dumps(triple_data), now),
+                                f"UPDATE stops SET status = 'done', triple = ?, synced_at = ?{clear_otp} WHERE id = ?",  # noqa: S608
+                                (json.dumps(triple_data), now, stop_id),
                             )
+                            p_oid = pending_stop.get("order_id")
+                            p_ostate = str(pending_stop.get("order_state") or "")
+                            if p_oid and p_ostate in ("assigned", "dispatched"):
+                                from app.core.ids import new_uuid7  # noqa: PLC0415
+                                await self._conn.execute(
+                                    "UPDATE orders SET state = 'delivered' WHERE id = ?",
+                                    (p_oid,),
+                                )
+                                await self._conn.execute(
+                                    "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id, actor_role, reason, created_at)"
+                                    " VALUES (?, ?, ?, 'delivered', ?, ?, ?, ?)",
+                                    (new_uuid7(), p_oid, p_ostate, actor, actor_role, "settled via daily sheet", now),
+                                )
                         else:
-                            await self._conn.execute(
-                                "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
-                                " status, triple, version, synced_at)"
-                                " VALUES (?, ?, ?, 99, ?, ?, 'done', ?, 1, ?)",
-                                (stop_id, route_id, cid, deliv_qty, empties, json.dumps(triple_data), now),
-                            )
+                            if route_id is None:
+                                route_id = uuid.uuid4().hex
+                                await self._conn.execute(
+                                    "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, ?, '', 'active')",
+                                    (route_id, day, vendor_id),
+                                )
+                            stop_id = uuid.uuid4().hex
+                            if "failure_reason" in stop_cols:
+                                await self._conn.execute(
+                                    "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
+                                    " status, triple, version, synced_at, failure_reason)"
+                                    " VALUES (?, ?, ?, 99, ?, ?, 'done', ?, 1, ?, '')",
+                                    (stop_id, route_id, cid, deliv_qty, empties, json.dumps(triple_data), now),
+                                )
+                            else:
+                                await self._conn.execute(
+                                    "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
+                                    " status, triple, version, synced_at)"
+                                    " VALUES (?, ?, ?, 99, ?, ?, 'done', ?, 1, ?)",
+                                    (stop_id, route_id, cid, deliv_qty, empties, json.dumps(triple_data), now),
+                                )
 
                         d_held = max(-cur_held, deliv_qty - empties)
                         if pmode == "udhaar":

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 import 'app_icon.dart';
+import 'app_press_wrap.dart';
 import 'dew_bead.dart';
 import 'dew_flow.dart';
 
@@ -222,7 +223,7 @@ class AppStepper extends StatelessWidget {
             shadowEnabled: false,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 24),
+              constraints: const BoxConstraints(minWidth: 32),
               child: Center(
                 child: DewFlow(
                   value: value,
@@ -283,7 +284,7 @@ class AppStepper extends StatelessWidget {
   }
 }
 
-class _StepperIconButton extends StatefulWidget {
+class _StepperIconButton extends StatelessWidget {
   const _StepperIconButton({
     required this.icon,
     required this.tooltip,
@@ -295,41 +296,21 @@ class _StepperIconButton extends StatefulWidget {
   final VoidCallback? onTap;
 
   @override
-  State<_StepperIconButton> createState() => _StepperIconButtonState();
-}
-
-class _StepperIconButtonState extends State<_StepperIconButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    final enabled = widget.onTap != null;
+    final enabled = onTap != null;
     return Tooltip(
-      message: widget.tooltip,
-      child: Listener(
-        onPointerDown: enabled ? (_) => setState(() => _pressed = true) : null,
-        onPointerUp: enabled ? (_) => setState(() => _pressed = false) : null,
-        onPointerCancel: enabled
-            ? (_) => setState(() => _pressed = false)
-            : null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedScale(
-            scale: _pressed && !reduce ? 0.97 : 1.0,
-            duration: reduce ? Duration.zero : AppMotion.press,
-            curve: AppMotion.spring,
-            child: SizedBox(
-              width: ShodashaTheme.minTarget,
-              height: ShodashaTheme.minTarget,
-              child: Center(
-                child: AppIcon(
-                  widget.icon,
-                  size: 18,
-                  color: enabled ? ShodashaTheme.ink : ShodashaTheme.muted,
-                ),
-              ),
+      message: tooltip,
+      child: AppPressWrap(
+        enabled: enabled,
+        onTap: onTap,
+        builder: (context, pressed) => SizedBox(
+          width: ShodashaTheme.minTarget,
+          height: ShodashaTheme.minTarget,
+          child: Center(
+            child: AppIcon(
+              icon,
+              size: 18,
+              color: enabled ? ShodashaTheme.ink : ShodashaTheme.muted,
             ),
           ),
         ),

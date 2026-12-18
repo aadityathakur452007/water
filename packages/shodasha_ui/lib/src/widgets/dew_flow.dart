@@ -25,9 +25,24 @@ class DewFlow extends StatefulWidget {
   State<DewFlow> createState() => _DewFlowState();
 }
 
+class _Token {
+  const _Token(this.text, {this.place});
+
+  final String text;
+
+  /// Digit place from the units digit (`0` units, `1` tens, `-1` tenths);
+  /// null for static (non-digit) runs.
+  final int? place;
+
+  bool get isDigit => place != null;
+}
+
 class _DewFlowState extends State<DewFlow> {
   late num _lastValue = widget.value;
   int _direction = 1;
+  String? _slotCacheKey;
+  double _slotW = 0;
+  double _slotH = 0;
 
   @override
   void didUpdateWidget(DewFlow oldWidget) {
@@ -36,6 +51,90 @@ class _DewFlowState extends State<DewFlow> {
       _direction = widget.value >= _lastValue ? 1 : -1;
       _lastValue = widget.value;
     }
+  }
+
+  ({double w, double h}) _measureSlot(BuildContext context, TextStyle style) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final key =
+        '${style.fontSize}|${style.fontWeight}|${style.fontFamily}|'
+        '${style.letterSpacing}|${style.height}|${scaler.scale(1)}';
+    if (_slotCacheKey == key && _slotW > 0) return (w: _slotW, h: _slotH);
+    var wMax = 0.0;
+    var hMax = 0.0;
+    for (var d = 0; d <= 9; d++) {
+      final p = TextPainter(
+        text: TextSpan(text: '$d', style: style),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      wMax = math.max(wMax, p.width);
+      hMax = math.max(hMax, p.height);
+      p.dispose();
+    }
+    final pair = TextPainter(
+      text: TextSpan(text: '00', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    wMax = math.max(wMax, pair.width / 2);
+    hMax = math.max(hMax, pair.height);
+    pair.dispose();
+    // Strip line height: one multiline Text carries all 20 rows, so its
+    // per-line height is the exact scroll step.
+    final strip = TextPainter(
+      text: TextSpan(
+        text: [for (var i = 0; i < 20; i++) '${i % 10}'].join('\n'),
+        style: style,
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    wMax = math.max(wMax, strip.width);
+    hMax = strip.height / 20;
+    strip.dispose();
+    _slotCacheKey = key;
+    _slotW = wMax;
+    _slotH = hMax;
+    return (w: wMax, h: hMax);
+  }
+
+  List<_Token> _tokenize(String formatted) {
+    final runes = formatted.runes.toList();
+    final dot = runes.indexOf(0x2E);
+    final digitIdx = <int>[
+      for (var i = 0; i < runes.length; i++)
+        if (runes[i] >= 48 && runes[i] <= 57) i,
+    ];
+    final intCount = digitIdx.where((i) => dot < 0 || i < dot).length;
+    final tokens = <_Token>[];
+    final buf = StringBuffer();
+    var intOrdinal = 0;
+    var fracOrdinal = 0;
+    void flush() {
+      if (buf.isEmpty) return;
+      tokens.add(_Token(buf.toString()));
+      buf.clear();
+    }
+
+    for (var i = 0; i < runes.length; i++) {
+      final r = runes[i];
+      if (r >= 48 && r <= 57) {
+        flush();
+        final int place;
+        if (dot >= 0 && i > dot) {
+          place = -(fracOrdinal + 1);
+          fracOrdinal++;
+        } else {
+          place = intCount - 1 - intOrdinal;
+          intOrdinal++;
+        }
+        tokens.add(_Token(String.fromCharCode(r), place: place));
+      } else {
+        buf.writeCharCode(r);
+      }
+    }
+    flush();
+    return tokens;
   }
 
   @override
@@ -48,94 +147,140 @@ class _DewFlowState extends State<DewFlow> {
       return Text(formatted, style: baseStyle);
     }
 
-    final chars = formatted.split('');
+    final slot = _measureSlot(context, baseStyle);
+    final tokens = _tokenize(formatted);
     final dir = _direction;
 
     return Semantics(
       label: formatted,
       excludeSemantics: true,
       child: AnimatedSize(
-        duration: AppMotion.flow,
-        curve: AppMotion.spring,
+        duration: AppMotion.normal,
+        curve: AppMotion.easeOut,
         alignment: Alignment.centerRight,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var i = 0; i < chars.length; i++)
-              _FlowColumn(
-                key: ValueKey(
-                  '${_isDigit(chars[i]) ? 'd' : 's'}${chars.length - i}',
-                ),
-                char: chars[i],
-                isDigit: _isDigit(chars[i]),
-                direction: dir,
-                style: baseStyle,
-              ),
+            for (final t in tokens)
+              if (t.isDigit)
+                _DigitColumn(
+                  key: ValueKey('d${t.place}'),
+                  digit: int.parse(t.text),
+                  place: t.place!,
+                  direction: dir,
+                  style: baseStyle,
+                  slotW: slot.w,
+                  slotH: slot.h,
+                )
+              else
+                Text(t.text, style: baseStyle),
           ],
         ),
       ),
     );
   }
-
-  bool _isDigit(String c) {
-    if (c.length != 1) return false;
-    final code = c.codeUnitAt(0);
-    return code >= 48 && code <= 57;
-  }
 }
 
-class _FlowColumn extends StatelessWidget {
-  const _FlowColumn({
+/// One odometer column: a `0..9,0..9` strip scrolled by fractional offset
+/// inside a fixed slot, so single-digit changes never change layout width
+/// and rapid taps retarget mid-roll instead of restarting.
+class _DigitColumn extends StatefulWidget {
+  const _DigitColumn({
     super.key,
-    required this.char,
-    required this.isDigit,
+    required this.digit,
+    required this.place,
     required this.direction,
     required this.style,
+    required this.slotW,
+    required this.slotH,
   });
 
-  final String char;
-  final bool isDigit;
+  final int digit;
+  final int place;
   final int direction;
   final TextStyle style;
+  final double slotW;
+  final double slotH;
+
+  @override
+  State<_DigitColumn> createState() => _DigitColumnState();
+}
+
+class _DigitColumnState extends State<_DigitColumn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: _durationFor(widget.place),
+  );
+  late final CurvedAnimation _curved = CurvedAnimation(
+    parent: _c,
+    curve: AppMotion.easeOut,
+  );
+  double _from = 0;
+  double _to = 0;
+
+  static Duration _durationFor(int place) => AppMotion.normal +
+      Duration(milliseconds: place.abs().clamp(0, 3) * 20);
+
+  @override
+  void initState() {
+    super.initState();
+    _from = _to = widget.digit.toDouble();
+  }
+
+  double get _pos => _from + (_to - _from) * _curved.value;
+
+  @override
+  void didUpdateWidget(_DigitColumn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.digit == oldWidget.digit && widget.place == oldWidget.place) {
+      return;
+    }
+    final cur = _pos;
+    final d = widget.digit.toDouble();
+    final target = widget.direction >= 0
+        ? cur + ((d - cur) % 10)
+        : cur - ((cur - d) % 10);
+    if (target == cur) return;
+    _from = cur;
+    _to = target;
+    _c.duration = _durationFor(widget.place);
+    _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (!isDigit) {
-      return Text(char, style: style);
-    }
-
-    return ClipRect(
-      child: AnimatedSwitcher(
-        duration: AppMotion.flow,
-        reverseDuration: AppMotion.fast,
-        switchInCurve: AppMotion.spring,
-        switchOutCurve: AppMotion.easeOut,
-        layoutBuilder: (currentChild, previousChildren) => Stack(
-          alignment: Alignment.center,
-          children: [
-            ...previousChildren,
-            if (currentChild != null) currentChild,
-          ],
-        ),
-        transitionBuilder: (child, animation) {
-          final isEntering = child.key == ValueKey(char);
-          final dy = isEntering ? direction * 0.35 : -direction * 0.35;
-          final offset = Tween<Offset>(
-            begin: Offset(0, dy),
-            end: Offset.zero,
-          ).animate(animation);
-          return FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: offset,
-              child: child,
-            ),
-          );
-        },
-        child: Text(
-          char,
-          key: ValueKey(char),
-          style: style,
+    final strip = Text(
+      [for (var i = 0; i < 20; i++) '${i % 10}'].join('\n'),
+      style: widget.style,
+      textAlign: TextAlign.center,
+    );
+    return SizedBox(
+      width: widget.slotW,
+      height: widget.slotH,
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topCenter,
+          maxWidth: widget.slotW,
+          maxHeight: widget.slotH * 20,
+          child: AnimatedBuilder(
+            animation: _curved,
+            builder: (context, child) {
+              final pos = _from + (_to - _from) * _curved.value;
+              return Transform.translate(
+                offset: Offset(0, -(pos % 10) * widget.slotH),
+                child: child,
+              );
+            },
+            child: strip,
+          ),
         ),
       ),
     );

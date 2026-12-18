@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 import 'app_icon.dart';
+import 'app_press_wrap.dart';
 import 'dew_bead.dart';
 
 /// 48x48 Paper Ink icon action with tooltip, `0.97` press sink, and [AppBadge].
-class AppIconButton extends StatefulWidget {
+class AppIconButton extends StatelessWidget {
   const AppIconButton({
     super.key,
     required this.icon,
@@ -27,51 +28,32 @@ class AppIconButton extends StatefulWidget {
   final Color? backgroundColor;
 
   @override
-  State<AppIconButton> createState() => _AppIconButtonState();
-}
-
-class _AppIconButtonState extends State<AppIconButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    final showBadge = widget.badge != null && widget.badge! > 0;
-    final enabled = widget.onPressed != null;
-    final foreground = widget.color ??
-        (widget.selected ? ShodashaTheme.blue : ShodashaTheme.ink);
-    final ground = widget.backgroundColor ??
-        (widget.selected ? ShodashaTheme.blueTint : InkColors.paper);
+    final showBadge = badge != null && badge! > 0;
+    final enabled = onPressed != null;
+    final foreground =
+        color ?? (selected ? ShodashaTheme.blue : ShodashaTheme.ink);
+    final ground =
+        backgroundColor ?? (selected ? ShodashaTheme.blueTint : InkColors.paper);
 
     return Semantics(
       button: true,
       enabled: enabled,
-      selected: widget.selected,
-      label: showBadge ? '${widget.tooltip}, ${widget.badge} new' : widget.tooltip,
+      selected: selected,
+      label: showBadge ? '$tooltip, $badge new' : tooltip,
       child: Tooltip(
-        message: widget.tooltip,
+        message: tooltip,
         excludeFromSemantics: true,
         child: ExcludeSemantics(
-          child: Listener(
-            onPointerDown:
-                enabled ? (_) => setState(() => _pressed = true) : null,
-            onPointerUp:
-                enabled ? (_) => setState(() => _pressed = false) : null,
-            onPointerCancel:
-                enabled ? (_) => setState(() => _pressed = false) : null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: enabled
-                  ? () {
-                      HapticFeedback.selectionClick();
-                      widget.onPressed!();
-                    }
-                  : null,
-              child: AnimatedScale(
-                scale: _pressed && !reduce ? 0.97 : 1.0,
-                duration: reduce ? Duration.zero : AppMotion.press,
-                curve: AppMotion.spring,
-                child: SizedBox(
+          child: AppPressWrap(
+            enabled: enabled,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.selectionClick();
+                    onPressed!();
+                  }
+                : null,
+            builder: (context, pressed) => SizedBox(
                   width: ShodashaTheme.minTarget,
                   height: ShodashaTheme.minTarget,
                   child: Stack(
@@ -88,7 +70,7 @@ class _AppIconButtonState extends State<AppIconButton> {
                         ),
                         alignment: Alignment.center,
                         child: AppIcon(
-                          widget.icon,
+                          icon,
                           size: 20,
                           color: enabled ? foreground : ShodashaTheme.muted,
                         ),
@@ -99,15 +81,13 @@ class _AppIconButtonState extends State<AppIconButton> {
                           right: 1,
                           child: IgnorePointer(
                             child: AppBadge(
-                              count: widget.badge!,
+                              count: badge!,
                               tone: AppGlassTone.red,
                             ),
                           ),
                         ),
                     ],
                   ),
-                ),
-              ),
             ),
           ),
         ),

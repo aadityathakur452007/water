@@ -5,6 +5,7 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../delivery/widgets/pod_sheet.dart';
 
 enum _RiderCustFilter { all, vendor, app, subscribed }
 
@@ -128,6 +129,8 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     }
 
     final isGuest = customer == null;
+    final requiresOtp =
+        !isGuest && customer['is_offline_customer'] != true;
     final labelCtrl = TextEditingController(
       text: isGuest ? '' : (customer['customer_name'] ?? '').toString(),
     );
@@ -142,6 +145,8 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     final refillP = (customer?['refill_paise'] as num?)?.toInt() ?? 2800;
     final containerP = (customer?['container_paise'] as num?)?.toInt() ?? 3000;
     final held = (customer?['held'] as num?)?.toInt() ?? 0;
+
+    Map<String, dynamic>? createdOtpStop;
 
     await showAppSheet<void>(
       context: context,
@@ -161,10 +166,12 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                       : refillP;
                   final totalRs = (qty * unitPaise) ~/ 100;
                   return AppGradientButton(
-                    label: pmode == 'udhaar'
+                    label: requiresOtp
+                        ? 'Send OTP & Verify · ₹$totalRs'
+                        : pmode == 'udhaar'
                         ? 'Record Udhaar · ₹$totalRs'
                         : 'Confirm Delivery · ₹$totalRs',
-                    tone: pmode == 'udhaar'
+                    tone: requiresOtp || pmode == 'udhaar'
                         ? AppGlassTone.blue
                         : AppGlassTone.green,
                     busy: busy,
@@ -186,6 +193,23 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                               sheetError = null;
                             });
                             try {
+                              if (requiresOtp) {
+                                final res = await widget.api.createQuickOrder(
+                                  customerId: customer['customer_id']
+                                      .toString(),
+                                  sku: sku,
+                                  qty: qty,
+                                  emptiesReturned: empties,
+                                  idempotencyKey: sheetIdemKey,
+                                );
+                                final rawStop = res['stop'];
+                                if (rawStop is Map) {
+                                  createdOtpStop =
+                                      Map<String, dynamic>.from(rawStop);
+                                }
+                                if (sCtx.mounted) Navigator.of(sCtx).pop();
+                                return;
+                              }
                               await widget.api.recordCounterSale(
                                 saleKind: isGuest
                                     ? 'guest_order'
@@ -250,9 +274,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                     const SizedBox(height: AppSpacing.md),
                   ] else ...[
                     Text(
-                      customer['is_offline_customer'] == true
-                          ? 'Vendor-added customer · No OTP needed · $held jars held'
-                          : 'Shodasha customer · Extra jar delivery · $held jars held',
+                      requiresOtp
+                          ? 'App customer · Delivery OTP sent to their User App · $held jars held'
+                          : 'Vendor-added customer · No OTP needed · $held jars held',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: ShodashaTheme.muted,
@@ -310,18 +334,20 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  InkSegmentedBar<String>(
-                    options: const [
-                      InkSegmentOption(value: 'cash', label: 'Cash'),
-                      InkSegmentOption(value: 'udhaar', label: 'Udhaar'),
-                    ],
-                    selected: pmode == 'upi' ? 'cash' : pmode,
-                    onSelected: (v) => setS(() {
-                      pmode = v;
-                      sheetError = null;
-                    }),
-                  ),
+                  if (!requiresOtp) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    InkSegmentedBar<String>(
+                      options: const [
+                        InkSegmentOption(value: 'cash', label: 'Cash'),
+                        InkSegmentOption(value: 'udhaar', label: 'Udhaar'),
+                      ],
+                      selected: pmode == 'upi' ? 'cash' : pmode,
+                      onSelected: (v) => setS(() {
+                        pmode = v;
+                        sheetError = null;
+                      }),
+                    ),
+                  ],
                   AppReveal(
                     visible: sheetError != null,
                     child: Padding(
@@ -343,6 +369,32 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
         ),
       ),
     );
+    if (createdOtpStop != null && mounted) {
+      await showAppSheet<void>(
+        context: context,
+        builder: (_) => PodSheet(
+          stop: createdOtpStop!,
+          api: widget.api,
+          onSuccessDetail: (cashPaise, emptiesCollected) {
+            showAppToast(
+              context,
+              cashPaise > 0
+                  ? 'Delivered · ₹${cashPaise ~/ 100} cash · $emptiesCollected empties'
+                  : 'Delivered · $emptiesCollected empties',
+              tone: AppToastTone.success,
+            );
+          },
+          onSuccess: () async {
+            await _load(silent: true);
+            await widget.onSyncedAction(silent: true);
+          },
+          onCancelled: () async {
+            await _load(silent: true);
+            await widget.onSyncedAction(silent: true);
+          },
+        ),
+      );
+    }
   }
 
   @override

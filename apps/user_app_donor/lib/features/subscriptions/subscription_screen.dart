@@ -19,7 +19,9 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/audio/confirm_sound.dart';
 import 'plan_builder_sheet.dart';
 import 'subscription_controller.dart';
@@ -70,10 +72,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   String _copy(String keyOrText) => subStrings[keyOrText] ?? keyOrText;
 
-  void _showMessage(
-    String message, {
-    AppToastTone tone = AppToastTone.info,
-  }) {
+  void _showMessage(String message, {AppToastTone tone = AppToastTone.info}) {
     showAppToast(context, message, tone: tone);
   }
 
@@ -201,13 +200,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       await showAppDialog<void>(
         context: context,
         title: subStrings['lateSkipTitle']!,
-        message: '${subStrings['lateSkipBody']}$kSupportPhone'
+        message:
+            '${subStrings['lateSkipBody']}$kSupportPhone'
             '${subStrings['lateSkipTail']}',
         actions: [
-          AppDialogAction<void>(
-            label: subStrings['ok']!,
-            isDefault: true,
-          ),
+          AppDialogAction<void>(label: subStrings['ok']!, isDefault: true),
         ],
       );
       return;
@@ -259,7 +256,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     }
     final message = (outcome['message'] ?? '').toString();
     final totalDues = (outcome['total_dues_paise'] as num?)?.toInt() ?? 0;
-    final postedDues = (outcome['unpaid_dues_posted_paise'] as num?)?.toInt() ?? 0;
+    final postedDues =
+        (outcome['unpaid_dues_posted_paise'] as num?)?.toInt() ?? 0;
     final effectiveDues = totalDues > 0 ? totalDues : postedDues;
     final jars = (outcome['jars_to_return'] as num?)?.toInt();
     await showAppSheet<void>(
@@ -314,7 +312,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               const SizedBox(height: 10),
               Text(
                 'Empty jars to return: $jars',
-                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ],
           ],
@@ -342,103 +343,107 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 ),
               ),
             ),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) {
-                      final c = _controller;
-                      if (c.status == SubStatus.loading && c.items.isEmpty) {
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 24),
-                          child: _SubsSkeleton(),
-                        );
-                      }
-                      if (c.status == SubStatus.error && c.items.isEmpty) {
-                        return _ErrorState(
-                          message: c.errorMessage ?? subStrings['loadFailed']!,
-                          onRetry: c.load,
-                        );
-                      }
-                      return RefreshIndicator(
-                        onRefresh: c.load,
-                        child: Scrollbar(
-                          child: ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              24,
-                              0,
-                              24,
-                              MediaQuery.viewPaddingOf(context).bottom + 92,
-                            ),
-              children: [
-                if (c.busy)
-                  const Padding(
-                    padding: EdgeInsets.only(bottom: 12),
-                    child: LinearProgressIndicator(
-                      minHeight: 2,
-                      color: ShodashaTheme.blue,
-                      backgroundColor: Color(0xFFEFF6FF),
-                    ),
-                  ),
-                if (c.status == SubStatus.error && c.items.isNotEmpty) ...[
-                  _StaleBanner(onRetry: c.load),
-                  const SizedBox(height: 12),
-                ],
-                if (c.duesPaise != null) ...[
-                  _DuesStrip(
-                    duesPaise: c.duesPaise!,
-                    activeRequestCode: c.activeDuesRequestCode,
-                    activeRequestAmountPaise: c.activeDuesRequestAmountPaise,
-                    busy: c.busy,
-                    onPay: _payDues,
-                    onCancelRequest: c.cancelDuesPickup,
-                    onOpenWallet: widget.onOpenWallet,
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (c.items.isEmpty)
-                  _EmptyState(onBuild: _openBuilder)
-                else ...[
-                  for (final sub in c.items) ...[
-                    _PlanCard(
-                      sub: sub,
-                      busy: c.busy,
-                      onTopUp: () => _startTopUp(sub.id),
-                      onPause: () => _pauseSheet(sub),
-                      onResume: () => _resumeSheet(sub),
-                      onSkip: () => _skipToday(sub),
-                      onCancel: () => _cancelSheet(sub),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  if (!c.items.any((s) => !s.canceled))
-                    OutlinedButton.icon(
-                      onPressed: c.busy ? null : _openBuilder,
-                      icon: const AppIcon(AppIcons.plus, size: 18),
-                      label: Text(subStrings['buildPlan']!),
-                    )
-                  else
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 4),
-                      child: Text(
-                        'You can have 1 active plan at a time. Cancel your current plan to start a new one.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: ShodashaTheme.muted,
+            Expanded(
+              child: ListenableBuilder(
+                listenable: _controller,
+                builder: (context, _) {
+                  final c = _controller;
+                  if (c.status == SubStatus.loading && c.items.isEmpty) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 24),
+                      child: _SubsSkeleton(),
+                    );
+                  }
+                  if (c.status == SubStatus.error && c.items.isEmpty) {
+                    return _ErrorState(
+                      message: c.errorMessage ?? subStrings['loadFailed']!,
+                      onRetry: c.load,
+                    );
+                  }
+                  return RefreshIndicator(
+                    onRefresh: c.load,
+                    child: Scrollbar(
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          0,
+                          24,
+                          MediaQuery.viewPaddingOf(context).bottom + 92,
                         ),
+                        children: [
+                          if (c.busy)
+                            const Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: LinearProgressIndicator(
+                                minHeight: 2,
+                                color: ShodashaTheme.blue,
+                                backgroundColor: Color(0xFFEFF6FF),
+                              ),
+                            ),
+                          if (c.status == SubStatus.error &&
+                              c.items.isNotEmpty) ...[
+                            _StaleBanner(onRetry: c.load),
+                            const SizedBox(height: 12),
+                          ],
+                          if (c.duesPaise != null) ...[
+                            _DuesStrip(
+                              duesPaise: c.duesPaise!,
+                              activeRequestCode: c.activeDuesRequestCode,
+                              activeRequestAmountPaise:
+                                  c.activeDuesRequestAmountPaise,
+                              busy: c.busy,
+                              onPay: _payDues,
+                              onCancelRequest: c.cancelDuesPickup,
+                              onOpenWallet: widget.onOpenWallet,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          if (c.items.isEmpty)
+                            _EmptyState(onBuild: _openBuilder)
+                          else ...[
+                            for (final sub in c.items) ...[
+                              _PlanCard(
+                                sub: sub,
+                                busy: c.busy,
+                                onTopUp: () => _startTopUp(sub.id),
+                                onPause: () => _pauseSheet(sub),
+                                onResume: () => _resumeSheet(sub),
+                                onSkip: () => _skipToday(sub),
+                                onCancel: () => _cancelSheet(sub),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                            ],
+                            if (!c.items.any((s) => !s.canceled))
+                              AppButton(
+                                label: subStrings['buildPlan']!,
+                                kind: AppButtonKind.secondary,
+                                icon: AppIcons.plus,
+                                expand: false,
+                                onPressed: c.busy ? null : _openBuilder,
+                              )
+                            else
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 4),
+                                child: Text(
+                                  'You can have 1 active plan at a time. Cancel your current plan to start a new one.',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: ShodashaTheme.muted,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ],
                       ),
                     ),
-                ],
-              ],
+                  );
+                },
               ),
             ),
-          );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -60,6 +60,13 @@ class RiderCounterSaleIn(BaseModel):
     idempotency_key: str | None = Field(default=None, max_length=80)
 
 
+class RiderQuickOrderIn(BaseModel):
+    sku: str = Field(default="refill_20l", max_length=24)
+    qty: int = Field(default=1, ge=1, le=20)
+    empties_returned: int = Field(default=0, ge=0, le=20)
+    idempotency_key: str | None = Field(default=None, max_length=80)
+
+
 class RiderCollectDuesIn(BaseModel):
     customer_id: str = Field(min_length=1, max_length=64)
     amount_paise: int = Field(ge=1, le=10000000)
@@ -165,6 +172,16 @@ async def rider_record_counter_sale(
     user=Depends(_rider),
 ):
     return await _svc(conn).record_counter_sale(_uid(user), payload.model_dump(mode="json"))
+
+
+@router.post("/rider/customers/{customer_id}/quick-order", status_code=201)
+async def rider_create_quick_order(
+    customer_id: str,
+    payload: RiderQuickOrderIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).create_quick_order(_uid(user), customer_id, payload.model_dump(mode="json"))
 
 
 @router.get("/rider/money")

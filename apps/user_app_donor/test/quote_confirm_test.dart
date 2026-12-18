@@ -96,18 +96,19 @@ void main() {
       ),
     );
 
-    expect(find.text('2'), findsOneWidget);
+    // Odometer readout: digit lives in the DewFlow strip, assert its value.
+    expect(tester.widget<DewFlow>(find.byType(DewFlow)).value, 2);
 
     // Increase
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
     expect(current, 3);
-    expect(find.text('3'), findsOneWidget);
+    expect(tester.widget<DewFlow>(find.byType(DewFlow)).value, 3);
 
     // Decrease
     await tester.tap(find.byIcon(Icons.remove));
     await tester.pumpAndSettle();
     expect(current, 2);
-    expect(find.text('2'), findsOneWidget);
+    expect(tester.widget<DewFlow>(find.byType(DewFlow)).value, 2);
   });
 }

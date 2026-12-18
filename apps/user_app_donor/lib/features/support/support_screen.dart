@@ -21,8 +21,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/constants/app_constants.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
+
 import 'support_controller.dart';
 
 String _supportDate(DateTime value) {
@@ -47,8 +49,7 @@ class SupportOrder {
 const List<({String question, String answer})> _faqs = [
   (
     question: 'How do I schedule a delivery?',
-    answer:
-        'Pick an available slot on the Home screen before you place your order.',
+    answer: 'Pick an available slot on the Home screen before you place your order.',
   ),
   (
     question: 'How do jar returns work?',
@@ -136,9 +137,8 @@ class _SupportScreenState extends State<SupportScreen> {
     }
     if (ok || !mounted) return;
     unawaited(
-      Clipboard.setData(
-        ClipboardData(text: AppConstants.kSupportPhone),
-      ).then<void>((_) {}, onError: (_) {}),
+      Clipboard.setData(ClipboardData(text: AppConstants.kSupportPhone))
+          .then<void>((_) {}, onError: (_) {}),
     );
     showAppToast(
       context,
@@ -160,9 +160,8 @@ class _SupportScreenState extends State<SupportScreen> {
     }
     if (ok || !mounted) return;
     unawaited(
-      Clipboard.setData(
-        ClipboardData(text: AppConstants.kSupportPhone),
-      ).then<void>((_) {}, onError: (_) {}),
+      Clipboard.setData(ClipboardData(text: AppConstants.kSupportPhone))
+          .then<void>((_) {}, onError: (_) {}),
     );
     showAppToast(
       context,
@@ -184,11 +183,7 @@ class _SupportScreenState extends State<SupportScreen> {
       ),
     );
     if (submitted == true && mounted) {
-      showAppToast(
-        context,
-        'Complaint submitted',
-        tone: AppToastTone.success,
-      );
+      showAppToast(context, 'Complaint submitted', tone: AppToastTone.success);
     }
   }
 
@@ -200,10 +195,7 @@ class _SupportScreenState extends State<SupportScreen> {
         bottom: false,
         child: Column(
           children: [
-            const SkyWaterPageHeader(
-              title: 'Help & support',
-              showBack: true,
-            ),
+            const SkyWaterPageHeader(title: 'Help & support', showBack: true),
             Expanded(
               child: RefreshIndicator(
                 color: ShodashaTheme.blue,
@@ -226,9 +218,7 @@ class _SupportScreenState extends State<SupportScreen> {
                         onCall: _openCall,
                       ),
                       const SectionHeader(title: 'Complaints'),
-                      _ComplaintEntryCard(
-                        onNewComplaint: _openComplaintForm,
-                      ),
+                      _ComplaintEntryCard(onNewComplaint: _openComplaintForm),
                       const SectionHeader(title: 'Your complaints'),
                       ListenableBuilder(
                         listenable: _controller,
@@ -335,22 +325,12 @@ class _HelplineCard extends StatelessWidget {
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: SizedBox(
+                child: AppButton(
+                  label: 'Call',
+                  kind: AppButtonKind.secondary,
+                  icon: Icons.call_outlined,
                   height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: onCall,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: ShodashaTheme.surface,
-                      side: const BorderSide(color: ShodashaTheme.surface),
-                      shape: ShodashaTheme.shape,
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    icon: const Icon(Icons.call_outlined, size: 18),
-                    label: const Text('Call'),
-                  ),
+                  onPressed: onCall,
                 ),
               ),
             ],
@@ -501,16 +481,12 @@ class _ComplaintEntryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          OutlinedButton(
+          AppButton(
+            label: 'New',
+            kind: AppButtonKind.secondary,
+            expand: false,
+            height: ShodashaTheme.minTarget,
             onPressed: onNewComplaint,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(64, ShodashaTheme.minTarget),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-            ),
-            child: const Text(
-              'New',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-            ),
           ),
         ],
       ),
@@ -917,7 +893,8 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                             anchorKey: _reasonKey,
                             width: 260,
                             options: [
-                              for (final entry in kComplaintReasonLabels.entries)
+                              for (final entry
+                                  in kComplaintReasonLabels.entries)
                                 InkMenuOption(
                                   value: entry.key,
                                   label: entry.value,

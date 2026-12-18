@@ -5,8 +5,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../returns/return_sheet.dart' show ReturnAddressPicker, ReturnSheet;
@@ -137,161 +139,166 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                 ),
               ),
             ),
-                Expanded(
-                  child: !widget.api.hasToken
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: AppStateView.empty(
-                            icon: Icons.account_balance_wallet_outlined,
-                            title: 'Sign in to view your wallet',
-                            message:
-                                'Your held jars, deposits, and payment receipts live here.',
-                            actionLabel: widget.onSignIn != null ? 'Sign in' : null,
-                            onAction: widget.onSignIn,
-                          ),
-                        )
-                      : ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) {
-                      final c = _controller;
-                      final ledger = c.ledger;
-                      if (c.status == WalletStatus.loading && ledger == null) {
-                        return ListView(
-                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                          children: [
-                            AppStateView.loading(
-                              lines: 4,
-                              message: 'Loading your jar ledger',
-                            ),
-                          ],
-                        );
-                      }
-                      if (c.status == WalletStatus.error && ledger == null) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: AppStateView.error(
-                            isNetwork: c.isOffline,
-                            title: c.isOffline
-                                ? null
-                                : 'Could not load your wallet',
-                            message: c.errorMessage,
-                            onRetry: _load,
-                          ),
-                        );
-                      }
-                      return RefreshIndicator(
-                        color: ShodashaTheme.blue,
-                        onRefresh: _load,
-                        child: Scrollbar(
-                          child: ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              24,
-                              0,
-                              24,
-                              MediaQuery.viewPaddingOf(context).bottom + 92,
-                            ),
-              children: [
-                if (c.isOffline)
-                  AppBanner.offline(
-                    message:
-                        'Showing the ledger from your last successful refresh.',
-                    onRetry: _load,
-                  )
-                else if (c.isStale)
-                  AppBanner.stale(
-                    message: c.isServerError
-                        ? 'Server problem — showing your last ledger.'
-                        : 'Could not refresh — showing your last ledger.',
-                    onRetry: _load,
-                  ),
-                if (ledger != null) ...[
-                  if (c.isOffline || c.isStale)
-                    const SizedBox(height: AppSpacing.sm),
-                  if (ledger.duesPaise > 0) ...[
-                    _duesCard(ledger),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  if (ledger.recentReceipt != null) ...[
-                    _recentCashReceiptCard(ledger.recentReceipt!),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  _ledgerBody(ledger),
-                  const SizedBox(height: AppSpacing.md),
-                  if (ledger.heldJars > 0) ...[
-                    _actionTile(
-                      icon: AppIcons.recycle,
-                      color: InkHues.green,
-                      title: 'Request empty jar pickup',
-                      subtitle:
-                          'Schedule a rider to collect ${ledger.heldJars} empty ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
-                      onTap: () async {
-                        final req = await showAppSheet<Object?>(
-                          context: context,
-                          builder: (_) => ReturnSheet(
-                            api: widget.api,
-                            pickAddress: widget.pickAddress,
-                            heldJars: ledger.heldJars,
-                            onSignIn: widget.onSignIn,
-                          ),
-                        );
-                        if (!context.mounted) return;
-                        if (req != null) {
-                          showAppToast(
-                            context,
-                            'Return requested · Pickup scheduled',
-                            tone: AppToastTone.success,
+            Expanded(
+              child: !widget.api.hasToken
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: AppStateView.empty(
+                        icon: Icons.account_balance_wallet_outlined,
+                        title: 'Sign in to view your wallet',
+                        message: 'Your held jars, deposits, and payment receipts live here.',
+                        actionLabel: widget.onSignIn != null ? 'Sign in' : null,
+                        onAction: widget.onSignIn,
+                      ),
+                    )
+                  : ListenableBuilder(
+                      listenable: _controller,
+                      builder: (context, _) {
+                        final c = _controller;
+                        final ledger = c.ledger;
+                        if (c.status == WalletStatus.loading &&
+                            ledger == null) {
+                          return ListView(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                            children: [
+                              AppStateView.loading(
+                                lines: 4,
+                                message: 'Loading your jar ledger',
+                              ),
+                            ],
                           );
                         }
-                        _load();
+                        if (c.status == WalletStatus.error && ledger == null) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: AppStateView.error(
+                              isNetwork: c.isOffline,
+                              title: c.isOffline
+                                  ? null
+                                  : 'Could not load your wallet',
+                              message: c.errorMessage,
+                              onRetry: _load,
+                            ),
+                          );
+                        }
+                        return RefreshIndicator(
+                          color: ShodashaTheme.blue,
+                          onRefresh: _load,
+                          child: Scrollbar(
+                            child: ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: EdgeInsets.fromLTRB(
+                                24,
+                                0,
+                                24,
+                                MediaQuery.viewPaddingOf(context).bottom + 92,
+                              ),
+                              children: [
+                                if (c.isOffline)
+                                  AppBanner.offline(
+                                    message: 'Showing the ledger from your last successful refresh.',
+                                    onRetry: _load,
+                                  )
+                                else if (c.isStale)
+                                  AppBanner.stale(
+                                    message: c.isServerError
+                                        ? 'Server problem — showing your last ledger.'
+                                        : 'Could not refresh — showing your last ledger.',
+                                    onRetry: _load,
+                                  ),
+                                if (ledger != null) ...[
+                                  if (c.isOffline || c.isStale)
+                                    const SizedBox(height: AppSpacing.sm),
+                                  if (ledger.duesPaise > 0) ...[
+                                    _duesCard(ledger),
+                                    const SizedBox(height: AppSpacing.md),
+                                  ],
+                                  if (ledger.recentReceipt != null) ...[
+                                    _recentCashReceiptCard(
+                                      ledger.recentReceipt!,
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                  ],
+                                  _ledgerBody(ledger),
+                                  const SizedBox(height: AppSpacing.md),
+                                  if (ledger.heldJars > 0) ...[
+                                    _actionTile(
+                                      icon: AppIcons.recycle,
+                                      color: InkHues.green,
+                                      title: 'Request empty jar pickup',
+                                      subtitle:
+                                          'Schedule a rider to collect ${ledger.heldJars} empty ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
+                                      onTap: () async {
+                                        final req = await showAppSheet<Object?>(
+                                          context: context,
+                                          builder: (_) => ReturnSheet(
+                                            api: widget.api,
+                                            pickAddress: widget.pickAddress,
+                                            heldJars: ledger.heldJars,
+                                            onSignIn: widget.onSignIn,
+                                          ),
+                                        );
+                                        if (!context.mounted) return;
+                                        if (req != null) {
+                                          showAppToast(
+                                            context,
+                                            'Return requested · Pickup scheduled',
+                                            tone: AppToastTone.success,
+                                          );
+                                        }
+                                        _load();
+                                      },
+                                    ),
+                                    const SizedBox(height: AppSpacing.sm),
+                                  ],
+                                  _actionTile(
+                                    icon: AppIcons.orders,
+                                    color: InkHues.blue,
+                                    title: 'Payments & deposits',
+                                    subtitle:
+                                        'Cash receipts & jar deposit records',
+                                    onTap: _openPayments,
+                                  ),
+                                  SectionHeader(
+                                    title: 'Recent receipts',
+                                    trailing: _payments.isEmpty
+                                        ? null
+                                        : TextButton(
+                                            onPressed: _openPayments,
+                                            child: const Text('See all'),
+                                          ),
+                                  ),
+                                  if (_paymentsLoading && _payments.isEmpty)
+                                    AppStateView.loading(
+                                      lines: 2,
+                                      message: 'Loading receipts',
+                                    )
+                                  else if (_paymentsError != null)
+                                    AppBanner.stale(
+                                      message: _paymentsError!,
+                                      onRetry: _loadPayments,
+                                    )
+                                  else if (_payments.isEmpty)
+                                    AppStateView.empty(
+                                      icon: Icons.receipt_outlined,
+                                      title: 'No receipts yet',
+                                      message:
+                                          'Payments and deposit refunds will appear here after '
+                                          'your first delivery.',
+                                    )
+                                  else
+                                    ..._payments.map(_paymentTile),
+                                ],
+                              ],
+                            ),
+                          ),
+                        );
                       },
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  _actionTile(
-                    icon: AppIcons.orders,
-                    color: InkHues.blue,
-                    title: 'Payments & deposits',
-                    subtitle: 'Cash receipts & jar deposit records',
-                    onTap: _openPayments,
-                  ),
-                  SectionHeader(
-                    title: 'Recent receipts',
-                    trailing: _payments.isEmpty
-                        ? null
-                        : TextButton(
-                            onPressed: _openPayments,
-                            child: const Text('See all'),
-                          ),
-                  ),
-                  if (_paymentsLoading && _payments.isEmpty)
-                    AppStateView.loading(lines: 2, message: 'Loading receipts')
-                  else if (_paymentsError != null)
-                    AppBanner.stale(
-                      message: _paymentsError!,
-                      onRetry: _loadPayments,
-                    )
-                  else if (_payments.isEmpty)
-                    AppStateView.empty(
-                      icon: Icons.receipt_outlined,
-                      title: 'No receipts yet',
-                      message:
-                          'Payments and deposit refunds will appear here after '
-                          'your first delivery.',
-                    )
-                  else
-                    ..._payments.map(_paymentTile),
-                ],
-              ],
-              ),
             ),
-          );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -305,7 +312,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             'any dues will appear here.',
       );
     }
-    final hasDeposit = ledger.depositPaidPaise > 0 || ledger.depositHeldPaise > 0;
+    final hasDeposit =
+        ledger.depositPaidPaise > 0 || ledger.depositHeldPaise > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -399,7 +407,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                if (hasDeposit) _row('Deposit paid', formatInr(ledger.depositPaidPaise)),
+                if (hasDeposit)
+                  _row('Deposit paid', formatInr(ledger.depositPaidPaise)),
                 if (ledger.depositRefundedPaise > 0)
                   _row(
                     'Deposit refunded',
@@ -531,79 +540,74 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                 ],
               ),
             ),
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: busy
-                      ? null
-                      : () async {
-                          final ok = await _controller.cancelDuesPickup(req.id);
-                          if (mounted && !ok && _controller.pickupError != null) {
-                            showAppToast(
-                              context,
-                              _controller.pickupError!,
-                              tone: AppToastTone.error,
-                            );
-                          }
-                        },
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 48),
-                  ),
-                  child: const Text('Cancel pickup request'),
-                ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'Cancel pickup request',
+              kind: AppButtonKind.secondary,
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final ok = await _controller.cancelDuesPickup(req.id);
+                      if (mounted && !ok && _controller.pickupError != null) {
+                        showAppToast(
+                          context,
+                          _controller.pickupError!,
+                          tone: AppToastTone.error,
+                        );
+                      }
+                    },
+            ),
+          ] else ...[
+            const Text(
+              'Notify your delivery rider to collect cash dues at your doorstep. '
+              'You will get a 4-digit settlement code to confirm cash payment.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                color: ShodashaTheme.muted,
               ),
-            ] else ...[
-              const Text(
-                'Notify your delivery rider to collect cash dues at your doorstep. '
-                'You will get a 4-digit settlement code to confirm cash payment.',
-                style: TextStyle(
+            ),
+            if (_controller.pickupError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _controller.pickupError!,
+                style: const TextStyle(
                   fontSize: 12.5,
-                  height: 1.45,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.danger,
+                  fontWeight: FontWeight.w600,
                 ),
-              ),
-              if (_controller.pickupError != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _controller.pickupError!,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: ShodashaTheme.danger,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              AppGradientButton(
-                label: busy
-                    ? 'Notifying rider…'
-                    : 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
-                pill: false,
-                onTap: busy
-                    ? null
-                    : () async {
-                        final ok = await _controller.requestDuesPickup();
-                        if (!mounted) return;
-                        if (ok) {
-                          showAppToast(
-                            context,
-                            'Rider notified for cash dues pickup',
-                            tone: AppToastTone.success,
-                          );
-                        } else if (_controller.pickupError != null) {
-                          showAppToast(
-                            context,
-                            _controller.pickupError!,
-                            tone: AppToastTone.error,
-                          );
-                        }
-                      },
               ),
             ],
+            const SizedBox(height: AppSpacing.md),
+            AppGradientButton(
+              label: busy
+                  ? 'Notifying rider…'
+                  : 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
+              pill: false,
+              onTap: busy
+                  ? null
+                  : () async {
+                      final ok = await _controller.requestDuesPickup();
+                      if (!mounted) return;
+                      if (ok) {
+                        showAppToast(
+                          context,
+                          'Rider notified for cash dues pickup',
+                          tone: AppToastTone.success,
+                        );
+                      } else if (_controller.pickupError != null) {
+                        showAppToast(
+                          context,
+                          _controller.pickupError!,
+                          tone: AppToastTone.error,
+                        );
+                      }
+                    },
+            ),
           ],
-        ),
-      );
+        ],
+      ),
+    );
   }
 
   Widget _recentCashReceiptCard(DuesCashReceipt rec) {

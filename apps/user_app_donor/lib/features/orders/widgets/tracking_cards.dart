@@ -5,17 +5,12 @@ class _HeaderCard extends StatelessWidget {
   final Order order;
 
   (StatusPillTone, IconData) get _tone => switch (order.state) {
-    OrderState.delivered => (
-      StatusPillTone.success,
-      AppIcons.checkCircle,
-    ),
+    OrderState.delivered => (StatusPillTone.success, AppIcons.checkCircle),
     OrderState.cancelled => (StatusPillTone.neutral, AppIcons.ban),
     OrderState.rejected ||
     OrderState.failed => (StatusPillTone.danger, AppIcons.error),
-    OrderState.dispatched || OrderState.assigned => (
-      StatusPillTone.warning,
-      AppIcons.truck,
-    ),
+    OrderState.dispatched ||
+    OrderState.assigned => (StatusPillTone.warning, AppIcons.truck),
     _ => (StatusPillTone.info, AppIcons.clock),
   };
 
@@ -237,7 +232,9 @@ class _WindowCard extends StatelessWidget {
   Widget build(BuildContext context) {
     String two(int n) => n.toString().padLeft(2, '0');
     final s = order.windowStart.toLocal();
-    final e = (order.windowEnd ?? order.windowStart.add(const Duration(minutes: 30))).toLocal();
+    final e =
+        (order.windowEnd ?? order.windowStart.add(const Duration(minutes: 30)))
+            .toLocal();
     return Container(
       // Donor schedule row — brand tint card, teal accent on the cue,
       // 900-weight time as the value line.
@@ -453,19 +450,12 @@ class _RiderCard extends StatelessWidget {
             ),
           ),
           if (order.riderPhone != null)
-            SizedBox(
+            AppButton(
+              label: ordersStringsHi['callRider']!,
+              kind: AppButtonKind.secondary,
+              expand: false,
               height: ShodashaTheme.minTarget,
-              child: OutlinedButton(
-                onPressed: onCall,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: ShodashaTheme.blue,
-                  side: const BorderSide(color: ShodashaTheme.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                  ),
-                ),
-                child: Text(ordersStringsHi['callRider']!),
-              ),
+              onPressed: onCall,
             ),
         ],
       ),
@@ -627,33 +617,13 @@ class _DeliveryCodeCard extends StatelessWidget {
           ],
           if (showReissue) ...[
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
+            AppButton(
+              label: busy ? 'Getting a new code…' : 'Get new code',
+              kind: AppButtonKind.secondary,
+              icon: Icons.refresh,
+              busy: busy,
               height: ShodashaTheme.minTarget,
-              child: OutlinedButton.icon(
-                onPressed: busy ? null : onReissue,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: ShodashaTheme.blue,
-                  side: const BorderSide(color: ShodashaTheme.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                  ),
-                ),
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: ShodashaTheme.blue,
-                        ),
-                      )
-                    : const Icon(Icons.refresh, size: 18),
-                label: Text(
-                  busy ? 'Getting a new code…' : 'Get new code',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
+              onPressed: busy ? null : onReissue,
             ),
           ],
           if (error != null) ...[

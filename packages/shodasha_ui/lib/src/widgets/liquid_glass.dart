@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 import 'app_icon.dart';
+import 'app_press_wrap.dart';
 import 'dew_bead.dart';
 
 const LinearGradient kSkyWaterHeaderGradient = LinearGradient(
@@ -181,7 +182,7 @@ typedef VendorPageHeader = LiquidGlassPageHeader;
 typedef RiderPageHeader = LiquidGlassPageHeader;
 
 /// Crisp circular Paper Ink icon button (`48dp` target, `0.97` press sink).
-class BubbleIconButton extends StatefulWidget {
+class BubbleIconButton extends StatelessWidget {
   const BubbleIconButton({
     super.key,
     required this.icon,
@@ -202,50 +203,32 @@ class BubbleIconButton extends StatefulWidget {
   final double iconSize;
 
   @override
-  State<BubbleIconButton> createState() => _BubbleIconButtonState();
-}
-
-class _BubbleIconButtonState extends State<BubbleIconButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final showBadge = widget.badge != null && widget.badge! > 0;
-    final target = math.max(ShodashaTheme.minTarget, widget.size);
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    final enabled = widget.onPressed != null;
+    final showBadge = badge != null && badge! > 0;
+    final target = math.max(ShodashaTheme.minTarget, size);
+    final enabled = onPressed != null;
 
     final Widget core = Semantics(
       button: true,
       enabled: enabled,
-      label: showBadge ? '${widget.tooltip}, ${widget.badge} new' : widget.tooltip,
+      label: showBadge ? '$tooltip, $badge new' : tooltip,
       child: ExcludeSemantics(
         child: Tooltip(
-          message: widget.tooltip,
-          child: Listener(
-            onPointerDown: enabled ? (_) => setState(() => _pressed = true) : null,
-            onPointerUp: enabled ? (_) => setState(() => _pressed = false) : null,
-            onPointerCancel: enabled
-                ? (_) => setState(() => _pressed = false)
+          message: tooltip,
+          child: AppPressWrap(
+            enabled: enabled,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.selectionClick();
+                    onPressed!();
+                  }
                 : null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: enabled
-                  ? () {
-                      HapticFeedback.selectionClick();
-                      widget.onPressed!();
-                    }
-                  : null,
-              child: AnimatedScale(
-                scale: _pressed && !reduce ? 0.97 : 1.0,
-                duration: reduce ? Duration.zero : AppMotion.press,
-                curve: AppMotion.spring,
-                child: ConstrainedBox(
+            builder: (context, pressed) => ConstrainedBox(
                   constraints: BoxConstraints(minWidth: target, minHeight: target),
                   child: Center(
                     child: Container(
-                      width: widget.size,
-                      height: widget.size,
+                      width: size,
+                      height: size,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: InkColors.paper,
@@ -254,14 +237,12 @@ class _BubbleIconButtonState extends State<BubbleIconButton> {
                       ),
                       alignment: Alignment.center,
                       child: AppIcon(
-                        widget.icon,
-                        size: widget.iconSize,
-                        color: enabled ? widget.color : ShodashaTheme.muted,
+                        icon,
+                        size: iconSize,
+                        color: enabled ? color : ShodashaTheme.muted,
                       ),
                     ),
                   ),
-                ),
-              ),
             ),
           ),
         ),
@@ -278,7 +259,7 @@ class _BubbleIconButtonState extends State<BubbleIconButton> {
           top: -2,
           right: -2,
           child: IgnorePointer(
-            child: AppBadge(count: widget.badge!, tone: AppGlassTone.red),
+            child: AppBadge(count: badge!, tone: AppGlassTone.red),
           ),
         ),
       ],
@@ -343,61 +324,37 @@ class BubbleIconGroup extends StatelessWidget {
   }
 }
 
-class _GroupActionButton extends StatefulWidget {
+class _GroupActionButton extends StatelessWidget {
   const _GroupActionButton({required this.action});
 
   final BubbleIconAction action;
 
   @override
-  State<_GroupActionButton> createState() => _GroupActionButtonState();
-}
-
-class _GroupActionButtonState extends State<_GroupActionButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final enabled = widget.action.onPressed != null;
-    final reduce = MediaQuery.disableAnimationsOf(context);
+    final enabled = action.onPressed != null;
     return Semantics(
       button: true,
       enabled: enabled,
-      label: widget.action.tooltip,
+      label: action.tooltip,
       child: ExcludeSemantics(
         child: Tooltip(
-          message: widget.action.tooltip,
-          child: Listener(
-            onPointerDown: enabled
-                ? (_) => setState(() => _pressed = true)
+          message: action.tooltip,
+          child: AppPressWrap(
+            enabled: enabled,
+            onTap: enabled
+                ? () {
+                    HapticFeedback.selectionClick();
+                    action.onPressed!();
+                  }
                 : null,
-            onPointerUp: enabled
-                ? (_) => setState(() => _pressed = false)
-                : null,
-            onPointerCancel: enabled
-                ? (_) => setState(() => _pressed = false)
-                : null,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: enabled
-                  ? () {
-                      HapticFeedback.selectionClick();
-                      widget.action.onPressed!();
-                    }
-                  : null,
-              child: AnimatedScale(
-                scale: _pressed && !reduce ? 0.97 : 1.0,
-                duration: reduce ? Duration.zero : AppMotion.press,
-                curve: AppMotion.spring,
-                child: SizedBox(
-                  width: ShodashaTheme.minTarget,
-                  height: ShodashaTheme.minTarget,
-                  child: Center(
-                    child: AppIcon(
-                      widget.action.icon,
-                      size: 19,
-                      color: enabled ? widget.action.color : ShodashaTheme.muted,
-                    ),
-                  ),
+            builder: (context, pressed) => SizedBox(
+              width: ShodashaTheme.minTarget,
+              height: ShodashaTheme.minTarget,
+              child: Center(
+                child: AppIcon(
+                  action.icon,
+                  size: 19,
+                  color: enabled ? action.color : ShodashaTheme.muted,
                 ),
               ),
             ),

@@ -521,9 +521,14 @@ class BookingController extends ChangeNotifier {
   String refreshIdempotencyKey() => idempotencyKey = newIdempotencyKey();
 
   /// Drops every user-scoped field so the next account never sees the
-  /// previous user's lines, ledger or pending key. Catalog rates are global
-  /// server data and stay.
+  /// previous user's lines, ledger or pending key. Catalog rates are also
+  /// dropped: authed catalog responses carry per-user custom rates and
+  /// `supports_refill`, so the next account must refetch its own pricing
+  /// (home `refreshRates` does this on mount).
   void resetUserScoped() {
+    rates = null;
+    ratesError = null;
+    ratesOffline = false;
     duesPaise = 0;
     heldJars = 0;
     depositPaidPaise = 0;

@@ -1,6 +1,6 @@
 part of '../route_screen.dart';
 
-class _PressableStopCard extends StatefulWidget {
+class _PressableStopCard extends StatelessWidget {
   const _PressableStopCard({
     required this.enabled,
     required this.onTap,
@@ -16,47 +16,25 @@ class _PressableStopCard extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_PressableStopCard> createState() => _PressableStopCardState();
-}
-
-class _PressableStopCardState extends State<_PressableStopCard> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Listener(
-      onPointerDown: widget.enabled
-          ? (_) => setState(() => _pressed = true)
-          : null,
-      onPointerUp: widget.enabled
-          ? (_) => setState(() => _pressed = false)
-          : null,
-      onPointerCancel: widget.enabled
-          ? (_) => setState(() => _pressed = false)
-          : null,
-      child: AnimatedScale(
-        scale: _pressed && widget.enabled && !reduceMotion ? 0.985 : 1.0,
-        duration: reduceMotion
-            ? Duration.zero
-            : Duration(milliseconds: _pressed ? 100 : 180),
-        curve: AppMotion.easeOut,
-        child: Material(
-          color: widget.color,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            side: BorderSide(color: widget.borderColor),
-            borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-          ),
-          child: InkWell(
-            onTap: widget.enabled
-                ? () {
-                    HapticFeedback.selectionClick();
-                    widget.onTap();
-                  }
-                : null,
-            child: widget.child,
-          ),
+    return AppPressWrap(
+      enabled: enabled,
+      scale: 0.985,
+      builder: (context, pressed) => Material(
+        color: color,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: borderColor),
+          borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+        ),
+        child: InkWell(
+          onTap: enabled
+              ? () {
+                  HapticFeedback.selectionClick();
+                  onTap();
+                }
+              : null,
+          child: child,
         ),
       ),
     );

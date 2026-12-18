@@ -197,7 +197,8 @@ void main() {
 
     expect(find.text('Full name'), findsOneWidget);
     expect(find.text('Orders'), findsOneWidget);
-    expect(find.text('3'), findsOneWidget);
+    // Odometer badge: assert count via AppBadge, not the strip text.
+    expect(tester.widget<AppBadge>(find.byType(AppBadge)).count, 3);
     expect(tester.takeException(), isNull);
   });
 

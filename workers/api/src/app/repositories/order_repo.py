@@ -141,10 +141,113 @@ class OrderRepo:
         ).fetchone()
         return _row(row) if row is not None else None
 
+    async def find_vendor_recorded_owned(self, synthetic_id: str, user_id: str) -> dict | None:
+        """Resolve a synthetic ``vcs:<id>`` or ``vstop:<id>`` order view for owner."""
+        if synthetic_id.startswith("vcs:"):
+            sid = synthetic_id[4:]
+            try:
+                r = (await self._conn.execute(
+                    "SELECT id, vendor_id, sale_date, sku, qty, empties_returned, unit_paise,"
+                    " total_paise, payment_mode, cash_paise, upi_paise, udhaar_paise, created_at"
+                    " FROM vendor_counter_sales WHERE id = ? AND customer_id = ?",
+                    (sid, user_id),
+                )).fetchone()
+            except Exception:
+                return None
+            if r is None:
+                return None
+            return self._counter_sale_as_order(dict(r), user_id)
+        if synthetic_id.startswith("vstop:"):
+            sid = synthetic_id[6:]
+            r = (await self._conn.execute(
+                "SELECT s.id, s.fulls_exp, s.empties_exp, s.status, s.triple, s.synced_at, r.date, r.vendor_id"
+                " FROM stops s JOIN routes r ON r.id = s.route_id"
+                " WHERE s.id = ? AND s.customer_id = ? AND s.order_id IS NULL",
+                (sid, user_id),
+            )).fetchone()
+            if r is None:
+                return None
+            return self._vendor_stop_as_order(dict(r), user_id)
+        return None
+
+    @staticmethod
+    def _counter_sale_as_order(r: dict, user_id: str) -> dict:
+        sku_short = "container" if str(r.get("sku") or "").startswith("container") else "refill"
+        qty = int(r.get("qty") or 1)
+        cash_p = int(r.get("cash_paise") or 0)
+        upi_p = int(r.get("upi_paise") or 0)
+        total_p = int(r.get("total_paise") or 0)
+        pmode = "upi" if upi_p > 0 and cash_p == 0 else "cod"
+        pstatus = "paid_upi" if upi_p > 0 else ("paid_cash" if cash_p >= total_p and total_p > 0 else ("partial_dues" if cash_p > 0 else "unpaid"))
+        created = str(r.get("created_at") or f"{r.get('sale_date', '')}T09:00:00Z")
+        return {
+            "id": f"vcs:{r['id']}",
+            "user_id": user_id,
+            "address_id": "",
+            "items": [{"sku": sku_short, "qty": qty}],
+            "n": qty,
+            "e": int(r.get("empties_returned") or 0),
+            "water_bill": total_p,
+            "deposit_due": 0,
+            "cap_charge": 0,
+            "total": total_p,
+            "payment_mode": pmode,
+            "payment_status": pstatus,
+            "state": "delivered",
+            "window_start": created,
+            "window_end": "",
+            "quote_hash": "vendor-recorded",
+            "quote_rate_version": "v1",
+            "created_at": created,
+            "delivery_otp": None,
+            "delivery_otp_state": "used",
+        }
+
+    @staticmethod
+    def _vendor_stop_as_order(r: dict, user_id: str) -> dict:
+        try:
+            t = json.loads(r.get("triple") or "{}") if isinstance(r.get("triple"), str) else (r.get("triple") or {})
+        except (TypeError, ValueError):
+            t = {}
+        pod = t.get("pod") if isinstance(t.get("pod"), dict) else {}
+        qty = max(0, int(t.get("fulls_given") if t.get("fulls_given") is not None else (r.get("fulls_exp") or 0)))
+        empties = max(0, int(pod.get("empties_count") if pod.get("empties_count") is not None else (r.get("empties_exp") or 0)))
+        cash_p = max(0, int(pod.get("cash") or t.get("cash") or 0))
+        upi_p = max(0, int(pod.get("upi") or t.get("upi") or 0))
+        total_p = cash_p + upi_p
+        pmode = "upi" if upi_p > 0 and cash_p == 0 else "cod"
+        pstatus = "paid_upi" if upi_p > 0 else ("paid_cash" if cash_p > 0 else "unpaid")
+        state = "delivered" if r.get("status") == "done" else "failed"
+        created = str(r.get("synced_at") or pod.get("completed_at") or f"{r.get('date', '')}T09:00:00Z")
+        return {
+            "id": f"vstop:{r['id']}",
+            "user_id": user_id,
+            "address_id": "",
+            "items": [{"sku": "refill", "qty": max(1, qty)}],
+            "n": qty,
+            "e": empties,
+            "water_bill": total_p,
+            "deposit_due": 0,
+            "cap_charge": 0,
+            "total": total_p,
+            "payment_mode": pmode,
+            "payment_status": pstatus,
+            "state": state,
+            "window_start": created,
+            "window_end": "",
+            "quote_hash": "vendor-recorded",
+            "quote_rate_version": "v1",
+            "created_at": created,
+            "delivery_otp": None,
+            "delivery_otp_state": "used" if state == "delivered" else "none",
+        }
+
     async def list_by_user(self, user_id: str, limit: int = 20, cursor: str | None = None) -> tuple[list[dict], str | None]:
         limit = max(1, min(int(limit), 50))
         args: list[object] = [user_id]
         cursor_sql = ""
+        cursor_ts: str | None = None
+        cursor_oid: str | None = None
         if cursor:
             import base64
 
@@ -154,6 +257,7 @@ class OrderRepo:
                     raise ValueError
             except (ValueError, UnicodeDecodeError):
                 raise ValidationError(message="Bad cursor.", details={}) from None
+            cursor_ts, cursor_oid = ts, oid
             cursor_sql = " AND (created_at < ? OR (created_at = ? AND id < ?))"
             args += [ts, ts, oid]
         cols = _ORDER_COLS
@@ -172,29 +276,124 @@ class OrderRepo:
                 (*args, limit + 1),
             )
         ).fetchall()
-        page = rows[:limit]
+        merged: list[dict] = [_row(r) for r in rows]
+
+        # Also include vendor/rider counter-sales & orderless vendor stops for this customer
+        # so vendor-added customers who join the User App see their full delivery history.
+        try:
+            vcs_rows = (await self._conn.execute(
+                "SELECT id, vendor_id, sale_date, sku, qty, empties_returned, unit_paise,"
+                " total_paise, payment_mode, cash_paise, upi_paise, udhaar_paise, created_at"
+                " FROM vendor_counter_sales WHERE customer_id = ?"
+                " ORDER BY created_at DESC, id DESC LIMIT ?",
+                (user_id, limit + 1),
+            )).fetchall()
+            for vr in vcs_rows:
+                item = self._counter_sale_as_order(dict(vr), user_id)
+                if cursor_ts is not None and (item["created_at"], item["id"]) >= (cursor_ts, cursor_oid or ""):
+                    continue
+                merged.append(item)
+        except Exception:
+            pass
+
+        try:
+            vs_rows = (await self._conn.execute(
+                "SELECT s.id, s.fulls_exp, s.empties_exp, s.status, s.triple, s.synced_at, r.date, r.vendor_id"
+                " FROM stops s JOIN routes r ON r.id = s.route_id"
+                " WHERE s.customer_id = ? AND s.order_id IS NULL AND s.status IN ('done', 'failed')"
+                " ORDER BY COALESCE(s.synced_at, r.date) DESC, s.id DESC LIMIT ?",
+                (user_id, limit + 1),
+            )).fetchall()
+            for sr in vs_rows:
+                item = self._vendor_stop_as_order(dict(sr), user_id)
+                if cursor_ts is not None and (item["created_at"], item["id"]) >= (cursor_ts, cursor_oid or ""):
+                    continue
+                merged.append(item)
+        except Exception:
+            pass
+
+        merged.sort(key=lambda x: (str(x.get("created_at") or ""), str(x.get("id") or "")), reverse=True)
+        page = merged[:limit]
         next_cursor = None
-        if len(rows) > limit:
+        if len(merged) > limit and page:
             import base64
 
-            last = _row(page[-1])
+            last = page[-1]
             next_cursor = base64.urlsafe_b64encode(f"{last['created_at']}|{last['id']}".encode()).decode()
-        return [_row(r) for r in page], next_cursor
+        return page, next_cursor
 
     async def delivered_stats(self, user_id: str) -> dict:
-        """Single indexed aggregate for lifetime delivered orders & jars."""
-        row = (
-            await self._conn.execute(
-                "SELECT COUNT(*) AS total_delivered_orders,"
-                " COALESCE(SUM(refill_qty), 0) AS total_refill_jars,"
-                " COALESCE(SUM(container_qty), 0) AS total_new_jars"
-                " FROM orders WHERE user_id = ? AND state = 'delivered'",
+        """Lifetime delivered orders & jars across orders, counter sales, and vendor stops."""
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+
+        o_cols = await table_cols(self._conn, "orders")
+        orders_count = 0
+        refills = 0
+        new_jars = 0
+        if "refill_qty" in o_cols and "container_qty" in o_cols:
+            row = (
+                await self._conn.execute(
+                    "SELECT COUNT(*) AS total_delivered_orders,"
+                    " COALESCE(SUM(refill_qty), 0) AS total_refill_jars,"
+                    " COALESCE(SUM(container_qty), 0) AS total_new_jars"
+                    " FROM orders WHERE user_id = ? AND state = 'delivered'",
+                    (user_id,),
+                )
+            ).fetchone()
+            if row is not None:
+                orders_count = int(row["total_delivered_orders"] or 0)
+                refills = int(row["total_refill_jars"] or 0)
+                new_jars = int(row["total_new_jars"] or 0)
+        else:
+            orows = (
+                await self._conn.execute(
+                    "SELECT items, n FROM orders WHERE user_id = ? AND state = 'delivered'",
+                    (user_id,),
+                )
+            ).fetchall()
+            orders_count = len(orows)
+            for r in orows:
+                parsed = None
+                try:
+                    parsed = json.loads(r["items"]) if isinstance(r["items"], str) else r["items"]
+                except (TypeError, ValueError):
+                    parsed = None
+                if isinstance(parsed, list) and parsed:
+                    for it in parsed:
+                        if not isinstance(it, dict):
+                            continue
+                        q = max(0, int(it.get("qty") or 0))
+                        if "container" in str(it.get("sku") or ""):
+                            new_jars += q
+                        else:
+                            refills += q
+                else:
+                    refills += max(0, int(r["n"] or 0))
+        try:
+            vrow = (await self._conn.execute(
+                "SELECT COUNT(*) AS c,"
+                " COALESCE(SUM(CASE WHEN sku LIKE 'container%' THEN 0 ELSE qty END), 0) AS r_qty,"
+                " COALESCE(SUM(CASE WHEN sku LIKE 'container%' THEN qty ELSE 0 END), 0) AS c_qty"
+                " FROM vendor_counter_sales WHERE customer_id = ?",
                 (user_id,),
-            )
-        ).fetchone()
-        orders_count = int(row["total_delivered_orders"] or 0) if row else 0
-        refills = int(row["total_refill_jars"] or 0) if row else 0
-        new_jars = int(row["total_new_jars"] or 0) if row else 0
+            )).fetchone()
+            if vrow is not None:
+                orders_count += int(vrow["c"] or 0)
+                refills += int(vrow["r_qty"] or 0)
+                new_jars += int(vrow["c_qty"] or 0)
+        except Exception:
+            pass
+        try:
+            srow = (await self._conn.execute(
+                "SELECT COUNT(*) AS c, COALESCE(SUM(fulls_exp), 0) AS q"
+                " FROM stops WHERE customer_id = ? AND order_id IS NULL AND status = 'done'",
+                (user_id,),
+            )).fetchone()
+            if srow is not None:
+                orders_count += int(srow["c"] or 0)
+                refills += int(srow["q"] or 0)
+        except Exception:
+            pass
         return {
             "total_delivered_orders": orders_count,
             "total_refill_jars": refills,

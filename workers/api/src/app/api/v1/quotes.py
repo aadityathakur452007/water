@@ -48,7 +48,9 @@ async def create_quote(
         eff_rates,
         address_id=payload.address_id,
         window_start=payload.window_start,
-        rate_version=str(getattr(s, "rate_version", pricing.RATE_VERSION)),
+        # Single source of truth: pricing.RATE_VERSION (Settings has no
+        # rate_version field; order_service compares against the constant).
+        rate_version=pricing.RATE_VERSION,
     )
     if q["n_total"] > MAX_JARS_PER_QUOTE:
         raise OverLimitError(
@@ -62,5 +64,6 @@ async def create_quote(
         cap_note=q["cap_note"],
         total=q["total"],
         quote_hash=q["quote_hash"],
+        rate_version=q["rate_version"],
         expires_at=datetime.now(timezone.utc) + timedelta(minutes=ttl),
     )

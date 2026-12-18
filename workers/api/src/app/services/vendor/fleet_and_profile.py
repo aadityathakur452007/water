@@ -724,12 +724,21 @@ class VendorFleetMixin:
         from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
         from app.services.dispatch_service import ensure_profile  # noqa: PLC0415
 
+        u_cols = await table_cols(self._conn, "users")
+        off_sel = ", is_offline_customer" if "is_offline_customer" in u_cols else ""
+        pw_sel = ", password_hash" if "password_hash" in u_cols else ""
         row = (await self._conn.execute(
-            "SELECT id, assigned_vendor_id, name FROM users WHERE id = ? AND role = 'user'",
+            f"SELECT id, assigned_vendor_id, name{off_sel}{pw_sel} FROM users WHERE id = ? AND role = 'user'",  # noqa: S608
             (customer_id,),
         )).fetchone()
         if row is None or str(row["assigned_vendor_id"] or "") != vendor_id:
             raise NotFoundError(message="Customer not found.", details={"customer_id": customer_id})
+        if "is_offline_customer" in u_cols:
+            is_offline = bool(int(row["is_offline_customer"] or 0))
+        elif "password_hash" in u_cols:
+            is_offline = not bool(str(row["password_hash"] or "").strip())
+        else:
+            is_offline = False
 
         delivered = bool(payload.get("delivered", True))
         fulls_given = max(0, int(payload.get("fulls_given") or 0)) if delivered else 0
@@ -759,20 +768,20 @@ class VendorFleetMixin:
 
         with WRITE_LOCK:
             try:
-                rrow = (await self._conn.execute(
-                    "SELECT id FROM routes WHERE vendor_id = ? AND date = ? LIMIT 1",
-                    (vendor_id, day),
+                pstop = (await self._conn.execute(
+                    "SELECT s.id, s.order_id, o.state AS order_state"
+                    " FROM stops s JOIN routes r ON r.id = s.route_id"
+                    " LEFT JOIN orders o ON o.id = s.order_id"
+                    " WHERE r.vendor_id = ? AND r.date = ? AND s.customer_id = ? AND s.status = 'pending'"
+                    " ORDER BY s.seq ASC LIMIT 1",
+                    (vendor_id, day, customer_id),
                 )).fetchone()
-                if rrow is None:
-                    route_id = _uuid.uuid4().hex
-                    await self._conn.execute(
-                        "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, ?, '', 'active')",
-                        (route_id, day, vendor_id),
+                if pstop is not None and pstop["order_id"] and not is_offline:
+                    raise ConflictError(
+                        message="Customer uses the User App and has a pending order today — complete it with their delivery OTP in Today's Route.",
+                        details={"code": "APP_CUSTOMER_PENDING_STOP", "stop_id": str(pstop["id"]), "customer_id": customer_id},
                     )
-                else:
-                    route_id = str(rrow["id"])
 
-                stop_id = _uuid.uuid4().hex
                 triple_data = {
                     "fulls_given": fulls_given,
                     "empties_back": empties_returned,
@@ -787,24 +796,69 @@ class VendorFleetMixin:
                 }
                 status_val = "done" if delivered else "failed"
                 stop_cols = await table_cols(self._conn, "stops")
-                if "failure_reason" in stop_cols:
+                if pstop is not None:
+                    stop_id = str(pstop["id"])
+                    sets = ["status = ?", "triple = ?", "synced_at = ?"]
+                    vals: list[object] = [status_val, _json.dumps(triple_data), now]
+                    if "failure_reason" in stop_cols:
+                        sets.append("failure_reason = ?")
+                        vals.append("" if delivered else "NOT_DELIVERED_BY_VENDOR")
+                    if "pod_otp" in stop_cols:
+                        sets.append("pod_otp = NULL")
+                    if "pod_attempts" in stop_cols:
+                        sets.append("pod_attempts = 0")
+                    vals.append(stop_id)
                     await self._conn.execute(
-                        "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
-                        " status, triple, version, synced_at, failure_reason)"
-                        " VALUES (?, ?, ?, 99, ?, ?, ?, ?, 1, ?, ?)",
-                        (
-                            stop_id, route_id, customer_id, fulls_given, empties_returned,
-                            status_val, _json.dumps(triple_data), now,
-                            "" if delivered else "NOT_DELIVERED_BY_VENDOR",
-                        ),
+                        f"UPDATE stops SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                        tuple(vals),
                     )
+                    p_oid = pstop["order_id"]
+                    p_ostate = str(pstop["order_state"] or "")
+                    if p_oid and p_ostate in ("assigned", "dispatched"):
+                        from app.core.ids import new_uuid7  # noqa: PLC0415
+                        next_ostate = "delivered" if delivered else "failed"
+                        await self._conn.execute(
+                            "UPDATE orders SET state = ? WHERE id = ?",
+                            (next_ostate, p_oid),
+                        )
+                        await self._conn.execute(
+                            "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id, actor_role, reason, created_at)"
+                            " VALUES (?, ?, ?, ?, ?, 'vendor', 'vendor daily delivery mark', ?)",
+                            (new_uuid7(), p_oid, p_ostate, next_ostate, vendor_id, now),
+                        )
                 else:
-                    await self._conn.execute(
-                        "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
-                        " status, triple, version, synced_at)"
-                        " VALUES (?, ?, ?, 99, ?, ?, ?, ?, 1, ?)",
-                        (stop_id, route_id, customer_id, fulls_given, empties_returned, status_val, _json.dumps(triple_data), now),
-                    )
+                    rrow = (await self._conn.execute(
+                        "SELECT id FROM routes WHERE vendor_id = ? AND date = ? LIMIT 1",
+                        (vendor_id, day),
+                    )).fetchone()
+                    if rrow is None:
+                        route_id = _uuid.uuid4().hex
+                        await self._conn.execute(
+                            "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, ?, '', 'active')",
+                            (route_id, day, vendor_id),
+                        )
+                    else:
+                        route_id = str(rrow["id"])
+
+                    stop_id = _uuid.uuid4().hex
+                    if "failure_reason" in stop_cols:
+                        await self._conn.execute(
+                            "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
+                            " status, triple, version, synced_at, failure_reason)"
+                            " VALUES (?, ?, ?, 99, ?, ?, ?, ?, 1, ?, ?)",
+                            (
+                                stop_id, route_id, customer_id, fulls_given, empties_returned,
+                                status_val, _json.dumps(triple_data), now,
+                                "" if delivered else "NOT_DELIVERED_BY_VENDOR",
+                            ),
+                        )
+                    else:
+                        await self._conn.execute(
+                            "INSERT INTO stops(id, route_id, customer_id, seq, fulls_exp, empties_exp,"
+                            " status, triple, version, synced_at)"
+                            " VALUES (?, ?, ?, 99, ?, ?, ?, ?, 1, ?)",
+                            (stop_id, route_id, customer_id, fulls_given, empties_returned, status_val, _json.dumps(triple_data), now),
+                        )
 
                 d_held = max(-cur_held, fulls_given - empties_returned)
                 d_dues = 0

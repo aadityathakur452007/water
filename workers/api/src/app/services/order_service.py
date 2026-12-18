@@ -364,6 +364,30 @@ class OrderService:
     # -- read -------------------------------------------------------------
 
     async def detail(self, user_id: str, order_id: str) -> dict:
+        if order_id.startswith(("vcs:", "vstop:")):
+            syn = await self.orders.find_vendor_recorded_owned(order_id, user_id)
+            if syn is None:
+                raise NotFoundError(message="Order not found.", details={"id": order_id})
+            return {
+                **syn,
+                "delivery_address": None,
+                "delivery_otp": None,
+                "delivery_otp_expires_at": None,
+                "delivery_otp_state": syn.get("delivery_otp_state", "used"),
+                "delivery_otp_reissue_available": False,
+                "failure_reason": None,
+                "stops_ahead": None,
+                "tracker": {"steps": ["placed", "packed", "dispatched", "delivered"], "current": syn["state"]},
+                "rider": None,
+                "bill": {
+                    "water_bill": syn["water_bill"],
+                    "deposit_due": 0,
+                    "cap_charge": 0,
+                    "total": syn["total"],
+                    "payment_status": syn["payment_status"],
+                },
+                "events": [],
+            }
         order = await self.orders.find_owned(order_id, user_id)
         if order is None:
             raise NotFoundError(message="Order not found.", details={"id": order_id})

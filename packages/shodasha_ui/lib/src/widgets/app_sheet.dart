@@ -27,24 +27,32 @@ class AppStepContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final inDur = reduce ? Duration.zero : AppMotion.normal;
-    final outDur = reduce ? Duration.zero : AppMotion.fast;
+    final dur = reduce ? Duration.zero : AppMotion.normal;
+    final activeKey = ValueKey(stepKey);
 
     return AnimatedSize(
-      duration: inDur,
-      reverseDuration: outDur,
-      curve: AppMotion.spring,
+      duration: dur,
+      curve: AppMotion.easeOut,
       alignment: Alignment.topCenter,
       clipBehavior: Clip.hardEdge,
       child: AnimatedSwitcher(
-        duration: inDur,
-        reverseDuration: outDur,
+        duration: dur,
+        reverseDuration: dur,
         switchInCurve: AppMotion.easeOut,
         switchOutCurve: AppMotion.easeOut,
         layoutBuilder: (currentChild, previousChildren) => Stack(
           alignment: Alignment.topCenter,
+          clipBehavior: Clip.hardEdge,
           children: [
-            ...previousChildren,
+            // Position exiting steps out of layout flow so AnimatedSize tracks
+            // currentChild smoothly instead of holding maxHeight then collapsing.
+            for (final prev in previousChildren)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(child: prev),
+              ),
             if (currentChild != null) currentChild,
           ],
         ),
@@ -52,10 +60,21 @@ class AppStepContainer extends StatelessWidget {
           if (reduce || direction == 0) {
             return FadeTransition(opacity: animation, child: child);
           }
-          final isEntering = child.key == ValueKey(stepKey);
-          final dx = (isEntering ? 0.04 : -0.04) * direction;
+          final isEntering = child.key == activeKey;
+          // Non-overlapping fade timing: exiting step clears in first 35%,
+          // entering step fades/slides in across 30%..100%.
+          final opacity = isEntering
+              ? CurvedAnimation(
+                  parent: animation,
+                  curve: const Interval(0.30, 1.0, curve: Curves.easeOut),
+                )
+              : CurvedAnimation(
+                  parent: animation,
+                  curve: const Interval(0.65, 1.0, curve: Curves.easeIn),
+                );
+          final dx = (isEntering ? 0.06 : -0.06) * direction;
           return FadeTransition(
-            opacity: animation,
+            opacity: opacity,
             child: SlideTransition(
               position: Tween<Offset>(
                 begin: Offset(dx, 0),
@@ -65,7 +84,7 @@ class AppStepContainer extends StatelessWidget {
             ),
           );
         },
-        child: KeyedSubtree(key: ValueKey(stepKey), child: child),
+        child: KeyedSubtree(key: activeKey, child: child),
       ),
     );
   }
