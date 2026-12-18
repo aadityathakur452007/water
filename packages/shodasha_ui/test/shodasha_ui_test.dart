@@ -60,7 +60,8 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Orders'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('2'), findsOneWidget);
+    // Odometer badge: digit lives in the strip, assert via AppBadge count.
+    expect(tester.widget<AppBadge>(find.byType(AppBadge)).count, 2);
 
     final navGlass = tester.widget<GlassSurface>(
       find.descendant(
@@ -115,6 +116,51 @@ void main() {
       ),
     );
     expect(find.text('42'), findsOneWidget);
+  });
+
+  testWidgets('DewFlow odometer keeps slot width across single-digit rolls', (
+    tester,
+  ) async {
+    const style = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
+    Future<double> widthFor(int v) async {
+      await tester.pumpWidget(_wrapHost(DewFlow(value: v, style: style)));
+      await tester.pumpAndSettle();
+      return tester.getSize(find.byType(DewFlow)).width;
+    }
+
+    final w9 = await widthFor(9);
+    // Mid-roll 9 -> 0 must not change layout width (no AnimatedSize fire).
+    await tester.pumpWidget(_wrapHost(const DewFlow(value: 0, style: style)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.getSize(find.byType(DewFlow)).width, w9);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('0'), findsOneWidget);
+    expect(tester.getSize(find.byType(DewFlow)).width, w9);
+
+    // Digit-count growth widens once (insertion), then stays stable.
+    final w10 = await widthFor(10);
+    expect(w10, greaterThan(w9));
+    expect(await widthFor(11), w10);
+    expect(await widthFor(19), w10);
+
+    // Rapid reversal mid-roll retargets and settles on the final digit.
+    await widthFor(1);
+    await tester.pumpWidget(_wrapHost(const DewFlow(value: 2, style: style)));
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.pumpWidget(_wrapHost(const DewFlow(value: 1, style: style)));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Regrouping insertion: 999 -> 1,000 keeps places, lands on final label.
+    await tester.pumpWidget(
+      _wrapHost(
+        DewFlow(value: 1000, format: (v) => '₹1,000', style: style),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('₹1,000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('DewPipeline shows all stage labels and completion state', (

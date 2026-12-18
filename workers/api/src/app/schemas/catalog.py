@@ -55,4 +55,5 @@ class QuoteOut(BaseModel):
     cap_note: str
     total: int = Field(ge=0)
     quote_hash: str = Field(min_length=1)
+    rate_version: str = "v1"
     expires_at: datetime  # UTC, now+15min

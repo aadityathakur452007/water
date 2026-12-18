@@ -251,16 +251,29 @@ class ApiClient {
     String path, {
     Map<String, String>? query,
     required bool allowStale,
+    bool authed = false,
   }) async {
-    final key = 'GET ${_uri(path, query)}';
+    // Authed reads carry user-scoped fields (custom rates, supports_refill),
+    // so their cache entries are token-scoped and never served cross-user.
+    final key =
+        'GET ${_uri(path, query)}${authed ? '|${_tokenFingerprint()}' : ''}';
     final cached = _readCache[key];
     if (cached != null &&
         DateTime.now().difference(cached.storedAt) <= readCacheTtl) {
       return Map<String, dynamic>.from(cached.value);
     }
     try {
+      // No stale entry to fall back on: retry transient 5xx/NETWORK (cold
+      // isolate) instead of surfacing the first failure. With a stale entry
+      // the single attempt + stale fallback below stays the fast path.
       final value =
-          (await send('GET', path, query: query, authed: false, maxAttempts: 1))
+          (await send(
+                'GET',
+                path,
+                query: query,
+                authed: authed,
+                maxAttempts: cached == null ? 3 : 1,
+              ))
               as Map<String, dynamic>;
       final now = DateTime.now();
       _readCache.removeWhere(
@@ -611,7 +624,7 @@ class ApiClient {
   /// 300s TTL. [allowStale] is only for a screen that renders "Showing last
   /// update"; the default never hides a failed refresh behind old prices.
   Future<Map<String, dynamic>> catalog({bool allowStale = false}) =>
-      _cachedMapGet('/catalog', allowStale: allowStale);
+      _cachedMapGet('/catalog', allowStale: allowStale, authed: hasToken);
 
   // ── Windows / quotes / orders (§4.2/§4.4 — 005-home-ux live checkout) ────
   /// GET /windows?date=YYYY-MM-DD&pincode= → {date, windows, serviceable}.
@@ -639,6 +652,9 @@ class ApiClient {
       (await send(
             'POST',
             '/quotes',
+            // Pure server-side compute (no writes): replay-safe, so a cold
+            // 5xx retries instead of failing the first checkout.
+            retryPost: true,
             body: {
               'items': items,
               'e': empties,
@@ -659,6 +675,8 @@ class ApiClient {
       (await send(
             'POST',
             '/subscriptions/estimate',
+            // Pure read server-side (no writes): replay-safe retry.
+            retryPost: true,
             body: {
               'qty': qty,
               'sku_mix': skuMix,

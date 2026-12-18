@@ -706,6 +706,220 @@ class RiderService:
             actor_role="rider",
         )
 
+    async def create_quick_order(self, rider_id: str, customer_id: str, payload: dict) -> dict:
+        """Create an OTP-verified dispatched order + stop for an app-joined customer."""
+        import uuid as _uuid
+        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+        from app.core.ids import new_uuid7  # noqa: PLC0415
+        from app.core.time_utils import utc_now_iso  # noqa: PLC0415
+        from app.db import WRITE_LOCK  # noqa: PLC0415
+        from app.services import delivery_code  # noqa: PLC0415
+        from app.services.dispatch_service import write_audit  # noqa: PLC0415
+
+        rider = await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        if prof.get("duty_status") != "on_duty":
+            raise ValidationError(
+                "Rider must be on duty to start an OTP delivery.",
+                details={"duty_status": prof.get("duty_status")},
+            )
+        vendor_id = str(rider.get("assigned_vendor_id") or "").strip()
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+
+        u_cols = await table_cols(self._conn, "users")
+        off_sel = ", is_offline_customer" if "is_offline_customer" in u_cols else ""
+        pw_sel = ", password_hash" if "password_hash" in u_cols else ""
+        cust = (await self._conn.execute(
+            f"SELECT id, name, phone, assigned_vendor_id{off_sel}{pw_sel} FROM users WHERE id = ? AND role = 'user'",  # noqa: S608
+            (customer_id,),
+        )).fetchone()
+        if cust is None or str(cust["assigned_vendor_id"] or "") != vendor_id:
+            raise NotFoundError("Customer not found.", {"customer_id": customer_id})
+
+        if "is_offline_customer" in u_cols:
+            is_offline = bool(int(cust["is_offline_customer"] or 0))
+        elif "password_hash" in u_cols:
+            is_offline = not bool(str(cust["password_hash"] or "").strip())
+        else:
+            is_offline = False
+
+        raw_sku = str(payload.get("sku") or "refill_20l").strip().lower()
+        sku = "container" if raw_sku in ("container", "container_20l", "jar_container") else "refill"
+        qty = max(1, min(20, int(payload.get("qty") or 1)))
+        empties = max(0, min(20, int(payload.get("empties_returned") or 0)))
+
+        settings = get_settings()
+        rrow = (await self._conn.execute(
+            "SELECT refill_paise, container_paise FROM vendor_customer_rates WHERE vendor_id = ? AND customer_id = ?",
+            (vendor_id, customer_id),
+        )).fetchone()
+        unit_paise = int(
+            (rrow["container_paise"] if sku == "container" else rrow["refill_paise"])
+            if rrow is not None
+            else (settings.rate_container_paise if sku == "container" else settings.rate_refill_paise)
+        )
+        total_paise = qty * unit_paise
+        day = _today()
+        now = utc_now_iso()
+        idem_key = (str(payload.get("idempotency_key") or "").strip()) or _uuid.uuid4().hex
+        scoped_idem = f"POST /v1/rider/quick-order:{idem_key}"
+
+        existing_order = (await self._conn.execute(
+            "SELECT id FROM orders WHERE user_id = ? AND idempotency_key = ? LIMIT 1",
+            (customer_id, scoped_idem),
+        )).fetchone()
+        if existing_order is not None:
+            ex_stop = (await self._conn.execute(
+                "SELECT id FROM stops WHERE order_id = ? ORDER BY version DESC LIMIT 1",
+                (existing_order["id"],),
+            )).fetchone()
+            route_data = await self.routes_today(rider_id, day)
+            for s in route_data.get("stops") or []:
+                if ex_stop is not None and s["id"] == ex_stop["id"]:
+                    return {"stop": s, "order_id": existing_order["id"], "replay": True}
+
+        arow = (await self._conn.execute(
+            "SELECT id, formatted, landmark, lift_flag FROM addresses WHERE user_id = ? ORDER BY rowid DESC LIMIT 1",
+            (customer_id,),
+        )).fetchone()
+        o_cols = await table_cols(self._conn, "orders")
+        s_cols = await table_cols(self._conn, "stops")
+        a_cols = await table_cols(self._conn, "addresses")
+        led_row = (await self._conn.execute(
+            "SELECT held, dues FROM ledger WHERE customer_id = ?",
+            (customer_id,),
+        )).fetchone()
+        jars_held = max(0, int(led_row["held"] or 0)) if led_row is not None else 0
+        e_count = min(empties, max(jars_held, qty))
+        otp_code = delivery_code.mint()
+        expires_at = delivery_code.expires_at()
+        order_id = new_uuid7()
+        stop_id = new_uuid7()
+        items_json = json.dumps([{"sku": sku, "qty": qty}])
+        win_end = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(minutes=30)).isoformat()
+
+        with WRITE_LOCK:
+            try:
+                if arow is not None:
+                    addr_id = str(arow["id"])
+                else:
+                    addr_id = new_uuid7()
+                    if "formatted" in a_cols and "pincode" in a_cols:
+                        await self._conn.execute(
+                            "INSERT INTO addresses(id, user_id, label, formatted, pincode, created_at)"
+                            " VALUES (?, ?, 'Home', 'Registered delivery address', '462001', ?)",
+                            (addr_id, customer_id, now),
+                        )
+                    else:
+                        await self._conn.execute(
+                            "INSERT INTO addresses(id, user_id, label, created_at) VALUES (?, ?, 'Home', ?)",
+                            (addr_id, customer_id, now),
+                        )
+
+                r_row = (await self._conn.execute(
+                    "SELECT id FROM routes WHERE vendor_id = ? AND date = ? LIMIT 1",
+                    (vendor_id, day),
+                )).fetchone()
+                if r_row is None:
+                    route_id = new_uuid7()
+                    await self._conn.execute(
+                        "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, ?, '', 'open')",
+                        (route_id, day, vendor_id),
+                    )
+                else:
+                    route_id = str(r_row["id"])
+
+                seq_row = (await self._conn.execute(
+                    "SELECT COALESCE(MAX(seq), 0) + 1 AS nxt FROM stops WHERE route_id = ?",
+                    (route_id,),
+                )).fetchone()
+                seq = int(seq_row["nxt"] or 1)
+
+                o_fields = [
+                    "id", "user_id", "address_id", "items", "n", "e", "m",
+                    "water_bill", "deposit_due", "cap_charge", "total",
+                    "payment_mode", "payment_status", "state",
+                    "window_start", "window_end", "idempotency_key",
+                    "payload_hash", "quote_hash", "quote_rate_version", "created_at",
+                ]
+                o_vals: list[object] = [
+                    order_id, customer_id, addr_id, items_json, qty, e_count, 0,
+                    total_paise, 0, 0, total_paise,
+                    "cod", "unpaid", "dispatched",
+                    now, win_end, scoped_idem,
+                    "", "", "v1", now,
+                ]
+                if "delivery_otp" in o_cols:
+                    o_fields.append("delivery_otp")
+                    o_vals.append(otp_code)
+                if "refill_qty" in o_cols:
+                    o_fields.append("refill_qty")
+                    o_vals.append(qty if sku == "refill" else 0)
+                if "container_qty" in o_cols:
+                    o_fields.append("container_qty")
+                    o_vals.append(qty if sku == "container" else 0)
+                await self._conn.execute(
+                    f"INSERT INTO orders({', '.join(o_fields)}) VALUES ({', '.join('?' for _ in o_fields)})",  # noqa: S608
+                    tuple(o_vals),
+                )
+                await self._conn.execute(
+                    "INSERT INTO order_events(id, order_id, from_state, to_state, actor_id, actor_role, reason, created_at)"
+                    " VALUES (?, ?, NULL, 'dispatched', ?, 'rider', 'rider quick delivery', ?)",
+                    (new_uuid7(), order_id, rider_id, now),
+                )
+
+                s_fields = [
+                    "id", "route_id", "order_id", "customer_id", "seq",
+                    "fulls_exp", "empties_exp", "version", "status",
+                ]
+                s_vals: list[object] = [
+                    stop_id, route_id, order_id, customer_id, seq,
+                    qty, e_count, 1, "pending",
+                ]
+                if "rider_id" in s_cols:
+                    s_fields.append("rider_id")
+                    s_vals.append(rider_id)
+                if "items_json" in s_cols:
+                    s_fields.append("items_json")
+                    s_vals.append(items_json)
+                if "pod_otp" in s_cols:
+                    s_fields.append("pod_otp")
+                    s_vals.append(otp_code)
+                if "pod_otp_expires_at" in s_cols:
+                    s_fields.append("pod_otp_expires_at")
+                    s_vals.append(expires_at)
+                await self._conn.execute(
+                    f"INSERT INTO stops({', '.join(s_fields)}) VALUES ({', '.join('?' for _ in s_fields)})",  # noqa: S608
+                    tuple(s_vals),
+                )
+                await write_audit(
+                    self._conn,
+                    actor=rider_id,
+                    actor_role="rider",
+                    action="rider.quick_order",
+                    entity="orders",
+                    entity_id=order_id,
+                    after=f"customer={customer_id},qty={qty},sku={sku},offline={is_offline}",
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+        route_data = await self.routes_today(rider_id, day)
+        created_stop = next(
+            (s for s in (route_data.get("stops") or []) if s["id"] == stop_id),
+            None,
+        )
+        return {
+            "order_id": order_id,
+            "stop_id": stop_id,
+            "stop": created_stop,
+            "is_offline_customer": is_offline,
+        }
+
     async def money_pos(self, rider_id: str, date: str | None = None) -> dict:
         from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
 

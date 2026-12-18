@@ -928,7 +928,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           if (confirmed == null) ...[
             DewPipeline(
               stages: _pipelineStages,
-              at: _step,
+              at: _step + 1,
               working: busy,
             ),
             const SizedBox(height: 14),

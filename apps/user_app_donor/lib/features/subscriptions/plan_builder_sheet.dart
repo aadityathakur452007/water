@@ -452,7 +452,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     icon: AppIcons.checkCircle,
                   ),
                 ],
-                at: _phase == _PlanBuilderPhase.selectJars ? 0 : 1,
+                at: _phase == _PlanBuilderPhase.selectJars ? 1 : 2,
                 working: isSubmitting,
               ),
               const SizedBox(height: 12),

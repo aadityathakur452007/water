@@ -90,7 +90,6 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
   }
 }
 
-
 String _arrivalSummary(Order order) {
   if (order.state == OrderState.placed) {
     return 'Waiting for vendor response · Can arrive today if available, else tomorrow (7 AM – 12 PM)';
@@ -109,10 +108,7 @@ String _arrivalSummary(Order order) {
 }
 
 class _ActiveDeliveryCard extends StatelessWidget {
-  const _ActiveDeliveryCard({
-    required this.order,
-    this.onTap,
-  });
+  const _ActiveDeliveryCard({required this.order, this.onTap});
 
   final Order order;
   final VoidCallback? onTap;
@@ -125,8 +121,8 @@ class _ActiveDeliveryCard extends StatelessWidget {
     final headline = isPlaced
         ? 'Waiting for vendor'
         : isDispatched
-            ? 'Out for delivery'
-            : orderStateLabel(order.state);
+        ? 'Out for delivery'
+        : orderStateLabel(order.state);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -164,135 +160,110 @@ class _ActiveDeliveryCard extends StatelessWidget {
                           size: 18,
                         ),
                       ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          headline,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          _arrivalSummary(order),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF475569),
-                            height: 1.3,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      order.itemSummary.isEmpty ? '20L Can' : order.itemSummary,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.blue,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (hasOtp) ...[
-                const SizedBox(height: 12),
-                InkSurface(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  child: Row(
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const AppIcon(
-                        AppIcons.lock,
-                        color: InkHues.blue,
-                        size: 18,
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Text(
-                          'Delivery OTP',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: ShodashaTheme.muted,
-                          ),
+                      Text(
+                        headline,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                          color: ShodashaTheme.ink,
                         ),
                       ),
+                      const SizedBox(height: 1),
                       Text(
-                        order.deliveryOtp!,
+                        _arrivalSummary(order),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: ShodashaTheme.blue,
-                          letterSpacing: 4,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF475569),
+                          height: 1.3,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ],
-              if (onTap != null) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: OutlinedButton.icon(
-                    onPressed: onTap,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: ShodashaTheme.blue,
-                      backgroundColor: Colors.white.withValues(alpha: 0.85),
-                      side: BorderSide(
-                        color: ShodashaTheme.blue.withValues(alpha: 0.35),
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: const AppIcon(AppIcons.navigate, size: 18),
-                    label: const Text(
-                      'Track delivery',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                      ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    order.itemSummary.isEmpty ? '20L Can' : order.itemSummary,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.blue,
                     ),
                   ),
                 ),
               ],
+            ),
+            if (hasOtp) ...[
+              const SizedBox(height: 12),
+              InkSurface(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    const AppIcon(AppIcons.lock, color: InkHues.blue, size: 18),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Delivery OTP',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      order.deliveryOtp!,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: ShodashaTheme.blue,
+                        letterSpacing: 4,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
-          ),
+            if (onTap != null) ...[
+              const SizedBox(height: 12),
+              AppButton(
+                label: 'Track delivery',
+                kind: AppButtonKind.secondary,
+                icon: AppIcons.navigate,
+                height: ShodashaTheme.minTarget,
+                onPressed: onTap,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _FailedDeliveryNoticeCard extends StatelessWidget {
-  const _FailedDeliveryNoticeCard({
-    required this.order,
-    this.onTap,
-  });
+  const _FailedDeliveryNoticeCard({required this.order, this.onTap});
 
   final Order order;
   final VoidCallback? onTap;
@@ -301,8 +272,8 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final reasonText =
         (order.failureReason != null && order.failureReason!.isNotEmpty)
-            ? formatFailureReason(order.failureReason)
-            : 'Delivery could not be completed';
+        ? formatFailureReason(order.failureReason)
+        : 'Delivery could not be completed';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -525,7 +496,10 @@ class _StaleDeliveryReconciliationCardState
             const SizedBox(height: AppSpacing.sm),
             InkSurface(
               child: ListTile(
-                leading: const AppIcon(AppIcons.closeCircle, color: InkHues.red),
+                leading: const AppIcon(
+                  AppIcons.closeCircle,
+                  color: InkHues.red,
+                ),
                 title: const Text(
                   'Cancel Order',
                   style: TextStyle(
@@ -549,7 +523,8 @@ class _StaleDeliveryReconciliationCardState
       final confirmCancel = await showConfirmSheet(
         context: context,
         title: 'Cancel this order?',
-        message: 'This cancels the unconfirmed delivery with no cancellation fee.',
+        message:
+            'This cancels the unconfirmed delivery with no cancellation fee.',
         confirmLabel: 'Yes, cancel order',
         cancelLabel: 'Keep order',
         destructive: true,
@@ -585,7 +560,12 @@ class _StaleDeliveryReconciliationCardState
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: ShodashaTheme.surface,
@@ -607,7 +587,11 @@ class _StaleDeliveryReconciliationCardState
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.help_outline_rounded, size: 14, color: ShodashaTheme.warning),
+                    Icon(
+                      Icons.help_outline_rounded,
+                      size: 14,
+                      color: ShodashaTheme.warning,
+                    ),
                     SizedBox(width: 4),
                     Text(
                       'DELIVERY CHECK',
@@ -652,7 +636,12 @@ class _StaleDeliveryReconciliationCardState
           ),
           const SizedBox(height: AppSpacing.md),
           if (_busy)
-            const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: CircularProgressIndicator(),
+              ),
+            )
           else
             Row(
               children: [

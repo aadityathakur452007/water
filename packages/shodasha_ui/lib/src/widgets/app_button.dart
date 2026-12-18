@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 import 'app_icon.dart';
+import 'app_press_wrap.dart';
 import 'dew_bead.dart';
 
 /// Button intent across Shodasha apps.
@@ -47,7 +48,7 @@ class AppButton extends StatelessWidget {
         label: label,
         value: busy ? 'Busy' : null,
         child: ExcludeSemantics(
-          child: _PressSinkWrap(
+          child: AppPressWrap(
             enabled: interactive,
             builder: (context, pressed) => SizedBox(
               width: expand ? double.infinity : null,
@@ -103,7 +104,7 @@ class AppButton extends StatelessWidget {
       label: label,
       value: busy ? 'Busy' : null,
       child: ExcludeSemantics(
-        child: _PressSinkWrap(
+        child: AppPressWrap(
           enabled: interactive,
           onTap: interactive
               ? () {
@@ -191,51 +192,6 @@ class _ButtonRowContent extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _PressSinkWrap extends StatefulWidget {
-  const _PressSinkWrap({
-    required this.enabled,
-    required this.builder,
-    this.onTap,
-  });
-
-  final bool enabled;
-  final Widget Function(BuildContext context, bool pressed) builder;
-  final VoidCallback? onTap;
-
-  @override
-  State<_PressSinkWrap> createState() => _PressSinkWrapState();
-}
-
-class _PressSinkWrapState extends State<_PressSinkWrap> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Listener(
-      onPointerDown: widget.enabled
-          ? (_) => setState(() => _pressed = true)
-          : null,
-      onPointerUp: widget.enabled
-          ? (_) => setState(() => _pressed = false)
-          : null,
-      onPointerCancel: widget.enabled
-          ? (_) => setState(() => _pressed = false)
-          : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.enabled ? widget.onTap : null,
-        child: AnimatedScale(
-          scale: _pressed && !reduceMotion ? 0.97 : 1.0,
-          duration: reduceMotion ? Duration.zero : AppMotion.press,
-          curve: AppMotion.spring,
-          child: widget.builder(context, _pressed),
-        ),
-      ),
     );
   }
 }

@@ -17,7 +17,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import 'selected_address_store.dart';
 
 part 'address_controller.dart';
@@ -29,7 +31,8 @@ const Map<String, String> addressStrings = {
   'addTitle': 'Add delivery address',
   'editTitle': 'Edit delivery address',
   'emptyTitle': 'No addresses saved',
-  'emptyHint': 'Add your delivery location — pure 20L water will reach your doorstep.',
+  'emptyHint':
+      'Add your delivery location — pure 20L water will reach your doorstep.',
   'addFirst': 'Add delivery address',
   'labelField': 'Address label (e.g. Home, Work)',
   'typeHome': 'Home',
@@ -75,8 +78,7 @@ const Map<String, String> addressStrings = {
   'retry': 'Retry',
   'savedHeader': 'Saved delivery addresses',
   'savedCount': 'of 3 saved',
-  'maxReached':
-      'You can save up to 3 delivery addresses (Home, Work, Other). Edit or delete an address to change.',
+  'maxReached': 'You can save up to 3 delivery addresses (Home, Work, Other). Edit or delete an address to change.',
   'serviceNo': "We don't deliver to this pincode yet. You can still save it.",
   'serviceYes': "✓ Delivery available at this pincode.",
   'serviceChecking': "Checking delivery availability…",
@@ -140,10 +142,8 @@ class _AddressScreenState extends State<AddressScreen> {
 
     final saved = await showAppSheet<bool>(
       context: context,
-      builder: (_) => _AddressFormSheet(
-        controller: widget.controller,
-        existing: existing,
-      ),
+      builder: (_) =>
+          _AddressFormSheet(controller: widget.controller, existing: existing),
     );
     if (saved == true && mounted) {
       _showToast(
@@ -214,18 +214,13 @@ class _AddressScreenState extends State<AddressScreen> {
         bottom: false,
         child: Column(
           children: [
-            SkyWaterPageHeader(
-              title: addressStrings['title']!,
-              showBack: true,
-            ),
+            SkyWaterPageHeader(title: addressStrings['title']!, showBack: true),
             Expanded(
               child: ListenableBuilder(
                 listenable: c,
                 builder: (context, _) {
                   if (c.status == AddrStatus.loading && c.items.isEmpty) {
-                    return const Center(
-                      child: CircularProgressIndicator(),
-                    );
+                    return const Center(child: CircularProgressIndicator());
                   }
                   if (c.status == AddrStatus.error && c.items.isEmpty) {
                     return Center(
@@ -246,9 +241,11 @@ class _AddressScreenState extends State<AddressScreen> {
                               style: const TextStyle(fontSize: 14),
                             ),
                             const SizedBox(height: AppSpacing.md),
-                            OutlinedButton(
+                            AppButton(
+                              label: addressStrings['retry']!,
+                              kind: AppButtonKind.secondary,
+                              expand: false,
                               onPressed: c.load,
-                              child: Text(addressStrings['retry']!),
                             ),
                           ],
                         ),
@@ -332,7 +329,8 @@ class _AddressScreenState extends State<AddressScreen> {
                             );
                           }
                           final a = c.items[i - 1];
-                          final selected = c.selectedId == a.id ||
+                          final selected =
+                              c.selectedId == a.id ||
                               (c.selectedId == null && c.resolve()?.id == a.id);
                           final tagHue = _hueForTag(a.label, a.type);
                           return InkWell(
@@ -395,9 +393,12 @@ class _AddressScreenState extends State<AddressScreen> {
                                         ),
                                       if (a.isDefault)
                                         Padding(
-                                          padding: const EdgeInsets.only(left: 6),
+                                          padding: const EdgeInsets.only(
+                                            left: 6,
+                                          ),
                                           child: DewPillBadge(
-                                            label: addressStrings['defaultTick']!,
+                                            label:
+                                                addressStrings['defaultTick']!,
                                             tone: AppGlassTone.white,
                                             compact: true,
                                           ),

@@ -80,14 +80,15 @@ void main() {
     expect(find.text('Login'), findsOneWidget);
     expect(find.text('Need help? Contact Admin'), findsOneWidget);
 
-    // Tapping Login transitions to Sign-In form with phone, code, and AppButton.
+    // Tapping Login transitions to Sign-In form with phone, code, and the
+    // canonical primary pill submit (AppGradientButton).
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
 
     expect(find.text('Sign in to Partner'), findsOneWidget);
     expect(find.text('Mobile number'), findsOneWidget);
     expect(find.text('Access code'), findsOneWidget);
-    expect(find.byType(AppButton), findsOneWidget);
+    expect(find.byType(AppGradientButton), findsOneWidget);
 
     controller.dispose();
   });

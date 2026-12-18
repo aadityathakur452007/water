@@ -223,12 +223,16 @@ class UserRepo:
 
         Preserves ``id``, ``assigned_vendor_id``, ``addresses``, custom rates,
         ``subscriptions``, and ``ledger_events`` when the customer creates their
-        own app account.
+        own app account, and backfills active delivery OTPs on any open orders
+        or pending stops so doorstep PoD switches seamlessly to OTP verification.
         """
         from app.core.db_utils import table_cols  # noqa: PLC0415
+        from app.services import delivery_code  # noqa: PLC0415
 
         u_cols = await table_cols(self._conn, "users")
         off_set = ", is_offline_customer = 0" if "is_offline_customer" in u_cols else ""
+        o_cols = await table_cols(self._conn, "orders")
+        s_cols = await table_cols(self._conn, "stops")
         with WRITE_LOCK:
             await self._conn.execute(
                 "UPDATE users SET name = ?,"
@@ -236,6 +240,53 @@ class UserRepo:
                 f" password_hash = ?, password_updated_at = ?{off_set} WHERE id = ?",
                 (name, email, email, password_hash, _now(), user_id),
             )
+            order_otps: dict[str, str] = {}
+            if "delivery_otp" in o_cols:
+                open_orders = (await self._conn.execute(
+                    "SELECT id, delivery_otp FROM orders"
+                    " WHERE user_id = ? AND state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')",
+                    (user_id,),
+                )).fetchall()
+                for orow in open_orders:
+                    oid = str(orow["id"])
+                    code = str(orow["delivery_otp"] or "").strip()
+                    if not code:
+                        code = delivery_code.mint()
+                        await self._conn.execute(
+                            "UPDATE orders SET delivery_otp = ? WHERE id = ?",
+                            (code, oid),
+                        )
+                    order_otps[oid] = code
+            if "pod_otp" in s_cols:
+                pending_stops = (await self._conn.execute(
+                    "SELECT id, order_id, pod_otp, pod_otp_expires_at FROM stops"
+                    " WHERE customer_id = ? AND status = 'pending'",
+                    (user_id,),
+                )).fetchall()
+                for srow in pending_stops:
+                    sid = str(srow["id"])
+                    oid = str(srow["order_id"] or "")
+                    cur_code = str(srow["pod_otp"] or "").strip()
+                    if cur_code and not delivery_code.expired(srow["pod_otp_expires_at"]):
+                        continue
+                    code = order_otps.get(oid) or delivery_code.mint()
+                    if oid and "delivery_otp" in o_cols:
+                        await self._conn.execute(
+                            "UPDATE orders SET delivery_otp = ? WHERE id = ? AND (delivery_otp IS NULL OR delivery_otp = '')",
+                            (code, oid),
+                        )
+                    sets = ["pod_otp = ?"]
+                    params: list[object] = [code]
+                    if "pod_otp_expires_at" in s_cols:
+                        sets.append("pod_otp_expires_at = ?")
+                        params.append(delivery_code.expires_at())
+                    if "pod_attempts" in s_cols:
+                        sets.append("pod_attempts = 0")
+                    params.append(sid)
+                    await self._conn.execute(
+                        f"UPDATE stops SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                        tuple(params),
+                    )
             self._conn.commit()
             result = await self.find_by_id(user_id)
             assert result is not None

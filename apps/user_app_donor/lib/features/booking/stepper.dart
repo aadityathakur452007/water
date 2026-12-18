@@ -6,45 +6,8 @@ import 'package:flutter/services.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
-/// Press wrapper: scale 0.97 on pointer-down (transform only, 150ms).
-class PressScale extends StatefulWidget {
-  const PressScale({super.key, required this.child, required this.onTap});
-
-  final Widget child;
-  final VoidCallback? onTap;
-
-  @override
-  State<PressScale> createState() => _PressScaleState();
-}
-
-class _PressScaleState extends State<PressScale> {
-  double _scale = 1;
-
-  void _down(TapDownDetails _) => setState(() => _scale = 0.97);
-  void _up() => setState(() => _scale = 1);
-
-  @override
-  Widget build(BuildContext context) {
-    final body = MediaQuery.disableAnimationsOf(context)
-        ? widget.child
-        : AnimatedContainer(
-            duration: AppMotion.press,
-            curve: AppMotion.spring,
-            transform: Matrix4.identity()..scaleByDouble(_scale, _scale, 1, 1),
-            transformAlignment: Alignment.center,
-            child: widget.child,
-          );
-    return GestureDetector(
-      onTapDown: widget.onTap == null ? null : _down,
-      onTapUp: widget.onTap == null ? null : (_) => _up(),
-      onTapCancel: _up,
-      onTap: widget.onTap,
-      child: body,
-    );
-  }
-}
-
 /// Custom quantity stepper: [-] value [+]. Clamps 0–10 (caller enforces).
+/// Press feedback comes from the shared [AppPressWrap] primitive.
 class QtyStepper extends StatelessWidget {
   const QtyStepper({
     super.key,
@@ -146,9 +109,12 @@ class _StepButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: label,
-      child: enabled
-          ? PressScale(onTap: onTap, child: box)
-          : Opacity(opacity: 0.5, child: box),
+      child: AppPressWrap(
+        enabled: enabled,
+        onTap: onTap,
+        builder: (context, pressed) =>
+            enabled ? box : Opacity(opacity: 0.5, child: box),
+      ),
     );
   }
 }

@@ -5,7 +5,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone;
 
@@ -32,7 +31,8 @@ class VendorCodeScreen extends StatefulWidget {
   State<VendorCodeScreen> createState() => _VendorCodeScreenState();
 }
 
-class _VendorCodeScreenState extends State<VendorCodeScreen> {
+class _VendorCodeScreenState extends State<VendorCodeScreen>
+    with RateLimitTicker {
   final _formKey = GlobalKey<FormState>();
   final _phone = TextEditingController();
   final _code = TextEditingController();
@@ -41,7 +41,6 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
 
   late VendorAuthMode _mode;
   bool _obscure = true;
-  Timer? _rateTimer;
 
   _AuthViewState get _viewState {
     if (_mode == VendorAuthMode.welcome) return _AuthViewState.welcome;
@@ -59,30 +58,17 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
     super.initState();
     _mode = widget.initialMode ?? VendorAuthMode.welcome;
     widget.controller.addListener(_onAuth);
-    if (widget.controller.rateLimitSecondsRemaining > 0) _startRateTimer();
+    if (widget.controller.rateLimitSecondsRemaining > 0) {
+      startRateTimer(() => widget.controller.rateLimitSecondsRemaining > 0);
+    }
   }
 
   void _onAuth() {
     if (!mounted) return;
-    if (widget.controller.rateLimitSecondsRemaining > 0 &&
-        (_rateTimer == null || !_rateTimer!.isActive)) {
-      _startRateTimer();
+    if (widget.controller.rateLimitSecondsRemaining > 0) {
+      startRateTimer(() => widget.controller.rateLimitSecondsRemaining > 0);
     }
     setState(() {});
-  }
-
-  void _startRateTimer() {
-    _rateTimer?.cancel();
-    _rateTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) {
-        t.cancel();
-        return;
-      }
-      if (widget.controller.rateLimitSecondsRemaining <= 0) {
-        t.cancel();
-      }
-      setState(() {});
-    });
   }
 
   void _switchMode(VendorAuthMode mode) {
@@ -105,69 +91,19 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
     }
   }
 
-  Future<void> _openSupport() async {
-    final digits = kSupportPhone.replaceAll(RegExp(r'\D'), '');
-    final call = Uri(scheme: 'tel', path: digits);
-    final whatsapp = Uri.parse(
-      'https://wa.me/$digits?text=Hello%20Admin%2C%20I%20need%20help%20logging%20into%20Shodasha%20Partner',
-    );
-    await showAppSheet<void>(
-      context: context,
-      builder: (ctx) => AppSheet(
-        title: 'Need help logging in?',
-        onClose: () => Navigator.of(ctx).pop(),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Partner access codes are issued by Shodasha Admin. Call or message us on WhatsApp if you need a new code or help signing in.',
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.45,
-                color: ShodashaTheme.inkSecondary,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            AppGradientButton(
-              label: 'Call Admin',
-              icon: Icons.call_rounded,
-              onTap: () async {
-                Navigator.of(ctx).pop();
-                await _launch(call);
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppButton(
-              label: 'Message on WhatsApp',
-              kind: AppButtonKind.secondary,
-              icon: Icons.chat_bubble_outline_rounded,
-              onPressed: () async {
-                Navigator.of(ctx).pop();
-                await _launch(whatsapp);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _launch(Uri uri) async {
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else if (mounted) {
-      showAppToast(
-        context,
-        'Could not open link. Please try again.',
-        tone: AppToastTone.error,
-      );
-    }
-  }
+  Future<void> _openSupport() => showAuthSupportSheet(
+    context,
+    title: 'Need help logging in?',
+    body: 'Partner access codes are issued by Shodasha Admin. Call or message us on WhatsApp if you need a new code or help signing in.',
+    phone: kSupportPhone,
+    whatsappText: 'Hello Admin, I need help logging into Shodasha Partner',
+    callLabel: 'Call Admin',
+    callIcon: Icons.call_rounded,
+    whatsappIcon: Icons.chat_bubble_outline_rounded,
+  );
 
   @override
   void dispose() {
-    _rateTimer?.cancel();
     widget.controller.removeListener(_onAuth);
     _phone.dispose();
     _code.dispose();
@@ -178,8 +114,6 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final state = _viewState;
 
     return Scaffold(
@@ -187,44 +121,13 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 300),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: EdgeInsets.only(bottom: viewInsets),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: kMaxContentWidth,
-                        ),
-                        child: AnimatedSwitcher(
-                          duration: reduceMotion
-                              ? Duration.zero
-                              : AppMotion.normal,
-                          switchInCurve: AppMotion.easeOut,
-                          switchOutCurve: AppMotion.easeOut,
-                          child: state == _AuthViewState.welcome
-                              ? _buildWelcomeView(
-                                  key: const ValueKey('welcome'),
-                                  minHeight: constraints.maxHeight,
-                                )
-                              : _buildFormView(
-                                  key: const ValueKey('form'),
-                                  state: state,
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
+          AuthScaffold(
+            builder: (context, minHeight) => state == _AuthViewState.welcome
+                ? _buildWelcomeView(
+                    key: const ValueKey('welcome'),
+                    minHeight: minHeight,
+                  )
+                : _buildFormView(key: const ValueKey('form'), state: state),
           ),
         ],
       ),
@@ -232,92 +135,69 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
   }
 
   Widget _buildWelcomeView({Key? key, required double minHeight}) {
-    final heroHeight = (minHeight * 0.36).clamp(200.0, 290.0);
-    return ConstrainedBox(
+    return AuthWelcomeView(
       key: key,
-      constraints: BoxConstraints(minHeight: minHeight),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: heroHeight,
-              width: double.infinity,
-              child: Image.asset(
-                'assets/logo.png',
-                width: double.infinity,
-                fit: BoxFit.contain,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    vendorStringsHi['appName']!,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.blueDark,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Manage daily routes, jars, and cash collections',
-                    style: TextStyle(
-                      fontSize: 28,
-                      height: 1.18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.6,
-                      color: ShodashaTheme.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  const _WelcomePromiseRow(
-                    icon: Icons.route_outlined,
-                    text: "Today's route & OTP doorstep handover",
-                  ),
-                  const SizedBox(height: 12),
-                  const _WelcomePromiseRow(
-                    icon: Icons.payments_outlined,
-                    text: 'Instant jar & cash collection tracking',
-                  ),
-                  const SizedBox(height: 12),
-                  const _WelcomePromiseRow(
-                    icon: Icons.two_wheeler_outlined,
-                    text: 'Fleet rider & customer management',
-                  ),
-                ],
-              ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      minHeight: minHeight,
+      top: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          authLogoHero(minHeight),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AppGradientButton(
-                  label: vendorStringsHi['loginGo']!,
-                  onTap: () => _switchMode(VendorAuthMode.signIn),
+                AuthWelcomeHeader(
+                  eyebrow: vendorStringsHi['appName']!,
+                  headline: 'Manage daily routes, jars, and cash collections',
                 ),
-                const SizedBox(height: 10),
-                Center(
-                  child: TextButton(
-                    onPressed: _openSupport,
-                    child: const Text(
-                      'Need help? Contact Admin',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.blueDark,
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: 20),
+                const AuthPromiseRow(
+                  icon: Icons.route_outlined,
+                  title: "Today's route & OTP doorstep handover",
+                ),
+                const SizedBox(height: 12),
+                const AuthPromiseRow(
+                  icon: Icons.payments_outlined,
+                  title: 'Instant jar & cash collection tracking',
+                ),
+                const SizedBox(height: 12),
+                const AuthPromiseRow(
+                  icon: Icons.two_wheeler_outlined,
+                  title: 'Fleet rider & customer management',
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
+      ),
+      bottom: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppGradientButton(
+            label: vendorStringsHi['loginGo']!,
+            expand: true,
+            onTap: () => _switchMode(VendorAuthMode.signIn),
+          ),
+          const SizedBox(height: 10),
+          Center(
+            child: TextButton(
+              onPressed: _openSupport,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: ShodashaTheme.blueDark,
+              ),
+              child: const Text(
+                'Need help? Contact Admin',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.blueDark,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -366,7 +246,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 ),
               ),
               const SizedBox(height: 28),
-              _label(vendorStringsHi['phoneLabel']!),
+              AuthFieldLabel(vendorStringsHi['phoneLabel']!),
               TextFormField(
                 controller: _phone,
                 focusNode: _phoneFocus,
@@ -385,9 +265,9 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                   fontFeatures: [FontFeature.tabularFigures()],
                   color: ShodashaTheme.ink,
                 ),
-                decoration: _decoration(
+                decoration: authFieldDecoration(
                   hint: vendorStringsHi['phoneHint']!,
-                  prefix: _phonePrefix(),
+                  prefix: const AuthPhonePrefix(),
                 ),
                 onChanged: (_) => c.clearError(),
                 onFieldSubmitted: (_) => _codeFocus.requestFocus(),
@@ -396,7 +276,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                     : vendorStringsHi['phoneError'],
               ),
               const SizedBox(height: AppSpacing.lg),
-              _label(vendorStringsHi['codeLabel']!),
+              AuthFieldLabel(vendorStringsHi['codeLabel']!),
               TextFormField(
                 controller: _code,
                 focusNode: _codeFocus,
@@ -407,7 +287,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 autocorrect: false,
                 maxLength: 32,
                 style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
-                decoration: _decoration(
+                decoration: authFieldDecoration(
                   hint: vendorStringsHi['codeHint']!,
                   icon: Icons.lock_outline_rounded,
                   suffix: IconButton(
@@ -435,6 +315,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: busy ? null : _openSupport,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   child: const Text(
                     'Need help? Contact Admin',
                     style: TextStyle(
@@ -447,167 +328,22 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
               ),
               if (c.errorMessage != null) ...[
                 const SizedBox(height: AppSpacing.xs),
-                _errorPanel(c.errorMessage!, wait: wait),
+                AuthErrorPanel(message: c.errorMessage, wait: wait),
               ],
               const SizedBox(height: AppSpacing.md),
-              AppButton(
+              AppGradientButton(
                 label: busy
                     ? vendorStringsHi['loggingIn']!
                     : vendorStringsHi['loginGo']!,
-                kind: AppButtonKind.primary,
                 busy: busy,
-                onPressed: (busy || rateLocked) ? null : _submit,
+                expand: true,
+                height: 50,
+                onTap: (busy || rateLocked) ? null : _submit,
               ),
             ],
           ),
         ),
       ),
-    );
-  }
-
-  Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: ShodashaTheme.ink,
-          ),
-        ),
-      );
-
-  InputDecoration _decoration({
-    required String hint,
-    IconData? icon,
-    Widget? prefix,
-    Widget? suffix,
-  }) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(fontSize: 14, color: ShodashaTheme.muted),
-      counterText: '',
-      prefixIcon:
-          prefix ??
-          (icon == null
-              ? null
-              : Icon(icon, size: 20, color: ShodashaTheme.muted)),
-      suffixIcon: suffix,
-      filled: true,
-      fillColor: ShodashaTheme.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-    );
-  }
-
-  Widget _phonePrefix() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: const Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '+91',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 14,
-              color: ShodashaTheme.ink,
-            ),
-          ),
-          SizedBox(width: 8),
-          VerticalDivider(
-            width: 1,
-            thickness: 1,
-            indent: 14,
-            endIndent: 14,
-            color: ShodashaTheme.border,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _errorPanel(String message, {required int wait}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          color: ShodashaTheme.dangerTint,
-          borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-          border: Border.all(
-            color: ShodashaTheme.danger.withValues(alpha: 0.28),
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              size: 18,
-              color: ShodashaTheme.danger,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    message,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.4,
-                      color: ShodashaTheme.danger,
-                    ),
-                  ),
-                  if (wait > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        wait >= 60
-                            ? 'Try again in ${(wait ~/ 60).toString().padLeft(2, '0')}:${(wait % 60).toString().padLeft(2, '0')}'
-                            : 'Try again in $wait seconds',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                          color: ShodashaTheme.danger,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _WelcomePromiseRow extends StatelessWidget {
-  const _WelcomePromiseRow({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: ShodashaTheme.blueDark),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w500,
-              color: ShodashaTheme.inkSecondary,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

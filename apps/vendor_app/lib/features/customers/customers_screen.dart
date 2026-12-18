@@ -967,6 +967,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   }
 
   Future<void> _openMarkDailySheet(BuildContext ctx, VendorCustomer c) async {
+    final hasPendingStop = c.stops.any((s) => s.status == 'pending');
     var delivered = true;
     var fulls = 1;
     var empties = 0;
@@ -990,6 +991,24 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!c.isOfflineCustomer && hasPendingStop) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: ShodashaTheme.blueTint,
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                  ),
+                  child: const Text(
+                    'App customer has a pending stop today — complete it with their delivery OTP in Today’s Route.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: ShodashaTheme.blueDark,
+                    ),
+                  ),
+                ),
+              ],
                   Row(
                     children: [
                       const Expanded(

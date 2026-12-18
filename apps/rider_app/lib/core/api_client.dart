@@ -472,6 +472,26 @@ class ApiClient {
     ));
   }
 
+  Future<Map<String, dynamic>> createQuickOrder({
+    required String customerId,
+    String sku = 'refill_20l',
+    int qty = 1,
+    int emptiesReturned = 0,
+    String? idempotencyKey,
+  }) async {
+    final url = Uri.parse('$baseUrl/v1/rider/customers/$customerId/quick-order');
+    return _sendAuthed((headers) => _client.post(
+      url,
+      headers: headers,
+      body: jsonEncode({
+        'sku': sku,
+        'qty': qty,
+        'empties_returned': emptiesReturned,
+        'idempotency_key': ?idempotencyKey,
+      }),
+    ));
+  }
+
   Future<Map<String, dynamic>> getRiderMoneyPos({String? date}) async {
     final uri = Uri.parse('$baseUrl/v1/rider/money').replace(
       queryParameters: date != null && date.isNotEmpty ? {'date': date} : null,
