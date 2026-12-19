@@ -12,6 +12,7 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/vendor_locale.dart';
 import '../auth/auth_controller.dart';
+import '../legal/privacy_policy_screen.dart';
 
 enum _ProfileLoadState { loading, error, ready }
 
@@ -649,6 +650,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
               kind: AppButtonKind.secondary,
               icon: Icons.support_agent_outlined,
               onPressed: _whatsapp,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: vtr('गोपनीयता और खाता हटाना', 'Privacy & account deletion'),
+              kind: AppButtonKind.secondary,
+              icon: Icons.shield_outlined,
+              onPressed: () => PrivacyPolicyScreen.open(
+                context,
+                onRequestDeletion: widget.api?.requestAccountDeletion,
+                onDeleted: () {
+                  widget.auth.logout();
+                },
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             AppButton(

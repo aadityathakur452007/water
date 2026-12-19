@@ -330,7 +330,13 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                             title: 'Privacy Policy & Terms',
                             subtitle:
                                 'DPDP Act 2023 · Data security · Grievance',
-                            onTap: () => PrivacyPolicyScreen.open(context),
+                            onTap: () => PrivacyPolicyScreen.open(
+                              context,
+                              onRequestDeletion: widget.controller.requestAccountDeletion,
+                              onDeleted: () {
+                                widget.auth.logout();
+                              },
+                            ),
                           ),
                           const SizedBox(height: AppSpacing.xl),
                           AppButton(

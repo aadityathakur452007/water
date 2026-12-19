@@ -6,12 +6,30 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
-class PrivacyPolicyScreen extends StatelessWidget {
-  const PrivacyPolicyScreen({super.key});
+import '../../core/api_client.dart';
 
-  static Future<void> open(BuildContext context) {
+class PrivacyPolicyScreen extends StatelessWidget {
+  const PrivacyPolicyScreen({super.key, this.onRequestDeletion, this.onDeleted});
+
+  /// Signed-in request action (055). Null on the signed-out login entry point,
+  /// where the sheet falls back to the Grievance Cell email path.
+  final Future<Map<String, dynamic>> Function()? onRequestDeletion;
+
+  /// Called after a successful request (profile signs the user out).
+  final VoidCallback? onDeleted;
+
+  static Future<void> open(
+    BuildContext context, {
+    Future<Map<String, dynamic>> Function()? onRequestDeletion,
+    VoidCallback? onDeleted,
+  }) {
     return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(builder: (_) => const PrivacyPolicyScreen()),
+      MaterialPageRoute<void>(
+        builder: (_) => PrivacyPolicyScreen(
+          onRequestDeletion: onRequestDeletion,
+          onDeleted: onDeleted,
+        ),
+      ),
     );
   }
 
@@ -128,8 +146,13 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   'anytime in-app.\n'
                   '• Right to Correction: Edit your name, email and delivery '
                   'addresses directly from the Profile section.\n'
-                  '• Right to Erasure: Request deletion of your account and personal '
-                  'data once outstanding orders, dues, and reusable jars are settled.',
+                  '• Right to Erasure: Request deletion in-app below. Deletion '
+                  'completes 20 days after your request unless you sign in again '
+                  'before then — signing in cancels it. Outstanding dues, '
+                  'unreturned jars and advance credit must be settled first. '
+                  'Your name, phone, addresses and sign-in details are deleted; '
+                  'an anonymized record of amounts billed is kept so our '
+                  'accounts stay reconcilable.',
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(
@@ -338,45 +361,110 @@ class PrivacyPolicyScreen extends StatelessWidget {
     showAppSheet<void>(
       context: context,
       expandable: false,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: ShodashaTheme.danger,
-                    size: 24,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Delete Account & Data',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                      ),
+      builder: (_) => _AccountDeletionSheet(
+        onRequestDeletion: onRequestDeletion,
+        onDeleted: onDeleted,
+      ),
+    );
+  }
+}
+
+/// 055 deletion sheet: signed-in users request in-app (20-day grace, fresh
+/// login cancels); signed-out entry keeps the Grievance Cell email path.
+class _AccountDeletionSheet extends StatefulWidget {
+  const _AccountDeletionSheet({this.onRequestDeletion, this.onDeleted});
+
+  final Future<Map<String, dynamic>> Function()? onRequestDeletion;
+  final VoidCallback? onDeleted;
+
+  @override
+  State<_AccountDeletionSheet> createState() => _AccountDeletionSheetState();
+}
+
+class _AccountDeletionSheetState extends State<_AccountDeletionSheet> {
+  bool _busy = false;
+  String? _error;
+  String? _scheduledFor;
+
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  String _fmtDate(Object? raw) {
+    final dt = DateTime.tryParse('${raw ?? ''}')?.toLocal();
+    if (dt == null) return 'in 20 days';
+    return '${dt.day} ${_months[dt.month - 1]} ${dt.year}';
+  }
+
+  Future<void> _request() async {
+    final action = widget.onRequestDeletion;
+    if (action == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final res = await action();
+      if (!mounted) return;
+      setState(() => _scheduledFor = _fmtDate(res['purge_after']));
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _error = friendlyErrorText(e, fallback: 'Could not schedule deletion. Try again.'),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final signedIn = widget.onRequestDeletion != null;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: ShodashaTheme.danger,
+                  size: 24,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Delete Account & Data',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.ink,
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Text(
-                'Under the DPDP Act 2023, you have the right to request erasure of '
-                'your personal data. Once submitted, your profile and addresses '
-                'will be permanently deleted after verifying that all reusable '
-                'jars have been returned and outstanding payments settled.',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.45,
-                  color: ShodashaTheme.ink,
                 ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              _scheduledFor != null
+                  ? 'Deletion scheduled for $_scheduledFor. '
+                        'Sign in again before then and the request is cancelled.'
+                  : 'Under the DPDP Act 2023, you have the right to request erasure of '
+                        'your personal data. Deletion completes 20 days after your '
+                        'request unless you sign in again before then — signing in '
+                        'cancels it. Dues, unreturned jars and advance credit must '
+                        'be settled first.',
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: ShodashaTheme.ink,
               ),
+            ),
+            if (!signedIn && _scheduledFor == null) ...[
               const SizedBox(height: AppSpacing.md),
               const Text(
                 'To proceed, please submit an erasure request to our Grievance Cell '
@@ -387,14 +475,37 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   color: ShodashaTheme.blue,
                 ),
               ),
-              const SizedBox(height: AppSpacing.xl),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _error!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.danger,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            if (signedIn && _scheduledFor == null)
+              AppButton(
+                label: 'Request deletion',
+                kind: AppButtonKind.danger,
+                busy: _busy,
+                onPressed: _busy ? null : _request,
+              )
+            else
               AppButton(
                 label: 'Close',
                 kind: AppButtonKind.secondary,
-                onPressed: () => Navigator.of(ctx).pop(),
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  if (_scheduledFor != null) widget.onDeleted?.call();
+                },
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );

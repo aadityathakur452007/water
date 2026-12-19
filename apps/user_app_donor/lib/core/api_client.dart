@@ -569,6 +569,15 @@ class ApiClient {
           ))
           as Map<String, dynamic>;
 
+  /// POST /account/deletion-request → schedules deletion in 20 days (055);
+  /// a fresh login before purge_after cancels it server-side.
+  Future<Map<String, dynamic>> requestAccountDeletion() async =>
+      (await send('POST', '/account/deletion-request')) as Map<String, dynamic>;
+
+  /// GET /account/deletion-status → {pending, purge_after, grace_days}.
+  Future<Map<String, dynamic>> accountDeletionStatus() async =>
+      (await send('GET', '/account/deletion-status')) as Map<String, dynamic>;
+
   /// DELETE /billing/dues/request/{id} → cancel open cash dues pickup request.
   Future<Map<String, dynamic>> cancelDuesCashPickup(String requestId) async =>
       (await send('DELETE', '/billing/dues/request/$requestId'))
