@@ -37,6 +37,11 @@ def _seed_vendor(raw, vid: str, phone: str, name: str, tok: str) -> None:
         (f"ses-{vid}", vid, hashlib.sha256(tok.encode()).hexdigest(),
          hashlib.sha256(f"r:{tok}".encode()).hexdigest(), exp, now),
     )
+    # This fixture exercises refill pricing math, so its vendors explicitly
+    # support refill (the 046 default for new profiles is refill-off).
+    raw.execute(
+        "INSERT INTO vendor_profile(user_id, supports_refill) VALUES (?, 1)", (vid,),
+    )
     raw.commit()
 
 
@@ -76,6 +81,7 @@ async def test_vendor_add_customer_rates_and_ssdlc_guards():
         "start_subscription": True,
         "schedule_type": "daily",
         "sub_qty": 2,
+        "sub_sku_mix": "refill",
     })
     cid = created["customer_id"]
     assert created["refill_paise"] == 2500

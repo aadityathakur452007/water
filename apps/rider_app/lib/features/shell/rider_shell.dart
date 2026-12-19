@@ -1,3 +1,4 @@
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -128,8 +129,9 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       final stopsRaw = data['stops'] as List<dynamic>? ?? [];
       final summaryRaw = data['summary'] as Map<String, dynamic>? ?? {};
       final dutyStatus = (data['duty_status'] as String?) ?? 'on_duty';
-      final stops =
-          stopsRaw.map((s) => Map<String, dynamic>.from(s as Map)).toList();
+      final stops = stopsRaw
+          .map((s) => Map<String, dynamic>.from(s as Map))
+          .toList();
 
       if (mounted) {
         setState(() {
@@ -139,8 +141,9 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             _dutyStatus = dutyStatus;
           }
           _errorMessage = null;
-          _loadState =
-              stops.isEmpty ? RouteLoadState.empty : RouteLoadState.ready;
+          _loadState = stops.isEmpty
+              ? RouteLoadState.empty
+              : RouteLoadState.ready;
         });
         if (startEpoch == _dutyEpoch) {
           unawaited(_tracking.syncFromRoutePayload(data));
@@ -151,9 +154,10 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       if (mounted && !silent) {
         setState(() {
           _loadState = RouteLoadState.error;
-          _errorMessage = e is ApiException
-              ? e.message
-              : 'Could not load today’s route. Please retry.';
+          _errorMessage = friendlyErrorText(
+            e,
+            fallback: 'Could not load today’s route. Please retry.',
+          );
         });
       }
     }
@@ -182,9 +186,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         });
         showAppToast(
           context,
-          updated == 'on_duty'
-              ? 'Shift active · Location sharing follows active stops'
-              : 'You are now off duty · Location sharing stopped',
+          updated == 'on_duty' ? 'On duty' : 'Off duty',
           tone: AppToastTone.info,
         );
         if (updated == 'on_duty') {
@@ -211,9 +213,10 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         setState(() => _dutyState = DutyToggleState.idle);
         showAppToast(
           context,
-          e is ApiException
-              ? e.message
-              : 'Could not update duty status. Please retry.',
+          friendlyErrorText(
+            e,
+            fallback: 'Could not update duty status. Please retry.',
+          ),
           tone: AppToastTone.error,
         );
       }
@@ -251,6 +254,10 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
               api: widget.api,
               dutyStatus: _dutyStatus,
               onSyncedAction: _loadRoute,
+              onOpenShift: () => setState(() {
+                _mountedTabs.add(3);
+                _selectedIndex = 3;
+              }),
             )
           else
             const SizedBox.shrink(),
@@ -260,6 +267,10 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
               api: widget.api,
               dutyStatus: _dutyStatus,
               onSyncedAction: _loadRoute,
+              onOpenShift: () => setState(() {
+                _mountedTabs.add(3);
+                _selectedIndex = 3;
+              }),
               onRequestCountChanged: (cnt) {
                 if (mounted && _moneyRequestCount != cnt) {
                   setState(() => _moneyRequestCount = cnt);

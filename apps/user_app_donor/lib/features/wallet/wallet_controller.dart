@@ -6,7 +6,8 @@
 // stays null until the server answers, so a fake ₹0 hero can never flash.
 
 import 'package:flutter/foundation.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show newIdempotencyKey, friendlyErrorText;
 
 import '../../core/api_client.dart';
 
@@ -68,7 +69,8 @@ class DuesCashReceipt {
     return DuesCashReceipt(
       amountPaise: amt,
       collectorName: (raw['collector_name'] ?? 'Delivery partner').toString(),
-      verifiedWithCode: raw['verified_with_code'] == true ||
+      verifiedWithCode:
+          raw['verified_with_code'] == true ||
           _int(raw['verified_with_code']) == 1,
       saleDate: (raw['sale_date'] ?? '').toString(),
       createdAt: (raw['created_at'] ?? '').toString(),
@@ -84,6 +86,7 @@ class LedgerSnapshot {
     required this.depositRefundedPaise,
     required this.depositHeldPaise,
     required this.duesPaise,
+    this.advancePaise = 0,
     this.activeRequest,
     this.recentReceipt,
   });
@@ -103,6 +106,10 @@ class LedgerSnapshot {
   /// Outstanding dues (server `dues`, paise).
   final int duesPaise;
 
+  /// Stored advance credit (server `advance_paise`, paise): excess doorstep
+  /// cash automatically applied to future charges.
+  final int advancePaise;
+
   /// Active cash pickup request if customer tapped Pay dues.
   final DuesPickupRequest? activeRequest;
 
@@ -115,6 +122,7 @@ class LedgerSnapshot {
       heldJars == 0 &&
       depositHeldPaise == 0 &&
       duesPaise == 0 &&
+      advancePaise == 0 &&
       activeRequest == null &&
       recentReceipt == null;
 
@@ -129,6 +137,7 @@ class LedgerSnapshot {
       j['wallet_held'] ?? j['deposit_paise'] ?? j['d_deposit'],
     ),
     duesPaise: _int(j['dues'] ?? j['dues_paise'] ?? j['d_dues']),
+    advancePaise: _int(j['advance_paise']),
     activeRequest: DuesPickupRequest.fromApi(j['active_request']),
     recentReceipt: DuesCashReceipt.fromApi(j['recent_receipt']),
   );
@@ -186,11 +195,10 @@ class WalletController extends ChangeNotifier {
     } on ApiException catch (e) {
       _isOffline = e.isOffline;
       _isServerError = e.isServerError;
-      _errorMessage = e.isOffline
-          ? 'No internet — try again'
-          : e.isServerError
-          ? 'Server problem — try again'
-          : 'Could not load your ledger';
+      _errorMessage = friendlyErrorText(
+        e,
+        fallback: 'Could not load your ledger',
+      );
       if (_ledger == null) {
         _status = WalletStatus.error;
       } else {
@@ -230,12 +238,13 @@ class WalletController extends ChangeNotifier {
       await load();
       return true;
     } on ApiException catch (e) {
-      _pickupError = e.message.isNotEmpty
-          ? e.message
-          : 'Could not request cash pickup.';
+      _pickupError = friendlyErrorText(
+        e,
+        fallback: 'Could not request cash pickup. Try again.',
+      );
       return false;
     } catch (_) {
-      _pickupError = 'Could not request cash pickup.';
+      _pickupError = 'Could not request cash pickup. Try again.';
       return false;
     } finally {
       _requestingPickup = false;
@@ -255,12 +264,13 @@ class WalletController extends ChangeNotifier {
       await load();
       return true;
     } on ApiException catch (e) {
-      _pickupError = e.message.isNotEmpty
-          ? e.message
-          : 'Could not cancel request.';
+      _pickupError = friendlyErrorText(
+        e,
+        fallback: 'Could not cancel pickup. Try again.',
+      );
       return false;
     } catch (_) {
-      _pickupError = 'Could not cancel request.';
+      _pickupError = 'Could not cancel pickup. Try again.';
       return false;
     } finally {
       _requestingPickup = false;

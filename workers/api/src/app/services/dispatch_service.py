@@ -163,6 +163,7 @@ async def ensure_profile(conn: Conn, vendor_id: str) -> dict:
             " duty_on TEXT, duty_off TEXT,"
             " name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',"
             " address TEXT NOT NULL DEFAULT '', hours TEXT NOT NULL DEFAULT '',"
+            " supports_refill INTEGER NOT NULL DEFAULT 0,"
             " updated_at TEXT)")
         cols = _PROFILE_UNION
     else:
@@ -171,7 +172,13 @@ async def ensure_profile(conn: Conn, vendor_id: str) -> dict:
                 await conn.execute(f"ALTER TABLE vendor_profile ADD COLUMN {ddl}")  # noqa: S608
     row = (await conn.execute("SELECT * FROM vendor_profile WHERE user_id = ?", (vendor_id,))).fetchone()
     if row is None:
-        await conn.execute("INSERT OR IGNORE INTO vendor_profile(user_id) VALUES (?)", (vendor_id,))
+        if "supports_refill" in cols:
+            await conn.execute(
+                "INSERT OR IGNORE INTO vendor_profile(user_id, supports_refill) VALUES (?, 0)",
+                (vendor_id,),
+            )
+        else:
+            await conn.execute("INSERT OR IGNORE INTO vendor_profile(user_id) VALUES (?)", (vendor_id,))
         row = (await conn.execute("SELECT * FROM vendor_profile WHERE user_id = ?", (vendor_id,))).fetchone()
     return dict(row)
 
@@ -180,6 +187,7 @@ _PROFILE_UNION = {
     "user_id", "max_stops_per_shift", "max_jars_per_shift", "per_stop_fee",
     "active", "on_duty", "in_hand", "kyc_note", "review_hold",
     "duty_on", "duty_off", "name", "phone", "address", "hours", "updated_at",
+    "supports_refill",
 }
 
 # Column DDL for convergence ALTERs (NOT NULL ⇒ needs explicit DEFAULT).
@@ -198,6 +206,7 @@ _PROFILE_COLS = {
     "phone": "phone TEXT NOT NULL DEFAULT ''",
     "address": "address TEXT NOT NULL DEFAULT ''",
     "hours": "hours TEXT NOT NULL DEFAULT ''",
+    "supports_refill": "supports_refill INTEGER NOT NULL DEFAULT 0",
     "updated_at": "updated_at TEXT",
 }
 

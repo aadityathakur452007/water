@@ -435,6 +435,7 @@ class DuesCollectionService:
                 "is_subscribed": str(c.get("subscription_status") or "") == "active",
                 "held_jars": int(c.get("held") if c.get("held") is not None else (c.get("held_jars") or 0)),
                 "dues_paise": dues,
+                "advance_paise": max(0, int(c.get("advance_paise") or 0)),
                 "paid_today_paise": paid_today_total,
                 "dues_paid_today_paise": dues_paid_today,
                 "last_collected_at": last_paid_at_by_cid.get(cid),

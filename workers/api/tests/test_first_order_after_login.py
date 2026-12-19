@@ -121,11 +121,12 @@ def test_first_login_catalog_quote_order_list(client):
     http, _conn = client
     token = _register_login(http)
 
-    # Authed catalog: private/no-store, base rates (no vendor assigned yet).
+    # Authed catalog: private/no-store, container-only base rate (no vendor
+    # assigned yet; refill is off by default since 046).
     r = http.get("/v1/catalog", headers=_auth(token))
     assert r.status_code == 200, r.text
     assert "private" in r.headers.get("cache-control", "")
-    assert [s["price_paise"] for s in r.json()["skus"]] == [2800, 3000]
+    assert [s["price_paise"] for s in r.json()["skus"]] == [3000]
 
     address_id = _address(http, token)
     q, r = _quote_order(http, token, address_id, "refill", 2, "first-order-1")

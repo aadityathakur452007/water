@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show newIdempotencyKey, friendlyErrorText;
 
 import '../../core/api_client.dart';
 
@@ -35,7 +36,9 @@ class RiderMoneySummary {
         totalPendingDuesPaise: _int(j['total_pending_dues_paise']),
         duesCollectedTodayPaise: _int(j['dues_collected_today_paise']),
         deliveryCashTodayPaise: _int(j['delivery_cash_today_paise']),
-        totalCashCollectedTodayPaise: _int(j['total_cash_collected_today_paise']),
+        totalCashCollectedTodayPaise: _int(
+          j['total_cash_collected_today_paise'],
+        ),
         requestedCount: _int(j['requested_count']),
         unpaidCount: _int(j['unpaid_count']),
         paidTodayCount: _int(j['paid_today_count']),
@@ -84,6 +87,7 @@ class RiderMoneyCustomer {
     required this.isSubscribed,
     required this.heldJars,
     required this.duesPaise,
+    this.advancePaise = 0,
     required this.paidTodayPaise,
     required this.duesPaidTodayPaise,
     required this.paymentState,
@@ -99,6 +103,7 @@ class RiderMoneyCustomer {
   final bool isSubscribed;
   final int heldJars;
   final int duesPaise;
+  final int advancePaise;
   final int paidTodayPaise;
   final int duesPaidTodayPaise;
   final String paymentState;
@@ -119,6 +124,7 @@ class RiderMoneyCustomer {
         isSubscribed: j['is_subscribed'] == true,
         heldJars: _int(j['held_jars']),
         duesPaise: _int(j['dues_paise']),
+        advancePaise: _int(j['advance_paise']),
         paidTodayPaise: _int(j['paid_today_paise']),
         duesPaidTodayPaise: _int(j['dues_paid_today_paise']),
         paymentState: (j['payment_state'] ?? 'clear').toString(),
@@ -247,7 +253,7 @@ class RiderMoneyController extends ChangeNotifier {
           .toList();
       _error = null;
     } catch (e) {
-      _error = e.toString().replaceFirst('Exception: ', '');
+      _error = friendlyErrorText(e);
     } finally {
       _loading = false;
       _notify();

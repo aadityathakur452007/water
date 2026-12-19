@@ -570,7 +570,10 @@ class AuthController extends ChangeNotifier {
     if (gen != _restoreGeneration) return;
     final role = await _store.readRole();
     if (gen != _restoreGeneration) return;
-    if (access == null || refresh == null || refresh.isEmpty || expiryIso == null) {
+    if (access == null ||
+        refresh == null ||
+        refresh.isEmpty ||
+        expiryIso == null) {
       _status = AuthStatus.idle;
       _notify();
       return;
@@ -654,10 +657,7 @@ class AuthController extends ChangeNotifier {
       _fail(_validationCopy(e), AuthStatus.error);
       return;
     }
-    _fail(
-      e.message.isNotEmpty ? e.message : authStringsHi['validationError']!,
-      AuthStatus.error,
-    );
+    _fail(authStringsHi['validationError']!, AuthStatus.error);
   }
 
   /// Map field details to our own copy; never dump raw server text.
@@ -677,7 +677,7 @@ class AuthController extends ChangeNotifier {
         return authStringsHi['nameError']!;
       }
     }
-    return e.message.isNotEmpty ? e.message : authStringsHi['validationError']!;
+    return authStringsHi['validationError']!;
   }
 
   Future<void> _clearUserPrefs() async {

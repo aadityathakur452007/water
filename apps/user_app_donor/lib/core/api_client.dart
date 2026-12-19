@@ -17,7 +17,8 @@ import 'package:shodasha_core/shodasha_core.dart';
 
 import 'constants/app_constants.dart';
 
-export 'package:shodasha_core/shodasha_core.dart' show ApiException;
+export 'package:shodasha_core/shodasha_core.dart'
+    show ApiException, defaultApiMessage, friendlyErrorText;
 
 /// One place for the base URL (contract base; override at build time).
 const String kApiBaseUrl = String.fromEnvironment(
@@ -421,7 +422,7 @@ class ApiClient {
     }
     // Error envelope {error: {code, message, details}} — tolerant parse.
     var code = 'UNKNOWN';
-    var message = 'Request failed (${resp.statusCode})';
+    var message = defaultApiMessage(resp.statusCode);
     Map<String, dynamic>? details;
     int? retryAfter;
     try {
@@ -430,7 +431,15 @@ class ApiClient {
         final err = decoded['error'];
         if (err is Map<String, dynamic>) {
           code = (err['code'] as String?) ?? code;
-          message = (err['message'] as String?) ?? message;
+          final serverMsg = err['message'] as String?;
+          // Server sentences are kept for client errors; 401/5xx always
+          // use the plain-words default (never raw codes/jargon).
+          if (serverMsg != null &&
+              serverMsg.isNotEmpty &&
+              resp.statusCode != 401 &&
+              resp.statusCode < 500) {
+            message = serverMsg;
+          }
           final d = err['details'];
           if (d is Map<String, dynamic>) details = d;
         }

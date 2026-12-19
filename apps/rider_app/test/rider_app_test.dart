@@ -87,36 +87,41 @@ class _MockRiderApi extends ApiClient {
     int emptiesCount = 0,
     int cash = 0,
     bool unpaidToday = false,
+    int? fullsGiven,
   }) async {
     return {'status': 'delivered', 'stop_id': stopId};
   }
 }
 
 void main() {
-  testWidgets(
-    'unauthenticated boot mounts LoginScreen Welcome and transitions to Sign In',
-    (tester) async {
-      final api = _MockRiderApi(authed: false);
+  testWidgets('unauthenticated boot lands on Sign In; Back reaches Welcome', (
+    tester,
+  ) async {
+    final api = _MockRiderApi(authed: false);
 
-      await tester.pumpWidget(RiderApp(api: api));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(RiderApp(api: api));
+    await tester.pumpAndSettle();
 
-      expect(find.byType(LoginScreen), findsOneWidget);
-      expect(find.text('Shodasha Rider'), findsOneWidget);
-      expect(find.text('Login'), findsOneWidget);
-      expect(find.text('Need your sign-in code?'), findsOneWidget);
+    // Workers land straight on the sign-in form (friction pass).
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('Sign in to Rider'), findsOneWidget);
+    expect(find.text('Your Name'), findsOneWidget);
+    expect(find.text('Mobile Number'), findsOneWidget);
+    expect(find.text('Sign-in Code'), findsOneWidget);
+    expect(find.text('Start Delivery Shift'), findsOneWidget);
 
-      // Tapping Login transitions to the sign-in form.
-      await tester.tap(find.text('Login'));
-      await tester.pumpAndSettle();
+    // Back still reaches Welcome; Login returns to the form.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shodasha Rider'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+    expect(find.text('Need your sign-in code?'), findsOneWidget);
 
-      expect(find.text('Sign in to Rider'), findsOneWidget);
-      expect(find.text('Your Name'), findsOneWidget);
-      expect(find.text('Mobile Number'), findsOneWidget);
-      expect(find.text('Sign-in Code'), findsOneWidget);
-      expect(find.text('Start Delivery Shift'), findsOneWidget);
-    },
-  );
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to Rider'), findsOneWidget);
+    expect(find.text('Your Name'), findsOneWidget);
+  });
 
   testWidgets(
     'authenticated boot mounts RiderShell & DeliveryScreen with today stops and lift badge',
@@ -198,12 +203,10 @@ void main() {
 
       expect(find.text('Empty Canes Collected'), findsOneWidget);
       expect(
-        find.descendant(
-          of: podFinder,
-          matching: find.text('Collect ₹140 Cash'),
-        ),
+        find.descendant(of: podFinder, matching: find.text('Collect ₹140')),
         findsOneWidget,
       );
+      expect(find.text('Jars delivered'), findsOneWidget);
       expect(find.text('Verify & Complete'), findsOneWidget);
       expect(find.text('Cancel stop instead'), findsOneWidget);
     },

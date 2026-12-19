@@ -133,7 +133,6 @@ class ProfileController extends ChangeNotifier {
       if (e.statusCode == 401 || e.statusCode == 403) {
         return kProfileSessionError;
       }
-      if (e.message.isNotEmpty) return e.message;
       return kProfileSaveError;
     } catch (_) {
       return kProfileSaveError;

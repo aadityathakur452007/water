@@ -80,7 +80,8 @@ async def reconciliation(date: str | None = Query(default=None),
         " COALESCE(SUM(p.cash), 0) AS cash, COALESCE(SUM(p.upi), 0) AS upi"
         " FROM routes r LEFT JOIN stops s ON s.route_id = r.id"
         " LEFT JOIN (SELECT order_id,"
-        " SUM(CASE WHEN method = 'cod' AND status IN ('paid','partial') THEN amount ELSE 0 END) AS cash,"
+        " SUM(CASE WHEN method = 'cod' AND status IN ('paid','partial')"
+        " AND COALESCE(provider_ref,'') NOT LIKE 'advance:%' THEN amount ELSE 0 END) AS cash,"
         " SUM(CASE WHEN method = 'upi' AND status IN ('paid','partial') THEN amount ELSE 0 END) AS upi"
         " FROM payments GROUP BY order_id) p ON p.order_id = s.order_id"
         " LEFT JOIN users u ON u.id = r.vendor_id"
@@ -108,7 +109,23 @@ async def reconciliation(date: str | None = Query(default=None),
             dues_cash_collected += int(dr["amount_paise"] or 0)
             dues_collections.append({**dict(dr), "verified_with_code": bool(dr["verified_with_code"])})
 
+    # Platform margin earned on orders delivered that day (046 snapshot).
+    platform_margin_today = 0
+    try:
+        from app.db_schema import order_columns  # noqa: PLC0415
+
+        if "platform_margin_paise" in await order_columns(conn):
+            mrow = (await conn.execute(
+                "SELECT COALESCE(SUM(platform_margin_paise),0) AS m FROM orders"
+                " WHERE state = 'delivered' AND substr(created_at, 1, 10) = ?",
+                (day,),
+            )).fetchone()
+            platform_margin_today = int(mrow["m"] or 0) if mrow is not None else 0
+    except Exception:
+        platform_margin_today = 0
+
     return {"date": day,
+            "platform_margin_today_paise": platform_margin_today,
             "routes": [{**dict(r), "stops": int(r["stops"]), "delivered": int(r["delivered"] or 0),
                         "failed": int(r["failed"] or 0),
                         "jars_out": int(r["jars_out"]), "empties_expected": int(r["empties_expected"]),

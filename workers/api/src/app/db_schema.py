@@ -89,6 +89,14 @@ async def dues_cash_receipts_columns(conn: Conn) -> frozenset[str]:
     return await _table_cols(conn, "dues_cash_receipts")
 
 
+async def ledger_columns(conn: Conn) -> frozenset[str]:
+    return await _table_cols(conn, "ledger")
+
+
+async def ledger_event_columns(conn: Conn) -> frozenset[str]:
+    return await _table_cols(conn, "ledger_events")
+
+
 def is_rates_table_ready() -> bool:
     return _rates_table_ready
 

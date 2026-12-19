@@ -242,9 +242,10 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _error = e.message.isNotEmpty
-            ? e.message
-            : 'Could not send extra jar request';
+        _error = friendlyErrorText(
+          e,
+          fallback: 'Could not send extra jar request',
+        );
       });
     } catch (_) {
       if (!mounted) return;
@@ -315,7 +316,9 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
                 value: _qty,
                 min: 1,
                 max: 20,
-                onChanged: _sending ? null : (next) => setState(() => _qty = next),
+                onChanged: _sending
+                    ? null
+                    : (next) => setState(() => _qty = next),
               ),
             ],
           ),
@@ -346,4 +349,3 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
     );
   }
 }
-

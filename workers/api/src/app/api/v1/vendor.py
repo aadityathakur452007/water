@@ -30,15 +30,15 @@ class DutyIn(BaseModel):
 
 
 class TripleIn(BaseModel):
-    fulls_given: int = Field(ge=0)
-    empties_back: int = Field(ge=0)
+    fulls_given: int = Field(ge=0, le=100)
+    empties_back: int = Field(ge=0, le=100)
     cash: int = Field(ge=0, default=0)
     upi: int = Field(ge=0, default=0)
-    caps_missing: int = Field(ge=0, default=0)
+    caps_missing: int = Field(ge=0, le=100, default=0)
     tendered: int | None = Field(ge=0, default=None)
     change_given: int | None = Field(ge=0, default=None)
     seal_ok: bool | None = None
-    damaged_empties: int = Field(ge=0, default=0)
+    damaged_empties: int = Field(ge=0, le=100, default=0)
     empty_condition: str | None = None
     version: int
 
@@ -50,14 +50,14 @@ class FailStopIn(BaseModel):
 
 class PodIn(BaseModel):
     delivery_otp: str = ""
-    empties_count: int = Field(ge=0, default=0)
+    empties_count: int = Field(ge=0, le=100, default=0)
     cash: int = Field(ge=0, default=0)
     seal_ok: bool | None = None
     lat: float | None = None
     lng: float | None = None
-    fulls_given: int | None = Field(ge=0, default=None)
-    damaged_empties: int = Field(ge=0, default=0)
-    caps_missing: int = Field(ge=0, default=0)
+    fulls_given: int | None = Field(ge=0, le=100, default=None)
+    damaged_empties: int = Field(ge=0, le=100, default=0)
+    caps_missing: int = Field(ge=0, le=100, default=0)
     empty_condition: str | None = None
     unpaid_today: bool = False
 

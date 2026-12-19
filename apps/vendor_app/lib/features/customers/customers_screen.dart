@@ -160,8 +160,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         InkSegmentOption(
                           value: CustomerOriginFilter.appUsers,
                           label: 'App users',
-                              ),
-                          ],
+                        ),
+                      ],
                     ),
                   ),
                 Expanded(child: _body(c)),
@@ -520,17 +520,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         containerPaise: container * 100,
       );
       if (!mounted) return;
-      showAppToast(
-        context,
-        'Updated rate for ${widget.customer.name}',
-        tone: AppToastTone.success,
-      );
+      showAppToast(context, 'Rate updated', tone: AppToastTone.success);
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _rateError = e.message.isNotEmpty ? e.message : 'Could not update rate';
+        _rateError = friendlyErrorText(e, fallback: 'Could not update rate');
       });
     } catch (_) {
       if (!mounted) return;
@@ -559,19 +555,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         dailyLimit: limit,
       );
       if (!mounted) return;
-      showAppToast(
-        context,
-        'Daily jar limit set to $limit for ${widget.customer.name}',
-        tone: AppToastTone.success,
-      );
+      showAppToast(context, 'Daily limit $limit', tone: AppToastTone.success);
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _savingLimit = false;
-        _limitError = e.message.isNotEmpty
-            ? e.message
-            : 'Could not update limit';
+        _limitError = friendlyErrorText(e, fallback: 'Could not update limit');
       });
     } catch (_) {
       if (!mounted) return;
@@ -898,7 +888,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           ),
           const SizedBox(height: AppSpacing.xl),
           const Text(
-            'Daily delivery & payment cycle',
+            'Daily delivery & dues',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
@@ -907,23 +897,27 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            c.paidDaysRemaining > 0
-                ? 'Cycle: ${c.billingCycle} · Paid for ${c.paidDaysRemaining} more days'
-                : 'Cycle: ${c.billingCycle} · ${c.isOfflineCustomer ? "Offline customer (No OTP)" : "App customer"}',
+            c.advancePaise > 0
+                ? 'Advance credit ${rupees(c.advancePaise)}'
+                : c.paidDaysRemaining > 0
+                ? 'Paid through ${c.paidDaysRemaining} more days'
+                : (c.isOfflineCustomer
+                      ? "Offline customer (No OTP)"
+                      : "App customer"),
             style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
           ),
           const SizedBox(height: AppSpacing.sm),
           LayoutBuilder(
             builder: (context, constraints) {
               final markJar = AppButton(
-                  label: "Mark Today's Jar",
-                  kind: AppButtonKind.secondary,
-                  onPressed: () => _openMarkDailySheet(context, c),
+                label: "Mark Today's Jar",
+                kind: AppButtonKind.secondary,
+                onPressed: () => _openMarkDailySheet(context, c),
               );
               final markDays = AppButton(
-                  label: 'Mark Days Paid',
-                  kind: AppButtonKind.secondary,
-                  onPressed: () => _openPaymentDaysSheet(context, c),
+                label: 'Record cash',
+                kind: AppButtonKind.secondary,
+                onPressed: () => _openRecordCashSheet(context, c),
               );
               if (constraints.maxWidth < 360) {
                 return Column(
@@ -932,7 +926,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     markJar,
                     const SizedBox(height: AppSpacing.sm),
                     markDays,
-            ],
+                  ],
                 );
               }
               return Row(
@@ -980,35 +974,37 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       builder: (sCtx) => AppSheetDisposeScope(
         onDispose: cashCtrl.dispose,
         child: StatefulBuilder(
-        builder: (sCtx, setS) {
-          final maxPaise = fulls * c.refillPaise + c.duesPaise;
-          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
-          final overCap = delivered && paidToday && (cashRs * 100) > maxPaise;
-          return AppSheet(
-          title: "Mark today's delivery",
-          onClose: () => Navigator.of(sCtx).pop(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!c.isOfflineCustomer && hasPendingStop) ...[
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: ShodashaTheme.blueTint,
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  ),
-                  child: const Text(
-                    'App customer has a pending stop today — complete it with their delivery OTP in Today’s Route.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.blueDark,
+          builder: (sCtx, setS) {
+            final maxPaise = fulls * c.refillPaise + c.duesPaise;
+            final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
+            final overCap = delivered && paidToday && (cashRs * 100) > maxPaise;
+            return AppSheet(
+              title: "Mark today's delivery",
+              onClose: () => Navigator.of(sCtx).pop(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!c.isOfflineCustomer && hasPendingStop) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: ShodashaTheme.blueTint,
+                        borderRadius: BorderRadius.circular(
+                          ShodashaTheme.radiusSm,
+                        ),
+                      ),
+                      child: const Text(
+                        'App customer has a pending stop today — complete it with their delivery OTP in Today’s Route.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: ShodashaTheme.blueDark,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                  ],
                   Row(
                     children: [
                       const Expanded(
@@ -1018,39 +1014,39 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         ),
                       ),
                       AppSwitch(
-                value: delivered,
+                        value: delivered,
                         semanticLabel: 'Jar delivered today?',
-                onChanged: (v) => setS(() {
-                  delivered = v;
-                  sheetError = null;
-                }),
-              ),
+                        onChanged: (v) => setS(() {
+                          delivered = v;
+                          sheetError = null;
+                        }),
+                      ),
                     ],
                   ),
-              if (delivered) ...[
-                Row(
-                  children: [
+                  if (delivered) ...[
+                    Row(
+                      children: [
                         const Expanded(
                           child: Text(
                             'Full jars delivered',
                             style: TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
-                      onPressed: fulls > 1
-                          ? () => setS(() {
-                                fulls--;
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          onPressed: fulls > 1
+                              ? () => setS(() {
+                                  fulls--;
                                   cashCtrl.text =
                                       '${(fulls * c.refillPaise) ~/ 100}';
-                                sheetError = null;
-                              })
-                          : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
+                                  sheetError = null;
+                                })
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
                         Text(
                           '$fulls',
                           style: const TextStyle(
@@ -1058,38 +1054,38 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
-                      onPressed: () => setS(() {
-                        fulls++;
-                        cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
-                        sheetError = null;
-                      }),
-                      icon: const Icon(Icons.add_circle_outline),
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          onPressed: () => setS(() {
+                            fulls++;
+                            cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
+                            sheetError = null;
+                          }),
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                Row(
-                  children: [
+                    Row(
+                      children: [
                         const Expanded(
                           child: Text(
                             'Empty jars returned',
                             style: TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
                           onPressed: empties > 0
                               ? () => setS(() => empties--)
                               : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
                         Text(
                           '$empties',
                           style: const TextStyle(
@@ -1097,16 +1093,16 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
-                      onPressed: () => setS(() => empties++),
-                      icon: const Icon(Icons.add_circle_outline),
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          onPressed: () => setS(() => empties++),
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
                     Row(
                       children: [
                         Expanded(
@@ -1131,97 +1127,97 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           ),
                         ),
                         AppSwitch(
-                  value: paidToday,
+                          value: paidToday,
                           semanticLabel: 'Customer paid today?',
-                  onChanged: (v) => setS(() {
-                    paidToday = v;
-                    sheetError = null;
-                  }),
-                ),
+                          onChanged: (v) => setS(() {
+                            paidToday = v;
+                            sheetError = null;
+                          }),
+                        ),
                       ],
                     ),
-                if (paidToday)
-                  TextField(
-                    controller: cashCtrl,
-                    keyboardType: TextInputType.number,
+                    if (paidToday)
+                      TextField(
+                        controller: cashCtrl,
+                        keyboardType: TextInputType.number,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                         ],
-                    onChanged: (_) => setS(() => sheetError = null),
-                    decoration: InputDecoration(
-                      labelText: 'Cash collected (₹)',
-                      prefixText: '₹ ',
-                      helperText: 'Max ₹${maxPaise ~/ 100} (today + dues)',
+                        onChanged: (_) => setS(() => sheetError = null),
+                        decoration: InputDecoration(
+                          labelText: 'Cash collected (₹)',
+                          prefixText: '₹ ',
+                          helperText: 'Max ₹${maxPaise ~/ 100} (today + dues)',
                           errorText: overCap
                               ? 'Cannot exceed ₹${maxPaise ~/ 100}'
                               : null,
-                    ),
-                  ),
-              ],
-              if (sheetError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  sheetError!,
+                        ),
+                      ),
+                  ],
+                  if (sheetError != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      sheetError!,
                       style: const TextStyle(
                         color: ShodashaTheme.danger,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              AppGradientButton(
-                label: 'Save delivery',
-                busy: busy,
-                enabled: !busy && !overCap,
-                onTap: () async {
-                  if (overCap) return;
-                  setS(() {
-                    busy = true;
-                    sheetError = null;
-                  });
-                  try {
-                    await widget.controller.markDailyDelivery(
-                      customerId: c.id,
-                      delivered: delivered,
-                      fullsGiven: fulls,
-                      emptiesReturned: empties,
-                      paidToday: paidToday,
-                      cashPaise: paidToday ? cashRs * 100 : 0,
-                    );
-                    if (mounted) {
-                      // Toast first: the root overlay entry survives both pops,
-                      // whereas this sheet's context is deactivated once popped.
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  AppGradientButton(
+                    label: 'Save delivery',
+                    busy: busy,
+                    enabled: !busy && !overCap,
+                    onTap: () async {
+                      if (overCap) return;
+                      setS(() {
+                        busy = true;
+                        sheetError = null;
+                      });
+                      try {
+                        await widget.controller.markDailyDelivery(
+                          customerId: c.id,
+                          delivered: delivered,
+                          fullsGiven: fulls,
+                          emptiesReturned: empties,
+                          paidToday: paidToday,
+                          cashPaise: paidToday ? cashRs * 100 : 0,
+                        );
+                        if (mounted) {
+                          // Toast first: the root overlay entry survives both pops,
+                          // whereas this sheet's context is deactivated once popped.
                           showAppToast(
                             context,
                             'Daily delivery saved',
                             tone: AppToastTone.success,
                           );
-                      if (sCtx.mounted) Navigator.of(sCtx).pop();
-                      Navigator.of(context).pop();
-                    }
-                  } on ApiException catch (e) {
-                    if (sCtx.mounted) {
-                      setS(() {
-                        busy = false;
-                        sheetError = e.message;
-                      });
-                    }
-                  } catch (_) {
-                    if (sCtx.mounted) {
-                      setS(() {
-                        busy = false;
-                        sheetError = 'Could not save delivery';
-                      });
-                    }
-                  }
-                },
+                          if (sCtx.mounted) Navigator.of(sCtx).pop();
+                          Navigator.of(context).pop();
+                        }
+                      } on ApiException catch (e) {
+                        if (sCtx.mounted) {
+                          setS(() {
+                            busy = false;
+                            sheetError = friendlyErrorText(e);
+                          });
+                        }
+                      } catch (_) {
+                        if (sCtx.mounted) {
+                          setS(() {
+                            busy = false;
+                            sheetError = 'Could not save delivery';
+                          });
+                        }
+                      }
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
-        },
-      ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1233,18 +1229,14 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     var status = c.subscriptionStatus == 'paused' ? 'paused' : 'active';
     var qty = c.subscriptionQty.clamp(1, 20);
     var schedule = c.subscriptionSchedule;
-    var skuMix = c.subscriptionSkuMix;
-    var billingCycle = c.billingCycle;
-    var billingMode = c.billingMode;
-    final paidDaysCtrl = TextEditingController(text: '0');
+    final billingCycle = c.billingCycle;
+    final billingMode = c.billingMode;
     String? sheetError;
     var busy = false;
 
     await showAppSheet<void>(
       context: ctx,
-      builder: (sCtx) => AppSheetDisposeScope(
-        onDispose: paidDaysCtrl.dispose,
-        child: StatefulBuilder(
+      builder: (sCtx) => StatefulBuilder(
         builder: (sCtx, setS) => AppSheet(
           title: 'Monthly subscription plan',
           onClose: () => Navigator.of(sCtx).pop(),
@@ -1257,10 +1249,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   const ButtonSegment(value: 'active', label: Text('Active')),
                   const ButtonSegment(value: 'paused', label: Text('Paused')),
                   if (c.subscriptionId != null)
-                      const ButtonSegment(
-                        value: 'canceled',
-                        label: Text('Cancel'),
-                      ),
+                    const ButtonSegment(
+                      value: 'canceled',
+                      label: Text('Cancel'),
+                    ),
                 ],
                 selected: {status},
                 onSelectionChanged: (v) => setS(() {
@@ -1313,69 +1305,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 onSelectionChanged: (v) => setS(() => schedule = v.first),
               ),
               const SizedBox(height: AppSpacing.md),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'refill', label: Text('20L Refill')),
-                    ButtonSegment(
-                      value: 'container',
-                      label: Text('With Container'),
-                    ),
-                ],
-                selected: {skuMix},
-                onSelectionChanged: (v) => setS(() => skuMix = v.first),
+              const Text(
+                '20L jar · with container',
+                style: TextStyle(fontWeight: FontWeight.w500),
               ),
-              const SizedBox(height: AppSpacing.md),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'monthly', label: Text('Monthly')),
-                  ButtonSegment(value: '15_days', label: Text('15 Days')),
-                  ButtonSegment(value: 'weekly', label: Text('Weekly')),
-                ],
-                selected: {
-                    const [
-                          'monthly',
-                          '15_days',
-                          'weekly',
-                        ].contains(billingCycle)
-                      ? billingCycle
-                      : 'monthly',
-                },
-                onSelectionChanged: (v) => setS(() => billingCycle = v.first),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SegmentedButton<String>(
-                segments: const [
-                    ButtonSegment(
-                      value: 'monthly_postpaid',
-                      label: Text('Postpaid'),
-                    ),
-                    ButtonSegment(
-                      value: 'monthly_prepaid',
-                      label: Text('Prepaid'),
-                    ),
-                    ButtonSegment(
-                      value: 'per_delivery',
-                      label: Text('Per Drop'),
-                    ),
-                ],
-                selected: {billingMode},
-                onSelectionChanged: (v) => setS(() => billingMode = v.first),
-              ),
-              if (status == 'active') ...[
-                const SizedBox(height: AppSpacing.md),
-                TextField(
-                  controller: paidDaysCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Advance paid days (optional)',
-                    helperText: '0 keeps existing paid-through date',
-                  ),
-                ),
-              ],
               if (sheetError != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
@@ -1398,8 +1331,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           final confirmed = await showConfirmSheet(
                             context: sCtx,
                             title: 'Cancel subscription?',
-                            message:
-                                'Stop recurring deliveries for ${c.name}?',
+                            message: 'Stop recurring deliveries for ${c.name}?',
                             confirmLabel: 'Yes, cancel plan',
                             cancelLabel: 'Keep plan',
                             destructive: true,
@@ -1411,24 +1343,20 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           sheetError = null;
                         });
                         try {
-                            final pd =
-                                (int.tryParse(paidDaysCtrl.text.trim()) ?? 0)
-                              .clamp(0, 365);
                           await widget.controller.upsertSubscription(
                             customerId: c.id,
                             status: status,
                             qty: qty,
                             scheduleType: schedule,
-                            skuMix: skuMix,
+                            skuMix: 'container',
                             billingCycle: billingCycle,
                             billingMode: billingMode,
-                            paidDays: pd,
+                            paidDays: 0,
                           );
                           if (mounted) {
-                            // Toast first: root overlay survives both pops.
                             showAppToast(
                               context,
-                              'Subscription updated for ${c.name}',
+                              'Plan updated',
                               tone: AppToastTone.success,
                             );
                             if (sCtx.mounted) Navigator.of(sCtx).pop();
@@ -1438,14 +1366,14 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           if (sCtx.mounted) {
                             setS(() {
                               busy = false;
-                              sheetError = e.message;
+                              sheetError = friendlyErrorText(e);
                             });
                           }
                         } catch (_) {
                           if (sCtx.mounted) {
                             setS(() {
                               busy = false;
-                              sheetError = 'Could not update subscription';
+                              sheetError = 'Could not save subscription';
                             });
                           }
                         }
@@ -1455,176 +1383,108 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           ),
         ),
       ),
-      ),
     );
   }
 
-  Future<void> _openPaymentDaysSheet(BuildContext ctx, VendorCustomer c) async {
-    var cycle = c.billingCycle;
-    final unitPaise = c.dailyRatePaise > 0 ? c.dailyRatePaise : c.refillPaise;
-    final daysCtrl = TextEditingController(text: '7');
-    final cashCtrl = TextEditingController(text: '${(7 * unitPaise) ~/ 100}');
-    var settleDues = true;
+  Future<void> _openRecordCashSheet(BuildContext ctx, VendorCustomer c) async {
+    // Prefilled with pending dues: the common case is full-dues cash.
+    final cashCtrl = TextEditingController(
+      text: c.duesPaise > 0 ? '${c.duesPaise ~/ 100}' : '',
+    );
     String? sheetError;
     var busy = false;
     await showAppSheet<void>(
       context: ctx,
       builder: (sCtx) => AppSheetDisposeScope(
-        onDispose: () {
-          daysCtrl.dispose();
-          cashCtrl.dispose();
-        },
+        onDispose: cashCtrl.dispose,
         child: StatefulBuilder(
-        builder: (sCtx, setS) {
-          final daysPaid = int.tryParse(daysCtrl.text.trim()) ?? 0;
-            final maxPaise =
-                daysPaid * unitPaise + (settleDues ? c.duesPaise : 0);
-          final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
-          final overCap = (cashRs * 100) > maxPaise;
-          return AppSheet(
-          title: 'Payment cycle & days paid',
-          onClose: () => Navigator.of(sCtx).pop(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-                  InkSegmentedBar<String>(
-                    selected: cycle,
-                    onSelected: (v) => setS(() => cycle = v),
-                    options: const [
-                      InkSegmentOption(value: 'daily', label: 'Daily'),
-                      InkSegmentOption(value: 'weekly', label: 'Weekly'),
-                      InkSegmentOption(value: '15_days', label: '15 Days'),
-                      InkSegmentOption(value: 'monthly', label: 'Monthly'),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
+          builder: (sCtx, setS) {
+            final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
+            return AppSheet(
+              title: 'Record cash received',
+              onClose: () => Navigator.of(sCtx).pop(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: daysCtrl,
-                      keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                      onChanged: (v) {
-                        final d = int.tryParse(v.trim()) ?? 0;
-                        setS(() {
-                              cashCtrl.text =
-                                  '${(d * unitPaise + (settleDues ? c.duesPaise : 0)) ~/ 100}';
-                          sheetError = null;
-                        });
-                      },
-                          decoration: const InputDecoration(
-                            labelText: 'Days paid',
-                          ),
+                  Text(
+                    c.duesPaise > 0
+                        ? 'Pending dues ${rupees(c.duesPaise)} · excess becomes advance credit'
+                        : 'No pending dues — the full amount becomes advance credit',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: ShodashaTheme.muted,
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: TextField(
-                      controller: cashCtrl,
-                      keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                      onChanged: (_) => setS(() => sheetError = null),
-                      decoration: InputDecoration(
-                        labelText: 'Cash received (₹)',
-                        prefixText: '₹ ',
-                        helperText: 'Max ₹${maxPaise ~/ 100}',
-                            errorText: overCap
-                                ? 'Max ₹${maxPaise ~/ 100}'
-                                : null,
-                      ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: cashCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => setS(() => sheetError = null),
+                    decoration: const InputDecoration(
+                      labelText: 'Cash received (₹)',
+                      prefixText: '₹ ',
                     ),
                   ),
-                ],
-              ),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Also clear pending dues?',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      AppSwitch(
-                value: settleDues,
-                        semanticLabel: 'Also clear pending dues?',
-                onChanged: (v) => setS(() {
-                  settleDues = v;
-                  sheetError = null;
-                }),
-              ),
-                    ],
-                  ),
-              if (sheetError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  sheetError!,
+                  if (sheetError != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      sheetError!,
                       style: const TextStyle(
                         color: ShodashaTheme.danger,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                       ),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.md),
-              AppGradientButton(
-                label: 'Save payment',
-                busy: busy,
-                enabled: !busy && !overCap,
-                onTap: () async {
-                  if (overCap) return;
-                  setS(() {
-                    busy = true;
-                    sheetError = null;
-                  });
-                  try {
-                    await widget.controller.recordPaymentDays(
-                      customerId: c.id,
-                      daysPaid: daysPaid,
-                      cashPaise: cashRs * 100,
-                      billingCycle: cycle,
-                      settleDues: settleDues,
-                    );
-                    if (mounted) {
-                      // Toast first: the root overlay entry survives both pops.
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  AppGradientButton(
+                    label: 'Save cash',
+                    busy: busy,
+                    enabled: !busy,
+                    onTap: () async {
+                      if (busy) return;
+                      setS(() {
+                        busy = true;
+                        sheetError = null;
+                      });
+                      try {
+                        await widget.controller.recordPaymentDays(
+                          customerId: c.id,
+                          cashPaise: cashRs * 100,
+                        );
+                        if (mounted) {
                           showAppToast(
                             context,
-                            'Payment days updated',
+                            'Cash recorded',
                             tone: AppToastTone.success,
                           );
-                      if (sCtx.mounted) Navigator.of(sCtx).pop();
-                      Navigator.of(context).pop();
-                    }
-                  } on ApiException catch (e) {
-                    if (sCtx.mounted) {
-                      setS(() {
-                        busy = false;
-                        sheetError = e.message;
-                      });
-                    }
-                  } catch (_) {
-                    if (sCtx.mounted) {
-                      setS(() {
-                        busy = false;
-                        sheetError = 'Could not save payment';
-                      });
-                    }
-                  }
-                },
+                          if (sCtx.mounted) Navigator.of(sCtx).pop();
+                          Navigator.of(context).pop();
+                        }
+                      } on ApiException catch (e) {
+                        if (sCtx.mounted) {
+                          setS(() {
+                            busy = false;
+                            sheetError = friendlyErrorText(e);
+                          });
+                        }
+                      } catch (_) {
+                        if (sCtx.mounted) {
+                          setS(() {
+                            busy = false;
+                            sheetError = 'Could not save cash';
+                          });
+                        }
+                      }
+                    },
+                  ),
+                ],
               ),
-            ],
-          ),
-        );
-        },
-      ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -1650,7 +1510,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         if (mounted) {
           showAppToast(
             context,
-            'Collected ₹$duesRs & deleted ${c.name}',
+            '₹$duesRs collected · Customer deleted',
             tone: AppToastTone.success,
           );
           Navigator.of(context).pop();
@@ -1666,7 +1526,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     final ok = await showConfirmSheet(
       context: ctx,
       title: 'Delete ${c.name}?',
-      message: 'This removes the customer from your active list while preserving past records.',
+      message: 'Customer will be removed from your active list.',
       confirmLabel: 'Delete customer',
       destructive: true,
     );
@@ -1678,7 +1538,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         Navigator.of(context).pop();
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _deleteError = e.message);
+      if (mounted) {
+        setState(() => _deleteError = friendlyErrorText(e));
+      }
     }
   }
 }
@@ -1692,18 +1554,18 @@ class _CustomerOriginBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, bg, fg, border) = customer.isVendorCreated
         ? (customer.isOfflineCustomer
-            ? (
-                'Offline · Added by you',
-                ShodashaTheme.amberTint,
-                ShodashaTheme.warningDark,
-                ShodashaTheme.solarBorder,
-              )
-            : (
-                'Vendor-added · App',
-                ShodashaTheme.blueTint,
-                ShodashaTheme.blueDark,
-                ShodashaTheme.skyWash,
-              ))
+              ? (
+                  'Offline · Added by you',
+                  ShodashaTheme.amberTint,
+                  ShodashaTheme.warningDark,
+                  ShodashaTheme.solarBorder,
+                )
+              : (
+                  'Vendor-added · App',
+                  ShodashaTheme.blueTint,
+                  ShodashaTheme.blueDark,
+                  ShodashaTheme.skyWash,
+                ))
         : (
             'App user',
             ShodashaTheme.bg,

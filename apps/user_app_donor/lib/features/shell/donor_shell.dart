@@ -11,7 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../booking/booking_controller.dart';
@@ -195,9 +197,8 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     if (_routeBusy || !mounted) return;
     _routeBusy = true;
     try {
-      await Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
     } finally {
       _routeBusy = false;
     }
@@ -305,9 +306,15 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                      borderRadius: BorderRadius.circular(
+                        ShodashaTheme.radiusSm,
+                      ),
                     ),
-                    child: const Icon(Icons.water_drop_rounded, color: ShodashaTheme.blue, size: 24),
+                    child: const Icon(
+                      Icons.water_drop_rounded,
+                      color: ShodashaTheme.blue,
+                      size: 24,
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   const Expanded(
@@ -394,7 +401,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
               mounted) {
             showAppToast(
               context,
-              'Plan created · View in Plans',
+              'Plan created',
               tone: AppToastTone.success,
             );
           }
@@ -429,10 +436,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
             for (final a in widget.addresses.items)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const AppIcon(
-                  AppIcons.mapPin,
-                  color: InkHues.blue,
-                ),
+                leading: const AppIcon(AppIcons.mapPin, color: InkHues.blue),
                 title: Text(a.label),
                 subtitle: Text(a.addressLine),
                 onTap: () => Navigator.of(ctx).pop(a),
@@ -696,11 +700,7 @@ class _RestoredStrip extends StatelessWidget {
       ),
       child: const Row(
         children: [
-          AppIcon(
-            AppIcons.checkCircle,
-            size: 17,
-            color: InkHues.green,
-          ),
+          AppIcon(AppIcons.checkCircle, size: 17, color: InkHues.green),
           SizedBox(width: AppSpacing.sm),
           Text(
             'Back online',

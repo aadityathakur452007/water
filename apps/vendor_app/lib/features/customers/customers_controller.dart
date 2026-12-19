@@ -22,11 +22,11 @@ class CustomerStop {
   final String? orderId;
 
   static CustomerStop fromJson(Map<String, dynamic> j) => CustomerStop(
-        stopId: (j['stop_id'] ?? '') as String,
-        seq: (j['seq'] as num?)?.toInt() ?? 0,
-        status: (j['status'] ?? 'pending') as String,
-        orderId: j['order_id'] as String?,
-      );
+    stopId: (j['stop_id'] ?? '') as String,
+    seq: (j['seq'] as num?)?.toInt() ?? 0,
+    status: (j['status'] ?? 'pending') as String,
+    orderId: j['order_id'] as String?,
+  );
 }
 
 @immutable
@@ -41,8 +41,9 @@ class VendorCustomer {
     required this.done,
     this.held = 0,
     this.duesPaise = 0,
-    this.refillPaise = 2800,
-    this.containerPaise = 3000,
+    this.advancePaise = 0,
+    this.refillPaise = 0,
+    this.containerPaise = 0,
     this.hasCustomRate = false,
     this.dailyLimit = 10,
     this.isOfflineCustomer = false,
@@ -56,7 +57,7 @@ class VendorCustomer {
     this.subscriptionStatus,
     this.subscriptionSchedule = 'daily',
     this.subscriptionQty = 1,
-    this.subscriptionSkuMix = 'refill',
+    this.subscriptionSkuMix = 'container',
     this.billingMode = 'monthly_postpaid',
   });
 
@@ -70,6 +71,7 @@ class VendorCustomer {
 
   final int held;
   final int duesPaise;
+  final int advancePaise;
   final int refillPaise;
   final int containerPaise;
   final bool hasCustomRate;
@@ -94,39 +96,42 @@ class VendorCustomer {
   int get pending => total - done;
 
   static VendorCustomer fromJson(Map<String, dynamic> j) => VendorCustomer(
-        id: (j['customer_id'] ?? '') as String,
-        name: (j['customer_name'] ?? j['customer_id'] ?? 'Customer') as String,
-        phone: j['customer_phone'] as String?,
-        stops: ((j['stops'] as List?) ?? const [])
-            .whereType<Map<String, dynamic>>()
-            .map(CustomerStop.fromJson)
-            .toList(),
-        fullsExpected: (j['fulls_exp'] as num?)?.toInt() ?? 0,
-        emptiesExpected: (j['empties_exp'] as num?)?.toInt() ?? 0,
-        done: (j['done'] as num?)?.toInt() ?? 0,
-        held: (j['held'] as num?)?.toInt() ?? 0,
-        duesPaise: (j['dues'] as num?)?.toInt() ?? 0,
-        refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 2800,
-        containerPaise: (j['container_paise'] as num?)?.toInt() ?? 3000,
-        hasCustomRate: j['has_custom_rate'] == true,
-        dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
-        isOfflineCustomer: j['is_offline_customer'] == true,
-        createdVia: (j['created_via'] as String?) ??
-            (j['is_offline_customer'] == true ? 'vendor' : 'app'),
-        isVendorCreated: j['is_vendor_created'] == true ||
-            j['created_via'] == 'vendor' ||
-            j['is_offline_customer'] == true,
-        billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
-        paidThroughDate: j['paid_through_date'] as String?,
-        paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
-        dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt() ?? 0,
-        subscriptionId: j['subscription_id'] as String?,
-        subscriptionStatus: j['subscription_status'] as String?,
-        subscriptionSchedule: (j['subscription_schedule'] as String?) ?? 'daily',
-        subscriptionQty: (j['subscription_qty'] as num?)?.toInt() ?? 1,
-        subscriptionSkuMix: (j['subscription_sku_mix'] as String?) ?? 'refill',
-        billingMode: (j['billing_mode'] as String?) ?? 'monthly_postpaid',
-      );
+    id: (j['customer_id'] ?? '') as String,
+    name: (j['customer_name'] ?? j['customer_id'] ?? 'Customer') as String,
+    phone: j['customer_phone'] as String?,
+    stops: ((j['stops'] as List?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(CustomerStop.fromJson)
+        .toList(),
+    fullsExpected: (j['fulls_exp'] as num?)?.toInt() ?? 0,
+    emptiesExpected: (j['empties_exp'] as num?)?.toInt() ?? 0,
+    done: (j['done'] as num?)?.toInt() ?? 0,
+    held: (j['held'] as num?)?.toInt() ?? 0,
+    duesPaise: (j['dues'] as num?)?.toInt() ?? 0,
+    advancePaise: (j['advance_paise'] as num?)?.toInt() ?? 0,
+    refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 0,
+    containerPaise: (j['container_paise'] as num?)?.toInt() ?? 0,
+    hasCustomRate: j['has_custom_rate'] == true,
+    dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
+    isOfflineCustomer: j['is_offline_customer'] == true,
+    createdVia:
+        (j['created_via'] as String?) ??
+        (j['is_offline_customer'] == true ? 'vendor' : 'app'),
+    isVendorCreated:
+        j['is_vendor_created'] == true ||
+        j['created_via'] == 'vendor' ||
+        j['is_offline_customer'] == true,
+    billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
+    paidThroughDate: j['paid_through_date'] as String?,
+    paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
+    dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt() ?? 0,
+    subscriptionId: j['subscription_id'] as String?,
+    subscriptionStatus: j['subscription_status'] as String?,
+    subscriptionSchedule: (j['subscription_schedule'] as String?) ?? 'daily',
+    subscriptionQty: (j['subscription_qty'] as num?)?.toInt() ?? 1,
+    subscriptionSkuMix: (j['subscription_sku_mix'] as String?) ?? 'container',
+    billingMode: (j['billing_mode'] as String?) ?? 'monthly_postpaid',
+  );
 }
 
 enum CustomersState { loading, loaded, empty, error, offline }
@@ -163,10 +168,12 @@ class CustomersController extends ChangeNotifier {
     if (_query.isEmpty) return list.toList(growable: false);
     final q = _query.toLowerCase();
     return list
-        .where((c) =>
-            c.name.toLowerCase().contains(q) ||
-            c.id.toLowerCase().contains(q) ||
-            (c.phone ?? '').contains(q))
+        .where(
+          (c) =>
+              c.name.toLowerCase().contains(q) ||
+              c.id.toLowerCase().contains(q) ||
+              (c.phone ?? '').contains(q),
+        )
         .toList(growable: false);
   }
 
@@ -246,7 +253,10 @@ class CustomersController extends ChangeNotifier {
     await load();
   }
 
-  Future<void> collectCustomerDues(String customerId, {int? amountPaise}) async {
+  Future<void> collectCustomerDues(
+    String customerId, {
+    int? amountPaise,
+  }) async {
     await _api.collectCustomerDues(customerId, amountPaise: amountPaise);
     await load();
   }

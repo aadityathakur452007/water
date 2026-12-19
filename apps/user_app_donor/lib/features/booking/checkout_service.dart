@@ -18,6 +18,7 @@
 // Money law: the payable total is always the server quote/order total. No
 // client-side total is passed to the gateway or shown as payable.
 
+
 import '../../core/api_client.dart';
 import 'booking_controller.dart';
 
@@ -430,37 +431,20 @@ Future<CheckoutResult> placeCheckout({
   );
 }
 
-/// Friendly copy for every checkout error branch (no raw status numbers).
+/// Friendly copy for every checkout error branch (no raw status numbers,
+/// never raw server text for 401/403/404/409/5xx).
 String checkoutErrorFor(ApiException e) {
-  if (e.statusCode == 403) {
-    return e.message.isNotEmpty
-        ? e.message
-        : 'This action is not allowed. Please contact support.';
-  }
-  if (e.statusCode == 429 || e.code == 'RATE_LIMITED') {
-    return 'Too many attempts. Please wait a moment and retry.';
-  }
-  if (e.isServerError) {
-    return 'Server problem — retry in a moment.';
-  }
   switch (e.code) {
-    case 'NETWORK':
-      return 'No internet — check your connection and retry.';
     case 'STALE_QUOTE':
       return 'The price changed. Review the new total and pay again.';
     case 'OVER_LIMIT':
-      return 'Maximum 10 jars per household order. Reduce the quantity.';
+      return 'Maximum 10 jars per order. Reduce the quantity.';
     case 'HOLD_BLOCKED':
       return 'More than 3 jars are on hold. Return empties before ordering again.';
     case 'COD_NOT_ALLOWED':
-      return 'Cash on Delivery is unavailable for this order. Choose UPI.';
-    case 'UNAUTH':
-      return 'Please sign in again to continue.';
+      return 'Cash on delivery is not available for this order. Reduce jars or pay dues in Wallet.';
     case 'PAYLOAD_MISMATCH':
-      return 'Your cart changed during payment. Review and retry.';
-    default:
-      return e.message.isNotEmpty
-          ? e.message
-          : 'Something went wrong. Please retry.';
+      return 'Your cart changed. Review and retry.';
   }
+  return friendlyErrorText(e);
 }

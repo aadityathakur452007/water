@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 
 // ── Contract gates (integer paise) ──────────────────────────────────────
@@ -484,7 +485,7 @@ class BookingController extends ChangeNotifier {
     final expires = (quote['expires_at'] as String?) ?? '';
     if (total == null || total < 0 || hash.isEmpty || expires.isEmpty) {
       throw const ServerDataException(
-        'The server did not return a complete quote. Please retry.',
+        'Could not load the price. Please retry.',
       );
     }
     serverTotalPaise = total;
@@ -599,14 +600,13 @@ class BookingController extends ChangeNotifier {
       ratesOffline = false;
     } on ApiException catch (e) {
       ratesOffline = e.isOffline;
-      ratesError = e.isOffline
-          ? 'No internet — check your connection and retry.'
-          : e.isServerError
-          ? 'Server problem — retry in a moment.'
-          : e.message;
-    } on CatalogUnavailable catch (e) {
+      ratesError = friendlyErrorText(
+        e,
+        fallback: 'Could not load prices. Try again.',
+      );
+    } on CatalogUnavailable catch (_) {
       ratesOffline = false;
-      ratesError = e.message;
+      ratesError = 'Prices unavailable right now. Try again.';
     } catch (_) {
       ratesOffline = false;
       ratesError = 'Could not load prices. Please retry.';

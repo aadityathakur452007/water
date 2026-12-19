@@ -66,7 +66,7 @@ class _RidersScreenState extends State<RidersScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString().replaceFirst('Exception: ', '');
+          _error = friendlyErrorText(e);
           _loadState = _RidersLoadState.error;
         });
       }
@@ -87,125 +87,122 @@ class _RidersScreenState extends State<RidersScreen> {
           phoneCtrl.dispose();
         },
         child: StatefulBuilder(
-        builder: (ctx, setModalState) => AppSheet(
-          title: vtr('नया राइडर जोड़ें', 'Add delivery rider'),
-          onClose: () => Navigator.of(ctx).pop(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                vtr(
-                  'राइडर इस मोबाइल नंबर और 6-अंकीय कोड से राइडर ऐप में लॉगिन करेगा।',
-                  'Rider logs in to the Rider App using this mobile number and the 6-digit sign-in code.',
-                ),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: ShodashaTheme.muted,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: nameCtrl,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: vtr('राइडर का नाम', 'Rider full name'),
-                  hintText: 'e.g. Ramesh Kumar',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                autocorrect: false,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                style: const TextStyle(
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-                decoration: InputDecoration(
-                  labelText: vtr(
-                    'मोबाइल नंबर (10 अंक)',
-                    'Mobile number (10 digits)',
-                  ),
-                  hintText: 'e.g. 9876543210',
-                  counterText: '',
-                  prefixText: '+91 ',
-                ),
-              ),
-              if (formError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
+          builder: (ctx, setModalState) => AppSheet(
+            title: vtr('नया राइडर जोड़ें', 'Add delivery rider'),
+            onClose: () => Navigator.of(ctx).pop(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  formError!,
+                  vtr(
+                    'राइडर इस मोबाइल नंबर और 6-अंकीय कोड से राइडर ऐप में लॉगिन करेगा।',
+                    'Rider logs in to the Rider App using this mobile number and the 6-digit sign-in code.',
+                  ),
                   style: const TextStyle(
-                    fontSize: 12.5,
-                    color: ShodashaTheme.danger,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: ShodashaTheme.muted,
                   ),
                 ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              AppGradientButton(
-                label: busy
-                    ? 'Saving…'
-                    : vtr('राइडर रजिस्टर करें', 'Register rider'),
-                icon: Icons.person_add_alt_1_rounded,
-                busy: busy,
-                enabled: !busy,
-                onTap: () async {
-                  final name = nameCtrl.text.trim();
-                  final phone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-                  if (name.length < 2) {
-                    setModalState(
-                      () => formError = 'Enter a valid rider name',
-                    );
-                    return;
-                  }
-                  if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
-                    setModalState(
-                        () => formError = 'Enter a valid 10-digit phone number (starting 6–9)',
-                    );
-                    return;
-                  }
-                  setModalState(() {
-                    busy = true;
-                    formError = null;
-                  });
-                  try {
-                    final rider = await widget.api!.createRider(
-                      name: name,
-                      phone: phone,
-                    );
-                    if (ctx.mounted) {
-                      Navigator.of(ctx).pop();
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: nameCtrl,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: vtr('राइडर का नाम', 'Rider full name'),
+                    hintText: 'e.g. Ramesh Kumar',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 10,
+                  autocorrect: false,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: InputDecoration(
+                    labelText: vtr(
+                      'मोबाइल नंबर (10 अंक)',
+                      'Mobile number (10 digits)',
+                    ),
+                    hintText: 'e.g. 9876543210',
+                    counterText: '',
+                    prefixText: '+91 ',
+                  ),
+                ),
+                if (formError != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    formError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: ShodashaTheme.danger,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                AppGradientButton(
+                  label: busy
+                      ? 'Saving…'
+                      : vtr('राइडर रजिस्टर करें', 'Register rider'),
+                  icon: Icons.person_add_alt_1_rounded,
+                  busy: busy,
+                  enabled: !busy,
+                  onTap: () async {
+                    final name = nameCtrl.text.trim();
+                    final phone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
+                    if (name.length < 2) {
+                      setModalState(
+                        () => formError = 'Enter a valid rider name',
+                      );
+                      return;
                     }
-                    if (mounted) {
-                      _loadRiders();
-                      final code = rider['access_code'] as String?;
-                      if (code != null) {
-                        await _showCodeSheet(name, phone, code);
+                    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+                      setModalState(
+                        () => formError = 'Enter a valid 10-digit phone number (starting 6–9)',
+                      );
+                      return;
+                    }
+                    setModalState(() {
+                      busy = true;
+                      formError = null;
+                    });
+                    try {
+                      final rider = await widget.api!.createRider(
+                        name: name,
+                        phone: phone,
+                      );
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop();
+                      }
+                      if (mounted) {
+                        _loadRiders();
+                        final code = rider['access_code'] as String?;
+                        if (code != null) {
+                          await _showCodeSheet(name, phone, code);
+                        }
+                      }
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        setModalState(() {
+                          busy = false;
+                          formError = friendlyErrorText(e);
+                        });
                       }
                     }
-                  } catch (e) {
-                    if (ctx.mounted) {
-                      setModalState(() {
-                        busy = false;
-                        formError = e.toString().replaceFirst(
-                          'Exception: ',
-                          '',
-                        );
-                      });
-                    }
-                  }
-                },
-              ),
-            ],
+                  },
+                ),
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -290,13 +287,7 @@ class _RidersScreenState extends State<RidersScreen> {
       if (code != null && mounted) await _showCodeSheet(name, phone, code);
     } catch (e) {
       if (mounted) {
-        showAppToast(
-          context,
-          e is ApiException
-              ? e.message
-              : e.toString().replaceFirst('Exception: ', ''),
-          tone: AppToastTone.error,
-        );
+        showAppToast(context, friendlyErrorText(e), tone: AppToastTone.error);
       }
     }
   }
@@ -321,20 +312,14 @@ class _RidersScreenState extends State<RidersScreen> {
       if (mounted) {
         showAppToast(
           context,
-          vtr('$name को हटा दिया गया है', '$name has been removed'),
+          vtr('$name को हटा दिया गया है', '$name removed'),
           tone: AppToastTone.success,
         );
         _loadRiders();
       }
     } catch (e) {
       if (mounted) {
-        showAppToast(
-          context,
-          e is ApiException
-              ? e.message
-              : e.toString().replaceFirst('Exception: ', ''),
-          tone: AppToastTone.error,
-        );
+        showAppToast(context, friendlyErrorText(e), tone: AppToastTone.error);
       }
     }
   }
@@ -445,51 +430,51 @@ class _RidersScreenState extends State<RidersScreen> {
               ),
               children: [
                 if (_riders.isEmpty) ...[
-                LiquidGlassCard(
-                  tinted: true,
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.info_outline_rounded,
+                  LiquidGlassCard(
+                    tinted: true,
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.info_outline_rounded,
                           color: ShodashaTheme.blueDark,
-                        size: 20,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              vtr(
-                                'राइडर लॉगिन क्रेडेंशियल्स',
-                                'Rider App sign-in credentials',
-                              ),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13.5,
-                                  color: ShodashaTheme.blueDeep,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              vtr(
-                                'राइडर शोडष राइडर ऐप में अपना रजिस्टर्ड मोबाइल नंबर और साइन-इन कोड डालकर लॉगिन करते हैं। कोड भूल जाने पर यहाँ Key आइकन से नया कोड बनाएँ।',
-                                'Riders sign in with their mobile number and 6-digit code. Tap the key icon on any rider to issue a new code.',
-                              ),
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: ShodashaTheme.inkSecondary,
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
+                          size: 20,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                vtr(
+                                  'राइडर लॉगिन क्रेडेंशियल्स',
+                                  'Rider App sign-in credentials',
+                                ),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5,
+                                  color: ShodashaTheme.blueDeep,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                vtr(
+                                  'राइडर शोडष राइडर ऐप में अपना रजिस्टर्ड मोबाइल नंबर और साइन-इन कोड डालकर लॉगिन करते हैं। कोड भूल जाने पर यहाँ Key आइकन से नया कोड बनाएँ।',
+                                  'Riders sign in with their mobile number and 6-digit code. Tap the key icon on any rider to issue a new code.',
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: ShodashaTheme.inkSecondary,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
                   const SizedBox(height: 12),
                 ],
                 SectionHeader(
@@ -590,14 +575,14 @@ class _RidersScreenState extends State<RidersScreen> {
               ),
             ),
             title: Text(
-                    name,
+              name,
               maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14.5,
-                    ),
-                  ),
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 14.5,
+              ),
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -610,7 +595,7 @@ class _RidersScreenState extends State<RidersScreen> {
                     fontSize: 12.5,
                     fontFeatures: [FontFeature.tabularFigures()],
                     color: ShodashaTheme.muted,
-                ),
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Wrap(
@@ -618,64 +603,64 @@ class _RidersScreenState extends State<RidersScreen> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                Container(
+                    Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 7,
                         vertical: 2,
                       ),
-                  decoration: BoxDecoration(
-                    color: isSuspended
-                        ? ShodashaTheme.border
+                      decoration: BoxDecoration(
+                        color: isSuspended
+                            ? ShodashaTheme.border
                             : ShodashaTheme.blueTint,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    isSuspended ? 'Suspended' : 'Active',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: isSuspended
-                          ? ShodashaTheme.muted
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        isSuspended ? 'Suspended' : 'Active',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: isSuspended
+                              ? ShodashaTheme.muted
                               : ShodashaTheme.blueDark,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
                     if (live != null)
-                  RiderFreshnessBadge(freshness: live.freshness),
-                ],
-            ),
+                      RiderFreshnessBadge(freshness: live.freshness),
+                  ],
+                ),
               ],
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                constraints: const BoxConstraints(
-                  minWidth: ShodashaTheme.minTarget,
-                  minHeight: ShodashaTheme.minTarget,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: vtr('नया साइन-इन कोड', 'New sign-in code'),
+                  icon: const Icon(Icons.key_rounded, size: 20),
+                  onPressed: () => _reissueCode(r),
                 ),
-                tooltip: vtr('नया साइन-इन कोड', 'New sign-in code'),
-                icon: const Icon(Icons.key_rounded, size: 20),
-                onPressed: () => _reissueCode(r),
-              ),
-              IconButton(
-                constraints: const BoxConstraints(
-                  minWidth: ShodashaTheme.minTarget,
-                  minHeight: ShodashaTheme.minTarget,
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: vtr('राइडर हटाएं', 'Delete Rider'),
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 20,
+                    color: ShodashaTheme.danger,
+                  ),
+                  onPressed: () => _deleteRider(r),
                 ),
-                tooltip: vtr('राइडर हटाएं', 'Delete Rider'),
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20,
-                  color: ShodashaTheme.danger,
-                ),
-                onPressed: () => _deleteRider(r),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }

@@ -19,11 +19,10 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   final _container = TextEditingController(text: '30');
   final _held = TextEditingController(text: '0');
   final _dues = TextEditingController(text: '0');
-  final _paidDays = TextEditingController(text: '0');
 
   bool _startSub = false;
   final String _schedule = 'daily';
-  String _billingCycle = 'monthly';
+  final String _billingCycle = 'monthly';
   int _subQty = 1;
   bool _saving = false;
   String? _error;
@@ -38,7 +37,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
     _container.dispose();
     _held.dispose();
     _dues.dispose();
-    _paidDays.dispose();
     super.dispose();
   }
 
@@ -74,10 +72,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         scheduleType: _schedule,
         subQty: _subQty,
         billingCycle: _billingCycle,
-        initialPaidDays: (int.tryParse(_paidDays.text.trim()) ?? 0).clamp(
-          0,
-          365,
-        ),
+        initialPaidDays: 0.clamp(0, 365),
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -85,7 +80,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = e.message.isNotEmpty ? e.message : 'Could not save customer';
+        _error = friendlyErrorText(e, fallback: 'Could not save customer');
       });
     } catch (_) {
       if (!mounted) return;
@@ -292,13 +287,13 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                           'मंथली COD प्लान शुरू करें',
                           'Start monthly COD plan',
                         ),
-                style: const TextStyle(
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+                        style: const TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                       const Text(
-                'Auto-schedules morning orders with daily OTP',
+                        'Auto-schedules morning orders with daily OTP',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: ShodashaTheme.muted,
@@ -313,9 +308,9 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                   semanticLabel: vtr(
                     'मंथली COD प्लान शुरू करें',
                     'Start monthly COD plan',
-              ),
-              onChanged: (v) => setState(() => _startSub = v),
-            ),
+                  ),
+                  onChanged: (v) => setState(() => _startSub = v),
+                ),
               ],
             ),
             AnimatedSize(
@@ -375,58 +370,22 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                               ),
                               Text(
                                 '$_subQty',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: _subQty < 10
-                                ? () => setState(() => _subQty++)
-                                : null,
-                            icon: const Icon(Icons.add_circle_outline),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final entry in const [
-                            ('daily', 'Daily'),
-                            ('weekly', 'Weekly'),
-                            ('15_days', '15 Days'),
-                            ('monthly', 'Monthly'),
-                          ])
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: ShodashaTheme.minTarget,
-                                  ),
-                                  child: ChoiceChip(
-                              label: Text(entry.$2),
-                              selected: _billingCycle == entry.$1,
-                                    onSelected: (_) => setState(
-                                      () => _billingCycle = entry.$1,
-                                    ),
-                                  ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      TextFormField(
-                        controller: _paidDays,
-                        keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: _subQty < 10
+                                    ? () => setState(() => _subQty++)
+                                    : null,
+                                icon: const Icon(Icons.add_circle_outline),
+                              ),
                             ],
-                        decoration: const InputDecoration(
-                          labelText: 'Days already paid (advance)',
-                          suffixText: 'days',
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                )
+                    )
                   : const SizedBox.shrink(),
             ),
             if (_error != null) ...[

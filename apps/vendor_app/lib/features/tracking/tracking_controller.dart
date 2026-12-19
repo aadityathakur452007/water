@@ -102,7 +102,7 @@ class VendorTrackingController extends ChangeNotifier {
       notifyListeners();
     } on ApiException catch (e) {
       if (_disposed) return;
-      _error = e.message;
+      _error = friendlyErrorText(e);
       if (_riders.isEmpty) _state = VendorStreamState.error;
       notifyListeners();
     } catch (_) {
@@ -156,9 +156,7 @@ class VendorTrackingController extends ChangeNotifier {
       } catch (_) {
         // Timed-out connect may still complete later: close that socket
         // instead of leaking it (server-side connection aborts).
-        unawaited(
-          pending.then<void>((s) => s.close()).catchError((_) {}),
-        );
+        unawaited(pending.then<void>((s) => s.close()).catchError((_) {}));
         if (gen == _wsGen) _onWsClosed();
         return;
       }
@@ -206,8 +204,9 @@ class VendorTrackingController extends ChangeNotifier {
             .map(
               (r) => r.riderId == rid
                   ? r.copyWith(
-                      trackingState:
-                          type == 'rider_stopped' ? 'stopped' : 'paused',
+                      trackingState: type == 'rider_stopped'
+                          ? 'stopped'
+                          : 'paused',
                       freshness: type == 'rider_stopped'
                           ? VendorRiderFreshness.stopped
                           : VendorRiderFreshness.stale,
@@ -289,25 +288,27 @@ class VendorTrackingController extends ChangeNotifier {
     _freshnessTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (_disposed || _riders.isEmpty) return;
       var changed = false;
-      final next = _riders.map((r) {
-        if (!r.hasLocation ||
-            r.freshness == VendorRiderFreshness.stopped ||
-            r.freshness == VendorRiderFreshness.idle ||
-            r.ageSeconds == null) {
-          return r;
-        }
-        final age = r.ageSeconds! + 15;
-        final VendorRiderFreshness fresh;
-        if (age >= _mapConfig.offlineAfterS) {
-          fresh = VendorRiderFreshness.offline;
-        } else if (age >= _mapConfig.staleAfterS) {
-          fresh = VendorRiderFreshness.stale;
-        } else {
-          fresh = VendorRiderFreshness.live;
-        }
-        changed = true;
-        return r.copyWith(ageSeconds: age, freshness: fresh);
-      }).toList(growable: false);
+      final next = _riders
+          .map((r) {
+            if (!r.hasLocation ||
+                r.freshness == VendorRiderFreshness.stopped ||
+                r.freshness == VendorRiderFreshness.idle ||
+                r.ageSeconds == null) {
+              return r;
+            }
+            final age = r.ageSeconds! + 15;
+            final VendorRiderFreshness fresh;
+            if (age >= _mapConfig.offlineAfterS) {
+              fresh = VendorRiderFreshness.offline;
+            } else if (age >= _mapConfig.staleAfterS) {
+              fresh = VendorRiderFreshness.stale;
+            } else {
+              fresh = VendorRiderFreshness.live;
+            }
+            changed = true;
+            return r.copyWith(ageSeconds: age, freshness: fresh);
+          })
+          .toList(growable: false);
       if (changed) {
         _riders = next;
         notifyListeners();

@@ -26,6 +26,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 
 /// Screen copy (English; keys match the legacy controller contract).
@@ -68,9 +69,7 @@ const Map<String, String> subStrings = {
   'refreshFailed': 'Could not refresh. Showing the last loaded plans.',
   'notFound': 'This plan is no longer available.',
   'pauseTitle': 'Pause deliveries',
-  'pauseBody':
-      'Choose the dates you will be away. Deliveries resume '
-      'automatically after the hold.',
+  'pauseBody': 'Deliveries resume automatically after the hold.',
   'fromDate': 'From',
   'toDate': 'To',
   'pauseConfirm': 'Confirm pause',
@@ -89,10 +88,7 @@ const Map<String, String> subStrings = {
   'ok': 'OK',
   'saved': 'Done',
   'cancelTitle': 'Cancel this plan?',
-  'cancelBody':
-      "We'll stop future deliveries. If you paid for deliveries you won't "
-      'receive, we will calculate that refund after pickup. Jar deposits are '
-      'refunded when we collect the jars.',
+  'cancelBody': 'Future deliveries will stop.',
   'cancelReason': 'Why are you cancelling?',
   'cancelUpi': 'UPI ID for any refund',
   'cancelUpiHint': 'e.g. 9876543210@upi',
@@ -142,8 +138,7 @@ const Map<String, String> subStrings = {
   'billPrepaid': 'Monthly prepaid',
   'billPerDeliveryNote':
       "No payment is collected now. You'll pay at each delivery.",
-  'billPrepaidNote':
-      'No payment is collected now. Deliveries are collected via Cash on Delivery.',
+  'billPrepaidNote': 'No payment is collected now. Deliveries are collected via Cash on Delivery.',
   'billPostpaidNote':
       'No payment is collected now. Deliveries add to your monthly bill, '
       'collected via Cash on Delivery at month end.',
@@ -334,11 +329,21 @@ class SubscriptionEntry {
       billingStatus: canceled ? 'canceled' : 'active',
       creditBalancePaise: 0,
       lowBalance: false,
-      todayOrderId: j['today_order'] is Map ? optional(j['today_order']['order_id']) : null,
-      todayOrderState: j['today_order'] is Map ? optional(j['today_order']['state']) : null,
-      todayDeliveryOtp: j['today_order'] is Map ? optional(j['today_order']['delivery_otp']) : null,
-      todayRiderName: j['today_order'] is Map ? optional(j['today_order']['rider_name']) : null,
-      todayStopStatus: j['today_order'] is Map ? optional(j['today_order']['stop_status']) : null,
+      todayOrderId: j['today_order'] is Map
+          ? optional(j['today_order']['order_id'])
+          : null,
+      todayOrderState: j['today_order'] is Map
+          ? optional(j['today_order']['state'])
+          : null,
+      todayDeliveryOtp: j['today_order'] is Map
+          ? optional(j['today_order']['delivery_otp'])
+          : null,
+      todayRiderName: j['today_order'] is Map
+          ? optional(j['today_order']['rider_name'])
+          : null,
+      todayStopStatus: j['today_order'] is Map
+          ? optional(j['today_order']['stop_status'])
+          : null,
     );
   }
 }
@@ -369,7 +374,8 @@ class SubscriptionEstimate {
     if (total == null) {
       throw const FormatException('estimate missing total');
     }
-    final monthly = (j['monthly_estimate_paise'] as num?)?.toInt() ??
+    final monthly =
+        (j['monthly_estimate_paise'] as num?)?.toInt() ??
         (j['monthly_topup_paise'] as num?)?.toInt();
     return SubscriptionEstimate(
       totalPaise: total,
@@ -532,7 +538,7 @@ class SubscriptionController extends ChangeNotifier {
             ? subStrings['offline']
             : e.isServerError
             ? 'Server problem — retry in a moment.'
-            : (e.message.isNotEmpty ? e.message : subStrings['duesPayFailed']),
+            : friendlyErrorText(e, fallback: subStrings['duesPayFailed']!),
       };
     } catch (_) {
       return {'error': subStrings['duesPayFailed']};
@@ -584,7 +590,7 @@ class SubscriptionController extends ChangeNotifier {
             ? subStrings['offline']
             : e.isServerError
             ? 'Server problem — retry in a moment.'
-            : (e.message.isNotEmpty ? e.message : subStrings['topupFailed']),
+            : friendlyErrorText(e, fallback: subStrings['topupFailed']!),
       };
     } catch (_) {
       return {'error': subStrings['topupFailed']};
@@ -645,7 +651,7 @@ class SubscriptionController extends ChangeNotifier {
             ? subStrings['offline']
             : e.isServerError
             ? 'Server problem — retry in a moment.'
-            : (e.message.isNotEmpty ? e.message : subStrings['loadFailed']),
+            : friendlyErrorText(e, fallback: subStrings['loadFailed']!),
       };
     } catch (_) {
       return {'error': subStrings['loadFailed']};
@@ -680,8 +686,8 @@ class SubscriptionController extends ChangeNotifier {
       final req = dues['active_request'];
       if (req is Map) {
         _activeDuesRequestId = (req['id'] ?? '').toString();
-        _activeDuesRequestAmountPaise =
-            (req['requested_amount_paise'] as num?)?.toInt();
+        _activeDuesRequestAmountPaise = (req['requested_amount_paise'] as num?)
+            ?.toInt();
         _activeDuesRequestCode = (req['verification_code'] ?? '').toString();
       } else {
         _activeDuesRequestId = null;

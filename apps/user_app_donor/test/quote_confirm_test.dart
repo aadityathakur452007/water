@@ -35,7 +35,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Order confirmed'), findsOneWidget);
+    expect(find.text('Order placed'), findsOneWidget);
     expect(find.text('Order ref #TEST-123'), findsOneWidget);
     expect(find.text('Tomorrow 8:00 AM – 8:30 AM'), findsOneWidget);
   });

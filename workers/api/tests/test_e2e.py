@@ -293,9 +293,18 @@ async def test_e2e_full_lifecycle(client):
     assert rec["deposit_liability"] == me["deposit_paid"] - me["deposit_refunded"] == 0
     assert rec["dues_receivable"] == 5600
 
-    # (9) second order -> cancel -> void, no deposit (refill never deposits) ----
+    # (9) second order -> cancel -> void. The user is now assigned to
+    # vendor-1 (refill off by default since 046), so this order is container.
+    quote2 = http.post(
+        "/v1/quotes",
+        json={"items": [{"sku": "container", "qty": 2}], "e": 0,
+              "address_id": address_id, "window_start": WINDOW},
+        headers=_auth(user_tok),
+    ).json()
+    payload2 = _order_payload(quote2, address_id)
+    payload2["items"] = [{"sku": "container", "qty": 2}]
     r = http.post(
-        "/v1/orders", json=_order_payload(quote, address_id),
+        "/v1/orders", json=payload2,
         headers={**_auth(user_tok), "Idempotency-Key": "e2e-o2"},
     )
     assert r.status_code == 201, r.text
@@ -332,7 +341,7 @@ async def test_e2e_full_lifecycle(client):
     user2_tok = r.json()["access_token"]
     assert http.get(f"/v1/orders/{oid}", headers=_auth(user2_tok)).status_code == 404
     # tampered total: server recomputes the quote, client echo is rejected
-    bad = _order_payload(quote, address_id)
+    bad = dict(payload2)
     bad["quote_total"] = 1
     r = http.post(
         "/v1/orders", json=bad,

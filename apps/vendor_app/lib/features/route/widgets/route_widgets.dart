@@ -62,9 +62,7 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
     showAppToast(
       context,
       ok
-          ? (approve
-              ? 'Extra jars approved for today'
-              : 'Extra jar request declined')
+          ? (approve ? 'Extra jars approved' : 'Request declined')
           : 'Could not update request',
       tone: ok ? AppToastTone.success : AppToastTone.error,
     );
@@ -99,8 +97,9 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
                           color: ShodashaTheme.bg,
-                          borderRadius:
-                              BorderRadius.circular(ShodashaTheme.radius),
+                          borderRadius: BorderRadius.circular(
+                            ShodashaTheme.radius,
+                          ),
                           border: Border.all(color: ShodashaTheme.border),
                         ),
                         child: Column(
@@ -139,9 +138,9 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
                                     onPressed: _busyId != null
                                         ? null
                                         : () => _decide(
-                                              (req['id'] ?? '').toString(),
-                                              false,
-                                            ),
+                                            (req['id'] ?? '').toString(),
+                                            false,
+                                          ),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -155,9 +154,9 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
                                     onPressed: _busyId != null
                                         ? null
                                         : () => _decide(
-                                              (req['id'] ?? '').toString(),
-                                              true,
-                                            ),
+                                            (req['id'] ?? '').toString(),
+                                            true,
+                                          ),
                                   ),
                                 ),
                               ],

@@ -10,7 +10,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show newIdempotencyKey, friendlyErrorText;
 
 import '../../core/api_client.dart';
 import '../../core/vendor_locale.dart';
@@ -39,31 +40,31 @@ class QueuedTriple {
   final Map<String, dynamic> pod;
 
   Map<String, dynamic> toJson() => {
-        'stop_id': stopId,
-        'triple': triple,
-        'idempotency_key': idempotencyKey,
-        'queued_at': queuedAtIso,
-        'cash_amount': cashAmountPaise,
-        'pod': pod,
-      };
+    'stop_id': stopId,
+    'triple': triple,
+    'idempotency_key': idempotencyKey,
+    'queued_at': queuedAtIso,
+    'cash_amount': cashAmountPaise,
+    'pod': pod,
+  };
 
   static QueuedTriple fromJson(Map<String, dynamic> j) => QueuedTriple(
-        stopId: (j['stop_id'] ?? '') as String,
-        triple: Map<String, dynamic>.from((j['triple'] ?? {}) as Map),
-        idempotencyKey: (j['idempotency_key'] ?? '') as String,
-        queuedAtIso: (j['queued_at'] ?? '') as String,
-        cashAmountPaise: (j['cash_amount'] as num?)?.toInt() ?? 0,
-        pod: Map<String, dynamic>.from((j['pod'] ?? {}) as Map),
-      );
+    stopId: (j['stop_id'] ?? '') as String,
+    triple: Map<String, dynamic>.from((j['triple'] ?? {}) as Map),
+    idempotencyKey: (j['idempotency_key'] ?? '') as String,
+    queuedAtIso: (j['queued_at'] ?? '') as String,
+    cashAmountPaise: (j['cash_amount'] as num?)?.toInt() ?? 0,
+    pod: Map<String, dynamic>.from((j['pod'] ?? {}) as Map),
+  );
 
   Map<String, dynamic> toSyncItem() => {
-        'stop_id': stopId,
-        'idempotency_key': idempotencyKey,
-        ...triple,
-        if (pod.isNotEmpty) 'pod': true,
-        ...pod,
-        if (cashAmountPaise > 0) 'cash_amount': cashAmountPaise,
-      };
+    'stop_id': stopId,
+    'idempotency_key': idempotencyKey,
+    ...triple,
+    if (pod.isNotEmpty) 'pod': true,
+    ...pod,
+    if (cashAmountPaise > 0) 'cash_amount': cashAmountPaise,
+  };
 }
 
 enum SyncResultTone { none, success, networkError, serverError }
@@ -127,9 +128,7 @@ class SyncController extends ChangeNotifier {
     } else {
       try {
         final list = jsonDecode(rawRejected) as List;
-        _rejected = list
-            .whereType<Map<String, dynamic>>()
-            .toList();
+        _rejected = list.whereType<Map<String, dynamic>>().toList();
       } catch (_) {
         _rejected = const [];
       }
@@ -141,9 +140,10 @@ class SyncController extends ChangeNotifier {
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        storageKey, jsonEncode(_queue.map((q) => q.toJson()).toList()));
-    await prefs.setString(
-        rejectedKey, jsonEncode(_rejected));
+      storageKey,
+      jsonEncode(_queue.map((q) => q.toJson()).toList()),
+    );
+    await prefs.setString(rejectedKey, jsonEncode(_rejected));
   }
 
   /// Drops the whole outbox (logout path: the next login must never inherit
@@ -209,8 +209,9 @@ class SyncController extends ChangeNotifier {
     _tone = SyncResultTone.none;
     notifyListeners();
     try {
-      final raw = await _api
-          .syncBatch(_queue.map((q) => q.toSyncItem()).toList());
+      final raw = await _api.syncBatch(
+        _queue.map((q) => q.toSyncItem()).toList(),
+      );
       final applied = ((raw['applied'] as List?) ?? const []).toSet();
       final replayed = ((raw['replayed'] as List?) ?? const []).toSet();
       final done = {...applied, ...replayed};
@@ -243,8 +244,7 @@ class SyncController extends ChangeNotifier {
       // until the vendor explicitly dismisses them; newer rejections for the
       // same stop_id replace older ones.
       final mergedRejected = <String, Map<String, dynamic>>{
-        for (final prev in _rejected)
-          (prev['stop_id'] ?? '').toString(): prev,
+        for (final prev in _rejected) (prev['stop_id'] ?? '').toString(): prev,
         for (final item in newRejected)
           (item['stop_id'] ?? '').toString(): item,
       };
@@ -252,8 +252,11 @@ class SyncController extends ChangeNotifier {
       // Succeeded items leave the queue. Terminal rejections are quarantined
       // (dropped from active queue to avoid infinite retry loops) and surfaced in _rejected.
       _queue = _queue
-          .where((q) =>
-              !done.contains(q.stopId) && !terminalRejectedIds.contains(q.stopId))
+          .where(
+            (q) =>
+                !done.contains(q.stopId) &&
+                !terminalRejectedIds.contains(q.stopId),
+          )
           .toList();
       await _persist();
       _result = vtr(
@@ -268,8 +271,11 @@ class SyncController extends ChangeNotifier {
           ? SyncResultTone.networkError
           : SyncResultTone.serverError;
       _result = e.isNetwork
-          ? vtr('नेटवर्क नहीं — बाद में फिर कोशिश करें', 'Network unavailable — try again later')
-          : 'Sync failed: ${e.message}';
+          ? vtr(
+              'नेटवर्क नहीं — बाद में फिर कोशिश करें',
+              'Network unavailable — try again later',
+            )
+          : friendlyErrorText(e, fallback: 'Sync failed. Try again.');
     } finally {
       _syncing = false;
       notifyListeners();
@@ -288,8 +294,7 @@ class SyncController extends ChangeNotifier {
   /// discarding a local replay never deletes server state.
   Future<void> discardRejected(String stopId) async {
     _queue = _queue.where((q) => q.stopId != stopId).toList();
-    _rejected =
-        _rejected.where((r) => r['stop_id'] != stopId).toList();
+    _rejected = _rejected.where((r) => r['stop_id'] != stopId).toList();
     await _persist();
     notifyListeners();
   }

@@ -8,7 +8,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shodasha_core/shodasha_core.dart';
 
-export 'package:shodasha_core/shodasha_core.dart' show ApiException;
+export 'package:shodasha_core/shodasha_core.dart'
+    show ApiException, defaultApiMessage, friendlyErrorText;
 
 const String kApiBaseUrl = String.fromEnvironment(
   'SHODASHA_API_BASE',
@@ -293,7 +294,7 @@ class ApiClient {
       return jsonDecode(utf8.decode(resp.bodyBytes));
     }
     var code = 'UNKNOWN';
-    var message = 'Request failed (${resp.statusCode})';
+    var message = defaultApiMessage(resp.statusCode);
     Map<String, dynamic>? details;
     int? retryAfter;
     try {
@@ -302,7 +303,13 @@ class ApiClient {
         final err = decoded['error'];
         if (err is Map<String, dynamic>) {
           code = (err['code'] as String?) ?? code;
-          message = (err['message'] as String?) ?? message;
+          final serverMsg = err['message'] as String?;
+          if (serverMsg != null &&
+              serverMsg.isNotEmpty &&
+              resp.statusCode != 401 &&
+              resp.statusCode < 500) {
+            message = serverMsg;
+          }
           final d = err['details'];
           if (d is Map<String, dynamic>) details = d;
         }
@@ -604,7 +611,9 @@ class ApiClient {
     final raw = await send(
       'POST',
       '/vendor/customers/$customerId/collect-dues',
-      body: amountPaise == null ? <String, dynamic>{} : {'amount_paise': amountPaise},
+      body: amountPaise == null
+          ? <String, dynamic>{}
+          : {'amount_paise': amountPaise},
     );
     return (raw as Map<String, dynamic>);
   }
@@ -659,10 +668,7 @@ class ApiClient {
     final raw = await send(
       'PATCH',
       '/vendor/customers/$customerId/rate',
-      body: {
-        'refill_paise': refillPaise,
-        'container_paise': containerPaise,
-      },
+      body: {'refill_paise': refillPaise, 'container_paise': containerPaise},
     );
     return (raw as Map<String, dynamic>);
   }

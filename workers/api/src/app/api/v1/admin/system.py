@@ -19,6 +19,21 @@ router = APIRouter(tags=["admin"])
 
 @router.patch("/admin/config")
 async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=Admin):
+    if payload.key.strip() == "platform_margin_paise":
+        from app.core.errors import ValidationError  # noqa: PLC0415
+
+        try:
+            margin_v = int(str(payload.value).strip())
+        except (TypeError, ValueError):
+            raise ValidationError(
+                message="platform_margin_paise must be an integer in paise (0-2000).",
+                details={"value": payload.value},
+            )
+        if margin_v < 0 or margin_v > 2000:
+            raise ValidationError(
+                message="platform_margin_paise must be between 0 and 2000 paise per jar.",
+                details={"value": margin_v},
+            )
     with WRITE_LOCK:
         before = (await conn.execute("SELECT * FROM config WHERE key = ?", (payload.key,))).fetchone()
         now = _now()

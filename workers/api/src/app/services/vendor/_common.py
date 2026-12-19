@@ -24,7 +24,7 @@ import math
 from app.core.errors import AppError, ValidationError
 from app.db import WRITE_LOCK
 from app.db_d1 import AsyncSqliteConn, D1Conn
-from app.db_schema import order_columns, stop_columns
+from app.db_schema import order_columns, stop_columns, user_columns
 
 Conn = D1Conn | AsyncSqliteConn
 
@@ -58,6 +58,85 @@ class DeliveryCodeUnavailableError(AppError):
 class PayloadMismatchError(AppError):
     code = "PAYLOAD_MISMATCH"
     status_code = 422
+
+
+class QtyExceedsOrderError(AppError):
+    code = "QTY_EXCEEDS_ORDER"
+    status_code = 422
+
+
+def order_qty_from_items(raw: object) -> int | None:
+    """Sum item quantities from an orders.items JSON payload (None if unusable)."""
+    try:
+        items = json.loads(raw) if isinstance(raw, str) else raw
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(items, list) or not items:
+        return None
+    total = 0
+    for it in items:
+        if not isinstance(it, dict):
+            return None
+        try:
+            total += max(0, int(it.get("qty") or 0))
+        except (TypeError, ValueError):
+            return None
+    return total
+
+
+async def daily_jar_limit_for(conn: Conn, user_id: str) -> int:
+    """Per-day jar cap for offline (no-order) deliveries; default 10."""
+    try:
+        if user_id and "daily_jar_limit" in await user_columns(conn):
+            row = (await conn.execute(
+                "SELECT daily_jar_limit FROM users WHERE id = ?", (user_id,),
+            )).fetchone()
+            if row is not None:
+                val = int(row["daily_jar_limit"] or 0)
+                if val > 0:
+                    return val
+    except Exception:
+        pass
+    return 10
+
+
+async def expected_fulls_for_stop(conn: Conn, stop: dict) -> int:
+    """Ordered/expected jar count a stop may deliver against.
+
+    Order stops cap at the ordered item quantity; subscription stops at
+    their expected quantity; offline stops (no order) at the customer's
+    daily jar limit. Extra jars must go through real orders/quick-order/
+    counter-sale, never by inflating this stop.
+    """
+    oid = stop.get("order_id")
+    if oid:
+        n = order_qty_from_items(stop.get("order_items") or stop.get("items"))
+        if n is None:
+            try:
+                row = (await conn.execute(
+                    "SELECT items FROM orders WHERE id = ?", (oid,),
+                )).fetchone()
+                if row is not None:
+                    n = order_qty_from_items(row["items"])
+            except Exception:
+                n = None
+        if n is not None:
+            return n
+    fe = int(stop.get("fulls_exp") or 0)
+    if fe > 0:
+        return fe
+    return await daily_jar_limit_for(conn, str(stop.get("customer_id") or ""))
+
+
+async def assert_fulls_within_expected(conn: Conn, stop: dict, fulls_given: int) -> int:
+    expected = await expected_fulls_for_stop(conn, stop)
+    if int(fulls_given) > expected:
+        raise QtyExceedsOrderError(
+            message=f"Cannot deliver {int(fulls_given)} jars against an order/daily allowance of {expected}. "
+                    "Ask the customer to place an extra order for additional jars.",
+            details={"expected": expected, "fulls_given": int(fulls_given), "stop_id": stop.get("id")},
+        )
+    return expected
 
 
 # -- module seams ---------------------------------------------------------------

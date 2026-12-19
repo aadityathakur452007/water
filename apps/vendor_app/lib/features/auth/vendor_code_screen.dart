@@ -56,7 +56,8 @@ class _VendorCodeScreenState extends State<VendorCodeScreen>
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode ?? VendorAuthMode.welcome;
+    // Workers land straight on the sign-in form; welcome stays via Back.
+    _mode = widget.initialMode ?? VendorAuthMode.signIn;
     widget.controller.addListener(_onAuth);
     if (widget.controller.rateLimitSecondsRemaining > 0) {
       startRateTimer(() => widget.controller.rateLimitSecondsRemaining > 0);

@@ -345,7 +345,7 @@ class _LiveStopsAheadBanner extends StatelessWidget {
                 Text(
                   isNext
                       ? 'Arriving now · Please keep your empty jar ready'
-                      : 'Estimated arrival in ~${stopsAhead * 10}–${stopsAhead * 15} mins · Keep empty jar ready',
+                      : 'Keep your empty jar ready',
                   style: const TextStyle(
                     fontSize: 13,
                     color: ShodashaTheme.ink,

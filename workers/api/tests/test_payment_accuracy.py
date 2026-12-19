@@ -78,26 +78,21 @@ async def test_separated_order_and_past_dues_and_overpay_rejected():
     assert rstop["amount_due"] == 8500
     assert rstop["daily_rate_paise"] == 3500
 
-    # Over-cap collection must be rejected
-    with pytest.raises(ValidationError):
-        await rsvc.complete_stop("r1", sid, {
-            "delivery_otp": "",
-            "empties_count": 0,
-            "cash": 9000,
-        })
-
-    # Exact combined collection settles order + past dues + single in_hand credit
+    # 046 COD derive: over-collection settles order + past dues and credits
+    # the excess as advance (9000 = 8500 due + 500 advance).
     await rsvc.complete_stop("r1", sid, {
         "delivery_otp": "",
         "empties_count": 0,
-        "cash": 8500,
+        "cash": 9000,
     })
     ord_row = raw.execute("SELECT payment_status FROM orders WHERE id = ?", (oid,)).fetchone()
-    led_row = raw.execute("SELECT dues FROM ledger WHERE customer_id = ?", (cid,)).fetchone()
+    led_row = raw.execute(
+        "SELECT dues, advance_paise FROM ledger WHERE customer_id = ?", (cid,)).fetchone()
     prof_row = raw.execute("SELECT in_hand FROM vendor_profile WHERE user_id = 'v1'").fetchone()
     assert ord_row["payment_status"] == "paid_cash"
     assert int(led_row["dues"]) == 0
-    assert int(prof_row["in_hand"]) == 8500
+    assert int(led_row["advance_paise"]) == 500
+    assert int(prof_row["in_hand"]) == 9000
 
 
 @pytest.mark.asyncio
@@ -175,17 +170,19 @@ async def test_vendor_daily_mark_and_payment_days_enforce_limits():
     })
     cid = cust["customer_id"]
 
-    with pytest.raises(ValidationError):
-        await vsvc.mark_daily_delivery("v1", cid, {
-            "delivered": True,
-            "fulls_given": 1,
-            "empties_returned": 0,
-            "paid_today": True,
-            "cash_paise": 9900,
-        })
+    # 046 COD derive: no cash caps — excess over charge+dues is advance credit.
+    out = await vsvc.mark_daily_delivery("v1", cid, {
+        "delivered": True,
+        "fulls_given": 1,
+        "empties_returned": 0,
+        "paid_today": True,
+        "cash_paise": 9900,
+    })
+    # charge uses refill rate 3000; dues 0 -> advance 6900.
+    assert out["advance_balance_paise"] == 6900
 
-    with pytest.raises(ValidationError):
-        await vsvc.record_payment_days("v1", cid, {
-            "days_paid": 2,
-            "cash_paise": 10000,  # > 2 * 3000 = 6000
-        })
+    out2 = await vsvc.record_payment_days("v1", cid, {
+        "days_paid": 2,
+        "cash_paise": 10000,
+    })
+    assert out2["advance_balance_paise"] == 6900 + 10000

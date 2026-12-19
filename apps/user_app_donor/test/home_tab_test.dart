@@ -56,10 +56,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Verify Hero & RO + UV trust pill
-      expect(find.text('Pure water, delivered.'), findsOneWidget);
-      expect(find.text('Morning delivery • 7 AM – 12 PM'), findsOneWidget);
-      expect(find.widgetWithText(StatusPill, 'RO + UV'), findsOneWidget);
+      // 1. Verify heading (hero subline + RO pill removed in friction pass)
+      expect(find.text('Order 20L Water'), findsOneWidget);
+      expect(find.text('Morning delivery • 7 AM – 12 PM'), findsNothing);
+      expect(find.widgetWithText(StatusPill, 'RO + UV'), findsNothing);
 
       // 2. Verify 2-column Water Jar Grid
       expect(find.text('Order 20L Water'), findsOneWidget);

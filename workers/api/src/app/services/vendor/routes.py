@@ -27,6 +27,7 @@ from app.services.vendor._common import (
     _stop_field_cols,
     _today,
     _triple_core,
+    assert_fulls_within_expected,
 )
 
 log = logging.getLogger(__name__)
@@ -321,6 +322,7 @@ class VendorRoutesMixin:
                     message="Stop was reassigned. Pull the fresh route.",
                     details={"stop_id": stop_id, "expected": stop["version"], "got": version},
                 )
+            await assert_fulls_within_expected(self._conn, stop, core["fulls_given"])
             damaged_empties = int(payload.get("damaged_empties") or 0)
             if damaged_empties < 0 or damaged_empties > core["empties_back"]:
                 raise ValidationError(
@@ -429,11 +431,42 @@ class VendorRoutesMixin:
 
         with WRITE_LOCK:
             try:
-                # Reads above are pre-lock (fail-cheap, zero writes); the
-                # already-paid guard inside re-checks under the lock so a
-                # concurrent duplicate still 409s instead of double-posting.
-                out = await PaymentRepo(self._conn).mark_paid_cash_locked(
-                    stop["order_id"], int(amount), vendor_id)
+                # COD derive (046): order -> past dues -> advance credit.
+                # Reads above are pre-lock (fail-cheap, zero writes); amounts
+                # are re-derived under the lock so a concurrent duplicate
+                # still fences instead of double-posting.
+                pay_repo = PaymentRepo(self._conn)
+                orow = (await self._conn.execute(
+                    "SELECT total FROM orders WHERE id = ?", (stop["order_id"],),
+                )).fetchone()
+                remaining = 0
+                if orow is not None:
+                    remaining = max(0, int(orow["total"] or 0)
+                                    - int(await pay_repo.paid_sum_for_order(stop["order_id"])))
+                pay_amt = min(int(amount), remaining)
+                out = None
+                if pay_amt > 0:
+                    out = await pay_repo.mark_paid_cash_locked(
+                        stop["order_id"], pay_amt, vendor_id)
+                rest = int(amount) - pay_amt
+                cust_id = stop.get("customer_id")
+                if rest > 0 and cust_id:
+                    dues_now = max(0, int((await self.ledger.get(cust_id)).get("dues") or 0))
+                    dues_pay = min(rest, dues_now)
+                    if dues_pay > 0:
+                        await self.ledger.apply_event(
+                            cust_id, d_dues=-dues_pay, ref=f"cash:{stop['order_id']}",
+                            actor=vendor_id, reason="doorstep cash dues collected",
+                            commit=False,
+                        )
+                    excess = rest - dues_pay
+                    if excess > 0:
+                        await self.ledger.apply_event(
+                            cust_id, d_advance=excess, ref=f"advance:{stop_id}",
+                            actor=vendor_id, reason="excess doorstep cash credited as advance",
+                            commit=False,
+                        )
+                await pay_repo.apply_advance_locked(stop["order_id"], vendor_id)
                 await ensure_profile(self._conn, vendor_id)
                 await self._conn.execute(
                     "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
@@ -442,6 +475,10 @@ class VendorRoutesMixin:
                 await write_audit(self._conn, actor=vendor_id, action="vendor.cash",
                                   entity="stops", entity_id=stop_id)
                 self._conn.commit()
+                if out is None:
+                    out = {"payment": None,
+                           "order": await pay_repo._order(stop["order_id"]),
+                           "ledger": await self.ledger.get(cust_id) if cust_id else {}}
             except Exception:
                 self._conn.rollback()
                 raise
@@ -547,6 +584,12 @@ class VendorRoutesMixin:
                             details={"stop_id": stop_id},
                         )
                     raise NotFoundError(message="Stop not found.", details={"id": stop_id})
+        # Qty cap (046): a rider/vendor may never supply more jars than the
+        # order/subscription/daily allowance for this stop. Extra jars go
+        # through a real extra order (user quick-order / counter-sale).
+        if payload.get("fulls_given") is not None:
+            await assert_fulls_within_expected(
+                self._conn, stop, int(payload["fulls_given"] or 0))
         gps: dict = {}
         if payload.get("lat") is not None and payload.get("lng") is not None:
             pin = await self._stop_pin(stop)
@@ -560,24 +603,9 @@ class VendorRoutesMixin:
             cash_precheck = int(payload.get("cash", 0) or 0)
             if cash_precheck < 0:
                 raise ValidationError(message="Cash amount must be >= 0.", details={"stop_id": stop_id})
-            if cash_precheck > 0 and order is not None:
-                from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415
-                idem_k = str(order["idempotency_key"] or "")
-                is_sub_o = ":sub:" in idem_k or idem_k.startswith("sub:")
-                paid_so_far = int(await PaymentRepo(self._conn).paid_sum_for_order(stop["order_id"]))
-                is_already_paid = (order["payment_status"] or "").lower() in ("paid", "paid_upi", "paid_cash")
-                order_rem_pre = 0 if (is_sub_o or is_already_paid) else max(0, int(order["total"] or 0) - paid_so_far)
-                dues_pre = 0
-                if not is_sub_o and stop.get("customer_id"):
-                    dues_pre = max(0, int((await self.ledger.get(stop["customer_id"])).get("dues") or 0))
-                already_dues = await PaymentRepo(self._conn)._dues_posted(stop["order_id"])
-                max_cap = max(order_rem_pre, dues_pre) if already_dues else (order_rem_pre + dues_pre)
-                if cash_precheck > max_cap:
-                    raise ValidationError(
-                        message=f"Cash collected (₹{cash_precheck // 100}) cannot exceed due amount (₹{max_cap // 100}).",
-                        details={"cash": cash_precheck, "max_collectable": max_cap,
-                                 "order_amount_due": order_rem_pre, "past_dues": dues_pre},
-                    )
+            # COD derive model (046): no cash cap here — the in-lock waterfall
+            # applies cash to order -> past dues -> advance credit, so excess
+            # cash is credited, never rejected or silently dropped.
             if order is not None and order["state"] in ("assigned", "dispatched"):
                 # Own txn inside OrderRepo (WRITE_LOCK is not reentrant — never nest it).
                 await OrderRepo(self._conn).transition(
@@ -654,7 +682,7 @@ class VendorRoutesMixin:
                             await self.ledger.apply_event(
                                 cust_id,
                                 d_dues=unpaid_amt,
-                                ref=f"unpaid_stop:{stop_id}",
+                                ref=f"order:{stop['order_id']}",
                                 actor=vendor_id,
                                 reason="customer did not pay today (udhaar)",
                                 commit=False,
@@ -696,14 +724,45 @@ class VendorRoutesMixin:
                                 reason="vendor cash dues collected",
                                 commit=False,
                             )
-                    total_posted_cash = order_pay + dues_pay
-                    if total_posted_cash > 0:
+                    # COD derive (046): excess cash becomes advance credit;
+                    # in_hand custody tracks the full physical cash received.
+                    excess_advance = rem_after_order - dues_pay
+                    if excess_advance > 0 and cust_id:
+                        await self.ledger.apply_event(
+                            cust_id,
+                            d_advance=excess_advance,
+                            ref=f"advance:{stop_id}",
+                            actor=vendor_id,
+                            reason="excess doorstep cash credited as advance",
+                            commit=False,
+                        )
+                    if cash_paise > 0:
                         await ensure_profile(self._conn, vendor_id)
                         await self._conn.execute(
                             "UPDATE vendor_profile SET in_hand = in_hand + ? WHERE user_id = ?",
-                            (total_posted_cash, vendor_id),
+                            (cash_paise, vendor_id),
                         )
                         cash_posted_in_pod = True
+                # COD derive (046): any still-unpaid delivered remainder
+                # becomes dues exactly once (postpaid-sub transitions and
+                # cod-confirm already posted theirs — _dues_posted fences),
+                # then stored advance credit auto-applies to the order.
+                if stop["order_id"] and cust_id:
+                    from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415
+
+                    _pay_repo = PaymentRepo(self._conn)
+                    _orow = (await self._conn.execute(
+                        "SELECT total FROM orders WHERE id = ?", (stop["order_id"],),
+                    )).fetchone()
+                    if _orow is not None and not await _pay_repo._dues_posted(stop["order_id"]):
+                        _paid_now = int(await _pay_repo.paid_sum_for_order(stop["order_id"]))
+                        _rem = int(_orow["total"] or 0) - _paid_now
+                        if _rem > 0:
+                            await self.ledger.apply_event(
+                                cust_id, d_dues=_rem, ref=f"order:{stop['order_id']}",
+                                actor=vendor_id, reason="cod remainder carried", commit=False,
+                            )
+                    await _pay_repo.apply_advance_locked(stop["order_id"], vendor_id)
                 # Sync customer jar custody (held) on PoD completion
                 if cust_id and (has_atomic_handover or "fulls_given" not in current):
                     try:
@@ -1038,11 +1097,11 @@ class VendorRoutesMixin:
                 if not isinstance(it, dict):
                     continue
                 q = max(0, int(it.get("qty") or 0))
-                sku = str(it.get("sku") or "refill").strip().lower()
+                sku = str(it.get("sku") or "container").strip().lower()
                 total += q * (container_p if sku == "container" else refill_p)
             if total > 0:
                 return total
-        return max(1, qty) * refill_p
+        return max(1, qty) * container_p
 
     async def _stop_pin(self, stop: dict) -> tuple[float, float] | None:
         if not stop["order_id"]:

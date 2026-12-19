@@ -37,7 +37,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Step 1 shows Monthly bill · Cash on delivery badge; tap Continue to reach Step 2
-        expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+        expect(find.textContaining('Monthly bill'), findsNothing);
         await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
@@ -49,7 +49,7 @@ void main() {
         );
         expect(
           find.textContaining('20L water jars are reusable assets delivered without advance deposit'),
-          findsOneWidget,
+          findsNothing,
         );
 
         // 3. Before checking the box, submit button should not trigger create

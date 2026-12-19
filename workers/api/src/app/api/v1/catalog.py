@@ -73,9 +73,10 @@ async def get_catalog(
     body = memo.get("catalog")
     if body is None:
         s = get_settings()
+        # Single-container model (046): anonymous catalog is container-only;
+        # refill appears only for authed users whose vendor supports it.
         body = CatalogOut(
             skus=[
-                SkuOut(id="refill", price_paise=s.rate_refill_paise),
                 SkuOut(id="container", price_paise=s.rate_container_paise),
             ],
             deposit_per_jar=s.deposit_per_jar_paise,

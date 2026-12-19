@@ -190,7 +190,7 @@ void main() {
       await controller.load();
 
       expect(controller.status, WalletStatus.error);
-      expect(controller.errorMessage, 'Server problem — try again');
+      expect(controller.errorMessage, 'Server problem. Try again in a minute.');
     });
   });
 
@@ -235,7 +235,7 @@ void main() {
 
       expect(ok, isFalse);
       expect(controller.isAuthError, isTrue);
-      expect(controller.error, contains('log in again'));
+      expect(controller.error, contains('Log in again'));
     });
   });
 }

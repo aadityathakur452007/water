@@ -71,11 +71,6 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
                 ),
               ),
             ),
-            StatusPill(
-              label: 'RO + UV',
-              tone: StatusPillTone.info,
-              icon: AppIcons.shield,
-            ),
           ],
         ),
         const SizedBox(height: AppSpacing.md),

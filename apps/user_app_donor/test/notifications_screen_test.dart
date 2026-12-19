@@ -29,7 +29,7 @@ void main() {
       expect(find.text('No updates yet'), findsOneWidget);
       expect(
         find.text('Order and subscription updates will appear here.'),
-        findsOneWidget,
+        findsNothing,
       );
     },
   );

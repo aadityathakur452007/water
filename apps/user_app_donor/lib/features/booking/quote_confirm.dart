@@ -106,10 +106,8 @@ class OrderConfirmedReceipt extends StatelessWidget {
         tween: Tween<double>(begin: 0.86, end: 1.0),
         duration: AppMotion.reveal,
         curve: AppMotion.spring,
-        builder: (context, scale, child) => Transform.scale(
-          scale: scale,
-          child: child,
-        ),
+        builder: (context, scale, child) =>
+            Transform.scale(scale: scale, child: child),
         child: badge,
       );
     }
@@ -131,7 +129,7 @@ class OrderConfirmedReceipt extends StatelessWidget {
                         ? 'Plan created'
                         : r.attention
                         ? 'Order placed · Awaiting payment'
-                        : 'Order confirmed',
+                        : 'Order placed',
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 19,
@@ -204,7 +202,7 @@ class OrderConfirmedReceipt extends StatelessWidget {
               _ReceiptChip(
                 icon: AppIcons.rupee,
                 iconColor: InkHues.green,
-                label: r.payOnDelivery ? 'Cash on delivery' : 'Amount',
+                label: 'Amount due',
                 value: rupeesLabel(r.totalPaise),
               ),
           ],
@@ -256,40 +254,9 @@ class OrderConfirmedReceipt extends StatelessWidget {
               const SizedBox(height: 6),
               if (r.isSubscription)
                 const Text(
-                  'No advance charge today · First delivery billed as usual',
+                  'Billed on delivery',
                   style: TextStyle(color: ShodashaTheme.muted, fontSize: 12),
-                )
-              else if (!r.attention)
-                Text(
-                  r.payOnDelivery
-                      ? 'Pay ${rupeesLabel(r.totalPaise)} cash when your partner arrives'
-                      : 'Partner details will appear once assigned',
-                  style: const TextStyle(
-                    color: ShodashaTheme.muted,
-                    fontSize: 12,
-                  ),
                 ),
-              if (r.deliveryOtp.isEmpty && !r.isSubscription) ...[
-                const SizedBox(height: 4),
-                const Text(
-                  'Delivery OTP is shown on Home and Orders',
-                  style: TextStyle(color: ShodashaTheme.muted, fontSize: 11.5),
-                ),
-              ],
-              if (!r.attention && r.depositPaise > 0) ...[
-                const SizedBox(height: 4),
-                const Text(
-                  'Refundable deposit tracked in Wallet',
-                  style: TextStyle(color: ShodashaTheme.muted, fontSize: 11.5),
-                ),
-              ],
-              if (r.upiPending && !r.attention) ...[
-                const SizedBox(height: 4),
-                const Text(
-                  'UPI status updates automatically in Orders',
-                  style: TextStyle(color: ShodashaTheme.muted, fontSize: 11.5),
-                ),
-              ],
             ],
           ),
         ),

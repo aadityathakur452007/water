@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shodasha_core/shodasha_core.dart' show formatInr;
+import 'package:shodasha_core/shodasha_core.dart'
+    show formatInr, friendlyErrorText;
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
@@ -71,11 +72,16 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
 
   Future<void> _openCollectSheet(RiderMoneyCustomer customer) async {
     if (!_isOnDuty) {
-      showAppToast(
-        context,
-        'Go On Duty in the Shift tab before collecting cash dues.',
-        tone: AppToastTone.error,
-      );
+      // One tap to Shift instead of a dead-end toast.
+      if (widget.onOpenShift != null) {
+        widget.onOpenShift!();
+      } else {
+        showAppToast(
+          context,
+          'Off duty. Turn on duty in Shift.',
+          tone: AppToastTone.error,
+        );
+      }
       return;
     }
     if (customer.duesPaise <= 0) return;
@@ -636,6 +642,16 @@ class _CustomerMoneyRow extends StatelessWidget {
                         color: ShodashaTheme.muted,
                       ),
                     ),
+                    if (customer.advancePaise > 0)
+                      Text(
+                        'Advance credit ${formatInr(customer.advancePaise)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF15803D),
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -773,7 +789,7 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _sheetError = e.toString().replaceFirst('Exception: ', '');
+          _sheetError = friendlyErrorText(e);
         });
       }
     }

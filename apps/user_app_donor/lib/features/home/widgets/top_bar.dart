@@ -47,12 +47,9 @@ class DonorTopBar extends StatelessWidget {
     )) {
       (true, _, false, _) => ('Loading delivery address…', null),
       (_, true, false, _) => ("Couldn't load address", 'Tap to retry'),
-      (_, _, true, _) => ('Delivering to', addressDetail),
-      (_, _, _, true) => (
-        'Add a delivery address',
-        'Tap to set delivery location',
-      ),
-      _ => ('Add a delivery address', 'Tap to set delivery location'),
+      (_, _, true, _) => ('', addressDetail),
+      (_, _, _, true) => ('Add a delivery address', ''),
+      _ => ('Add a delivery address', ''),
     };
 
     return Padding(

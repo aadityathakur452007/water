@@ -438,9 +438,17 @@ async def test_cash_post_replay_and_cross_vendor():
         await s.cash_post("v2", "s1", 100)
     assert e.value.code == "NOT_FOUND" and e.value.status_code == 404
     assert c.execute("SELECT COUNT(*) c FROM payments").fetchone()["c"] == 1
-    with pytest.raises(AppError) as e:  # new amount after full → already paid 409
-        await s.cash_post("v1", "s1", 50)
-    assert e.value.code == "STATE_CONFLICT" and e.value.status_code == 409
+    # 046 COD derive: new amount after full payment becomes advance credit
+    # (no new payment row; custody in_hand still grows by the cash taken).
+    out3 = await s.cash_post("v1", "s1", 50)
+    assert out3["payment"] is None
+    assert c.execute("SELECT COUNT(*) c FROM payments").fetchone()["c"] == 1
+    # Custody grew by the extra cash even though no payment row was created
+    # (minimal fixture schema has no advance_paise column; the full-schema
+    # advance balance is covered in test_qty_cap_margin_advance.py).
+    prof = c.execute(
+        "SELECT in_hand FROM vendor_profile WHERE user_id = 'v1'").fetchone()
+    assert int(prof["in_hand"]) == 20600 + 50
 
 
 async def test_cash_post_rejects_zero():

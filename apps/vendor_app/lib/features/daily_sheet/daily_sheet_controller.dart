@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show TextEditingController;
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
@@ -30,10 +31,10 @@ class DailySheetCustomerRow {
     required this.todayCashPaise,
     required this.todayUpiPaise,
     required this.todayUdhaarPaise,
-  })  : draftPaymentMode = (subscriptionStatus == 'active' || paidDaysRemaining > 0)
-            ? 'advance'
-            : 'cash',
-        draftSku = subscriptionSkuMix == 'container' ? 'container_20l' : 'refill_20l';
+  }) : draftPaymentMode = 'cash',
+       draftSku = subscriptionSkuMix == 'refill'
+           ? 'refill_20l'
+           : 'container_20l';
 
   final String customerId;
   final String name;
@@ -57,49 +58,52 @@ class DailySheetCustomerRow {
   final int todayUpiPaise;
   final int todayUdhaarPaise;
 
-  // Editable spreadsheet draft state
+  // Editable spreadsheet draft state. COD derive (046): the only money
+  // input is cash actually received (any tender); the backend applies it
+  // charge -> dues -> advance. draftPaymentMode is tender only (cash|upi).
   int draftDeliveryQty = 0;
   int draftExtraQty = 0;
   int draftEmpties = 0;
   String draftSku;
-  String draftPaymentMode; // cash | upi | udhaar | advance
-  int draftDuesCollectPaise = 0;
+  String draftPaymentMode;
+  final TextEditingController collectedCtrl = TextEditingController();
+
+  int get draftCollectedPaise =>
+      (int.tryParse(collectedCtrl.text.trim()) ?? 0) * 100;
+  set draftCollectedPaise(int paise) =>
+      collectedCtrl.text = paise > 0 ? '${paise ~/ 100}' : '';
 
   bool get isDirty =>
       draftDeliveryQty > 0 ||
       draftExtraQty > 0 ||
       draftEmpties > 0 ||
-      draftDuesCollectPaise > 0;
+      draftCollectedPaise > 0;
 
   int get unitPaise =>
       draftSku == 'container_20l' ? containerPaise : refillPaise;
 
-  int get draftDeliveryChargePaise =>
-      draftPaymentMode == 'advance' ? 0 : draftDeliveryQty * unitPaise;
+  int get draftDeliveryChargePaise => draftDeliveryQty * unitPaise;
 
   int get draftExtraChargePaise => draftExtraQty * unitPaise;
 
-  int get draftTotalPaise =>
-      draftDeliveryChargePaise + draftExtraChargePaise + draftDuesCollectPaise;
+  int get draftTotalPaise => draftDeliveryChargePaise + draftExtraChargePaise;
 
   int get draftCashPaise {
-    var sum = 0;
-    if (draftPaymentMode == 'cash') sum += draftDeliveryChargePaise;
-    if (draftPaymentMode == 'cash' || draftPaymentMode == 'advance') {
-      sum += draftExtraChargePaise + draftDuesCollectPaise;
-    }
-    return sum;
+    if (draftPaymentMode != 'cash') return 0;
+    return draftCollectedPaise + draftExtraChargePaise;
   }
 
   int get draftUpiPaise {
     if (draftPaymentMode != 'upi') return 0;
-    return draftDeliveryChargePaise + draftExtraChargePaise + draftDuesCollectPaise;
+    return draftCollectedPaise + draftExtraChargePaise;
   }
 
   int get draftUdhaarPaise {
-    if (draftPaymentMode != 'udhaar') return 0;
-    return draftDeliveryChargePaise + draftExtraChargePaise;
+    final shortfall = draftDeliveryChargePaise - draftCollectedPaise;
+    return shortfall > 0 ? shortfall : 0;
   }
+
+  void disposeCollected() => collectedCtrl.dispose();
 
   static DailySheetCustomerRow fromJson(Map<String, dynamic> j) =>
       DailySheetCustomerRow(
@@ -111,11 +115,12 @@ class DailySheetCustomerRow {
         isOfflineCustomer: j['is_offline_customer'] == true,
         subscriptionStatus: j['subscription_status'] as String?,
         subscriptionQty: (j['subscription_qty'] as num?)?.toInt() ?? 1,
-        subscriptionSkuMix: (j['subscription_sku_mix'] as String?) ?? 'refill',
+        subscriptionSkuMix:
+            (j['subscription_sku_mix'] as String?) ?? 'container',
         billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
         paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
-        refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 2800,
-        containerPaise: (j['container_paise'] as num?)?.toInt() ?? 3000,
+        refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 0,
+        containerPaise: (j['container_paise'] as num?)?.toInt() ?? 0,
         held: (j['held'] as num?)?.toInt() ?? 0,
         duesPaise: (j['dues_paise'] as num?)?.toInt() ?? 0,
         todayDeliveredJars: (j['today_delivered_jars'] as num?)?.toInt() ?? 0,
@@ -156,16 +161,16 @@ class DraftGuestOrder {
   int get udhaarPaise => paymentMode == 'udhaar' ? totalPaise : 0;
 
   Map<String, dynamic> toPayload() => {
-        'sale_kind': saleKind,
-        'customer_label': customerLabel,
-        'sku': sku,
-        'qty': qty,
-        'empties_returned': emptiesReturned,
-        'unit_paise': unitPaise,
-        'payment_mode': paymentMode,
-        'note': note,
-        'idempotency_key': idempotencyKey,
-      };
+    'sale_kind': saleKind,
+    'customer_label': customerLabel,
+    'sku': sku,
+    'qty': qty,
+    'empties_returned': emptiesReturned,
+    'unit_paise': unitPaise,
+    'payment_mode': paymentMode,
+    'note': note,
+    'idempotency_key': idempotencyKey,
+  };
 }
 
 class SavedCounterSale {
@@ -192,16 +197,16 @@ class SavedCounterSale {
   final String recordedByRole;
 
   static SavedCounterSale fromJson(Map<String, dynamic> j) => SavedCounterSale(
-        id: (j['id'] ?? '') as String,
-        saleKind: (j['sale_kind'] ?? 'guest_order') as String,
-        customerId: j['customer_id'] as String?,
-        customerLabel: (j['customer_label'] ?? '') as String,
-        sku: (j['sku'] ?? 'refill_20l') as String,
-        qty: (j['qty'] as num?)?.toInt() ?? 1,
-        totalPaise: (j['total_paise'] as num?)?.toInt() ?? 0,
-        paymentMode: (j['payment_mode'] ?? 'cash') as String,
-        recordedByRole: (j['recorded_by_role'] ?? 'vendor') as String,
-      );
+    id: (j['id'] ?? '') as String,
+    saleKind: (j['sale_kind'] ?? 'guest_order') as String,
+    customerId: j['customer_id'] as String?,
+    customerLabel: (j['customer_label'] ?? '') as String,
+    sku: (j['sku'] ?? 'refill_20l') as String,
+    qty: (j['qty'] as num?)?.toInt() ?? 1,
+    totalPaise: (j['total_paise'] as num?)?.toInt() ?? 0,
+    paymentMode: (j['payment_mode'] ?? 'cash') as String,
+    recordedByRole: (j['recorded_by_role'] ?? 'vendor') as String,
+  );
 }
 
 class DailySheetController extends ChangeNotifier {
@@ -311,7 +316,10 @@ class DailySheetController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateRow(DailySheetCustomerRow row, void Function(DailySheetCustomerRow) mutate) {
+  void updateRow(
+    DailySheetCustomerRow row,
+    void Function(DailySheetCustomerRow) mutate,
+  ) {
     mutate(row);
     notifyListeners();
   }
@@ -348,6 +356,9 @@ class DailySheetController extends ChangeNotifier {
   }
 
   void _applySnapshot(Map<String, dynamic> raw) {
+    for (final r in _rows) {
+      r.disposeCollected();
+    }
     _date = (raw['date'] as String?) ?? '';
     _rows = ((raw['rows'] as List?) ?? const [])
         .whereType<Map<String, dynamic>>()
@@ -358,9 +369,7 @@ class DailySheetController extends ChangeNotifier {
         .map(SavedCounterSale.fromJson)
         .toList();
     final totRaw = (raw['totals'] as Map<String, dynamic>?) ?? const {};
-    _savedTotals = totRaw.map(
-      (k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0),
-    );
+    _savedTotals = totRaw.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0));
   }
 
   Future<void> load({String? date}) async {
@@ -373,7 +382,7 @@ class DailySheetController extends ChangeNotifier {
       _state = DailySheetState.loaded;
     } on ApiException catch (e) {
       _state = DailySheetState.error;
-      _error = e.message.isNotEmpty ? e.message : 'Could not load daily sheet';
+      _error = friendlyErrorText(e, fallback: 'Could not load daily sheet');
     } catch (_) {
       _state = DailySheetState.error;
       _error = 'Could not load daily sheet';
@@ -397,11 +406,8 @@ class DailySheetController extends ChangeNotifier {
               'sku': r.draftSku,
               'empties_returned': r.draftEmpties,
               'payment_mode': r.draftPaymentMode,
-              'collected_paise':
-                  (r.draftPaymentMode == 'cash' || r.draftPaymentMode == 'upi')
-                      ? r.draftDeliveryChargePaise
-                      : 0,
-              'dues_collected_paise': r.draftDuesCollectPaise,
+              'collected_paise': r.draftCollectedPaise,
+              'dues_collected_paise': 0,
             },
           )
           .toList();
@@ -419,7 +425,7 @@ class DailySheetController extends ChangeNotifier {
       return true;
     } on ApiException catch (e) {
       _saving = false;
-      _error = e.message.isNotEmpty ? e.message : 'Could not save entries';
+      _error = friendlyErrorText(e, fallback: 'Could not save entries');
       notifyListeners();
       return false;
     } catch (_) {
