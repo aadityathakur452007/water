@@ -53,20 +53,30 @@ function statusFor(u: ApiUserRow): UserStatus {
 }
 
 function adapt(u: ApiUserRow): UserRow {
-  const status: UserStatus = statusFor(u);
+  const deleted = Boolean(u.deleted_at);
+  const status: UserStatus = deleted ? "Deactivated" : statusFor(u);
   const created = new Date(u.created_at);
   const isOffline = Boolean(Number(u.is_offline_customer ?? 0));
   const createdVia = u.created_via ?? (isOffline ? "vendor" : "app");
-  const source: UserRow["source"] =
-    u.role !== "user" ? "Staff" : createdVia === "vendor" ? "Vendor-added" : "App signup";
+  let source: UserRow["source"];
+  if (deleted) source = "Deleted";
+  else if (u.role !== "user") source = "Staff";
+  else if (createdVia === "vendor") source = "Vendor-added";
+  else source = "App signup";
+  let email = u.id;
+  if (deleted) email = "Deleted account";
+  else if (u.phone) email = `+91 ${u.phone.slice(-10)}`;
   return {
     id: u.id,
     name: u.name ?? u.phone ?? u.id,
-    email: u.phone ? `+91 ${u.phone.slice(-10)}` : u.id,
+    email,
     phone: u.phone,
     role: ROLE_LABEL[u.role] ?? u.role,
     status,
     source,
+    deletedEarningsPaise: u.deleted_earnings_paise ?? undefined,
+    deletedOrders: u.deleted_orders ?? undefined,
+    deletedAt: u.deleted_at ?? null,
     isOfflineCustomer: isOffline,
     createdVia,
     createdByVendorName: u.created_by_vendor_name ?? u.assigned_vendor_name ?? null,
@@ -104,6 +114,7 @@ export function Users() {
   const userParams = new URLSearchParams();
   if (activeSourceFilter === "Vendor-added") userParams.set("source", "vendor");
   else if (activeSourceFilter === "App signup") userParams.set("source", "app");
+  else if (activeSourceFilter === "Deleted") userParams.set("source", "deleted");
   if (activeRoleFilter === "Customer") userParams.set("role", "user");
   else if (activeRoleFilter === "Delivery Partner") userParams.set("role", "vendor");
   else if (activeRoleFilter === "Admin") userParams.set("role", "admin");

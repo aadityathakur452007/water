@@ -1,6 +1,6 @@
 export type UserStatus = "Active" | "Suspended" | "Restricted" | "Pending KYC" | "Deactivated";
 
-export type UserSourceFilter = "All" | "Vendor-added" | "App signup";
+export type UserSourceFilter = "All" | "Vendor-added" | "App signup" | "Deleted";
 
 /** Adapter view over the worker's UserRow — every field is server-sourced
  * (invented Team/workspace/lastActive removed: the worker has no such data). */
@@ -12,7 +12,11 @@ export type UserRow = {
   phone: string | null;
   role: string;
   status: UserStatus;
-  source: "Vendor-added" | "App signup" | "Staff";
+  source: "Vendor-added" | "App signup" | "Staff" | "Deleted";
+  /** 055 tombstone snapshot (present when source === "Deleted"). */
+  deletedEarningsPaise?: number;
+  deletedOrders?: number;
+  deletedAt?: string | null;
   isOfflineCustomer: boolean;
   createdVia: string;
   createdByVendorName: string | null;
@@ -25,7 +29,7 @@ export type UserRow = {
 export const filters = {
   role: ["All", "Customer", "Delivery Partner", "Admin"],
   status: ["All", "Active", "Suspended", "Restricted", "Pending KYC", "Deactivated"],
-  source: ["All", "Vendor-added", "App signup"] as UserSourceFilter[],
+  source: ["All", "Vendor-added", "App signup", "Deleted"] as UserSourceFilter[],
 };
 
 export const statusMeta: Record<UserStatus, { badgeClass: string; dotClass: string }> = {
