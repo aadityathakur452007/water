@@ -335,6 +335,13 @@ class AuthService(AuthStaffMixin):
         """Session minting shared by every login path (Firebase, DEV_AUTH,
         demo, vendor/access-code, user-register). Always stamps the absolute
         30-day cap (spec B3) — rotation preserves it, refresh() enforces it."""
+        # 055: a fresh credential login cancels a pending account deletion.
+        try:
+            from app.services.account_deletion import cancel_pending_on_login  # noqa: PLC0415
+
+            await cancel_pending_on_login(self._conn, str(user["id"]), str(user.get("role") or ""))
+        except Exception:  # noqa: BLE001 — pre-047 DB / audit hiccup must never break login
+            log.exception("deletion-cancel on login failed user=%s", user.get("id"))
         since = (_now() - _dt.timedelta(days=DEVICE_WINDOW_DAYS)).isoformat()
         bound = await self._sessions.device_user_ids(device_id, since)
         if user["id"] not in bound and len(bound) >= DEVICE_CAP:

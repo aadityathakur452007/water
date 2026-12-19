@@ -198,7 +198,7 @@ async def admin_create_customer(
 async def admin_users(query: str | None = Query(default=None, max_length=80),
                 role: str | None = Query(default=None, pattern=r"^(user|vendor|admin)$"),
                 suspended: int | None = Query(default=None, ge=0, le=1),
-                source: str | None = Query(default=None, pattern=r"^(vendor|app)$"),
+                source: str | None = Query(default=None, pattern=r"^(vendor|app|deleted)$"),
                 vendor_id: str | None = Query(default=None, max_length=64),
                 limit: int = Query(default=50, ge=1, le=200),
                 cursor: str = Query(default=""),
@@ -209,8 +209,12 @@ async def admin_users(query: str | None = Query(default=None, max_length=80),
         limit=limit, cursor=_cursor(cursor))
     # Phase 6 S6.3: directory totals for the analytics Customers card
     # (trust-style counts ride the list read — one GROUP BY, no new route).
+    from app.core.db_utils import table_cols  # noqa: PLC0415
+
+    _live = (" WHERE (deleted_at IS NULL OR deleted_at = '')"
+             if "deleted_at" in await table_cols(conn, "users") else "")
     by_role = {str(r["role"]): int(r["c"]) for r in (await conn.execute(
-        "SELECT role, COUNT(*) c FROM users GROUP BY role")).fetchall()}
+        f"SELECT role, COUNT(*) c FROM users{_live} GROUP BY role")).fetchall()}
     return {"data": data, "next_cursor": next_cursor,
             "counts": {"total": sum(by_role.values()), **by_role}}
 
