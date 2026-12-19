@@ -303,6 +303,13 @@ class ApiClient {
     return _sendAuthed((headers) => _client.get(url, headers: headers));
   }
 
+  /// POST /account/deletion-request → schedules deletion in 20 days (055);
+  /// a fresh login before purge_after cancels it server-side.
+  Future<Map<String, dynamic>> requestAccountDeletion() async {
+    final url = Uri.parse('$baseUrl/v1/account/deletion-request');
+    return _sendAuthed((headers) => _client.post(url, headers: headers));
+  }
+
   Future<Map<String, dynamic>> getDuty() async {
     final url = Uri.parse('$baseUrl/v1/rider/duty');
     return _sendAuthed((headers) => _client.get(url, headers: headers));

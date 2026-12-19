@@ -527,6 +527,13 @@ class ApiClient {
     return (raw as Map<String, dynamic>);
   }
 
+  /// POST /account/deletion-request → schedules deletion in 20 days (055);
+  /// a fresh login before purge_after cancels it server-side.
+  Future<Map<String, dynamic>> requestAccountDeletion() async {
+    final raw = await send('POST', '/account/deletion-request');
+    return (raw as Map<String, dynamic>);
+  }
+
   // ── Server profile + slots (011_port, Slice 1) ─────────────────────────
   Future<Map<String, dynamic>> vendorProfile() async {
     final raw = await send('GET', '/vendor/profile');

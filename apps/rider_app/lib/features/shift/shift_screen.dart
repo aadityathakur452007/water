@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
+import '../legal/privacy_policy_screen.dart';
 import '../tracking/permission_primer_sheet.dart';
 import '../tracking/tracking_service.dart';
 
@@ -272,6 +273,20 @@ class ShiftScreen extends StatelessWidget {
                                     ],
                                   ),
                                   const SizedBox(height: AppSpacing.lg),
+                                  AppButton(
+                                    label: 'Privacy & account deletion',
+                                    kind: AppButtonKind.secondary,
+                                    icon: Icons.shield_outlined,
+                                    onPressed: () => PrivacyPolicyScreen.open(
+                                      context,
+                                      onRequestDeletion: api.requestAccountDeletion,
+                                      onDeleted: () async {
+                                        await api.logout();
+                                        onLogout();
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.sm),
                                   AppButton(
                                     label: 'Log Out',
                                     kind: AppButtonKind.danger,

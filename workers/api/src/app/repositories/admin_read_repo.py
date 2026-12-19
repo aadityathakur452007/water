@@ -135,8 +135,14 @@ class AdminReadRepo:
         has_assigned = "assigned_vendor_id" in u_cols
         has_offline = "is_offline_customer" in u_cols
         has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
+        has_deleted = "deleted_at" in u_cols  # 055 tombstones
 
         where, args = [], []
+        if has_deleted:  # default list hides gone accounts; source=deleted shows only them
+            if source == "deleted":
+                where.append("(u.deleted_at IS NOT NULL AND u.deleted_at != '')")
+            else:
+                where.append("(u.deleted_at IS NULL OR u.deleted_at = '')")
         if query:
             where.append("(u.phone LIKE ? OR u.name LIKE ? OR u.id = ?)")
             like = f"%{query}%"
@@ -186,11 +192,16 @@ class AdminReadRepo:
             if has_origin
             else "'app' AS created_via, NULL AS created_by_vendor_id, NULL AS created_by_vendor_name"
         )
+        del_sel = (
+            "u.deleted_at, u.deleted_earnings_paise, u.deleted_orders"
+            if has_deleted
+            else "NULL AS deleted_at, 0 AS deleted_earnings_paise, 0 AS deleted_orders"
+        )
         rows = (
             await self._conn.execute(
                 f"SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended,"  # noqa: S608
                 f" u.suspended_reason, u.suspended_at, u.created_at, {assigned_sel},"
-                f" {off_sel}, {orig_sel}, u.rowid AS _rowid"
+                f" {off_sel}, {orig_sel}, {del_sel}, u.rowid AS _rowid"
                 f" FROM users u {clause} ORDER BY u.rowid DESC LIMIT ?",
                 (*args, limit + 1),
             )
@@ -241,11 +252,16 @@ class AdminReadRepo:
             if has_origin
             else "'app' AS created_via, NULL AS created_by_vendor_id, NULL AS created_by_vendor_name"
         )
+        del_sel = (
+            "deleted_at, deleted_earnings_paise, deleted_orders"
+            if "deleted_at" in u_cols
+            else "NULL AS deleted_at, 0 AS deleted_earnings_paise, 0 AS deleted_orders"
+        )
         user = (
             await self._conn.execute(
                 f"SELECT id, phone, firebase_uid, name, role, language, kyc_status, suspended,"  # noqa: S608
                 f" suspended_reason, suspended_by, suspended_at, created_at, {assigned_sel},"
-                f" {off_sel}, {orig_sel} FROM users WHERE id = ?",
+                f" {off_sel}, {orig_sel}, {del_sel} FROM users WHERE id = ?",
                 (user_id,),
             )
         ).fetchone()

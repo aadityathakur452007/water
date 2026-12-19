@@ -22,6 +22,7 @@ from app.api.middleware import (
     security_headers_middleware,
     throttle_middleware,
 )
+from app.api.v1.account import router as account_router
 from app.api.v1.addresses import router as addresses_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import (
@@ -128,6 +129,10 @@ def create_app(surface: str = "all") -> FastAPI:
 
     # refresh/logout/me exist on every surface: sessions live in shared D1.
     app.include_router(auth_shared_router, prefix=_V1)
+    # Account deletion (055): every non-admin surface (own-account only; role
+    # check lives in the service). Admin/track surfaces never mount it.
+    if surface not in ("admin", "track"):
+        app.include_router(account_router, prefix=_V1)
     if surface in ("all", "customer"):
         _mount_customer(app)
     if surface == "ops":

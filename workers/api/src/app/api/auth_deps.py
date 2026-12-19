@@ -141,6 +141,8 @@ async def get_current_user(request: Request, conn=Depends(get_db_conn)) -> dict:
         "name": su.get("name"),
         "suspended": bool(su.get("suspended")),
         "suspended_reason": su.get("suspended_reason"),
+        "deletion_purge_after": su.get("deletion_purge_after"),
+        "deleted_at": su.get("deleted_at"),
         "session_id": su["session_id"],
         "family_id": su["family_id"],
         "device_fp": su["device_fp"],
@@ -166,6 +168,8 @@ def require_active_user(user: dict = Depends(get_current_user)) -> dict:
     """Write gate for users: suspended -> 403 FORBIDDEN (pay-dues/appeal only)."""
     if user.get("suspended"):
         raise HTTPException(status_code=403, detail="Account suspended.")
+    if user.get("deletion_purge_after"):  # 055: pending deletion = read-only until fresh login
+        raise HTTPException(status_code=403, detail="Account deletion is scheduled. Sign in again to cancel it.")
     return user
 
 
@@ -173,7 +177,7 @@ def require_role(*roles: str):
     """Write gate for vendors/admins: wrong role OR suspended -> 403 FORBIDDEN."""
 
     def _dep(user: dict = Depends(get_current_user)) -> dict:
-        if user.get("role") not in roles or user.get("suspended"):
+        if user.get("role") not in roles or user.get("suspended") or user.get("deletion_purge_after"):
             raise HTTPException(status_code=403, detail="Forbidden.")
         return user
 

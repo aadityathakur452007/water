@@ -1,0 +1,291 @@
+// Privacy Policy & account deletion for the vendor (partner) app (055).
+// Short-form counterpart of the donor privacy page: same deletion contract
+// (20-day grace, fresh login cancels, settled blockers first).
+
+import 'package:material_ui/material_ui.dart';
+
+import 'package:shodasha_core/shodasha_core.dart' show friendlyErrorText;
+import 'package:shodasha_ui/shodasha_ui.dart';
+
+import '../../core/vendor_locale.dart';
+
+class PrivacyPolicyScreen extends StatelessWidget {
+  const PrivacyPolicyScreen({super.key, this.onRequestDeletion, this.onDeleted});
+
+  /// POST /account/deletion-request action. Null hides the in-app request
+  /// (signed-out contexts keep the Grievance Cell email path).
+  final Future<Map<String, dynamic>> Function()? onRequestDeletion;
+
+  /// Called after a successful request (profile signs the vendor out).
+  final VoidCallback? onDeleted;
+
+  static Future<void> open(
+    BuildContext context, {
+    Future<Map<String, dynamic>> Function()? onRequestDeletion,
+    VoidCallback? onDeleted,
+  }) {
+    return Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PrivacyPolicyScreen(
+          onRequestDeletion: onRequestDeletion,
+          onDeleted: onDeleted,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: ShodashaTheme.bg,
+      appBar: AppBar(
+        backgroundColor: ShodashaTheme.surface,
+        foregroundColor: ShodashaTheme.ink,
+        leading: IconButton(
+          constraints: const BoxConstraints(
+            minWidth: ShodashaTheme.minTarget,
+            minHeight: ShodashaTheme.minTarget,
+          ),
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text(
+          vtr('गोपनीयता नीति', 'Privacy Policy'),
+          style: const TextStyle(fontSize: 18, color: ShodashaTheme.ink),
+        ),
+      ),
+      body: Scrollbar(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            BottomPadding.of(context, minimum: 28),
+          ),
+          children: [
+            _section(
+              title: '1. Data we collect',
+              body:
+                  'Shop profile (name, phone, address, hours), the riders and '
+                  'customers you manage, orders and stops, and cash custody '
+                  '(cash in hand) for reconciliation. Rider live location is '
+                  'shared with you only while a rider is on duty during a '
+                  'shift. We never sell data or use it for advertising.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _section(
+              title: '2. Security',
+              body:
+                  'Data is encrypted in transit (TLS) and at rest. Access is '
+                  'role-based: riders see only their assigned stops, and '
+                  'customers see only their own orders.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _section(
+              title: '3. Account deletion',
+              body:
+                  'Request deletion in-app below. Deletion completes 20 days '
+                  'after your request unless you sign in again before then — '
+                  'signing in cancels it. Before requesting: hand over cash '
+                  'in hand, remove or reassign active riders, and finish or '
+                  'cancel open deliveries. At deletion your sign-in details, '
+                  'shop profile and sessions are deleted, and your customers '
+                  'and riders become unassigned. An anonymized record of '
+                  'amounts billed is kept so our accounts stay reconcilable.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _section(
+              title: '4. Grievance officer',
+              body:
+                  'Data Protection & Grievance Cell, Shodasha Mineral Waters '
+                  'Pvt. Ltd., Bhopal, Madhya Pradesh - 462001.\n'
+                  'Email: shodashacontact@gmail.com\n'
+                  'Acknowledgment within 48 hours; resolution within 30 days.',
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            AppButton(
+              label: 'Request Account & Data Deletion',
+              kind: AppButtonKind.secondary,
+              icon: Icons.delete_outline_rounded,
+              onPressed: () => _showDeletionSheet(context),
+            ),
+            const SizedBox(height: AppSpacing.xxl),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _section({required String title, required String body}) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+        border: Border.all(color: ShodashaTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            body,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.45,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeletionSheet(BuildContext context) {
+    showAppSheet<void>(
+      context: context,
+      expandable: false,
+      builder: (_) => _DeletionSheet(
+        onRequestDeletion: onRequestDeletion,
+        onDeleted: onDeleted,
+      ),
+    );
+  }
+}
+
+class _DeletionSheet extends StatefulWidget {
+  const _DeletionSheet({this.onRequestDeletion, this.onDeleted});
+
+  final Future<Map<String, dynamic>> Function()? onRequestDeletion;
+  final VoidCallback? onDeleted;
+
+  @override
+  State<_DeletionSheet> createState() => _DeletionSheetState();
+}
+
+class _DeletionSheetState extends State<_DeletionSheet> {
+  bool _busy = false;
+  String? _error;
+  String? _scheduledFor;
+
+  static const _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  String _fmtDate(Object? raw) {
+    final dt = DateTime.tryParse('${raw ?? ''}')?.toLocal();
+    if (dt == null) return 'in 20 days';
+    return '${dt.day} ${_months[dt.month - 1]} ${dt.year}';
+  }
+
+  Future<void> _request() async {
+    final action = widget.onRequestDeletion;
+    if (action == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final res = await action();
+      if (!mounted) return;
+      setState(() => _scheduledFor = _fmtDate(res['purge_after']));
+    } catch (e) {
+      if (!mounted) return;
+      setState(
+        () => _error = friendlyErrorText(e, fallback: 'Could not schedule deletion. Try again.'),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final signedIn = widget.onRequestDeletion != null;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Delete Account & Data',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              _scheduledFor != null
+                  ? 'Deletion scheduled for $_scheduledFor. '
+                        'Sign in again before then and the request is cancelled.'
+                  : 'Deletion completes 20 days after your request unless you sign in '
+                        'again before then. Hand over cash in hand, remove or '
+                        'reassign active riders, and finish open deliveries first. '
+                        'Your customers and riders become unassigned at deletion.',
+              style: const TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+            if (!signedIn && _scheduledFor == null) ...[
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'To proceed, submit an erasure request to our Grievance Cell at '
+                'shodashacontact@gmail.com with your registered phone number.',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.blue,
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _error!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.danger,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            if (signedIn && _scheduledFor == null)
+              AppButton(
+                label: 'Request deletion',
+                kind: AppButtonKind.danger,
+                busy: _busy,
+                onPressed: _busy ? null : _request,
+              )
+            else
+              AppButton(
+                label: 'Close',
+                kind: AppButtonKind.secondary,
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  if (_scheduledFor != null) widget.onDeleted?.call();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

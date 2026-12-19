@@ -101,12 +101,23 @@ class SessionRepo:
 
     async def find_session_user_by_access_hash(self, h: str) -> dict | None:
         """Fetch session joined with user in ONE database round trip."""
-        sql = (
-            "SELECT s.id AS session_id, s.user_id, s.family_id, s.device_fp, s.revoked_at, s.expires_at,"
+        base = (
             " u.phone, u.name, u.role, u.suspended, u.suspended_reason"
             " FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?"
         )
-        row = (await self._conn.execute(sql, (h,))).fetchone()
+        head = "SELECT s.id AS session_id, s.user_id, s.family_id, s.device_fp, s.revoked_at, s.expires_at,"
+        try:  # 047+: carry the deletion schedule so write gates can honor it
+            row = (await self._conn.execute(
+                head + " u.deletion_purge_after, u.deleted_at," + base, (h,),
+            )).fetchone()
+        except Exception:  # noqa: BLE001 — pre-047 DB: legacy column list
+            row = (await self._conn.execute(head + base, (h,))).fetchone()
+            if row is not None:
+                d = dict(row)
+                d.setdefault("deletion_purge_after", None)
+                d.setdefault("deleted_at", None)
+                return d
+            return None
         return dict(row) if row is not None else None
 
     async def find_by_refresh_hash(self, h: str) -> dict | None:

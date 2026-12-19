@@ -103,6 +103,11 @@ class ProfileController extends ChangeNotifier {
     _notify();
   }
 
+  /// POST /account/deletion-request (055). Throws ApiException on blockers
+  /// (dues/jars/advance/open work) — the privacy sheet maps friendly copy.
+  Future<Map<String, dynamic>> requestAccountDeletion() =>
+      _api.requestAccountDeletion();
+
   /// PATCH /auth/me {name, phone, email}. Returns the server message on
   /// failure (passthrough: real validation copy beats a generic wall), null
   /// on success. The sheet owns the inline field validation.

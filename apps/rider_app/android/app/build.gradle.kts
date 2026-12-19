@@ -66,6 +66,25 @@ kotlin {
     }
 }
 
+// lucide_icons_flutter declares variable-weight font families (Lucide100-600,
+// ~3.3MB) that no code references — AppIcon uses only the base `Lucide`
+// family (tree-shaken to ~8KB). Flutter bundles every declared package font
+// and AGP packaging excludes do not apply to Flutter-copied assets, so
+// delete the dead weights from the merged-assets output before packaging.
+tasks.configureEach {
+    val n = name.lowercase()
+    if ((n.contains("merge") && n.contains("assets")) || n.contains("flutterassets")) {
+        doLast {
+            val assetsDir = layout.buildDirectory.dir("intermediates/assets").get().asFile
+            if (assetsDir.exists()) {
+                assetsDir.walkTopDown()
+                    .filter { it.isFile && it.name.startsWith("LucideVariable-") }
+                    .forEach { it.delete() }
+            }
+        }
+    }
+}
+
 flutter {
     source = "../.."
 }

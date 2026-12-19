@@ -164,6 +164,20 @@ export const usersColumns: ColumnDef<DataTableFeatures, UserRow>[] = [
     header: "Origin",
     filterFn: "equalsString",
     cell: ({ row }) => {
+      if (row.original.source === "Deleted") {
+        const paise = row.original.deletedEarningsPaise ?? 0;
+        const orders = row.original.deletedOrders ?? 0;
+        return (
+          <div className="flex flex-col items-start gap-1">
+            <Badge variant="outline" className="border-border bg-muted/50 font-normal text-muted-foreground text-xs">
+              Deleted account
+            </Badge>
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {`₹${Math.round(paise / 100)} earned · ${orders} order${orders === 1 ? "" : "s"}`}
+            </span>
+          </div>
+        );
+      }
       if (row.original.role !== "Customer") {
         return <span className="text-muted-foreground text-xs">—</span>;
       }
@@ -256,19 +270,23 @@ export const usersColumns: ColumnDef<DataTableFeatures, UserRow>[] = [
                 <DropdownMenuItem onClick={() => meta.openDetail(row.original)}>
                   <Eye /> View profile
                 </DropdownMenuItem>
-                {row.original.role === "Customer" && (
+                {row.original.role === "Customer" && row.original.source !== "Deleted" && (
                   <DropdownMenuItem onClick={() => meta.assignVendor(row.original)}>
                     <Truck /> Assign vendor
                   </DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem variant="destructive" onClick={() => meta.toggleSuspend(row.original)}>
-                  {blocked ? <Undo2 /> : <Ban />}
-                  {blocked ? "Unblock user" : "Block user"}
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
+              {row.original.source !== "Deleted" && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem variant="destructive" onClick={() => meta.toggleSuspend(row.original)}>
+                      {blocked ? <Undo2 /> : <Ban />}
+                      {blocked ? "Unblock user" : "Block user"}
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

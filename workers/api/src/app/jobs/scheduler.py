@@ -420,10 +420,13 @@ async def cron_tick(conn: Conn, today: object = None,
 async def run_all(conn: Conn, today: object = None,
             now: _dt.datetime | None = None) -> dict:
     """Run every job once; returns the combined summary."""
+    from app.services.account_deletion import purge_due_account_deletions  # noqa: PLC0415
+
     return {"due": await run_due_subscriptions(conn, today),
             "reminders": await collect_reminders(conn, today),
             "purge": await purge_expired(conn, now),
-            "delivery_codes": await purge_delivery_codes(conn, now)}
+            "delivery_codes": await purge_delivery_codes(conn, now),
+            "account_deletions": await purge_due_account_deletions(conn, now)}
 
 
 def main(argv: list[str] | None = None) -> dict:

@@ -66,6 +66,10 @@ export type UserRow = {
   created_via?: "app" | "vendor" | string;
   created_by_vendor_id?: string | null;
   created_by_vendor_name?: string | null;
+  /** 055 tombstone: set after account-deletion purge (earnings snapshot kept). */
+  deleted_at?: string | null;
+  deleted_earnings_paise?: number | null;
+  deleted_orders?: number | null;
   /** Live vendor-profile join — present on /v1/admin/vendors rows only. */
   on_duty?: number | null;
   in_hand?: number | null;
