@@ -392,7 +392,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             ],
           ),
         ),
-        if (hasDeposit || ledger.duesPaise > 0) ...[
+        if (hasDeposit || ledger.duesPaise > 0 || ledger.advancePaise > 0) ...[
           const SizedBox(height: AppSpacing.md),
           AppCard(
             child: Column(
@@ -419,6 +419,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   formatInr(ledger.duesPaise),
                   emphasis: ledger.duesPaise > 0,
                 ),
+                if (ledger.advancePaise > 0)
+                  _row('Advance credit', formatInr(ledger.advancePaise)),
               ],
             ),
           ),

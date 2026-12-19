@@ -199,11 +199,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Daily Jar Sheet'), findsOneWidget);
+
+    // Stepper: Review -> Entries -> Commit (046).
+    await tester.tap(find.text('Continue to entries'));
+    await tester.pumpAndSettle();
     expect(find.text('Ramesh Register'), findsOneWidget);
 
     // Increment Regular jar stepper on row 1 and commit
     await tester.tap(find.byIcon(Icons.add_rounded).at(1));
     await tester.pump();
+    await tester.tap(find.text('Review totals'));
+    await tester.pumpAndSettle();
     expect(find.text('Save 1 entries'), findsOneWidget);
 
     await tester.tap(find.text('Save 1 entries'));

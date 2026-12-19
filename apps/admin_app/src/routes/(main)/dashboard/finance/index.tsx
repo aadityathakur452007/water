@@ -37,6 +37,7 @@ function FinancePage() {
   const rows = reco?.routes ?? [];
   const duesCollections = reco?.dues_collections ?? [];
   const duesCollectedToday = reco?.dues_cash_collected_today ?? 0;
+  const platformMarginToday = reco?.platform_margin_today_paise ?? 0;
   const invalidate = useInvalidateAdmin();
   const [day, setDay] = React.useState(istTodayIso);
   const [busy, setBusy] = React.useState(false);
@@ -62,6 +63,15 @@ function FinancePage() {
   return (
     <div className="@container/main flex flex-col gap-4 md:gap-6">
       <MoneyCards />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Platform margin earned today</CardTitle>
+          <CardDescription>
+            {`Margin on delivered Shodasha-acquired customer orders · Total ${rupees(platformMarginToday)} (vendor-entered customers are exempt)`}
+          </CardDescription>
+        </CardHeader>
+      </Card>
 
       <Card>
         <CardHeader>

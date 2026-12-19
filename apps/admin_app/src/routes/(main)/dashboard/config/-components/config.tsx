@@ -25,6 +25,33 @@ export function Config() {
   const rows = data?.data ?? [];
   const [drafts, setDrafts] = React.useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
+  const marginRow = rows.find((r) => r.key === "platform_margin_paise");
+  const [marginDraft, setMarginDraft] = React.useState<string | null>(null);
+  const [marginBusy, setMarginBusy] = React.useState(false);
+  const [marginConfirm, setMarginConfirm] = React.useState(false);
+  const marginValue = marginDraft ?? marginRow?.value ?? "0";
+  const marginNum = Number(marginValue);
+  const marginValid = /^\d+$/.test(marginValue) && marginNum >= 0 && marginNum <= 2000;
+  const marginDirty = marginValue !== (marginRow?.value ?? "0");
+
+  async function saveMargin() {
+    setMarginBusy(true);
+    try {
+      await adminPatchServer({
+        data: { path: "/v1/admin/config", body: { key: "platform_margin_paise", value: String(marginNum) } },
+      });
+      toast.add({
+        title: "Platform margin updated",
+        description: `₹${(marginNum / 100).toFixed(2)} per jar (audited)`,
+      });
+      setMarginDraft(null);
+      invalidate("/v1/admin");
+    } catch (err) {
+      toast.add({ title: "Update failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setMarginBusy(false);
+    }
+  }
   const [pendingSave, setPendingSave] = React.useState<ConfigRow | null>(null);
   const invalidate = useInvalidateAdmin();
 
@@ -50,6 +77,38 @@ export function Config() {
 
   return (
     <div className="flex flex-col gap-4">
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle className="text-xl leading-none">Platform margin</CardTitle>
+          <CardDescription>
+            Flat ₹ per jar added to the base rate only for Shodasha-acquired customers. Vendor-entered customers keep
+            their vendor rates with no margin. 0 = off (max ₹20/jar). Every change is audit-logged.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-end gap-3 py-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-muted-foreground text-xs">Margin (paise per jar)</span>
+            <Input
+              aria-label="Platform margin paise per jar"
+              className="h-9 w-40 tabular-nums"
+              value={marginValue}
+              disabled={marginBusy}
+              onChange={(e) => setMarginDraft(e.target.value)}
+            />
+          </div>
+          <span className="pb-2 text-muted-foreground text-sm tabular-nums">
+            {marginValid ? `= ₹${(marginNum / 100).toFixed(2)} per jar` : "Enter 0–2000 paise"}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!marginDirty || !marginValid || marginBusy}
+            onClick={() => setMarginConfirm(true)}
+          >
+            {marginBusy ? "Saving..." : "Save margin"}
+          </Button>
+        </CardContent>
+      </Card>
       <TrackingPolicyCard />
       <Card>
         <CardHeader className="border-b">
@@ -130,6 +189,20 @@ export function Config() {
           </Table>
         </CardContent>
       </Card>
+      <ConfirmDialog
+        open={marginConfirm}
+        title="Save platform margin?"
+        description={`Update platform margin to ₹${(marginNum / 100).toFixed(2)} per jar for Shodasha-acquired customers. Every config update is audit-logged.`}
+        confirmLabel="Save margin"
+        busy={marginBusy}
+        onOpenChange={(open) => {
+          if (!open) setMarginConfirm(false);
+        }}
+        onConfirm={() => {
+          setMarginConfirm(false);
+          void saveMargin();
+        }}
+      />
       <ConfirmDialog
         open={pendingSave !== null}
         title={pendingSave ? `Save config "${pendingSave.key}"?` : "Save config?"}

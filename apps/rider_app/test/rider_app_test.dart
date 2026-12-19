@@ -87,6 +87,7 @@ class _MockRiderApi extends ApiClient {
     int emptiesCount = 0,
     int cash = 0,
     bool unpaidToday = false,
+    int? fullsGiven,
   }) async {
     return {'status': 'delivered', 'stop_id': stopId};
   }
@@ -200,10 +201,11 @@ void main() {
       expect(
         find.descendant(
           of: podFinder,
-          matching: find.text('Collect ₹140 Cash'),
+          matching: find.text('Collect ₹140'),
         ),
         findsOneWidget,
       );
+      expect(find.text('Jars delivered'), findsOneWidget);
       expect(find.text('Verify & Complete'), findsOneWidget);
       expect(find.text('Cancel stop instead'), findsOneWidget);
     },

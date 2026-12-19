@@ -10,11 +10,14 @@ from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.db import WRITE_LOCK
 from app.services.vendor._common import (
     RIDER_CODE_TTL_DAYS,
+    QtyExceedsOrderError,
     _decode_cursor,
     _encode_cursor,
     _ensure_stop_cancel_cols,
     _now,
     _today,
+    assert_fulls_within_expected,
+    daily_jar_limit_for,
 )
 
 class VendorFleetMixin:
@@ -330,9 +333,14 @@ class VendorFleetMixin:
         cids = [cid for cid in grouped if cid]
         held_by_cid: dict[str, int] = {}
         dues_by_cid: dict[str, int] = {}
+        adv_by_cid: dict[str, int] = {}
         sub_by_cid: dict[str, dict] = {}
         if cids:
             ph = ",".join("?" for _ in cids)
+            from app.db_schema import ledger_columns  # noqa: PLC0415
+
+            _led_cols = await ledger_columns(self._conn)
+            adv_sel = ", advance_paise" if "advance_paise" in _led_cols else ", 0 AS advance_paise"
             sub_cols = await subscription_columns(self._conn)
             bc_sel = "billing_cycle" if "billing_cycle" in sub_cols else "'monthly' AS billing_cycle"
             bm_sel = "billing_mode" if "billing_mode" in sub_cols else "'monthly_postpaid' AS billing_mode"
@@ -341,7 +349,7 @@ class VendorFleetMixin:
             pd_sel = "paid_days_count" if "paid_days_count" in sub_cols else "0 AS paid_days_count"
             res2 = await self._conn.batch([
                 (
-                    f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
+                    f"SELECT customer_id, held, dues{adv_sel} FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
                     tuple(cids),
                 ),
                 (
@@ -354,6 +362,7 @@ class VendorFleetMixin:
                 lcid = str(lr["customer_id"])
                 held_by_cid[lcid] = max(0, int(lr["held"] or 0))
                 dues_by_cid[lcid] = max(0, int(lr["dues"] or 0))
+                adv_by_cid[lcid] = max(0, int(lr["advance_paise"] or 0))
             for sr in res2[1].fetchall():
                 uid = str(sr["user_id"])
                 if uid not in sub_by_cid or sr["status"] == "active":
@@ -361,19 +370,25 @@ class VendorFleetMixin:
 
         customers = list(grouped.values())
         import datetime as _dt
+
+        from app.repositories.customer_rate_repo import platform_margin_paise  # noqa: PLC0415
+
+        _margin_all = await platform_margin_paise(self._conn)
         today_d = _dt.date.fromisoformat(day)
         for g in customers:
             cid = g["customer_id"]
             g["held"] = held_by_cid.get(cid, 0)
             g["dues"] = dues_by_cid.get(cid, 0)
-            custom = rates_by_cid.get(cid)
-            g["refill_paise"] = custom[0] if custom else pricing.REFILL_PAISE
-            g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE
-            g["has_custom_rate"] = custom is not None
+            g["advance_paise"] = adv_by_cid.get(cid, 0)
             g.setdefault("is_offline_customer", False)
             g.setdefault("created_via", "vendor" if g["is_offline_customer"] else "app")
             g.setdefault("created_by_vendor_id", None)
             g["is_vendor_created"] = g["created_via"] == "vendor"
+            custom = rates_by_cid.get(cid)
+            _m = _margin_all if (not custom and not g["is_vendor_created"]) else 0
+            g["refill_paise"] = custom[0] if custom else pricing.REFILL_PAISE + _m
+            g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE + _m
+            g["has_custom_rate"] = custom is not None
             sub = sub_by_cid.get(cid)
             sub_status = (
                 "canceled"
@@ -384,7 +399,7 @@ class VendorFleetMixin:
             g["subscription_status"] = sub_status
             g["subscription_schedule"] = str((sub.get("schedule_type") if sub else None) or "daily")
             g["subscription_qty"] = max(1, int((sub.get("qty") if sub else None) or 1))
-            g["subscription_sku_mix"] = str((sub.get("sku_mix") if sub else None) or "refill").strip().lower()
+            g["subscription_sku_mix"] = str((sub.get("sku_mix") if sub else None) or "container").strip().lower()
             g["billing_mode"] = str((sub.get("billing_mode") if sub else None) or "monthly_postpaid")
             g["billing_cycle"] = (sub.get("billing_cycle") or "monthly") if sub else "monthly"
             sub_qty = max(1, int((sub.get("qty") if sub else None) or g.get("fulls_exp") or 1))
@@ -440,7 +455,7 @@ class VendorFleetMixin:
         if schedule_type not in ("daily", "alternate"):
             schedule_type = "daily"
         sub_qty = max(1, min(10, int(payload.get("sub_qty") or 1)))
-        sub_sku = "container" if str(payload.get("sub_sku_mix") or "").strip().lower() == "container" else "refill"
+        sub_sku = "refill" if str(payload.get("sub_sku_mix") or "").strip().lower() == "refill" else "container"
 
         await ensure_rates_table(self._conn)
         user_cols = await table_cols(self._conn, "users")
@@ -744,7 +759,7 @@ class VendorFleetMixin:
         fulls_given = max(0, int(payload.get("fulls_given") or 0)) if delivered else 0
         empties_returned = max(0, int(payload.get("empties_returned") or 0))
         paid_today = bool(payload.get("paid_today", True))
-        cash_paise = max(0, int(payload.get("cash_paise") or 0)) if (delivered and paid_today) else 0
+        cash_paise = max(0, int(payload.get("cash_paise") or 0)) if delivered else 0
         day = ist_today_iso()
         now = utc_now_iso()
 
@@ -759,23 +774,48 @@ class VendorFleetMixin:
         led_pre = await self.ledger.get(customer_id)
         cur_held = max(0, int(led_pre.get("held") or 0))
         cur_dues = max(0, int(led_pre.get("dues") or 0))
-        max_collectable = charge_paise + cur_dues
-        if delivered and paid_today and cash_paise > max_collectable:
-            raise ValidationError(
-                message=f"Cash collected (₹{cash_paise // 100}) cannot exceed delivery + dues (₹{max_collectable // 100}).",
-                details={"cash_paise": cash_paise, "charge_paise": charge_paise, "dues": cur_dues},
-            )
+        cur_adv = max(0, int(led_pre.get("advance_paise") or 0))
+        # COD derive waterfall (046): charge -> past dues -> advance credit;
+        # stored advance covers any shortfall. paid_today is legacy input
+        # from older apps and no longer gates anything.
+        _shortfall = 0
+        _dues_pay = 0
+        _adv_used = 0
+        _adv_credit = 0
+        if delivered:
+            _shortfall = max(0, charge_paise - cash_paise)
+            _excess = max(0, cash_paise - charge_paise)
+            _dues_pay = min(cur_dues, _excess)
+            _excess -= _dues_pay
+            _adv_used = min(cur_adv, _shortfall)
+            _shortfall -= _adv_used
+            _adv_credit = _excess
+        d_dues_calc = (_shortfall - _dues_pay) if delivered else 0
+        d_advance_calc = (_adv_credit - _adv_used) if delivered else 0
 
         with WRITE_LOCK:
             try:
                 pstop = (await self._conn.execute(
-                    "SELECT s.id, s.order_id, o.state AS order_state"
+                    "SELECT s.id, s.order_id, s.fulls_exp, s.customer_id,"
+                    " o.items AS order_items, o.state AS order_state"
                     " FROM stops s JOIN routes r ON r.id = s.route_id"
                     " LEFT JOIN orders o ON o.id = s.order_id"
                     " WHERE r.vendor_id = ? AND r.date = ? AND s.customer_id = ? AND s.status = 'pending'"
                     " ORDER BY s.seq ASC LIMIT 1",
                     (vendor_id, day, customer_id),
                 )).fetchone()
+                if delivered:
+                    if pstop is not None:
+                        await assert_fulls_within_expected(
+                            self._conn, dict(pstop), fulls_given)
+                    else:
+                        _lim = await daily_jar_limit_for(self._conn, customer_id)
+                        if fulls_given > _lim:
+                            raise QtyExceedsOrderError(
+                                message=f"Cannot deliver {fulls_given} jars against a daily allowance of {_lim}.",
+                                details={"expected": _lim, "fulls_given": fulls_given,
+                                         "customer_id": customer_id},
+                            )
                 if pstop is not None and pstop["order_id"] and not is_offline:
                     raise ConflictError(
                         message="Customer uses the User App and has a pending order today — complete it with their delivery OTP in Today's Route.",
@@ -786,7 +826,7 @@ class VendorFleetMixin:
                     "fulls_given": fulls_given,
                     "empties_back": empties_returned,
                     "cash": cash_paise,
-                    "unpaid_today": delivered and not paid_today,
+                    "unpaid_today": delivered and _shortfall > 0,
                     "pod": {
                         "empties_count": empties_returned,
                         "cash": cash_paise,
@@ -861,19 +901,14 @@ class VendorFleetMixin:
                         )
 
                 d_held = max(-cur_held, fulls_given - empties_returned)
-                d_dues = 0
-                if delivered:
-                    if not paid_today:
-                        d_dues = charge_paise
-                    elif cash_paise < charge_paise:
-                        d_dues = charge_paise - cash_paise
-                    elif cash_paise > charge_paise and cur_dues > 0:
-                        d_dues = -min(cur_dues, cash_paise - charge_paise)
-                if d_held != 0 or d_dues != 0:
+                d_dues = d_dues_calc
+                d_advance = d_advance_calc
+                if d_held != 0 or d_dues != 0 or d_advance != 0:
                     await self.ledger.apply_event(
                         customer_id,
                         d_held=d_held,
                         d_dues=d_dues,
+                        d_advance=d_advance,
                         ref=f"daily_mark:{stop_id}",
                         actor=vendor_id,
                         reason="vendor daily delivery mark",
@@ -906,6 +941,8 @@ class VendorFleetMixin:
             "empties_returned": empties_returned,
             "cash_paise": cash_paise,
             "dues_added_paise": d_dues,
+            "advance_paise": d_advance,
+            "advance_balance_paise": cur_adv + d_advance,
         }
 
     async def record_payment_days(
@@ -917,10 +954,16 @@ class VendorFleetMixin:
         actor_id: str | None = None,
         actor_role: str = "vendor",
     ) -> dict:
-        """Record advance payment days and/or past-dues settlement + billing cycle."""
-        import datetime as _dt
+        """Record doorstep cash for a customer (046 COD derive).
+
+        Cash applies to past dues first (unless settle_dues=False), the
+        remainder becomes advance credit consumed by future charges.
+        ``days_paid``/``billing_cycle`` are accepted for old-app compat:
+        billing_cycle still updates the subscription column when provided,
+        but no prepaid/postpaid tagging happens here any more and
+        paid_through_date is left untouched (legacy rows keep honouring).
+        """
         from app.core.db_utils import table_cols, write_audit  # noqa: PLC0415
-        from app.core.time_utils import ist_today_iso  # noqa: PLC0415
         from app.services.dispatch_service import ensure_profile  # noqa: PLC0415
 
         row = (await self._conn.execute(
@@ -939,87 +982,43 @@ class VendorFleetMixin:
             if billing_cycle not in ("daily", "weekly", "15_days", "monthly"):
                 raise ValidationError(message="Invalid billing_cycle.", details={"billing_cycle": billing_cycle})
 
-        today_iso = ist_today_iso()
-        today_d = _dt.date.fromisoformat(today_iso)
         sub_cols = await table_cols(self._conn, "subscriptions")
-        new_paid_through: str | None = None
-
-        from app.api.deps import get_settings  # noqa: PLC0415
-        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
-
-        _s = get_settings()
-        eff_rates = await get_effective_rates(
-            self._conn,
-            customer_id,
-            {"refill": int(_s.rate_refill_paise), "container": int(_s.rate_container_paise)},
-        )
-        sub_for_limit = (await self._conn.execute(
-            "SELECT qty, sku_mix FROM subscriptions WHERE user_id = ? AND status = 'active' ORDER BY rowid DESC LIMIT 1",
-            (customer_id,),
-        )).fetchone()
-        sub_qty_l = max(1, int(sub_for_limit["qty"] or 1)) if sub_for_limit is not None else 1
-        sub_sku_l = str(sub_for_limit["sku_mix"] or "refill").strip().lower() if sub_for_limit is not None else "refill"
-        unit_p_l = int(eff_rates.get("container") if sub_sku_l == "container" else eff_rates.get("refill") or _s.rate_refill_paise)
-        daily_rate_l = sub_qty_l * unit_p_l
-        dues_pre = max(0, int((await self.ledger.get(customer_id)).get("dues") or 0))
-        max_cash = days_paid * daily_rate_l + (dues_pre if settle_dues else 0)
-        if cash_paise > max_cash:
-            raise ValidationError(
-                message=f"Cash received (₹{cash_paise // 100}) cannot exceed ₹{max_cash // 100} ({days_paid} days + dues).",
-                details={"cash_paise": cash_paise, "max_cash_paise": max_cash,
-                         "daily_rate_paise": daily_rate_l, "dues": dues_pre},
-            )
-
+        dues_pay = 0
+        advance_credit = 0
         with WRITE_LOCK:
             try:
-                if "paid_through_date" in sub_cols or "billing_cycle" in sub_cols:
+                led = await self.ledger.get(customer_id)
+                dues_now = max(0, int(led.get("dues") or 0))
+                if settle_dues and cash_paise > 0 and dues_now > 0:
+                    dues_pay = min(cash_paise, dues_now)
+                    await self.ledger.apply_event(
+                        customer_id,
+                        d_dues=-dues_pay,
+                        ref=f"payment_days:{actor_id or vendor_id}",
+                        actor=actor_id or vendor_id,
+                        reason="doorstep cash applied to dues",
+                        commit=False,
+                    )
+                advance_credit = cash_paise - dues_pay
+                if advance_credit > 0:
+                    await self.ledger.apply_event(
+                        customer_id,
+                        d_advance=advance_credit,
+                        ref=f"advance:{actor_id or vendor_id}",
+                        actor=actor_id or vendor_id,
+                        reason="doorstep cash credited as advance",
+                        commit=False,
+                    )
+                if billing_cycle and "billing_cycle" in sub_cols:
                     srow = (await self._conn.execute(
-                        "SELECT id, paid_through_date, paid_days_count FROM subscriptions"
+                        "SELECT id FROM subscriptions"
                         " WHERE user_id = ? AND status = 'active' ORDER BY rowid DESC LIMIT 1",
                         (customer_id,),
                     )).fetchone()
                     if srow is not None:
-                        sets: list[str] = []
-                        params: list[object] = []
-                        if billing_cycle and "billing_cycle" in sub_cols:
-                            sets.append("billing_cycle = ?")
-                            params.append(billing_cycle)
-                        if days_paid > 0 and "paid_through_date" in sub_cols:
-                            cur_pt = srow["paid_through_date"]
-                            start_d = today_d
-                            if cur_pt:
-                                try:
-                                    pt_d = _dt.date.fromisoformat(str(cur_pt))
-                                    if pt_d >= today_d:
-                                        start_d = pt_d + _dt.timedelta(days=1)
-                                except ValueError:
-                                    pass
-                            end_d = start_d + _dt.timedelta(days=days_paid - 1)
-                            new_paid_through = end_d.isoformat()
-                            sets.append("paid_through_date = ?")
-                            params.append(new_paid_through)
-                            if "paid_days_count" in sub_cols:
-                                sets.append("paid_days_count = COALESCE(paid_days_count, 0) + ?")
-                                params.append(days_paid)
-                        if sets:
-                            params.append(srow["id"])
-                            await self._conn.execute(
-                                f"UPDATE subscriptions SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
-                                tuple(params),
-                            )
-
-                if settle_dues and cash_paise > 0:
-                    led = await self.ledger.get(customer_id)
-                    dues_now = max(0, int(led.get("dues") or 0))
-                    if dues_now > 0:
-                        clear_amt = min(cash_paise, dues_now)
-                        await self.ledger.apply_event(
-                            customer_id,
-                            d_dues=-clear_amt,
-                            ref=f"payment_days:{actor_id or vendor_id}",
-                            actor=actor_id or vendor_id,
-                            reason="payment days recorded",
-                            commit=False,
+                        await self._conn.execute(
+                            "UPDATE subscriptions SET billing_cycle = ? WHERE id = ?",
+                            (billing_cycle, srow["id"]),
                         )
                 if cash_paise > 0:
                     await ensure_profile(self._conn, vendor_id)
@@ -1034,18 +1033,31 @@ class VendorFleetMixin:
                     action=f"{actor_role}.customer.payment_days",
                     entity="users",
                     entity_id=customer_id,
-                    after=f"days={days_paid},cash={cash_paise},cycle={billing_cycle},paid_through={new_paid_through}",
+                    after=f"cash={cash_paise},dues_pay={dues_pay},advance_credit={advance_credit}",
                 )
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
                 raise
+
+        paid_through: str | None = None
+        if "paid_through_date" in sub_cols:
+            srow = (await self._conn.execute(
+                "SELECT paid_through_date FROM subscriptions"
+                " WHERE user_id = ? AND status = 'active' ORDER BY rowid DESC LIMIT 1",
+                (customer_id,),
+            )).fetchone()
+            if srow is not None:
+                paid_through = srow["paid_through_date"]
         return {
             "customer_id": customer_id,
             "days_paid": days_paid,
             "cash_paise": cash_paise,
             "billing_cycle": billing_cycle,
-            "paid_through_date": new_paid_through,
+            "paid_through_date": paid_through,
+            "dues_pay_paise": dues_pay,
+            "advance_credit_paise": advance_credit,
+            "advance_balance_paise": await self.ledger.advance_balance(customer_id),
         }
 
     # -- vendor complaint queue (011_port: ticket thread reads, verify writes) ---

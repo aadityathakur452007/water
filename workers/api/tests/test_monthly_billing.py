@@ -118,8 +118,9 @@ async def test_list_carries_mode_and_estimate():
     await _mk(c, qty=2)
     rows = await SubscriptionService(AsyncSqliteConn(c)).list("u1")
     assert rows[0]["billing_mode"] == "monthly_postpaid"
-    assert rows[0]["monthly_estimate_paise"] == 2 * 2800 * 30
-    assert rows[0]["due_today_paise"] == 2 * 2800
+    # 046: default plan SKU is container (refill off by default).
+    assert rows[0]["monthly_estimate_paise"] == 2 * 3000 * 30
+    assert rows[0]["due_today_paise"] == 2 * 3000
 
 
 async def test_dues_carries_provider_flag():

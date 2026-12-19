@@ -636,6 +636,16 @@ class _CustomerMoneyRow extends StatelessWidget {
                         color: ShodashaTheme.muted,
                       ),
                     ),
+                    if (customer.advancePaise > 0)
+                      Text(
+                        'Advance credit ${formatInr(customer.advancePaise)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF15803D),
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
                   ],
                 ),
               ),

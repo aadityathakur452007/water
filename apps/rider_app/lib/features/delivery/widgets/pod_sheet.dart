@@ -7,7 +7,7 @@ import '../../../core/api_client.dart';
 
 part 'handover_mode.dart';
 
-enum _PodSheetMode { handover, cancel, paymentDays }
+enum _PodSheetMode { handover, cancel }
 
 enum _PodSubmitState { idle, submitting }
 
@@ -40,20 +40,13 @@ class _PodSheetState extends State<PodSheet> {
   final _cashController = TextEditingController();
   late int _emptiesCount;
   late final int _maxEmpties;
-  bool _cashReceived = false;
-  bool _unpaidToday = false;
+  late int _fullsCount;
+  late final int _expectedQty;
   _PodSheetMode _sheetMode = _PodSheetMode.handover;
   int _stepDirection = 1;
   _PodSubmitState _submitState = _PodSubmitState.idle;
   String _cancelReason = 'CUSTOMER_UNREACHABLE';
   String? _errorMessage;
-
-  // In-sheet payment-days mode state (replaces stacked nested sheet).
-  final _pdDaysCtrl = TextEditingController(text: '7');
-  final _pdCashCtrl = TextEditingController();
-  bool _pdSettleDues = true;
-  bool _pdBusy = false;
-  String? _pdError;
 
   bool get _isOfflineCustomer => widget.stop['is_offline_customer'] == true;
 
@@ -63,6 +56,8 @@ class _PodSheetState extends State<PodSheet> {
     final qty = widget.stop['quantity'] is int
         ? widget.stop['quantity'] as int
         : 1;
+    _expectedQty = qty < 0 ? 0 : qty;
+    _fullsCount = _expectedQty;
     final jarsHeld = widget.stop['jars_held'] as int?;
     final serverMax = widget.stop['max_empties'] as int?;
     if (serverMax != null) {
@@ -84,40 +79,7 @@ class _PodSheetState extends State<PodSheet> {
     _otpController.dispose();
     _cancelOtpController.dispose();
     _cashController.dispose();
-    _pdDaysCtrl.dispose();
-    _pdCashCtrl.dispose();
     super.dispose();
-  }
-
-  int get _pdDailyRatePaise =>
-      (widget.stop['daily_rate_paise'] as num?)?.toInt() ??
-      (widget.stop['order_amount_due'] as num?)?.toInt() ??
-      (widget.stop['order_amount'] as num?)?.toInt() ??
-      0;
-
-  int get _pdPastDuesPaise => (widget.stop['past_dues'] as num?)?.toInt() ?? 0;
-
-  /// Recalculates payment-days cash from [days] and [settleDues].
-  /// Shared by the days field and the settle-dues switch so toggling the
-  /// switch never leaves a stale cash amount.
-  void _recalcCash(int days, bool settleDues) {
-    if (_pdDailyRatePaise > 0) {
-      _pdCashCtrl.text =
-          '${(days * _pdDailyRatePaise + (settleDues ? _pdPastDuesPaise : 0)) ~/ 100}';
-    }
-  }
-
-  void _toggleCashReceived(bool next, int amountDue) {
-    setState(() {
-      _cashReceived = next;
-      if (_cashReceived) {
-        _unpaidToday = false;
-        if (_cashController.text.trim().isEmpty ||
-            _cashController.text.trim() == '0') {
-          _cashController.text = '${amountDue ~/ 100}';
-        }
-      }
-    });
   }
 
   void _switchMode(_PodSheetMode mode) {
@@ -126,57 +88,6 @@ class _PodSheetState extends State<PodSheet> {
       _sheetMode = mode;
       _errorMessage = null;
     });
-  }
-
-  void _openPaymentDays() {
-    _pdDaysCtrl.text = '7';
-    _pdSettleDues = true;
-    _recalcCash(7, true);
-    setState(() {
-      _pdBusy = false;
-      _pdError = null;
-    });
-    _switchMode(_PodSheetMode.paymentDays);
-  }
-
-  Future<void> _savePaymentDays() async {
-    if (_pdBusy) return;
-    final daysPaid = int.tryParse(_pdDaysCtrl.text.trim()) ?? 0;
-    final cashRs = int.tryParse(_pdCashCtrl.text.trim()) ?? 0;
-    final maxPaise =
-        daysPaid * _pdDailyRatePaise + (_pdSettleDues ? _pdPastDuesPaise : 0);
-    if (maxPaise > 0 && cashRs * 100 > maxPaise) {
-      setState(() => _pdError = 'Max ₹${maxPaise ~/ 100}');
-      return;
-    }
-    setState(() {
-      _pdBusy = true;
-      _pdError = null;
-    });
-    try {
-      await widget.api.recordPaymentDays(
-        customerId: (widget.stop['customer_id'] ?? '').toString(),
-        daysPaid: daysPaid,
-        cashPaise: cashRs * 100,
-        settleDues: _pdSettleDues,
-      );
-      if (!mounted) return;
-      // Toast from this (parent) context before popping the whole sheet so
-      // it never renders behind a still-mounted PodSheet footer.
-      showAppToast(
-        context,
-        'Payment days recorded',
-        tone: AppToastTone.success,
-      );
-      Navigator.of(context).pop();
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _pdBusy = false;
-          _pdError = e is ApiException ? e.message : 'Could not save payment';
-        });
-      }
-    }
   }
 
   Future<void> _makeCall(String phone) async {
@@ -200,32 +111,12 @@ class _PodSheetState extends State<PodSheet> {
     }
 
     final mode = resolveHandoverMode(widget.stop);
-    final amountDue = (widget.stop['amount_due'] as num?)?.toInt() ?? 0;
-    final requiresCash =
-        (mode == HandoverMode.monthEndDues ||
-            mode == HandoverMode.standardCod) &&
-        amountDue > 0;
-    if (requiresCash && !_cashReceived && !_unpaidToday) {
-      setState(
-        () => _errorMessage =
-            'Confirm cash collected OR mark "Customer did not pay today"',
-      );
-      return;
-    }
+    // COD derive (046): cash field is simply what was received (0 allowed);
+    // the backend applies order -> dues -> advance. No prepaid/udhaar tags.
+    final collectCash =
+        mode == HandoverMode.monthEndDues || mode == HandoverMode.standardCod;
     final cashEnteredRs = int.tryParse(_cashController.text.trim()) ?? 0;
-    final cashPaise = (requiresCash && _cashReceived && !_unpaidToday)
-        ? cashEnteredRs * 100
-        : 0;
-    if (requiresCash &&
-        _cashReceived &&
-        !_unpaidToday &&
-        cashPaise > amountDue) {
-      setState(
-        () => _errorMessage =
-            'Cash collected cannot exceed ₹${(amountDue / 100).toStringAsFixed(0)}',
-      );
-      return;
-    }
+    final cashPaise = collectCash ? cashEnteredRs * 100 : 0;
 
     setState(() {
       _submitState = _PodSubmitState.submitting;
@@ -238,7 +129,7 @@ class _PodSheetState extends State<PodSheet> {
         deliveryOtp: otp,
         emptiesCount: _emptiesCount,
         cash: cashPaise,
-        unpaidToday: requiresCash && _unpaidToday,
+        fullsGiven: _fullsCount,
       );
       if (mounted) {
         Navigator.of(context).pop();
@@ -302,19 +193,12 @@ class _PodSheetState extends State<PodSheet> {
             mode == HandoverMode.standardCod) &&
         amountDue > 0;
 
-    final pdDays = int.tryParse(_pdDaysCtrl.text.trim()) ?? 0;
-    final pdMaxPaise =
-        pdDays * _pdDailyRatePaise + (_pdSettleDues ? _pdPastDuesPaise : 0);
-    final pdCashRs = int.tryParse(_pdCashCtrl.text.trim()) ?? 0;
-    final pdOverCap = pdMaxPaise > 0 && (pdCashRs * 100) > pdMaxPaise;
-
     return AppSheet(
       title: switch (_sheetMode) {
         _PodSheetMode.handover => 'Doorstep handover',
         _PodSheetMode.cancel => 'Cancel stop',
-        _PodSheetMode.paymentDays => 'Mark days paid',
       },
-      onClose: busy || _pdBusy ? null : () => Navigator.of(context).pop(),
+      onClose: busy ? null : () => Navigator.of(context).pop(),
       footer: switch (_sheetMode) {
         _PodSheetMode.handover => AppGradientButton(
           label: 'Verify & Complete',
@@ -330,14 +214,6 @@ class _PodSheetState extends State<PodSheet> {
           busy: busy,
           onTap: busy ? null : _submitCancel,
         ),
-        _PodSheetMode.paymentDays => AppGradientButton(
-          label: 'Save payment',
-          icon: AppIcons.money,
-          tone: AppGlassTone.green,
-          busy: _pdBusy,
-          enabled: !_pdBusy && !pdOverCap,
-          onTap: _pdBusy || pdOverCap ? null : _savePaymentDays,
-        ),
       },
       child: AppStepContainer(
         stepKey: _sheetMode,
@@ -345,7 +221,6 @@ class _PodSheetState extends State<PodSheet> {
         child: switch (_sheetMode) {
           _PodSheetMode.handover => _buildHandoverView(busy: busy),
           _PodSheetMode.cancel => _buildCancelView(busy: busy),
-          _PodSheetMode.paymentDays => _buildPaymentDaysView(),
         },
       ),
     );
@@ -582,6 +457,52 @@ class _PodSheetState extends State<PodSheet> {
         ],
         const SizedBox(height: AppSpacing.md),
 
+        // Jars delivered (capped at ordered qty; extras need a new order)
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: ShodashaTheme.bg,
+            borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+            border: Border.all(color: ShodashaTheme.border),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Jars delivered',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                    Text(
+                      'Ordered $_expectedQty \u00d7 20L \u2022 extra jars need a new order',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: ShodashaTheme.muted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppStepper(
+                value: _fullsCount,
+                min: 0,
+                max: _expectedQty,
+                semanticLabel: 'Jars delivered',
+                onChanged: busy ? null : (v) => setState(() => _fullsCount = v),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+
         // Empty Canes Collected Stepper
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
@@ -698,168 +619,57 @@ class _PodSheetState extends State<PodSheet> {
           ),
         ],
 
-        // Month-End Dues or Standard COD Cash Collection + Bounded Input
+        // Cash actually received (046: no prepaid/udhaar tagging; backend
+        // derives order -> dues -> advance from this single amount).
         if ((isMonthlyDues || (!isSubscription && isCod)) && amountDue > 0) ...[
           const SizedBox(height: AppSpacing.md),
-          Builder(
-            builder: (context) {
-              final orderDue = (stop['order_amount_due'] as num?)?.toInt() ?? 0;
-              final pastDues = (stop['past_dues'] as num?)?.toInt() ?? 0;
-              final cashRs = int.tryParse(_cashController.text.trim()) ?? 0;
-              final overCap =
-                  _cashReceived && !_unpaidToday && (cashRs * 100) > amountDue;
-              final titleText = isMonthlyDues && orderDue > 0 && pastDues > 0
-                  ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
-                  : isMonthlyDues
-                  ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Dues'
-                  : 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash';
-              return Container(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: ShodashaTheme.warningTint.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  border: Border.all(color: ShodashaTheme.warning, width: 1.5),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.warningTint.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              border: Border.all(color: ShodashaTheme.warning, width: 1.5),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  (stop['order_amount_due'] as num? ?? 0) > 0 &&
+                          (stop['past_dues'] as num? ?? 0) > 0
+                      ? 'Collect \u20b9${(amountDue / 100).toStringAsFixed(0)} (\u20b9${(((stop['order_amount_due'] as num?)?.toInt() ?? 0) / 100).toStringAsFixed(0)} + \u20b9${(((stop['past_dues'] as num?)?.toInt() ?? 0) / 100).toStringAsFixed(0)} dues)'
+                      : 'Collect \u20b9${(amountDue / 100).toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: busy
-                          ? null
-                          : () => _toggleCashReceived(
-                              !(_cashReceived && !_unpaidToday),
-                              amountDue,
-                            ),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minHeight: ShodashaTheme.minTarget,
-                        ),
-                        child: Row(
-                          children: [
-                            Checkbox(
-                              value: _cashReceived && !_unpaidToday,
-                              activeColor: ShodashaTheme.warningDark,
-                              onChanged: busy
-                                  ? null
-                                  : (v) => _toggleCashReceived(
-                                      v ?? false,
-                                      amountDue,
-                                    ),
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    titleText,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                      color: ShodashaTheme.ink,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  ),
-                                  const Text(
-                                    'Confirm exact or partial cash received in hand',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: ShodashaTheme.muted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    AppReveal(
-                      visible: _cashReceived && !_unpaidToday,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: TextField(
-                          controller: _cashController,
-                          enabled: !busy,
-                          keyboardType: TextInputType.number,
-                          maxLength: 6,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(6),
-                          ],
-                          onChanged: (_) =>
-                              setState(() => _errorMessage = null),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                          decoration: InputDecoration(
-                            labelText: 'Cash collected (₹)',
-                            prefixText: '₹ ',
-                            helperText: 'Max ₹${amountDue ~/ 100}',
-                            errorText: overCap
-                                ? 'Cannot exceed ₹${amountDue ~/ 100}'
-                                : null,
-                            counterText: '',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (!isMonthlyDues) ...[
-                      const Divider(height: 12),
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Customer did not pay today',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  'Adds amount to customer dues (Udhaar)',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: ShodashaTheme.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          AppSwitch(
-                            value: _unpaidToday,
-                            semanticLabel: 'Customer did not pay today',
-                            onChanged: busy
-                                ? null
-                                : (v) => setState(() {
-                                    _unpaidToday = v;
-                                    if (v) _cashReceived = false;
-                                  }),
-                          ),
-                        ],
-                      ),
-                    ],
+                const SizedBox(height: AppSpacing.sm),
+                TextField(
+                  controller: _cashController,
+                  enabled: !busy,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(6),
                   ],
+                  onChanged: (_) => setState(() => _errorMessage = null),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Cash received (\u20b9)',
+                    prefixText: '\u20b9 ',
+                    helperText: 'Unpaid balance becomes customer dues; excess becomes advance',
+                    counterText: '',
+                    isDense: true,
+                  ),
                 ),
-              );
-            },
-          ),
-        ],
-
-        if ((stop['customer_id'] ?? '').toString().isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.sm),
-          AppButton(
-            label: 'Mark Days Paid (Weekly / Monthly)',
-            kind: AppButtonKind.secondary,
-            icon: AppIcons.calendar,
-            onPressed: busy ? null : _openPaymentDays,
+              ],
+            ),
           ),
         ],
 
@@ -1005,108 +815,6 @@ class _PodSheetState extends State<PodSheet> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildPaymentDaysView() {
-    final daysPaid = int.tryParse(_pdDaysCtrl.text.trim()) ?? 0;
-    final maxPaise =
-        daysPaid * _pdDailyRatePaise + (_pdSettleDues ? _pdPastDuesPaise : 0);
-    final cashRs = int.tryParse(_pdCashCtrl.text.trim()) ?? 0;
-    final overCap = maxPaise > 0 && (cashRs * 100) > maxPaise;
-    return Column(
-      key: const ValueKey('pod_payment_days'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _pdDaysCtrl,
-                enabled: !_pdBusy,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (v) {
-                  final d = int.tryParse(v.trim()) ?? 0;
-                  setState(() {
-                    _recalcCash(d, _pdSettleDues);
-                    _pdError = null;
-                  });
-                },
-                decoration: const InputDecoration(labelText: 'Days paid'),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: TextField(
-                controller: _pdCashCtrl,
-                enabled: !_pdBusy,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                onChanged: (_) => setState(() => _pdError = null),
-                decoration: InputDecoration(
-                  labelText: 'Cash received (₹)',
-                  prefixText: '₹ ',
-                  helperText: maxPaise > 0 ? 'Max ₹${maxPaise ~/ 100}' : null,
-                  errorText: overCap ? 'Max ₹${maxPaise ~/ 100}' : null,
-                ),
-              ),
-            ),
-          ],
-        ),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Also clear pending dues?',
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-              ),
-            ),
-            AppSwitch(
-              value: _pdSettleDues,
-              semanticLabel: 'Also clear pending dues',
-              onChanged: _pdBusy
-                  ? null
-                  : (v) => setState(() {
-                      _pdSettleDues = v;
-                      _recalcCash(
-                        int.tryParse(_pdDaysCtrl.text.trim()) ?? 0,
-                        v,
-                      );
-                      _pdError = null;
-                    }),
-            ),
-          ],
-        ),
-        AppReveal(
-          visible: _pdError != null,
-          child: Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Text(
-              _pdError ?? '',
-              style: const TextStyle(
-                color: ShodashaTheme.danger,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Center(
-          child: TextButton(
-            onPressed: _pdBusy
-                ? null
-                : () => _switchMode(_PodSheetMode.handover),
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            child: const Text(
-              'Back to handover',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

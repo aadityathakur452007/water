@@ -84,6 +84,7 @@ class LedgerSnapshot {
     required this.depositRefundedPaise,
     required this.depositHeldPaise,
     required this.duesPaise,
+    this.advancePaise = 0,
     this.activeRequest,
     this.recentReceipt,
   });
@@ -103,6 +104,10 @@ class LedgerSnapshot {
   /// Outstanding dues (server `dues`, paise).
   final int duesPaise;
 
+  /// Stored advance credit (server `advance_paise`, paise): excess doorstep
+  /// cash automatically applied to future charges.
+  final int advancePaise;
+
   /// Active cash pickup request if customer tapped Pay dues.
   final DuesPickupRequest? activeRequest;
 
@@ -115,6 +120,7 @@ class LedgerSnapshot {
       heldJars == 0 &&
       depositHeldPaise == 0 &&
       duesPaise == 0 &&
+      advancePaise == 0 &&
       activeRequest == null &&
       recentReceipt == null;
 
@@ -129,6 +135,7 @@ class LedgerSnapshot {
       j['wallet_held'] ?? j['deposit_paise'] ?? j['d_deposit'],
     ),
     duesPaise: _int(j['dues'] ?? j['dues_paise'] ?? j['d_dues']),
+    advancePaise: _int(j['advance_paise']),
     activeRequest: DuesPickupRequest.fromApi(j['active_request']),
     recentReceipt: DuesCashReceipt.fromApi(j['recent_receipt']),
   );

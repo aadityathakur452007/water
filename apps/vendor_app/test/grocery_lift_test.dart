@@ -67,6 +67,8 @@ MockClient _mock() => MockClient((req) async {
                   'fulls_exp': 3,
                   'empties_exp': 1,
                   'done': 1,
+                  'refill_paise': 2800,
+                  'container_paise': 3000,
                 }
               ]
             }),

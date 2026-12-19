@@ -73,7 +73,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
   final FocusNode _otpFocus = FocusNode();
   Timer? _otpFocusTimer;
   bool _sealOk = true;
-  bool _unpaidToday = false;
   bool _submitting = false;
   String? _errorMessage;
 
@@ -83,11 +82,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
       widget.collectPaise > 0;
 
   int get _maxCashRupees => widget.collectPaise ~/ 100;
-
-  bool get _cashExceedsCap =>
-      _allowCashCollection &&
-      !_unpaidToday &&
-      (_rs(_cash) * 100) > widget.collectPaise;
 
   @override
   void initState() {
@@ -102,8 +96,8 @@ class _HandoverSheetState extends State<HandoverSheet> {
     _empties = widget.emptiesExp.clamp(0, _maxEmpties);
 
     final initialCash = (_allowCashCollection && widget.collectPaise > 0)
-            ? _maxCashRupees.toString()
-            : '0';
+        ? _maxCashRupees.toString()
+        : '0';
     _cash = TextEditingController(text: initialCash);
     if (_step == _HandoverStep.customerOtp) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _requestOtpFocus());
@@ -227,22 +221,15 @@ class _HandoverSheetState extends State<HandoverSheet> {
       );
       return;
     }
-    if (_cashExceedsCap) {
-      setState(
-        () => _errorMessage =
-            'Cash collected cannot exceed ${rupees(widget.collectPaise)}',
-      );
-      return;
-    }
     setState(() {
       _submitting = true;
       _errorMessage = null;
     });
 
     try {
-      final rawCashPaise = (_allowCashCollection && !_unpaidToday)
-          ? (_rs(_cash) * 100).clamp(0, widget.collectPaise)
-          : 0;
+      // COD derive (046): cash actually received; backend applies it to
+      // the bill -> dues -> advance. No clamp, no udhaar tag.
+      final rawCashPaise = _allowCashCollection ? (_rs(_cash) * 100) : 0;
       final cashPaise = rawCashPaise;
       final pos = await _position();
       final podBody = buildPodBody(
@@ -258,7 +245,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
         emptyCondition: (!widget.tripleAlreadyDone && _damaged > 0)
             ? _damageReason
             : null,
-        unpaidToday: _allowCashCollection && _unpaidToday,
       );
 
       final podOk = await c.completePod(
@@ -275,7 +261,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
         emptyCondition: (!widget.tripleAlreadyDone && _damaged > 0)
             ? _damageReason
             : null,
-        unpaidToday: _allowCashCollection && _unpaidToday,
       );
 
       var queuedOffline = false;
@@ -347,23 +332,23 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 label: 'Verify',
                 icon: AppIcons.shield,
                 detail: 'Step 2 of 2',
-                ),
-            ],
               ),
+            ],
+          ),
           const SizedBox(height: 6),
           Text(
-                  vtr(
-                    'उम्मीद: ${widget.fullsExp} भरे • ${widget.emptiesExp} खाली',
-                    '${widget.fullsExp} full · ${widget.emptiesExp} empty',
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                    color: ShodashaTheme.muted,
-                  ),
-                ),
+            vtr(
+              'उम्मीद: ${widget.fullsExp} भरे • ${widget.emptiesExp} खाली',
+              '${widget.fullsExp} full · ${widget.emptiesExp} empty',
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.muted,
+            ),
+          ),
           if (widget.isAdvancePaid) ...[
             const SizedBox(height: 6),
             const Text(
@@ -512,48 +497,24 @@ class _HandoverSheetState extends State<HandoverSheet> {
           ),
         if (_allowCashCollection) ...[
           const SizedBox(height: 10),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-              'Customer did not pay today (Udhaar)',
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
-            ),
-              ),
-              AppSwitch(
-                value: _unpaidToday,
-                semanticLabel: 'Customer did not pay today (Udhaar)',
-            onChanged: (v) => setState(() {
-              _unpaidToday = v;
-              if (v) _cash.text = '0';
-            }),
-          ),
+          TextField(
+            controller: _cash,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
             ],
-          ),
-          AppReveal(
-            visible: !_unpaidToday,
-            child: TextField(
-              controller: _cash,
-              keyboardType: TextInputType.number,
-              maxLength: 6,
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(6),
-              ],
-              onChanged: (_) => setState(() {}),
-              style: const TextStyle(
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-              decoration: InputDecoration(
-                labelText: vtr('कैश लिया (₹)', 'Cash Collected (₹)'),
-                helperText:
-                    'Max ${rupees(widget.collectPaise)} (cannot exceed DB bill + dues)',
-                errorText: _cashExceedsCap
-                    ? 'Cannot exceed ${rupees(widget.collectPaise)}'
-                    : null,
-                counterText: '',
-                isDense: true,
-              ),
+            onChanged: (_) => setState(() {}),
+            style: const TextStyle(
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+            decoration: InputDecoration(
+              labelText: vtr('कैश लिया (₹)', 'Cash Collected (₹)'),
+              helperText:
+                  'Bill + dues ${rupees(widget.collectPaise)} · unpaid becomes dues, excess becomes advance',
+              counterText: '',
+              isDense: true,
             ),
           ),
         ],
@@ -561,15 +522,12 @@ class _HandoverSheetState extends State<HandoverSheet> {
         AppGradientButton(
           label: vtr('आगे: कस्टमर OTP', 'Next: Customer OTP'),
           icon: Icons.arrow_forward_rounded,
-          enabled: !_cashExceedsCap,
-          onTap: _cashExceedsCap
-              ? null
-              : () {
-                  setState(() => _step = _HandoverStep.customerOtp);
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => _requestOtpFocus(),
-                  );
-                },
+          onTap: () {
+            setState(() => _step = _HandoverStep.customerOtp);
+            WidgetsBinding.instance.addPostFrameCallback(
+              (_) => _requestOtpFocus(),
+            );
+          },
         ),
       ],
     );
@@ -604,7 +562,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
               else if (_allowCashCollection)
                 _RecapStat(
                   label: vtr('रकम', 'Collected'),
-                  value: _unpaidToday ? 'Udhaar' : rupees(_rs(_cash) * 100),
+                  value: rupees(_rs(_cash) * 100),
                   highlight: true,
                 ),
             ],
@@ -715,8 +673,8 @@ class _HandoverSheetState extends State<HandoverSheet> {
                   onPressed: (_submitting || c.submitting)
                       ? null
                       : () => setState(
-                            () => _step = _HandoverStep.bottlesAndCash,
-                          ),
+                          () => _step = _HandoverStep.bottlesAndCash,
+                        ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -731,7 +689,6 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 enabled:
                     (widget.isOfflineCustomer ||
                         _otp.text.trim().length >= 4) &&
-                    !_cashExceedsCap &&
                     !_submitting &&
                     !c.submitting,
                 icon: Icons.check_rounded,

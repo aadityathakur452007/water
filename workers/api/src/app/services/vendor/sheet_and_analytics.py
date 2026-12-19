@@ -11,20 +11,26 @@ from app.core.errors import NotFoundError, ValidationError
 from app.core.time_utils import ist_today_iso, utc_now_iso
 from app.db import WRITE_LOCK
 from app.db_schema import (
+    ledger_columns,
     stop_columns,
     subscription_columns,
     user_columns,
     vendor_counter_sales_columns,
     vendor_day_rollup_columns,
 )
+from app.services.vendor._common import (
+    QtyExceedsOrderError,
+    assert_fulls_within_expected,
+    daily_jar_limit_for,
+)
 from app.services.vendor.rollup import bump_vendor_rollup
 
 
 def _norm_sku(raw: str | None) -> str:
-    s = (raw or "refill_20l").strip().lower()
-    if s in ("container", "container_20l", "jar_container"):
-        return "container_20l"
-    return "refill_20l"
+    s = (raw or "container_20l").strip().lower()
+    if s in ("refill", "refill_20l"):
+        return "refill_20l"
+    return "container_20l"
 
 
 def _sku_short(sku_norm: str) -> str:
@@ -283,7 +289,9 @@ class VendorSheetAnalyticsMixin:
             raise ValidationError("Guest name/note (min 2 chars) is required for guest credit.", {})
 
         total_paise = qty * unit_paise
-        cur_held, cur_dues = ledger_cache.get(cust_id, (0, 0)) if cust_id else (0, 0)
+        _cached = ledger_cache.get(cust_id, (0, 0, 0)) if cust_id else (0, 0, 0)
+        cur_held, cur_dues = int(_cached[0]), int(_cached[1])
+        cur_adv = int(_cached[2]) if len(_cached) > 2 else 0
 
         raw_collected = payload.get("collected_paise")
         if payment_mode == "udhaar":
@@ -292,19 +300,18 @@ class VendorSheetAnalyticsMixin:
             collected = int(raw_collected) if raw_collected is not None else total_paise
         if collected < 0:
             raise ValidationError("collected_paise cannot be negative.", {})
-        max_allowed = total_paise + (cur_dues if cust_id else 0)
-        if collected > max_allowed:
-            raise ValidationError(
-                f"Collected ₹{collected // 100} cannot exceed sale + dues (₹{max_allowed // 100}).",
-                {"collected_paise": collected, "max_paise": max_allowed},
-            )
+        # COD derive (046): excess over sale+dues becomes advance credit
+        # (customer sales only; guests must pay the exact sale total).
         if cust_id is None and payment_mode in ("cash", "upi") and collected != total_paise:
             collected = total_paise
 
         cash_paise = collected if payment_mode == "cash" else 0
         upi_paise = collected if payment_mode == "upi" else 0
-        udhaar_paise = (total_paise - collected) if (payment_mode == "udhaar" or collected < total_paise) else 0
-        udhaar_paise = max(0, udhaar_paise)
+        # Net credit after stored advance covers the shortfall (046).
+        _shortfall = max(0, total_paise - collected)
+        _adv_used = min(cur_adv, _shortfall) if cust_id else 0
+        _shortfall -= _adv_used
+        udhaar_paise = _shortfall
 
         sale_id = uuid.uuid4().hex
         now = utc_now_iso()
@@ -338,20 +345,27 @@ class VendorSheetAnalyticsMixin:
 
         if cust_id is not None:
             d_held = max(-cur_held, qty - empties)
-            d_dues = total_paise - collected
-            if d_dues < 0:
-                d_dues = -min(cur_dues, abs(d_dues))
-            if d_held != 0 or d_dues != 0:
+            _excess = max(0, collected - total_paise)
+            _dues_pay = min(cur_dues, _excess)
+            _excess -= _dues_pay
+            d_dues = _shortfall - _dues_pay
+            d_advance = _excess - _adv_used
+            if d_held != 0 or d_dues != 0 or d_advance != 0:
                 for sql, params in self.ledger.build_event_stmts(
                     cust_id,
                     d_held=d_held,
                     d_dues=d_dues,
+                    d_advance=d_advance,
                     ref=f"counter_sale:{sale_id}",
                     actor=actor_id,
                     reason=f"{actor_role} {sale_kind}",
                 ):
                     await self._conn.execute(sql, params)
-            ledger_cache[cust_id] = (max(0, cur_held + d_held), max(0, cur_dues + d_dues))
+            ledger_cache[cust_id] = (
+                max(0, cur_held + d_held),
+                max(0, cur_dues + d_dues),
+                max(0, cur_adv + d_advance),
+            )
 
         return {
             "id": sale_id,
@@ -412,7 +426,11 @@ class VendorSheetAnalyticsMixin:
             if rrow is not None:
                 rates_cache[cust_id] = (int(rrow["refill_paise"]), int(rrow["container_paise"]))
             led = await self.ledger.get(cust_id)
-            ledger_cache[cust_id] = (max(0, int(led.get("held") or 0)), max(0, int(led.get("dues") or 0)))
+            ledger_cache[cust_id] = (
+                max(0, int(led.get("held") or 0)),
+                max(0, int(led.get("dues") or 0)),
+                max(0, int(led.get("advance_paise") or 0)),
+            )
 
         with WRITE_LOCK:
             try:
@@ -559,7 +577,7 @@ class VendorSheetAnalyticsMixin:
                 "is_offline_customer": bool(c.get("is_offline_customer")),
                 "subscription_status": c.get("subscription_status"),
                 "subscription_qty": c.get("subscription_qty", 1),
-                "subscription_sku_mix": c.get("subscription_sku_mix", "refill"),
+                "subscription_sku_mix": c.get("subscription_sku_mix", "container"),
                 "billing_cycle": c.get("billing_cycle", "monthly"),
                 "paid_days_remaining": c.get("paid_days_remaining", 0),
                 "refill_paise": c.get("refill_paise", 2800),
@@ -634,11 +652,16 @@ class VendorSheetAnalyticsMixin:
         names_cache: dict[str, str] = {}
         offline_cache: dict[str, bool] = {}
         rates_cache: dict[str, tuple[int, int]] = {}
-        ledger_cache: dict[str, tuple[int, int]] = {}
+        ledger_cache: dict[str, tuple[int, int, int]] = {}
         pending_stop_cache: dict[str, dict] = {}
+        paid_through_cache: dict[str, str] = {}
         u_cols = await user_columns(self._conn)
         off_sel = ", is_offline_customer" if "is_offline_customer" in u_cols else ""
         pw_sel = ", password_hash" if "password_hash" in u_cols else ""
+        led_cols = await ledger_columns(self._conn)
+        adv_sel = ", advance_paise" if "advance_paise" in led_cols else ", 0 AS advance_paise"
+        sub_cols_pt = await subscription_columns(self._conn)
+        pt_sel = "paid_through_date" if "paid_through_date" in sub_cols_pt else "NULL AS paid_through_date"
         if uniq_cids:
             ph = ",".join("?" for _ in uniq_cids)
             res = await self._conn.batch([
@@ -652,16 +675,22 @@ class VendorSheetAnalyticsMixin:
                     (vendor_id, *uniq_cids),
                 ),
                 (
-                    f"SELECT customer_id, held, dues FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
+                    f"SELECT customer_id, held, dues{adv_sel} FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
                     tuple(uniq_cids),
                 ),
                 (
-                    f"SELECT s.id, s.customer_id, s.order_id, o.state AS order_state"  # noqa: S608
+                    f"SELECT s.id, s.customer_id, s.order_id, s.fulls_exp,"
+                    f" o.items AS order_items, o.state AS order_state"  # noqa: S608
                     f" FROM stops s JOIN routes r ON r.id = s.route_id"
                     f" LEFT JOIN orders o ON o.id = s.order_id"
                     f" WHERE r.vendor_id = ? AND r.date = ? AND s.status = 'pending'"
                     f" AND s.customer_id IN ({ph}) ORDER BY s.seq ASC",
                     (vendor_id, day, *uniq_cids),
+                ),
+                (
+                    f"SELECT user_id, {pt_sel} FROM subscriptions"
+                    f" WHERE user_id IN ({ph}) AND status = 'active' ORDER BY rowid DESC",  # noqa: S608
+                    tuple(uniq_cids),
                 ),
             ])
             for ur in res[0].fetchall():
@@ -680,16 +709,43 @@ class VendorSheetAnalyticsMixin:
             for rr in res[1].fetchall():
                 rates_cache[str(rr["customer_id"])] = (int(rr["refill_paise"]), int(rr["container_paise"]))
             for lr in res[2].fetchall():
-                ledger_cache[str(lr["customer_id"])] = (max(0, int(lr["held"] or 0)), max(0, int(lr["dues"] or 0)))
+                ledger_cache[str(lr["customer_id"])] = (
+                    max(0, int(lr["held"] or 0)),
+                    max(0, int(lr["dues"] or 0)),
+                    max(0, int(lr["advance_paise"] or 0)),
+                )
             for sr in res[3].fetchall():
                 scid = str(sr["customer_id"])
                 pending_stop_cache.setdefault(scid, {
                     "id": str(sr["id"]),
                     "order_id": sr["order_id"],
+                    "customer_id": sr["customer_id"],
+                    "fulls_exp": sr["fulls_exp"],
+                    "order_items": sr["order_items"],
                     "order_state": sr["order_state"],
                 })
+            for pr in res[4].fetchall():
+                _pt = pr["paid_through_date"]
+                if _pt:
+                    paid_through_cache.setdefault(str(pr["user_id"]), str(_pt))
             for cid in uniq_cids:
-                ledger_cache.setdefault(cid, (0, 0))
+                ledger_cache.setdefault(cid, (0, 0, 0))
+            # Margin-aware rates for customers without a vendor rate row.
+            from app.api.deps import get_settings as _gs2  # noqa: PLC0415
+            from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+
+            _s2 = _gs2()
+            for _cid in uniq_cids:
+                if _cid not in rates_cache:
+                    _eff = await get_effective_rates(
+                        self._conn, _cid,
+                        {"refill": int(_s2.rate_refill_paise),
+                         "container": int(_s2.rate_container_paise)},
+                    )
+                    rates_cache[_cid] = (
+                        int(_eff.get("refill") or _s2.rate_refill_paise),
+                        int(_eff.get("container") or _s2.rate_container_paise),
+                    )
 
         from app.api.deps import get_settings  # noqa: PLC0415
 
@@ -727,14 +783,23 @@ class VendorSheetAnalyticsMixin:
 
                     # Regular daily delivery / empties / dues settlement row
                     if deliv_qty > 0 or empties > 0 or dues_col > 0:
-                        cur_held, cur_dues = ledger_cache[cid]
-                        charge = 0 if pmode == "advance" else deliv_qty * unit_rate
+                        cur_held, cur_dues, cur_adv = ledger_cache[cid]
+                        # Legacy advance tagging (old apps) and legacy
+                        # paid-through coverage both waive today's charge;
+                        # new apps send cash/upi only and the backend derives.
+                        _pt_cov = paid_through_cache.get(cid)
+                        charge = 0 if (pmode == "advance" or (_pt_cov and day <= _pt_cov)) else deliv_qty * unit_rate
                         effective_collect = (collected + dues_col) if pmode in ("cash", "upi") else dues_col
-                        if effective_collect > charge + cur_dues:
-                            raise ValidationError(
-                                f"Collection ₹{effective_collect // 100} exceeds charges + dues for {names_cache[cid]}.",
-                                {"customer_id": cid},
-                            )
+                        # COD derive (046): excess over charge+dues becomes
+                        # advance credit instead of a rejection.
+                        _shortfall = max(0, charge - effective_collect)
+                        _excess = max(0, effective_collect - charge)
+                        _dues_pay = min(cur_dues, _excess)
+                        _excess -= _dues_pay
+                        _adv_used = min(cur_adv, _shortfall)
+                        _shortfall -= _adv_used
+                        d_advance_row = _excess - _adv_used
+                        d_dues_row = _shortfall - _dues_pay
                         cash_p = (collected + dues_col) if pmode == "cash" else (dues_col if pmode == "advance" else 0)
                         upi_p = (collected + dues_col) if pmode == "upi" else 0
 
@@ -745,6 +810,18 @@ class VendorSheetAnalyticsMixin:
                                 {"code": "APP_CUSTOMER_PENDING_STOP", "customer_id": cid, "stop_id": pending_stop["id"]},
                             )
 
+                        if deliv_qty > 0:
+                            if pending_stop is not None:
+                                await assert_fulls_within_expected(
+                                    self._conn, pending_stop, deliv_qty)
+                            else:
+                                _lim = await daily_jar_limit_for(self._conn, cid)
+                                if deliv_qty > _lim:
+                                    raise QtyExceedsOrderError(
+                                        message=f"Cannot deliver {deliv_qty} jars against a daily allowance of {_lim}.",
+                                        details={"expected": _lim, "fulls_given": deliv_qty,
+                                                 "customer_id": cid},
+                                    )
                         triple_data = {
                             "fulls_given": deliv_qty,
                             "empties_back": empties,
@@ -803,24 +880,24 @@ class VendorSheetAnalyticsMixin:
                                 )
 
                         d_held = max(-cur_held, deliv_qty - empties)
-                        if pmode == "udhaar":
-                            d_dues = charge - min(cur_dues, dues_col)
-                        elif pmode == "advance":
-                            d_dues = -min(cur_dues, dues_col)
-                        else:
-                            delta = charge - effective_collect
-                            d_dues = delta if delta >= 0 else -min(cur_dues, abs(delta))
-                        if d_held != 0 or d_dues != 0:
+                        d_dues = d_dues_row
+                        d_advance = d_advance_row
+                        if d_held != 0 or d_dues != 0 or d_advance != 0:
                             for sql, params in self.ledger.build_event_stmts(
                                 cid,
                                 d_held=d_held,
                                 d_dues=d_dues,
+                                d_advance=d_advance,
                                 ref=f"sheet_stop:{stop_id}",
                                 actor=actor,
                                 reason="daily excel sheet delivery",
                             ):
                                 await self._conn.execute(sql, params)
-                        ledger_cache[cid] = (max(0, cur_held + d_held), max(0, cur_dues + d_dues))
+                        ledger_cache[cid] = (
+                            max(0, cur_held + d_held),
+                            max(0, cur_dues + d_dues),
+                            max(0, cur_adv + d_advance),
+                        )
                         await bump_vendor_rollup(
                             self._conn, vendor_id, day,
                             stops=1,

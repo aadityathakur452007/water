@@ -506,6 +506,9 @@ class OrderRepo:
         if has_otp:
             cols.append("delivery_otp")
             vals.append(order["delivery_otp"])
+        if "platform_margin_paise" in tcols or not tcols:
+            cols.append("platform_margin_paise")
+            vals.append(int(order.get("platform_margin_paise") or 0))
 
         ph = ", ".join(["?"] * len(vals))
         stmts.append((
@@ -578,6 +581,7 @@ class OrderRepo:
             "payload_hash": order.get("payload_hash", ""),
             "quote_hash": order.get("quote_hash", ""),
             "quote_rate_version": order.get("quote_rate_version", "v1"),
+            "platform_margin_paise": int(order.get("platform_margin_paise") or 0),
             "created_at": order["created_at"],
             "address_snapshot_json": order.get("address_snapshot_json"),
             "delivery_otp": order.get("delivery_otp"),

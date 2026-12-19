@@ -31,13 +31,15 @@ def _now() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat()
 
 
-def _kind(d_held: int, d_deposit: int, d_dues: int) -> str:
+def _kind(d_held: int, d_deposit: int, d_dues: int, d_advance: int = 0) -> str:
     if d_deposit:
         return "deposit"
     if d_held:
         return "hold"
     if d_dues:
         return "dues"
+    if d_advance:
+        return "advance"
     return "adjust"
 
 
@@ -55,13 +57,24 @@ class LedgerRepo:
         self._conn = conn
 
     async def get(self, customer_id: str) -> dict:
-        row = (
-            await self._conn.execute(
-                "SELECT customer_id, held, deposit_paid, deposit_refunded, dues,"
-                " wallet_balance, rate_override FROM ledger WHERE customer_id = ?",
-                (customer_id,),
-            )
-        ).fetchone()
+        # One SELECT on 046+ schemas (advance included); pre-046 schemas
+        # fall back to the legacy column list with advance=0.
+        try:
+            row = (
+                await self._conn.execute(
+                    "SELECT customer_id, held, deposit_paid, deposit_refunded, dues,"
+                    " wallet_balance, rate_override, advance_paise FROM ledger WHERE customer_id = ?",
+                    (customer_id,),
+                )
+            ).fetchone()
+        except Exception:
+            row = (
+                await self._conn.execute(
+                    "SELECT customer_id, held, deposit_paid, deposit_refunded, dues,"
+                    " wallet_balance, rate_override, 0 AS advance_paise FROM ledger WHERE customer_id = ?",
+                    (customer_id,),
+                )
+            ).fetchone()
         if row is None:
             return {
                 "customer_id": customer_id,
@@ -71,8 +84,14 @@ class LedgerRepo:
                 "dues": 0,
                 "wallet_balance": 0,
                 "rate_override": None,
+                "advance_paise": 0,
             }
-        return dict(row)
+        out = dict(row)
+        out["advance_paise"] = int(out.get("advance_paise") or 0)
+        return out
+
+    async def advance_balance(self, customer_id: str) -> int:
+        return int((await self.get(customer_id)).get("advance_paise") or 0)
 
     async def held_for_customers(self, customer_ids: list[str]) -> dict[str, int]:
         """Held-jar counts for many customers (chunked for D1's parameter cap)."""
@@ -111,6 +130,7 @@ class LedgerRepo:
         d_held: int = 0,
         d_deposit: int = 0,
         d_dues: int = 0,
+        d_advance: int = 0,
         ref: str = "",
         actor: str = "system",
         reason: str = "",
@@ -119,10 +139,10 @@ class LedgerRepo:
         """Mutate ledger + append audit event. Never lets held go negative."""
         if commit:
             with WRITE_LOCK:
-                row = await self._apply(customer_id, d_held, d_deposit, d_dues, ref, actor, reason)
+                row = await self._apply(customer_id, d_held, d_deposit, d_dues, d_advance, ref, actor, reason)
                 self._conn.commit()
                 return row
-        return await self._apply(customer_id, d_held, d_deposit, d_dues, ref, actor, reason)
+        return await self._apply(customer_id, d_held, d_deposit, d_dues, d_advance, ref, actor, reason)
 
     def build_event_stmts(
         self,
@@ -130,6 +150,7 @@ class LedgerRepo:
         d_held: int = 0,
         d_deposit: int = 0,
         d_dues: int = 0,
+        d_advance: int = 0,
         ref: str = "",
         actor: str = "system",
         reason: str = "",
@@ -146,6 +167,43 @@ class LedgerRepo:
         ref_type, ref_id = _split_ref(ref)
         where, guard_params = guard if guard else ("", ())
         suffix = f" WHERE {where}" if where else ""
+        if int(d_advance) != 0:
+            # Advance-moving events only (046+): callers probe the column
+            # first and pass d_advance=0 on pre-046 schemas, so the legacy
+            # statement shapes above stay byte-identical everywhere else.
+            return [
+                (
+                    "INSERT INTO ledger(customer_id, held, deposit_paid, deposit_refunded, dues,"
+                    " advance_paise)"
+                    f" SELECT ?, ?, ?, ?, ?, ?{suffix}"
+                    " ON CONFLICT(customer_id) DO UPDATE SET held = held + excluded.held,"
+                    " deposit_paid = deposit_paid + excluded.deposit_paid,"
+                    " deposit_refunded = deposit_refunded + excluded.deposit_refunded,"
+                    " dues = dues + excluded.dues,"
+                    " advance_paise = MAX(0, ledger.advance_paise + excluded.advance_paise)",
+                    (customer_id, int(d_held), paid, refunded, int(d_dues), int(d_advance), *guard_params),
+                ),
+                (
+                    "INSERT INTO ledger_events(id, customer_id, kind, d_held, d_deposit, d_dues,"
+                    " d_advance, ref_type, ref_id, actor_id, reason, created_at)"
+                    f" SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?{suffix}",
+                    (
+                        new_uuid7(),
+                        customer_id,
+                        _kind(int(d_held), int(d_deposit), int(d_dues), int(d_advance)),
+                        int(d_held),
+                        int(d_deposit),
+                        int(d_dues),
+                        int(d_advance),
+                        ref_type,
+                        ref_id,
+                        actor,
+                        reason,
+                        _now(),
+                        *guard_params,
+                    ),
+                ),
+            ]
         return [
             (
                 "INSERT INTO ledger(customer_id, held, deposit_paid, deposit_refunded, dues)"
@@ -183,6 +241,7 @@ class LedgerRepo:
         d_held: int,
         d_deposit: int,
         d_dues: int,
+        d_advance: int,
         ref: str,
         actor: str,
         reason: str,
@@ -193,8 +252,53 @@ class LedgerRepo:
                 message="Ledger held jars cannot go negative.",
                 details={"held": cur["held"], "d_held": int(d_held)},
             )
+        # Advance balance never goes negative: clamp consumption to balance.
+        d_advance = max(-int(cur.get("advance_paise") or 0), int(d_advance))
         paid = max(0, int(d_deposit))
         refunded = max(0, -int(d_deposit))
+        has_adv = False
+        if d_advance != 0:
+            # Probe only on advance-moving events (046+ schemas); the legacy
+            # path stays at the original query count on every other event.
+            from app.db_schema import ledger_columns, ledger_event_columns  # noqa: PLC0415
+
+            has_adv = (
+                "advance_paise" in await ledger_columns(self._conn)
+                and "d_advance" in await ledger_event_columns(self._conn)
+            )
+        if has_adv and d_advance != 0:
+            await self._conn.execute(
+                "INSERT INTO ledger(customer_id, held, deposit_paid, deposit_refunded, dues,"
+                " advance_paise)"
+                " VALUES (?, ?, ?, ?, ?, ?)"
+                " ON CONFLICT(customer_id) DO UPDATE SET held = held + excluded.held,"
+                " deposit_paid = deposit_paid + excluded.deposit_paid,"
+                " deposit_refunded = deposit_refunded + excluded.deposit_refunded,"
+                " dues = dues + excluded.dues,"
+                " advance_paise = MAX(0, ledger.advance_paise + excluded.advance_paise)",
+                (customer_id, int(d_held), paid, refunded, int(d_dues), d_advance),
+            )
+            ref_type, ref_id = _split_ref(ref)
+            await self._conn.execute(
+                "INSERT INTO ledger_events(id, customer_id, kind, d_held, d_deposit, d_dues,"
+                " d_advance, ref_type, ref_id, actor_id, reason, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    new_uuid7(),
+                    customer_id,
+                    _kind(int(d_held), int(d_deposit), int(d_dues), d_advance),
+                    int(d_held),
+                    int(d_deposit),
+                    int(d_dues),
+                    d_advance,
+                    ref_type,
+                    ref_id,
+                    actor,
+                    reason,
+                    _now(),
+                ),
+            )
+            return await self.get(customer_id)
         await self._conn.execute(
             "INSERT INTO ledger(customer_id, held, deposit_paid, deposit_refunded, dues)"
             " VALUES (?, ?, ?, ?, ?)"
@@ -212,7 +316,7 @@ class LedgerRepo:
             (
                 new_uuid7(),
                 customer_id,
-                _kind(int(d_held), int(d_deposit), int(d_dues)),
+                _kind(int(d_held), int(d_deposit), int(d_dues), d_advance),
                 int(d_held),
                 int(d_deposit),
                 int(d_dues),

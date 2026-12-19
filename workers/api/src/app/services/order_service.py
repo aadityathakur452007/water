@@ -212,17 +212,48 @@ class OrderService:
             )
         from app.repositories.customer_rate_repo import (  # noqa: PLC0415
             get_effective_rates,
+            margin_per_jar_for_user,
             vendor_supports_refill,
         )
 
         if any(i["sku"] == "refill" for i in items):
-            if not await vendor_supports_refill(self.orders._conn, user_id):
+            _refill_ok = await vendor_supports_refill(self.orders._conn, user_id)
+            if _refill_ok:
+                # Unassigned users: the auto-assigned zone vendor still gates
+                # refill (046 default-off) even before assignment persists.
+                try:
+                    from app.services.dispatch_service import order_zone  # noqa: PLC0415
+
+                    _zone_id = await order_zone(
+                        self.orders._conn, {"address_id": payload.get("address_id", "")})
+                    if _zone_id:
+                        _vrow = (await self.orders._conn.execute(
+                            "SELECT vendor_id FROM vendor_zones WHERE zone_id = ?"
+                            " ORDER BY priority LIMIT 1", (_zone_id,),
+                        )).fetchone()
+                        if _vrow is not None:
+                            from app.db_schema import vendor_profile_columns  # noqa: PLC0415
+
+                            if "supports_refill" in await vendor_profile_columns(self.orders._conn):
+                                _prow = (await self.orders._conn.execute(
+                                    "SELECT supports_refill FROM vendor_profile WHERE user_id = ?",
+                                    (str(_vrow["vendor_id"]),),
+                                )).fetchone()
+                                if _prow is not None and not int(_prow["supports_refill"] or 0):
+                                    _refill_ok = False
+                except Exception:
+                    pass
+            if not _refill_ok:
                 raise ValidationError(
                     message="Your assigned vendor supplies 20L + New Jar only (no refills).",
                     details={"code": "VENDOR_NO_REFILL"},
                 )
 
         eff_rates = await get_effective_rates(self.orders._conn, user_id, self.rates)
+        # Platform margin snapshot (046): per-jar margin x jars, 0 for
+        # vendor-priced customers (see margin_per_jar_for_user).
+        _margin_per_jar = await margin_per_jar_for_user(self.orders._conn, user_id)
+        platform_margin_paise = int(_margin_per_jar) * int(n)
         try:
             q = self.pricing.compute_quote(
                 items, e, eff_rates,
@@ -326,6 +357,7 @@ class OrderService:
             "payload_hash": phash,
             "quote_hash": q["quote_hash"],
             "quote_rate_version": current_rv,
+            "platform_margin_paise": platform_margin_paise,
             "_actor": user_id,
             "delivery_otp": delivery_code.mint(),
         }

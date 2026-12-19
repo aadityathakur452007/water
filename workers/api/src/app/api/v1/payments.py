@@ -150,6 +150,7 @@ async def ledger_me(conn=Depends(get_db_conn), user=Depends(get_current_user)):
         "deposit_refunded": refunded,
         "wallet_held": max(0, paid - refunded),
         "dues": int(led.get("dues", 0)),
+        "advance_paise": int(led.get("advance_paise", 0) or 0),
         "cod_only": True,
         "active_request": status_out["active_request"],
         "recent_receipt": status_out["recent_receipt"],

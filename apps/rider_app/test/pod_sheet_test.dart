@@ -115,7 +115,7 @@ void main() {
       },
     );
 
-    testWidgets('month-end dues renders monthly bill cash checkbox', (
+    testWidgets('month-end dues renders cash received field without tags', (
       tester,
     ) async {
       final stop = {
@@ -139,9 +139,11 @@ void main() {
         ),
       );
 
-      // Verify monthly dues text and checkbox are present
-      expect(find.text('Collect ₹84 Dues'), findsOneWidget);
-      expect(find.byType(Checkbox), findsOneWidget);
+      // 046 derive model: single cash-received field, no checkbox/tagging.
+      expect(find.text('Collect ₹84'), findsOneWidget);
+      expect(find.byType(Checkbox), findsNothing);
+      expect(find.text('Cash received (₹)'), findsOneWidget);
+      expect(find.text('Jars delivered'), findsOneWidget);
     });
   });
 }

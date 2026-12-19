@@ -292,6 +292,7 @@ export type ReconResponse = {
   dues_receivable: number;
   dues_cash_collected_today?: number;
   dues_collections?: DuesCashCollectionRow[];
+  platform_margin_today_paise?: number;
   orders_by_state: Array<Record<string, number | string>>;
 };
 

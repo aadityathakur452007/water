@@ -362,6 +362,63 @@ class PaymentDuesRefundsMixin:
         return {"payment": payment, "order": fresh,
                 "ledger": await led.get(order["user_id"])}
 
+    async def apply_advance_locked(self, order_id: str, actor: str) -> int:
+        """Consume stored advance credit against one order's remaining bill.
+
+        Caller holds WRITE_LOCK and commits. Mirrors mark_paid_cash_locked's
+        dues reconcile (reduce posted dues by the amount applied; carry the
+        remainder as dues when the order was never COD-confirmed). Returns
+        the paise applied (0 when no advance balance or nothing remains).
+        No physical cash moves, so vendor in_hand is untouched.
+        """
+        order = await self._order(order_id)
+        if (order["payment_status"] or "").lower() in ("paid_upi", "paid_cash"):
+            return 0
+        paid_before = await self.paid_sum_for_order(order_id)
+        remaining = int(order["total"]) - paid_before
+        if remaining <= 0:
+            return 0
+        led = LedgerRepo(self._conn)
+        cust = order["user_id"]
+        adv = await led.advance_balance(cust)
+        used = min(adv, remaining)
+        if used <= 0:
+            return 0
+        dues = int((await led.get(cust))["dues"])
+        dues_posted = await self._dues_posted(order_id)
+        d_dues = 0
+        if dues_posted and dues > 0:
+            d_dues = -min(dues, used)
+        await led.apply_event(
+            cust, d_dues=d_dues, d_advance=-used,
+            ref=f"advance:{order_id}", actor=actor,
+            reason="advance credit applied", commit=False,
+        )
+        total_paid = paid_before + used
+        full = total_paid >= int(order["total"])
+        if not dues_posted and not full:
+            await led.apply_event(
+                cust, d_dues=int(order["total"]) - total_paid,
+                ref=f"order:{order_id}", actor=actor,
+                reason="cod remainder carried", commit=False,
+            )
+        pid = uuid.uuid4().hex
+        # payments.method CHECK allows only upi/cod (005): advance payments
+        # ride method='cod' with an 'advance:' provider_ref prefix (recon
+        # cash queries exclude that prefix).
+        await self._conn.execute(
+            "INSERT INTO payments(id, order_id, user_id, amount, method, provider_ref,"
+            " status, created_at, verified_at) VALUES (?,?,?,?,?,?,?, ?, ?)",
+            (pid, order_id, cust, used, "cod",
+             f"advance:{order_id}:{uuid.uuid4().hex[:8]}",
+             "paid" if full else "partial", _now(), _now()),
+        )
+        await self._conn.execute(
+            "UPDATE orders SET payment_status=? WHERE id=?",
+            ("paid_cash" if full else "partial_dues", order_id),
+        )
+        return used
+
     # -- refunds (C15: single claimant) ----------------------------------
 
     async def get_refund(self, refund_id: str) -> dict:

@@ -52,7 +52,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         from app.services import pricing  # noqa: PLC0415 (leaf module, no cycle)
 
         q = max(0, int(qty or 0))
-        sku = "container" if str(sku_mix or "").strip().lower() == "container" else "refill"
+        sku = "refill" if str(sku_mix or "").strip().lower() == "refill" else "container"
         from app.core.config import get_settings  # noqa: PLC0415
         from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
 
@@ -106,7 +106,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             raise SubValidationError(
                 message="Only monthly_postpaid (Monthly bill · COD) subscriptions are supported.",
                 details={"billing_mode": billing_mode})
-        sku_mix_chk = str(payload.get("sku_mix") or "refill").strip().lower()
+        sku_mix_chk = str(payload.get("sku_mix") or "container").strip().lower()
         if sku_mix_chk == "refill":
             from app.repositories.customer_rate_repo import vendor_supports_refill  # noqa: PLC0415
             if not await vendor_supports_refill(self._conn, user_id):
@@ -151,7 +151,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             "user_id": user_id,
             "address_id": address_id,
             "qty": qty,
-            "sku_mix": str(payload.get("sku_mix") or "refill"),
+            "sku_mix": str(payload.get("sku_mix") or "container"),
             "window": str(payload.get("window") or ""),
             "next_run": next_run,
             "schedule_type": schedule,

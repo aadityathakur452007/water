@@ -134,7 +134,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     final labelCtrl = TextEditingController(
       text: isGuest ? '' : (customer['customer_name'] ?? '').toString(),
     );
-    var sku = 'refill_20l';
+    var sku = 'container_20l';
     var qty = 1;
     var empties = 0;
     var pmode = 'cash';
@@ -142,8 +142,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     String? sheetError;
     final sheetIdemKey = newIdempotencyKey();
 
-    final refillP = (customer?['refill_paise'] as num?)?.toInt() ?? 2800;
-    final containerP = (customer?['container_paise'] as num?)?.toInt() ?? 3000;
+    // Rates always come from the backend customer payload (046: no
+    // hard-coded app rates); guest sales are priced server-side.
+    final containerP = (customer?['container_paise'] as num?)?.toInt() ?? 0;
     final held = (customer?['held'] as num?)?.toInt() ?? 0;
 
     Map<String, dynamic>? createdOtpStop;
@@ -161,16 +162,15 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
               onClose: () => Navigator.of(sCtx).pop(),
               footer: Builder(
                 builder: (fCtx) {
-                  final unitPaise = sku == 'container_20l'
-                      ? containerP
-                      : refillP;
+                  final unitPaise = containerP;
                   final totalRs = (qty * unitPaise) ~/ 100;
+                  final totalSuffix = unitPaise > 0 ? ' · ₹$totalRs' : '';
                   return AppGradientButton(
                     label: requiresOtp
-                        ? 'Send OTP & Verify · ₹$totalRs'
+                        ? 'Send OTP & Verify$totalSuffix'
                         : pmode == 'udhaar'
-                        ? 'Record Udhaar · ₹$totalRs'
-                        : 'Confirm Delivery · ₹$totalRs',
+                        ? 'Record Udhaar$totalSuffix'
+                        : 'Confirm Delivery$totalSuffix',
                     tone: requiresOtp || pmode == 'udhaar'
                         ? AppGlassTone.blue
                         : AppGlassTone.green,
@@ -284,19 +284,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  InkSegmentedBar<String>(
-                    options: const [
-                      InkSegmentOption(
-                        value: 'refill_20l',
-                        label: '20L Refill',
-                      ),
-                      InkSegmentOption(
-                        value: 'container_20l',
-                        label: 'With Jar',
-                      ),
-                    ],
-                    selected: sku,
-                    onSelected: (v) => setS(() => sku = v),
+                  const Text(
+                    '20L jar · with container',
+                    style: TextStyle(fontWeight: FontWeight.w500),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Row(

@@ -134,7 +134,8 @@ def test_router_catalog_200():
     r = c.get("/v1/catalog")
     assert r.status_code == 200, r.text
     body = r.json()
-    assert [s["price_paise"] for s in body["skus"]] == [2800, 3000]
+    # 046: anonymous catalog is container-only (refill off by default).
+    assert [s["price_paise"] for s in body["skus"]] == [3000]
     assert (body["deposit_per_jar"], body["cap_charge"]) == (0, 300)
 
 

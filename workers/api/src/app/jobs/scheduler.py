@@ -112,8 +112,8 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
     while pending:
         batch, pending = pending[:_SCHED_BATCH], pending[_SCHED_BATCH:]
         for d in batch:
-            sku = str(d.get("sku_mix") or "refill").lower()
-            items = [{"sku": sku if sku in ("refill", "container") else "refill", "qty": int(d["qty"])}]
+            sku = str(d.get("sku_mix") or "container").lower()
+            items = [{"sku": sku if sku in ("refill", "container") else "container", "qty": int(d["qty"])}]
             window_start = f"{d['date']}T{SUB_WINDOW_START}"
             billing_mode = "monthly_postpaid"
             try:

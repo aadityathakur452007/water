@@ -23,6 +23,55 @@ def validate_rate_paise(value: int, label: str = "rate") -> int:
     return v
 
 
+PLATFORM_MARGIN_KEY = "platform_margin_paise"
+PLATFORM_MARGIN_MAX_PAISE = 2000
+
+
+async def platform_margin_paise(conn: Any) -> int:
+    """Admin-set flat per-jar margin (config table); 0 when unset/unavailable."""
+    try:
+        from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415
+
+        raw = await ConfigRepo(conn).get(PLATFORM_MARGIN_KEY, "0")
+        return max(0, min(PLATFORM_MARGIN_MAX_PAISE, int(raw or 0)))
+    except Exception:
+        return 0
+
+
+async def margin_per_jar_for_user(conn: Any, user_id: str) -> int:
+    """Margin applies only to Shodasha-acquired customers (created_via='app'
+    or legacy default) with an assigned vendor and NO vendor rate row.
+    Vendor-entered customers and vendor-priced customers pay zero margin."""
+    if not user_id:
+        return 0
+    try:
+        margin = await platform_margin_paise(conn)
+        if not margin:
+            return 0
+        from app.db_schema import user_columns  # noqa: PLC0415
+
+        u_cols = await user_columns(conn)
+        if "assigned_vendor_id" not in u_cols:
+            return 0
+        cv_sel = ", created_via" if "created_via" in u_cols else ", 'app' AS created_via"
+        row = (await conn.execute(
+            f"SELECT u.assigned_vendor_id{cv_sel},"
+            " (SELECT 1 FROM vendor_customer_rates r"
+            "   WHERE r.vendor_id = u.assigned_vendor_id AND r.customer_id = u.id) AS has_rate"
+            " FROM users u WHERE u.id = ?",
+            (user_id,),
+        )).fetchone()
+        if row is None or not str(row["assigned_vendor_id"] or ""):
+            return 0
+        if row["has_rate"] is not None:
+            return 0
+        if str(row["created_via"] or "app").lower() == "vendor":
+            return 0
+        return margin
+    except Exception:
+        return 0
+
+
 async def ensure_rates_table(conn: Any) -> None:
     try:
         await conn.execute(
@@ -41,9 +90,10 @@ async def ensure_rates_table(conn: Any) -> None:
 async def get_catalog_context(
     conn: Any, user_id: str, base_rates: dict[str, int]
 ) -> tuple[dict[str, int], bool]:
-    """Resolve effective rates + vendor supports_refill in 1 single SQL roundtrip."""
+    """Resolve effective rates + vendor supports_refill (+ platform margin
+    for app-acquired customers without a vendor rate row)."""
     out = dict(base_rates)
-    supports_refill = True
+    supports_refill = False
     if not user_id:
         return out, supports_refill
     try:
@@ -53,7 +103,7 @@ async def get_catalog_context(
         if "assigned_vendor_id" not in u_cols:
             return out, supports_refill
         vp_cols = await vendor_profile_columns(conn)
-        sr_sel = ", vp.supports_refill" if "supports_refill" in vp_cols else ", 1 AS supports_refill"
+        sr_sel = ", vp.supports_refill" if "supports_refill" in vp_cols else ", 0 AS supports_refill"
         row = (await conn.execute(
             f"SELECT r.refill_paise, r.container_paise{sr_sel}"
             " FROM users u"
@@ -64,12 +114,19 @@ async def get_catalog_context(
             (user_id,),
         )).fetchone()
         if row is not None:
+            has_custom = row["refill_paise"] is not None or row["container_paise"] is not None
             if row["refill_paise"] is not None:
                 out["refill"] = int(row["refill_paise"])
             if row["container_paise"] is not None:
                 out["container"] = int(row["container_paise"])
             if row["supports_refill"] is not None:
                 supports_refill = bool(int(row["supports_refill"]))
+            if not has_custom:
+                margin = await margin_per_jar_for_user(conn, user_id)
+                if margin:
+                    for _k in ("refill", "container"):
+                        if _k in out:
+                            out[_k] = int(out[_k]) + margin
     except Exception:
         pass
     return out, supports_refill
@@ -92,6 +149,12 @@ async def get_effective_rates(conn: Any, customer_id: str, base_rates: dict[str,
         if rrow is not None:
             out["refill"] = int(rrow["refill_paise"])
             out["container"] = int(rrow["container_paise"])
+        else:
+            margin = await margin_per_jar_for_user(conn, customer_id)
+            if margin:
+                for _k in ("refill", "container"):
+                    if _k in out:
+                        out[_k] = int(out[_k]) + margin
     except Exception:
         pass
     return out
@@ -202,24 +265,38 @@ async def set_customer_rates(
 
 
 async def vendor_supports_refill(conn: Any, user_id: str) -> bool:
-    """Return False when user's assigned vendor has supports_refill = 0."""
+    """Whether refill is allowed for this user.
+
+    Assigned vendor present -> their vendor_profile.supports_refill
+    (missing profile/column = False, refill-off default since 046).
+    No assigned vendor -> True (legacy/unassigned compat; order_service
+    additionally checks the auto-assignable zone vendor before creation).
+    """
     if not user_id:
-        return True
+        return False
     try:
         from app.db_schema import user_columns, vendor_profile_columns  # noqa: PLC0415
 
         u_cols = await user_columns(conn)
-        vp_cols = await vendor_profile_columns(conn)
-        if "assigned_vendor_id" not in u_cols or "supports_refill" not in vp_cols:
+        if "assigned_vendor_id" not in u_cols:
             return True
+        urow = (await conn.execute(
+            "SELECT assigned_vendor_id FROM users WHERE id = ?", (user_id,),
+        )).fetchone()
+        if urow is None:
+            return False
+        assigned = str(urow["assigned_vendor_id"] or "")
+        if not assigned:
+            return True
+        vp_cols = await vendor_profile_columns(conn)
+        if "supports_refill" not in vp_cols:
+            return False
         row = (await conn.execute(
-            "SELECT vp.supports_refill FROM users u"
-            " JOIN vendor_profile vp ON vp.user_id = u.assigned_vendor_id"
-            " WHERE u.id = ?",
-            (user_id,),
+            "SELECT vp.supports_refill FROM vendor_profile vp WHERE vp.user_id = ?",
+            (assigned,),
         )).fetchone()
         if row is not None and row["supports_refill"] is not None:
             return bool(int(row["supports_refill"]))
     except Exception:
         pass
-    return True
+    return False

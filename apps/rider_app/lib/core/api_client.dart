@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -21,7 +22,8 @@ class ApiClient {
     this.onUnauthorized,
   }) : _client = client ?? http.Client(),
        _storage = storage ?? const FlutterSecureStorage() {
-    final okUrl = baseUrl.startsWith('https://') ||
+    final okUrl =
+        baseUrl.startsWith('https://') ||
         baseUrl.contains('localhost') ||
         baseUrl.contains('127.0.0.1') ||
         baseUrl.contains('10.0.2.2');
@@ -78,8 +80,12 @@ class ApiClient {
         refresh = prefs.getString(_refreshTokenKey);
         userJson = prefs.getString(_userKey);
         if (access != null) await _storage.write(key: _tokenKey, value: access);
-        if (refresh != null) await _storage.write(key: _refreshTokenKey, value: refresh);
-        if (userJson != null) await _storage.write(key: _userKey, value: userJson);
+        if (refresh != null) {
+          await _storage.write(key: _refreshTokenKey, value: refresh);
+        }
+        if (userJson != null) {
+          await _storage.write(key: _userKey, value: userJson);
+        }
       }
       await prefs.remove(_deviceIdKey);
       await prefs.remove(_tokenKey);
@@ -92,7 +98,8 @@ class ApiClient {
     if (devId == null || devId.isEmpty) {
       final rng = Random.secure();
       final bytes = List<int>.generate(8, (_) => rng.nextInt(256));
-      devId = 'rider-${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
+      devId =
+          'rider-${bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join()}';
       await _storage.write(key: _deviceIdKey, value: devId);
     }
     _deviceId = devId;
@@ -120,7 +127,10 @@ class ApiClient {
       res = await _client
           .post(
             url,
-            headers: {'Content-Type': 'application/json', 'X-Device-Id': effectiveDeviceId},
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Device-Id': effectiveDeviceId,
+            },
             body: jsonEncode({
               'phone': phone.trim(),
               'name': name.trim(),
@@ -195,7 +205,10 @@ class ApiClient {
       final res = await _client
           .post(
             Uri.parse('$baseUrl/v1/auth/refresh'),
-            headers: {'Content-Type': 'application/json', 'X-Device-Id': _deviceId},
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Device-Id': _deviceId,
+            },
             body: jsonEncode({
               'refresh_token': ref,
               'device': {'id': _deviceId},
@@ -296,11 +309,13 @@ class ApiClient {
 
   Future<Map<String, dynamic>> setDuty(String status) async {
     final url = Uri.parse('$baseUrl/v1/rider/duty');
-    return _sendAuthed((headers) => _client.post(
-      url,
-      headers: headers,
-      body: jsonEncode({'status': status}),
-    ));
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({'status': status}),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> getTodayRoute() async {
@@ -315,21 +330,22 @@ class ApiClient {
 
   Future<Map<String, dynamic>> setTrackingSession(String action) async {
     final url = Uri.parse('$baseUrl/v1/rider/tracking/session');
-    return _sendAuthed((headers) => _client.post(
-          url,
-          headers: headers,
-          body: jsonEncode({'action': action}),
-        ));
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({'action': action}),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> sendTrackingPing(
-      Map<String, dynamic> event) async {
+    Map<String, dynamic> event,
+  ) async {
     final url = Uri.parse('$baseUrl/v1/rider/tracking/ping');
-    return _sendAuthed((headers) => _client.post(
-          url,
-          headers: headers,
-          body: jsonEncode(event),
-        ));
+    return _sendAuthed(
+      (headers) => _client.post(url, headers: headers, body: jsonEncode(event)),
+    );
   }
 
   /// Track-worker origin from the latest ws-ticket response (ADR-292).
@@ -337,7 +353,9 @@ class ApiClient {
 
   Future<String?> issueTrackingWsTicket() async {
     final url = Uri.parse('$baseUrl/v1/rider/tracking/ws-ticket');
-    final res = await _sendAuthed((headers) => _client.post(url, headers: headers));
+    final res = await _sendAuthed(
+      (headers) => _client.post(url, headers: headers),
+    );
     final origin = res['ws_origin']?.toString();
     if (origin != null && origin.isNotEmpty) _wsOrigin = origin;
     return res['ticket']?.toString();
@@ -370,18 +388,22 @@ class ApiClient {
     int emptiesCount = 0,
     int cash = 0,
     bool unpaidToday = false,
+    int? fullsGiven,
   }) async {
     final url = Uri.parse('$baseUrl/v1/rider/stops/$stopId/complete');
-    return _sendAuthed((headers) => _client.post(
-      url,
-      headers: headers,
-      body: jsonEncode({
-        'delivery_otp': deliveryOtp.trim(),
-        'empties_count': emptiesCount,
-        'cash': cash,
-        if (unpaidToday) 'unpaid_today': true,
-      }),
-    ));
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'delivery_otp': deliveryOtp.trim(),
+          'empties_count': emptiesCount,
+          'cash': cash,
+          if (unpaidToday) 'unpaid_today': true,
+          'fulls_given': ?fullsGiven,
+        }),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> recordPaymentDays({
@@ -390,16 +412,20 @@ class ApiClient {
     int cashPaise = 0,
     bool settleDues = true,
   }) async {
-    final url = Uri.parse('$baseUrl/v1/rider/customers/$customerId/payment-days');
-    return _sendAuthed((headers) => _client.post(
-      url,
-      headers: headers,
-      body: jsonEncode({
-        'days_paid': daysPaid,
-        'cash_paise': cashPaise,
-        'settle_dues': settleDues,
-      }),
-    ));
+    final url = Uri.parse(
+      '$baseUrl/v1/rider/customers/$customerId/payment-days',
+    );
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'days_paid': daysPaid,
+          'cash_paise': cashPaise,
+          'settle_dues': settleDues,
+        }),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> failDelivery({
@@ -408,14 +434,13 @@ class ApiClient {
     String note = '',
   }) async {
     final url = Uri.parse('$baseUrl/v1/rider/stops/$stopId/fail');
-    return _sendAuthed((headers) => _client.post(
-      url,
-      headers: headers,
-      body: jsonEncode({
-        'reason_code': reasonCode,
-        'note': note,
-      }),
-    ));
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({'reason_code': reasonCode, 'note': note}),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> cancelDelivery({
@@ -424,14 +449,16 @@ class ApiClient {
     String reason = 'CUSTOMER_UNREACHABLE',
   }) async {
     final url = Uri.parse('$baseUrl/v1/rider/stops/$stopId/cancel');
-    return _sendAuthed((headers) => _client.post(
-      url,
-      headers: headers,
-      body: jsonEncode({
-        'cancel_otp': cancelOtp.trim(),
-        'reason': reason.trim(),
-      }),
-    ));
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'cancel_otp': cancelOtp.trim(),
+          'reason': reason.trim(),
+        }),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> getVendorCustomers() async {
@@ -443,7 +470,7 @@ class ApiClient {
     String saleKind = 'extra_jars',
     String? customerId,
     String customerLabel = '',
-    String sku = 'refill_20l',
+    String sku = 'container_20l',
     required int qty,
     int emptiesReturned = 0,
     int? unitPaise,
@@ -453,43 +480,50 @@ class ApiClient {
     String? idempotencyKey,
   }) async {
     final url = Uri.parse('$baseUrl/v1/rider/counter-sale');
-    return _sendAuthed((headers) => _client.post(
-      url,
-      headers: headers,
-      body: jsonEncode({
-        'sale_kind': saleKind,
-        if (customerId != null && customerId.isNotEmpty) 'customer_id': customerId,
-        'customer_label': customerLabel,
-        'sku': sku,
-        'qty': qty,
-        'empties_returned': emptiesReturned,
-        'unit_paise': ?unitPaise,
-        'payment_mode': paymentMode,
-        'collected_paise': ?collectedPaise,
-        'note': note,
-        'idempotency_key': ?idempotencyKey,
-      }),
-    ));
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'sale_kind': saleKind,
+          if (customerId != null && customerId.isNotEmpty)
+            'customer_id': customerId,
+          'customer_label': customerLabel,
+          'sku': sku,
+          'qty': qty,
+          'empties_returned': emptiesReturned,
+          'unit_paise': ?unitPaise,
+          'payment_mode': paymentMode,
+          'collected_paise': ?collectedPaise,
+          'note': note,
+          'idempotency_key': ?idempotencyKey,
+        }),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> createQuickOrder({
     required String customerId,
-    String sku = 'refill_20l',
+    String sku = 'container_20l',
     int qty = 1,
     int emptiesReturned = 0,
     String? idempotencyKey,
   }) async {
-    final url = Uri.parse('$baseUrl/v1/rider/customers/$customerId/quick-order');
-    return _sendAuthed((headers) => _client.post(
-      url,
-      headers: headers,
-      body: jsonEncode({
-        'sku': sku,
-        'qty': qty,
-        'empties_returned': emptiesReturned,
-        'idempotency_key': ?idempotencyKey,
-      }),
-    ));
+    final url = Uri.parse(
+      '$baseUrl/v1/rider/customers/$customerId/quick-order',
+    );
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'sku': sku,
+          'qty': qty,
+          'empties_returned': emptiesReturned,
+          'idempotency_key': ?idempotencyKey,
+        }),
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> getRiderMoneyPos({String? date}) async {
@@ -508,22 +542,22 @@ class ApiClient {
     required String idempotencyKey,
   }) async {
     final uri = Uri.parse('$baseUrl/v1/rider/money/collect');
-    return _sendAuthed((headers) => _client.post(
-      uri,
-      headers: {
-        ...headers,
-        'Idempotency-Key': idempotencyKey,
-      },
-      body: jsonEncode({
-        'customer_id': customerId,
-        'amount_paise': amountPaise,
-        if (requestId != null && requestId.isNotEmpty) 'request_id': requestId,
-        if (verificationCode != null && verificationCode.isNotEmpty)
-          'verification_code': verificationCode,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-        'idempotency_key': idempotencyKey,
-      }),
-    ));
+    return _sendAuthed(
+      (headers) => _client.post(
+        uri,
+        headers: {...headers, 'Idempotency-Key': idempotencyKey},
+        body: jsonEncode({
+          'customer_id': customerId,
+          'amount_paise': amountPaise,
+          if (requestId != null && requestId.isNotEmpty)
+            'request_id': requestId,
+          if (verificationCode != null && verificationCode.isNotEmpty)
+            'verification_code': verificationCode,
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+          'idempotency_key': idempotencyKey,
+        }),
+      ),
+    );
   }
 
   Future<void> logout() async {
@@ -538,10 +572,10 @@ class ApiClient {
   }
 
   Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        'X-Device-Id': _deviceId,
-        if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
-      };
+    'Content-Type': 'application/json',
+    'X-Device-Id': _deviceId,
+    if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
+  };
 
   Map<String, dynamic> _parseResponse(http.Response res) {
     if (res.statusCode >= 200 && res.statusCode < 300) {
@@ -562,7 +596,8 @@ class ApiClient {
     } catch (_) {}
 
     if (res.statusCode == 404 && message.contains('Stop not found')) {
-      message = 'Incorrect delivery OTP. Please verify the code with the customer.';
+      message =
+          'Incorrect delivery OTP. Please verify the code with the customer.';
     }
 
     int? retryAfter;
@@ -580,4 +615,3 @@ class ApiClient {
 }
 
 enum _RefreshOutcome { refreshed, authRejected, networkFailed }
-

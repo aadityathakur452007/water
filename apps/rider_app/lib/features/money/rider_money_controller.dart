@@ -84,6 +84,7 @@ class RiderMoneyCustomer {
     required this.isSubscribed,
     required this.heldJars,
     required this.duesPaise,
+    this.advancePaise = 0,
     required this.paidTodayPaise,
     required this.duesPaidTodayPaise,
     required this.paymentState,
@@ -99,6 +100,7 @@ class RiderMoneyCustomer {
   final bool isSubscribed;
   final int heldJars;
   final int duesPaise;
+  final int advancePaise;
   final int paidTodayPaise;
   final int duesPaidTodayPaise;
   final String paymentState;
@@ -119,6 +121,7 @@ class RiderMoneyCustomer {
         isSubscribed: j['is_subscribed'] == true,
         heldJars: _int(j['held_jars']),
         duesPaise: _int(j['dues_paise']),
+        advancePaise: _int(j['advance_paise']),
         paidTodayPaise: _int(j['paid_today_paise']),
         duesPaidTodayPaise: _int(j['dues_paid_today_paise']),
         paymentState: (j['payment_state'] ?? 'clear').toString(),
