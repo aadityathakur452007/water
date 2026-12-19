@@ -293,9 +293,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
       }
     } catch (e) {
       if (mounted) {
-        setState(
-          () => _errorMessage = e.toString().replaceFirst('Exception: ', ''),
-        );
+        setState(() => _errorMessage = friendlyErrorText(e));
       }
     } finally {
       if (mounted) {

@@ -50,42 +50,42 @@ class _DutyScreenState extends State<DutyScreen> {
       builder: (ctx) => AppSheetDisposeScope(
         onDispose: reasonCtrl.dispose,
         child: AppSheet(
-        title: 'Report Stockout (SOS)',
-        onClose: () => Navigator.of(ctx).pop(false),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'If your vehicle has run out of water stock, remaining pending stops will be repooled so another partner can deliver them.',
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.45,
-                color: ShodashaTheme.inkSecondary,
+          title: 'Report Stockout (SOS)',
+          onClose: () => Navigator.of(ctx).pop(false),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'If your vehicle has run out of water stock, remaining pending stops will be repooled so another partner can deliver them.',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.45,
+                  color: ShodashaTheme.inkSecondary,
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: reasonCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Reason',
-                hintText: 'e.g. Stock finished, vehicle breakdown',
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: reasonCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Reason',
+                  hintText: 'e.g. Stock finished, vehicle breakdown',
+                ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            AppButton(
-              label: 'Report Stockout',
-              kind: AppButtonKind.danger,
-              onPressed: () => Navigator.of(ctx).pop(true),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel'),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.lg),
+              AppButton(
+                label: 'Report Stockout',
+                kind: AppButtonKind.danger,
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
 
@@ -97,14 +97,21 @@ class _DutyScreenState extends State<DutyScreen> {
         if (mounted) {
           showAppToast(
             context,
-            'Stockout reported. $repooled stops repooled.',
+            'Stockout reported · $repooled stops repooled',
             tone: AppToastTone.info,
           );
           widget.controller.load();
         }
       } catch (e) {
         if (mounted) {
-          showAppToast(context, 'Report failed: $e', tone: AppToastTone.error);
+          showAppToast(
+            context,
+            friendlyErrorText(
+              e,
+              fallback: 'Could not report stockout. Try again.',
+            ),
+            tone: AppToastTone.error,
+          );
         }
       }
     }
@@ -246,7 +253,7 @@ class _DutyScreenState extends State<DutyScreen> {
                                 } else if (changed && v && mounted) {
                                   showAppToast(
                                     context,
-                                    'On duty · Route active',
+                                    'On duty',
                                     tone: AppToastTone.success,
                                   );
                                 }

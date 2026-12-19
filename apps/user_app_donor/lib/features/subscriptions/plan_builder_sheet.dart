@@ -12,8 +12,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import 'subscription_controller.dart';
 import '../booking/booking_controller.dart' show CatalogRates;
 part 'widgets/plan_builder_cards.dart';
@@ -28,11 +30,7 @@ enum _PlanSku {
   refill('refill', '20L Refill', 'Refill'),
   container('container', '20L + New Jar', 'New Jar');
 
-  const _PlanSku(
-    this.apiValue,
-    this.title,
-    this.shortLabel,
-  );
+  const _PlanSku(this.apiValue, this.title, this.shortLabel);
 
   final String apiValue;
   final String title;
@@ -60,9 +58,15 @@ Future<Map<String, dynamic>?> showPlanBuilderSheet(
     ),
   );
   if (res != null && showSuccessToast && context.mounted) {
+    final est = res['first_cycle_estimate'];
+    final monthly = est is Map
+        ? (est['monthly_estimate_paise'] as num?)?.toInt()
+        : null;
     showAppToast(
       context,
-      'Monthly delivery plan created',
+      monthly == null
+          ? 'Plan created'
+          : 'Plan created \u00b7 ${rupeesLabel(monthly)}/month',
       tone: AppToastTone.success,
     );
   }
@@ -354,9 +358,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         } else if (e.statusCode == 401) {
           _error = subStrings['signedOutPlan'];
         } else {
-          _error = e.message.isNotEmpty
-              ? e.message
-              : subStrings['createFailed'];
+          _error = friendlyErrorText(e, fallback: subStrings['createFailed']!);
         }
       });
     } catch (_) {
@@ -382,19 +384,11 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final isSubmitting = _phase == _PlanBuilderPhase.submitting;
 
-    final (title, subtitle) = switch (_phase) {
-      _PlanBuilderPhase.signedOut => (
-        subStrings['planTitle']!,
-        'Sign in to start a daily delivery plan.',
-      ),
-      _PlanBuilderPhase.selectJars => (
-        subStrings['planTitle']!,
-        'Choose your 20L jar type and daily quantity.',
-      ),
-      _PlanBuilderPhase.confirmPlan || _PlanBuilderPhase.submitting => (
-        'Confirm your plan',
-        'Check your delivery address and monthly estimate.',
-      ),
+    final title = switch (_phase) {
+      _PlanBuilderPhase.signedOut => subStrings['planTitle']!,
+      _PlanBuilderPhase.selectJars => subStrings['planTitle']!,
+      _PlanBuilderPhase.confirmPlan ||
+      _PlanBuilderPhase.submitting => 'Confirm your plan',
     };
 
     final Widget? footer = switch (_phase) {
@@ -457,14 +451,6 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               ),
               const SizedBox(height: 12),
             ],
-            Text(
-              subtitle,
-              style: const TextStyle(
-                fontSize: 13,
-                color: ShodashaTheme.muted,
-              ),
-            ),
-            const SizedBox(height: 16),
             AppStepContainer(
               stepKey: switch (_phase) {
                 _PlanBuilderPhase.signedOut => 'signedOut',
@@ -489,10 +475,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   }
 
   Widget _stepOne(bool reduceMotion) {
-    final unitPaise = _unitPaiseFor(_sku);
-    final int? monthlyApprox =
-        _estimate?.monthlyEstimatePaise ??
-        (unitPaise != null ? _qty * unitPaise * 30 : null);
+    final int? monthlyApprox = _estimate?.monthlyEstimatePaise;
 
     return KeyedSubtree(
       key: const ValueKey('plan-step-1'),
@@ -504,7 +487,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           Row(
             children: [
               for (var i = 0; i < _PlanSku.values.length; i++)
-                if (_supportsRefill || _PlanSku.values[i] != _PlanSku.refill) ...[
+                if (_supportsRefill ||
+                    _PlanSku.values[i] != _PlanSku.refill) ...[
                   if (_supportsRefill && i > 0) const SizedBox(width: 10),
                   Expanded(
                     child: _SkuOptionCard(
@@ -576,20 +560,14 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               runSpacing: 8,
               children: [
                 AnimatedOpacity(
-                  opacity: _estimateState == _EstimateState.loading ? 0.55 : 1.0,
+                  opacity: _estimateState == _EstimateState.loading
+                      ? 0.55
+                      : 1.0,
                   duration: AppMotion.responsive(context, AppMotion.fast),
                   child: monthlyApprox != null
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text(
-                              '~',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: ShodashaTheme.ink,
-                              ),
-                            ),
                             DewFlow(
                               value: monthlyApprox,
                               format: (v) => formatInr(v.toInt()),
@@ -618,11 +596,6 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                             color: ShodashaTheme.muted,
                           ),
                         ),
-                ),
-                DewPillBadge(
-                  label: '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
-                  tone: AppGlassTone.white,
-                  compact: true,
                 ),
               ],
             ),
@@ -677,7 +650,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           Expanded(
             child: Text(
               _addressError ?? subStrings['loadFailed']!,
-              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.muted,
+              ),
             ),
           ),
           TextButton(
@@ -694,11 +670,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             const InkSurface(
               padding: EdgeInsets.all(8),
               borderRadius: BorderRadius.all(Radius.circular(10)),
-              child: AppIcon(
-                AppIcons.mapPin,
-                size: 18,
-                color: InkHues.blue,
-              ),
+              child: AppIcon(AppIcons.mapPin, size: 18, color: InkHues.blue),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -820,10 +792,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     };
   }
 
-  Widget _addressSkeleton(bool reduceMotion) => const ShimmerSkeleton(
-    height: ShodashaTheme.minTarget,
-    borderRadius: 12,
-  );
+  Widget _addressSkeleton(bool reduceMotion) =>
+      const ShimmerSkeleton(height: ShodashaTheme.minTarget, borderRadius: 12);
 
   Widget _estimateCard() => _DoubleBezelCard(
     child: Column(
@@ -831,11 +801,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       children: [
         Row(
           children: [
-            const AppIcon(
-              AppIcons.orders,
-              size: 18,
-              color: InkHues.blue,
-            ),
+            const AppIcon(AppIcons.orders, size: 18, color: InkHues.blue),
             const SizedBox(width: 8),
             const Expanded(
               child: Text(
@@ -890,17 +856,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               ),
             const Divider(height: 16),
             _totalRow(
-              'Estimated monthly bill (30 days)',
+              _estimate!.monthlyEstimatePaise != null
+                  ? 'Estimated monthly bill (30 days)'
+                  : 'First delivery',
               _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              subStrings['billPostpaidNote']!,
-              style: const TextStyle(
-                fontSize: 11.5,
-                height: 1.35,
-                color: ShodashaTheme.muted,
-              ),
             ),
           ],
         },
@@ -1001,15 +960,6 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     height: 1.3,
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
-                  '20L water jars are reusable assets delivered without advance deposit. You agree to return jars in good condition.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    height: 1.35,
-                  ),
-                ),
               ],
             ),
           ),
@@ -1018,4 +968,3 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     ),
   );
 }
-

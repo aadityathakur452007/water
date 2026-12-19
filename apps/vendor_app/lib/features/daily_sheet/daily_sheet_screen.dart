@@ -21,8 +21,9 @@ class DailySheetScreen extends StatefulWidget {
 class _DailySheetScreenState extends State<DailySheetScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   final ScrollController _scrollCtrl = ScrollController();
-  // 0 Review -> 1 Entries -> 2 Commit (DewPipeline stepper, 046).
-  int _step = 0;
+  // Opens on Entries (1): Review remains one tap back. 0 Review -> 1 Entries
+  // -> 2 Commit (DewPipeline stepper, 046).
+  int _step = 1;
 
   @override
   void initState() {
@@ -49,11 +50,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
     if (ok) {
       HapticFeedback.mediumImpact();
       widget.onCommitted?.call();
-      showAppToast(
-        context,
-        'Daily ledger saved and synced',
-        tone: AppToastTone.success,
-      );
+      showAppToast(context, 'Daily sheet saved', tone: AppToastTone.success);
     } else if (widget.controller.error != null) {
       showAppToast(context, widget.controller.error!, tone: AppToastTone.error);
     }

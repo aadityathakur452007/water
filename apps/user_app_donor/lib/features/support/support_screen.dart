@@ -49,24 +49,19 @@ class SupportOrder {
 const List<({String question, String answer})> _faqs = [
   (
     question: 'How do I schedule a delivery?',
-    answer: 'Pick an available slot on the Home screen before you place your order.',
+    answer: 'Your delivery window is assigned when you order. Morning slots show at checkout.',
   ),
   (
     question: 'How do jar returns work?',
-    answer:
-        'Request a pickup from your profile and add the UPI ID for the refund. '
-        'The refund is processed after the jars are collected.',
+    answer: 'Request a jar pickup from Wallet. Your deposit is adjusted after the jars are collected.',
   ),
   (
     question: 'Which payment methods can I use?',
-    answer:
-        'Pay by UPI, or choose cash on delivery when your order is eligible.',
+    answer: 'Cash on delivery — pay your rider when the jar arrives.',
   ),
   (
     question: 'Where can I see my payments?',
-    answer:
-        'Open Payments & deposits from your profile to see server-verified '
-        'receipts.',
+    answer: 'Open Wallet to see Payments & deposits with receipts.',
   ),
 ];
 
@@ -294,15 +289,6 @@ class _HelplineCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Order, delivery or jar help — message us on WhatsApp.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.4,
-              color: Color(0xFFEFF6FF),
-            ),
-          ),
-          const SizedBox(height: 8),
           Text(
             phone,
             style: const TextStyle(

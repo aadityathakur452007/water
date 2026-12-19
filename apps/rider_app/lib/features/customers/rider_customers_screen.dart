@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show newIdempotencyKey, friendlyErrorText;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -15,11 +16,13 @@ class RiderCustomersScreen extends StatefulWidget {
     required this.api,
     required this.dutyStatus,
     required this.onSyncedAction,
+    this.onOpenShift,
   });
 
   final ApiClient api;
   final String dutyStatus;
   final Future<void> Function({bool silent}) onSyncedAction;
+  final VoidCallback? onOpenShift;
 
   @override
   State<RiderCustomersScreen> createState() => _RiderCustomersScreenState();
@@ -69,7 +72,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
       setState(() {
         _loading = false;
         if (!silent || _customers.isEmpty) {
-          _error = e.toString().replaceFirst('Exception: ', '');
+          _error = friendlyErrorText(e);
         }
       });
     }
@@ -120,24 +123,30 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
 
   Future<void> _openQuickDeliver({Map<String, dynamic>? customer}) async {
     if (widget.dutyStatus != 'on_duty') {
-      showAppToast(
-        context,
-        'Switch On Duty in Shift tab before logging deliveries.',
-        tone: AppToastTone.info,
-      );
+      // One tap to Shift instead of a dead-end toast.
+      if (widget.onOpenShift != null) {
+        widget.onOpenShift!();
+      } else {
+        showAppToast(
+          context,
+          'Off duty. Turn on duty in Shift.',
+          tone: AppToastTone.info,
+        );
+      }
       return;
     }
 
     final isGuest = customer == null;
-    final requiresOtp =
-        !isGuest && customer['is_offline_customer'] != true;
+    final requiresOtp = !isGuest && customer['is_offline_customer'] != true;
     final labelCtrl = TextEditingController(
       text: isGuest ? '' : (customer['customer_name'] ?? '').toString(),
     );
     var sku = 'container_20l';
     var qty = 1;
     var empties = 0;
-    var pmode = 'cash';
+    // COD derive (046): no cash/udhaar tag — rider enters cash actually
+    // received (empty = full amount); backend derives dues/advance.
+    final cashCtrl = TextEditingController();
     var busy = false;
     String? sheetError;
     final sheetIdemKey = newIdempotencyKey();
@@ -152,7 +161,10 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     await showAppSheet<void>(
       context: context,
       builder: (sCtx) => AppSheetDisposeScope(
-        onDispose: labelCtrl.dispose,
+        onDispose: () {
+          labelCtrl.dispose();
+          cashCtrl.dispose();
+        },
         child: StatefulBuilder(
           builder: (sCtx, setS) {
             return AppSheet(
@@ -168,26 +180,13 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   return AppGradientButton(
                     label: requiresOtp
                         ? 'Send OTP & Verify$totalSuffix'
-                        : pmode == 'udhaar'
-                        ? 'Record Udhaar$totalSuffix'
                         : 'Confirm Delivery$totalSuffix',
-                    tone: requiresOtp || pmode == 'udhaar'
-                        ? AppGlassTone.blue
-                        : AppGlassTone.green,
+                    tone: requiresOtp ? AppGlassTone.blue : AppGlassTone.green,
                     busy: busy,
                     onTap: busy
                         ? null
                         : () async {
                             final lbl = labelCtrl.text.trim();
-                            if (isGuest &&
-                                pmode == 'udhaar' &&
-                                lbl.length < 2) {
-                              setS(
-                                () => sheetError =
-                                    'Enter guest name for Udhaar credit',
-                              );
-                              return;
-                            }
                             setS(() {
                               busy = true;
                               sheetError = null;
@@ -204,13 +203,18 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                                 );
                                 final rawStop = res['stop'];
                                 if (rawStop is Map) {
-                                  createdOtpStop =
-                                      Map<String, dynamic>.from(rawStop);
+                                  createdOtpStop = Map<String, dynamic>.from(
+                                    rawStop,
+                                  );
                                 }
                                 if (sCtx.mounted) Navigator.of(sCtx).pop();
                                 return;
                               }
-                              await widget.api.recordCounterSale(
+                              final cashRs = int.tryParse(cashCtrl.text.trim());
+                              // unitPaise 0 (guest / rate not in payload)
+                              // must be omitted — server prices the sale.
+                              // Sending 0 was always rejected (422).
+                              final res = await widget.api.recordCounterSale(
                                 saleKind: isGuest
                                     ? 'guest_order'
                                     : 'extra_jars',
@@ -223,17 +227,28 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                                 sku: sku,
                                 qty: qty,
                                 emptiesReturned: empties,
-                                unitPaise: unitPaise,
-                                paymentMode: pmode,
+                                unitPaise: unitPaise > 0 ? unitPaise : null,
+                                paymentMode: 'cash',
+                                collectedPaise: cashRs == null
+                                    ? null
+                                    : cashRs * 100,
                                 idempotencyKey: sheetIdemKey,
                               );
                               if (mounted) {
                                 HapticFeedback.mediumImpact();
+                                final totalPaise =
+                                    (res['total_paise'] as num?)?.toInt() ??
+                                    qty * unitPaise;
+                                final cashPaise =
+                                    (res['cash_paise'] as num?)?.toInt() ??
+                                    totalPaise;
+                                final duePaise =
+                                    (res['udhaar_paise'] as num?)?.toInt() ?? 0;
                                 showAppToast(
                                   context,
-                                  pmode == 'udhaar'
-                                      ? '$qty× 20L · ₹$totalRs udhaar'
-                                      : '$qty× 20L · ₹$totalRs cash',
+                                  duePaise > 0
+                                      ? '$qty× 20L · ₹${cashPaise ~/ 100} cash · ₹${duePaise ~/ 100} due'
+                                      : '$qty× 20L · ₹${totalPaise ~/ 100} cash',
                                   tone: AppToastTone.success,
                                 );
                               }
@@ -244,7 +259,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                               if (sCtx.mounted) {
                                 setS(() {
                                   busy = false;
-                                  sheetError = e.message;
+                                  sheetError = friendlyErrorText(e);
                                 });
                               }
                             } catch (_) {
@@ -326,16 +341,18 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   ),
                   if (!requiresOtp) ...[
                     const SizedBox(height: AppSpacing.sm),
-                    InkSegmentedBar<String>(
-                      options: const [
-                        InkSegmentOption(value: 'cash', label: 'Cash'),
-                        InkSegmentOption(value: 'udhaar', label: 'Udhaar'),
-                      ],
-                      selected: pmode == 'upi' ? 'cash' : pmode,
-                      onSelected: (v) => setS(() {
-                        pmode = v;
-                        sheetError = null;
-                      }),
+                    TextField(
+                      controller: cashCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      onChanged: (_) => setS(() => sheetError = null),
+                      decoration: InputDecoration(
+                        labelText: 'Cash received (₹)',
+                        prefixText: '₹ ',
+                        hintText: containerP > 0
+                            ? 'Full amount ₹${(qty * containerP) ~/ 100}'
+                            : 'Leave empty for full amount',
+                      ),
                     ),
                   ],
                   AppReveal(

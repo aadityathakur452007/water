@@ -1,6 +1,7 @@
 // Rider welcome & sign-in screen.
 // Full-viewport sky-water liquid-glass editorial layout with explicit state machine.
 
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -57,7 +58,8 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitTicker {
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode ?? RiderAuthMode.welcome;
+    // Workers land straight on the sign-in form; welcome stays via Back.
+    _mode = widget.initialMode ?? RiderAuthMode.signIn;
     _errorMessage = widget.initialNotice;
   }
 
@@ -130,9 +132,11 @@ class _LoginScreenState extends State<LoginScreen> with RateLimitTicker {
             _errorMessage =
                 'Too many attempts — please wait before trying again';
           } else if (e is ApiException) {
-            _errorMessage = e.message.isNotEmpty
-                ? e.message
-                : 'Sign-in failed. Please check your details and try again.';
+            _errorMessage = friendlyErrorText(
+              e,
+              fallback:
+                  'Sign-in failed. Please check your details and try again.',
+            );
           } else {
             _errorMessage = 'Could not sign in right now. Please try again.';
           }

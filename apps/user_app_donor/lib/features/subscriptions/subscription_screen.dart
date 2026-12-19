@@ -93,11 +93,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     await _controller.load();
     if (!mounted) return;
     final estimate = res['first_cycle_estimate'];
-    final total = estimate is Map ? (estimate['total'] as num?)?.toInt() : null;
+    final monthly = estimate is Map
+        ? (estimate['monthly_estimate_paise'] as num?)?.toInt()
+        : null;
     _showMessage(
-      total == null
-          ? subStrings['planStarted']!
-          : 'Plan started · Est. ${rupeesLabel(total)}/delivery',
+      monthly == null
+          ? 'Plan created'
+          : 'Plan created · ${rupeesLabel(monthly)}/month',
       tone: AppToastTone.success,
     );
   }
@@ -162,7 +164,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final error = await _controller.pause(sub.id, parts[0], parts[1]);
     if (!mounted) return;
     _showMessage(
-      _copy(error ?? 'saved'),
+      _copy(error ?? 'Plan paused'),
       tone: error == null ? AppToastTone.success : AppToastTone.error,
     );
   }
@@ -180,20 +182,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final error = await _controller.resume(sub.id, ApiClient.dateOnly(picked));
     if (!mounted) return;
     _showMessage(
-      _copy(error ?? 'saved'),
+      _copy(error ?? 'Plan resumed'),
       tone: error == null ? AppToastTone.success : AppToastTone.error,
     );
   }
 
   Future<void> _skipToday(SubscriptionEntry sub) async {
-    final confirmed = await showConfirmSheet(
-      context: context,
-      title: subStrings['skipConfirmTitle']!,
-      message: subStrings['skipConfirmBody']!,
-      confirmLabel: subStrings['skipConfirm']!,
-      cancelLabel: subStrings['skipKeep']!,
-    );
-    if (confirmed != true || !mounted) return;
     final error = await _controller.skipToday(sub.id);
     if (!mounted) return;
     if (error == 'lateSkip') {
@@ -210,7 +204,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       return;
     }
     _showMessage(
-      _copy(error ?? 'saved'),
+      _copy(error ?? 'Today skipped'),
       tone: error == null ? AppToastTone.success : AppToastTone.error,
     );
   }
@@ -298,11 +292,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         fontWeight: FontWeight.w700,
                         color: ShodashaTheme.onSolar,
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    const Text(
-                      'Our delivery partner will collect this Cash on Delivery amount at your doorstep.',
-                      style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
                     ),
                   ],
                 ),

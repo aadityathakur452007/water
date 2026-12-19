@@ -6,8 +6,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
+
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../orders/orders_controller.dart';
@@ -108,108 +110,107 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                 onPressed: _refresh,
               ),
             ),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: widget.orders,
-                    builder: (context, _) {
-                      final notes =
-                          <_Note>[
-                            for (final o in widget.orders.allOrders.take(20))
-                              _Note(
-                                icon: _orderIcon(o.state),
-                                title:
-                                    'Order #${o.id.length > 8 ? o.id.substring(0, 8).toUpperCase() : o.id.toUpperCase()} · ${orderStateLabel(o.state)}',
-                                body: o.itemSummary.isEmpty
-                                    ? 'Tap to see delivery details.'
-                                    : o.itemSummary,
-                                at: o.createdAt,
-                                onTap: widget.onOpenOrder == null
-                                    ? null
-                                    : () => widget.onOpenOrder!(o.id),
+            Expanded(
+              child: ListenableBuilder(
+                listenable: widget.orders,
+                builder: (context, _) {
+                  final notes =
+                      <_Note>[
+                        for (final o in widget.orders.allOrders.take(20))
+                          _Note(
+                            icon: _orderIcon(o.state),
+                            title:
+                                'Order #${o.id.length > 8 ? o.id.substring(0, 8).toUpperCase() : o.id.toUpperCase()} · ${orderStateLabel(o.state)}',
+                            body: o.itemSummary,
+                            at: o.createdAt,
+                            onTap: widget.onOpenOrder == null
+                                ? null
+                                : () => widget.onOpenOrder!(o.id),
+                          ),
+                        ..._subs,
+                      ]..sort((a, b) {
+                        final ad = a.at;
+                        final bd = b.at;
+                        if (ad == null && bd == null) return 0;
+                        if (ad == null) return 1;
+                        if (bd == null) return -1;
+                        return bd.compareTo(ad);
+                      });
+
+                  final orderError = widget.orders.errorMessage == null
+                      ? null
+                      : widget.orders.isOffline
+                      ? 'No internet — could not refresh order updates.'
+                      : 'Could not refresh order updates.';
+                  final banners = <Widget>[
+                    if (orderError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: AppBanner.stale(
+                          message: orderError,
+                          onRetry: _refresh,
+                        ),
+                      ),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: AppBanner.stale(
+                          message: _error!,
+                          onRetry: _refresh,
+                        ),
+                      ),
+                  ];
+                  final loading =
+                      (widget.orders.status == OrdersListStatus.initial ||
+                              widget.orders.status ==
+                                  OrdersListStatus.loading) &&
+                          widget.orders.allOrders.isEmpty ||
+                      _loadingSubs && _subs.isEmpty;
+
+                  if (notes.isEmpty && banners.isEmpty && loading) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: AppStateView.loading(message: 'Loading updates'),
+                    );
+                  }
+                  return RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: Scrollbar(
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          0,
+                          24,
+                          MediaQuery.viewPaddingOf(context).bottom + 24,
+                        ),
+                        children: [
+                          ...banners,
+                          if (banners.isNotEmpty)
+                            const SizedBox(height: AppSpacing.xs),
+                          if (notes.isEmpty && banners.isEmpty)
+                            AppStateView.empty(
+                              title: 'No updates yet',
+                              message: '',
+                              icon: AppIcons.bell,
+                            )
+                          else
+                            for (final note in notes)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: _NoteTile(note: note),
                               ),
-                            ..._subs,
-                          ]..sort((a, b) {
-                            final ad = a.at;
-                            final bd = b.at;
-                            if (ad == null && bd == null) return 0;
-                            if (ad == null) return 1;
-                            if (bd == null) return -1;
-                            return bd.compareTo(ad);
-                          });
-
-                      final orderError = widget.orders.errorMessage == null
-                          ? null
-                          : widget.orders.isOffline
-                          ? 'No internet — could not refresh order updates.'
-                          : 'Could not refresh order updates.';
-                      final banners = <Widget>[
-                        if (orderError != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                            child: AppBanner.stale(
-                              message: orderError,
-                              onRetry: _refresh,
-                            ),
-                          ),
-                        if (_error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                            child: AppBanner.stale(
-                              message: _error!,
-                              onRetry: _refresh,
-                            ),
-                          ),
-                      ];
-                      final loading =
-                          (widget.orders.status == OrdersListStatus.initial ||
-                                  widget.orders.status ==
-                                      OrdersListStatus.loading) &&
-                              widget.orders.allOrders.isEmpty ||
-                          _loadingSubs && _subs.isEmpty;
-
-                      if (notes.isEmpty && banners.isEmpty && loading) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: AppStateView.loading(message: 'Loading updates'),
-                        );
-                      }
-                      return RefreshIndicator(
-                        onRefresh: _refresh,
-                        child: Scrollbar(
-                          child: ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              24,
-                              0,
-                              24,
-                              MediaQuery.viewPaddingOf(context).bottom + 24,
-                            ),
-              children: [
-                ...banners,
-                if (banners.isNotEmpty) const SizedBox(height: AppSpacing.xs),
-                if (notes.isEmpty && banners.isEmpty)
-                  AppStateView.empty(
-                    title: 'No updates yet',
-                    message: 'Order and subscription updates will appear here.',
-                    icon: AppIcons.bell,
-                  )
-                else
-                  for (final note in notes)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _NoteTile(note: note),
+                          const SizedBox(height: 16),
+                        ],
+                      ),
                     ),
-                const SizedBox(height: 16),
-              ],
+                  );
+                },
               ),
             ),
-          );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
+        ),
+      ),
     );
   }
 

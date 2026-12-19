@@ -6,7 +6,8 @@
 // stays null until the server answers, so a fake ₹0 hero can never flash.
 
 import 'package:flutter/foundation.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show newIdempotencyKey, friendlyErrorText;
 
 import '../../core/api_client.dart';
 
@@ -68,7 +69,8 @@ class DuesCashReceipt {
     return DuesCashReceipt(
       amountPaise: amt,
       collectorName: (raw['collector_name'] ?? 'Delivery partner').toString(),
-      verifiedWithCode: raw['verified_with_code'] == true ||
+      verifiedWithCode:
+          raw['verified_with_code'] == true ||
           _int(raw['verified_with_code']) == 1,
       saleDate: (raw['sale_date'] ?? '').toString(),
       createdAt: (raw['created_at'] ?? '').toString(),
@@ -193,11 +195,10 @@ class WalletController extends ChangeNotifier {
     } on ApiException catch (e) {
       _isOffline = e.isOffline;
       _isServerError = e.isServerError;
-      _errorMessage = e.isOffline
-          ? 'No internet — try again'
-          : e.isServerError
-          ? 'Server problem — try again'
-          : 'Could not load your ledger';
+      _errorMessage = friendlyErrorText(
+        e,
+        fallback: 'Could not load your ledger',
+      );
       if (_ledger == null) {
         _status = WalletStatus.error;
       } else {
@@ -237,12 +238,13 @@ class WalletController extends ChangeNotifier {
       await load();
       return true;
     } on ApiException catch (e) {
-      _pickupError = e.message.isNotEmpty
-          ? e.message
-          : 'Could not request cash pickup.';
+      _pickupError = friendlyErrorText(
+        e,
+        fallback: 'Could not request cash pickup. Try again.',
+      );
       return false;
     } catch (_) {
-      _pickupError = 'Could not request cash pickup.';
+      _pickupError = 'Could not request cash pickup. Try again.';
       return false;
     } finally {
       _requestingPickup = false;
@@ -262,12 +264,13 @@ class WalletController extends ChangeNotifier {
       await load();
       return true;
     } on ApiException catch (e) {
-      _pickupError = e.message.isNotEmpty
-          ? e.message
-          : 'Could not cancel request.';
+      _pickupError = friendlyErrorText(
+        e,
+        fallback: 'Could not cancel pickup. Try again.',
+      );
       return false;
     } catch (_) {
-      _pickupError = 'Could not cancel request.';
+      _pickupError = 'Could not cancel pickup. Try again.';
       return false;
     } finally {
       _requestingPickup = false;

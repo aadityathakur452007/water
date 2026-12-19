@@ -110,7 +110,8 @@ class RouteStop {
   bool get isDone => status == 'done';
   bool get isFailed => status == 'failed';
   bool get isCancelled => status == 'cancelled' || orderState == 'cancelled';
-  bool get isPaid => paymentStatus == 'paid_upi' || paymentStatus == 'paid_cash';
+  bool get isPaid =>
+      paymentStatus == 'paid_upi' || paymentStatus == 'paid_cash';
 
   /// Phase 5 §5.2: honest money predicates (copied to the web client —
   /// one definition per surface, no shared package).
@@ -120,10 +121,19 @@ class RouteStop {
   /// Still collectable at the door: subscription/advance-paid/paid/link_sent/udhaar → 0;
   /// otherwise server-authoritative amountDuePaise (or total - paidSum fallback).
   int get remainingPaise {
-    if (isDone || isCancelled || isFailed || unpaidToday || isPaid || isLinkSent || isSubscription || isAdvancePaid) {
+    if (isDone ||
+        isCancelled ||
+        isFailed ||
+        unpaidToday ||
+        isPaid ||
+        isLinkSent ||
+        isSubscription ||
+        isAdvancePaid) {
       return 0;
     }
-    if (amountDuePaise != null) return amountDuePaise! < 0 ? 0 : amountDuePaise!;
+    if (amountDuePaise != null) {
+      return amountDuePaise! < 0 ? 0 : amountDuePaise!;
+    }
     final due = totalPaise > 0 ? totalPaise : cashDuePaise;
     if (!isPartial) return due;
     final left = due - paidSum;
@@ -136,49 +146,49 @@ class RouteStop {
   }
 
   static RouteStop fromJson(Map<String, dynamic> j) => RouteStop(
-        id: (j['id'] ?? '') as String,
-        seq: (j['seq'] as num?)?.toInt() ?? 0,
-        customerName:
-            (j['customer_name'] ?? j['customer_id'] ?? 'Customer') as String,
-        customerId: (j['customer_id'] ?? '') as String,
-        customerPhone: (j['customer_phone'] ?? '') as String,
-        address: (j['address_text'] ?? j['address'] ?? j['formatted'] ?? '') as String,
-        fullsExpected: (j['fulls_exp'] as num?)?.toInt() ?? 0,
-        emptiesExpected: (j['empties_exp'] as num?)?.toInt() ?? 0,
-        cashDuePaise: ((j['total'] ?? j['cash_due']) as num?)?.toInt() ?? 0,
-        version: (j['version'] as num?)?.toInt() ?? 1,
-        status: (j['status'] ?? 'pending') as String,
-        holdBlocked: (j['hold_blocked'] as bool?) ?? false,
-        holdReason: j['hold_reason'] as String?,
-        paymentMode: (j['payment_mode'] ?? 'cod') as String,
-        totalPaise: (j['total'] as num?)?.toInt() ?? 0,
-        paymentStatus: (j['payment_status'] ?? 'unpaid') as String,
-        paidSum: (j['paid_sum'] as num?)?.toInt() ?? 0,
-        returnId: (j['return_id'] ?? '') as String,
-        orderId: (j['order_id'] ?? '') as String,
-        orderState: (j['order_state'] ?? '') as String,
-        depositDuePaise: (j['deposit_due'] as num?)?.toInt() ?? 0,
-        windowStart: (j['window_start'] ?? '') as String,
-        items: itemsOf(j['items']),
-        instructions: (j['instructions'] ?? '') as String,
-        lat: (j['lat'] as num?)?.toDouble(),
-        lng: (j['lng'] as num?)?.toDouble(),
-        cashCollectedPaise: (j['cash_collected'] as num?)?.toInt() ?? 0,
-        riderName: (j['rider_name'] ?? '') as String,
-        jarsHeld: (j['jars_held'] as num?)?.toInt(),
-        isSubscription: j['is_subscription'] == true,
-        isAdvancePaid: j['is_advance_paid'] == true,
-        amountDuePaise: (j['amount_due'] as num?)?.toInt(),
-        orderAmountDuePaise: (j['order_amount_due'] as num?)?.toInt(),
-        pastDuesPaise: (j['past_dues'] as num?)?.toInt(),
-        dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt(),
-        unpaidToday: j['unpaid_today'] == true,
-        isOfflineCustomer: j['is_offline_customer'] == true,
-      );
+    id: (j['id'] ?? '') as String,
+    seq: (j['seq'] as num?)?.toInt() ?? 0,
+    customerName:
+        (j['customer_name'] ?? j['customer_id'] ?? 'Customer') as String,
+    customerId: (j['customer_id'] ?? '') as String,
+    customerPhone: (j['customer_phone'] ?? '') as String,
+    address:
+        (j['address_text'] ?? j['address'] ?? j['formatted'] ?? '') as String,
+    fullsExpected: (j['fulls_exp'] as num?)?.toInt() ?? 0,
+    emptiesExpected: (j['empties_exp'] as num?)?.toInt() ?? 0,
+    cashDuePaise: ((j['total'] ?? j['cash_due']) as num?)?.toInt() ?? 0,
+    version: (j['version'] as num?)?.toInt() ?? 1,
+    status: (j['status'] ?? 'pending') as String,
+    holdBlocked: (j['hold_blocked'] as bool?) ?? false,
+    holdReason: j['hold_reason'] as String?,
+    paymentMode: (j['payment_mode'] ?? 'cod') as String,
+    totalPaise: (j['total'] as num?)?.toInt() ?? 0,
+    paymentStatus: (j['payment_status'] ?? 'unpaid') as String,
+    paidSum: (j['paid_sum'] as num?)?.toInt() ?? 0,
+    returnId: (j['return_id'] ?? '') as String,
+    orderId: (j['order_id'] ?? '') as String,
+    orderState: (j['order_state'] ?? '') as String,
+    depositDuePaise: (j['deposit_due'] as num?)?.toInt() ?? 0,
+    windowStart: (j['window_start'] ?? '') as String,
+    items: itemsOf(j['items']),
+    instructions: (j['instructions'] ?? '') as String,
+    lat: (j['lat'] as num?)?.toDouble(),
+    lng: (j['lng'] as num?)?.toDouble(),
+    cashCollectedPaise: (j['cash_collected'] as num?)?.toInt() ?? 0,
+    riderName: (j['rider_name'] ?? '') as String,
+    jarsHeld: (j['jars_held'] as num?)?.toInt(),
+    isSubscription: j['is_subscription'] == true,
+    isAdvancePaid: j['is_advance_paid'] == true,
+    amountDuePaise: (j['amount_due'] as num?)?.toInt(),
+    orderAmountDuePaise: (j['order_amount_due'] as num?)?.toInt(),
+    pastDuesPaise: (j['past_dues'] as num?)?.toInt(),
+    dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt(),
+    unpaidToday: j['unpaid_today'] == true,
+    isOfflineCustomer: j['is_offline_customer'] == true,
+  );
 }
 
 class RouteController extends ChangeNotifier {
-
   RouteController({required ApiClient api}) : _api = api;
 
   final ApiClient _api;
@@ -243,11 +253,12 @@ class RouteController extends ChangeNotifier {
       final raw = await _api.todayRoute();
       final stopsJson = (raw['stops'] as List?) ?? const [];
       final skipJson = (raw['skip'] as List?) ?? const [];
-      _stops = stopsJson
-          .whereType<Map<String, dynamic>>()
-          .map(RouteStop.fromJson)
-          .toList()
-        ..sort((a, b) => a.seq.compareTo(b.seq));
+      _stops =
+          stopsJson
+              .whereType<Map<String, dynamic>>()
+              .map(RouteStop.fromJson)
+              .toList()
+            ..sort((a, b) => a.seq.compareTo(b.seq));
       _skipped = skipJson
           .whereType<Map<String, dynamic>>()
           .map(RouteStop.fromJson)
@@ -324,8 +335,11 @@ class RouteController extends ChangeNotifier {
       return true;
     } on ApiException catch (e) {
       _acceptNotice = e.isNetwork
-          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
-          : e.message;
+          ? vtr(
+              'नेटवर्क नहीं — दोबारा प्रयास करें',
+              'Network unavailable — please try again',
+            )
+          : friendlyErrorText(e);
       notifyListeners();
       return false;
     }

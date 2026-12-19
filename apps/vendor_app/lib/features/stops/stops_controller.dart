@@ -4,7 +4,8 @@
 // ignore_for_file: prefer_initializing_formals
 
 import 'package:flutter/foundation.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show newIdempotencyKey, friendlyErrorText;
 
 export 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
 
@@ -58,16 +59,16 @@ String orderStateLabelHi(String state) => switch (state) {
     'ऑर्डर आया — असाइनमेंट की प्रतीक्षा',
     'Order placed — waiting for assignment',
   ),
-      'accepted' => vtr('स्वीकृत — पैक हो रहा है', 'Accepted — preparing'),
-      'picked' => vtr('उठाया गया — पैक हो रहा है', 'Picked — packing'),
-      'packed' => vtr('पैक हुआ — रूट में जुड़ रहा है', 'Packed — adding to route'),
-      'assigned' => vtr('आपके रूट पर असाइन', 'Assigned to your route'),
-      'dispatched' => vtr('रास्ते में — डिलीवरी करें', 'Out for delivery'),
-      'delivered' => vtr('डिलीवरी हो गई', 'Delivered'),
-      'cancelled' => vtr('ऑर्डर रद्द हो गया', 'Order cancelled'),
-      'rejected' => vtr('ऑर्डर अस्वीकृत', 'Order rejected'),
-      _ => '',
-    };
+  'accepted' => vtr('स्वीकृत — पैक हो रहा है', 'Accepted — preparing'),
+  'picked' => vtr('उठाया गया — पैक हो रहा है', 'Picked — packing'),
+  'packed' => vtr('पैक हुआ — रूट में जुड़ रहा है', 'Packed — adding to route'),
+  'assigned' => vtr('आपके रूट पर असाइन', 'Assigned to your route'),
+  'dispatched' => vtr('रास्ते में — डिलीवरी करें', 'Out for delivery'),
+  'delivered' => vtr('डिलीवरी हो गई', 'Delivered'),
+  'cancelled' => vtr('ऑर्डर रद्द हो गया', 'Order cancelled'),
+  'rejected' => vtr('ऑर्डर अस्वीकृत', 'Order rejected'),
+  _ => '',
+};
 
 /// Builds the PoD body the server expects (same shape live and offline —
 /// the sync worker replays it through POST /vendor/sync).
@@ -137,7 +138,7 @@ class StopsController extends ChangeNotifier {
               'नेटवर्क नहीं — दोबारा प्रयास करें',
               'Network unavailable — please try again',
             )
-          : e.message;
+          : friendlyErrorText(e);
       _noticeIsError = true;
       notifyListeners();
       return false;
@@ -229,7 +230,7 @@ class StopsController extends ChangeNotifier {
           'Network unavailable — queue in Sync',
         );
       } else {
-        _notice = e.message;
+        _notice = friendlyErrorText(e);
       }
       return false;
     } finally {
@@ -291,14 +292,15 @@ class StopsController extends ChangeNotifier {
           'Wrong delivery OTP. Please check with customer and try again.',
         );
       } else {
-        _notice = e.message.isNotEmpty
-            ? e.message
-            : vtr('डिलीवरी पूरी नहीं हुई', 'Delivery completion failed.');
+        _notice = friendlyErrorText(
+          e,
+          fallback: vtr('डिलीवरी पूरी नहीं हुई', 'Delivery completion failed.'),
+        );
       }
       return false;
     } catch (e) {
       _noticeIsError = true;
-      _notice = e.toString().replaceFirst('Exception: ', '');
+      _notice = friendlyErrorText(e);
       return false;
     } finally {
       _submitting = false;
@@ -322,7 +324,7 @@ class StopsController extends ChangeNotifier {
         note: note,
       );
       _stop = raw;
-      _notice = 'Delivery issue recorded ($reasonCode)';
+      _notice = 'Issue recorded';
       _noticeIsError = false;
       return true;
     } on ApiException catch (e) {
@@ -332,7 +334,7 @@ class StopsController extends ChangeNotifier {
               'नेटवर्क नहीं — दोबारा प्रयास करें',
               'Network unavailable — please try again',
             )
-          : e.message;
+          : friendlyErrorText(e);
       return false;
     } finally {
       _submitting = false;
@@ -382,7 +384,7 @@ class StopsController extends ChangeNotifier {
               'नेटवर्क नहीं — दोबारा प्रयास करें',
               'Network unavailable — please try again',
             )
-          : e.message;
+          : friendlyErrorText(e);
       notifyListeners();
       return false;
     } finally {
@@ -434,7 +436,7 @@ class StopsController extends ChangeNotifier {
       _noticeIsError = true;
       _notice = e.isNetwork
           ? 'Network unavailable — queue cash in Sync'
-          : e.message;
+          : friendlyErrorText(e);
       notifyListeners();
       return false;
     } finally {

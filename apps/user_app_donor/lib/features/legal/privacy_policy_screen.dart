@@ -11,9 +11,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
 
   static Future<void> open(BuildContext context) {
     return Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const PrivacyPolicyScreen(),
-      ),
+      MaterialPageRoute<void>(builder: (_) => const PrivacyPolicyScreen()),
     );
   }
 
@@ -53,112 +51,111 @@ class PrivacyPolicyScreen extends StatelessWidget {
             BottomPadding.of(context, minimum: 28),
           ),
           children: [
-          _complianceBanner(),
-          const SizedBox(height: AppSpacing.md),
-          _quickSummaryCard(),
-          const SizedBox(height: AppSpacing.md),
-          _policySection(
-            icon: Icons.inventory_2_outlined,
-            title: '1. Data We Collect & Purpose Limitation',
-            tag: 'DPDP ACT SEC 5 & 6',
-            body:
-                'We only collect information strictly required to fulfill your '
-                'water deliveries and maintain reusable jar inventory:\n\n'
-                '• Mobile Number & Name: For secure OTP login, delivery route '
-                'coordination, and critical service notifications.\n'
-                '• Delivery Address & GPS Coordinates: Exclusively used by '
-                'assigned delivery partners to reach your door.\n'
-                '• Order & Jar Ledger: To track bottles delivered and empty '
-                'jars returned, preventing asset disputes.\n\n'
-                'We never sell your data, use it for third-party advertisements, '
-                'or track your activities outside our delivery services.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _policySection(
-            icon: Icons.lock_outline_rounded,
-            title: '2. Data Storage & Security Safeguards',
-            tag: 'AES-256 · TLS 1.3',
-            body:
-                'All personal information is secured with bank-grade encryption '
-                'in transit (TLS 1.3) and at rest (AES-256) hosted on secure Indian '
-                'cloud infrastructure.\n\n'
-                'Role-Based Access Control (RBAC): Delivery riders can only see '
-                'the name, address, and phone number of stops assigned to their '
-                'current shift. They have zero access to your billing history '
-                'or other user records.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _policySection(
-            icon: Icons.shield_outlined,
-            title: '3. Data Breach & Incident Response',
-            tag: 'CERT-IN & DPDP ACT SEC 8(6)',
-            body:
-                'Shodasha adheres to strict incident handling policies. In the '
-                'unlikely event of any unauthorized data access or security incident:\n\n'
-                '• 6-Hour Reporting: We immediately notify the Indian Computer '
-                'Emergency Response Team (CERT-In) within 6 hours of discovery.\n'
-                '• User Breach Notification: We inform every affected user and '
-                'the Data Protection Board of India without delay, detailing the '
-                'nature of the incident, data impacted, mitigation taken, and '
-                'recommended safety steps.\n'
-                '• Zero Cover-Up Guarantee: We believe in complete transparency '
-                'and proactive security containment.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _policySection(
-            icon: Icons.assignment_return_outlined,
-            title: '4. ₹650 Reusable Jar Asset Terms',
-            tag: 'REUSABLE CONTAINER RULES',
-            body:
-                'Shodasha delivers water in premium 20L food-grade polycarbonate '
-                'jars without charging advance deposit for convenience.\n\n'
-                '• Empty Jar Return: Empty jars remain the property of Shodasha '
-                'and must be returned to the delivery partner on the next order.\n'
-                '• Damage or Loss Charge: If a jar is physically cracked, broken, '
-                'contaminated, or lost/unreturned, a replacement charge of ₹650 '
-                'per jar will be billed to your account.\n'
-                '• Explicit Agreement: You are prompted to confirm this agreement '
-                'on each order checkout.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _policySection(
-            icon: Icons.person_outline_rounded,
-            title: '5. Your Rights as a Data Principal',
-            tag: 'DPDP ACT SEC 11-13',
-            body:
-                'Under Indian law, you have full control over your personal data:\n\n'
-                '• Right to Access: View your addresses, orders, and wallet balance '
-                'anytime in-app.\n'
-                '• Right to Correction: Edit your name, phone number, and delivery '
-                'addresses directly from the Profile section.\n'
-                '• Right to Erasure: Request deletion of your account and personal '
-                'data once outstanding orders, dues, and reusable jars are settled.',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _policySection(
-            icon: Icons.support_agent_outlined,
-            title: '6. Grievance Redressal Officer',
-            tag: 'STATUTORY REDRESSAL',
-            body:
-                'If you have any questions, feedback, or data privacy complaints, '
-                'contact our designated Grievance Officer:\n\n'
-                'Officer: Data Protection & Grievance Cell\n'
-                'Entity: Shodasha Mineral Waters Pvt. Ltd.\n'
-                'Location: Bhopal, Madhya Pradesh, India - 462001\n'
-                'Email: shodashacontact@gmail.com\n\n'
-                'Acknowledgment: Within 48 hours.\n'
-                'Resolution: Within 30 days under Indian IT & DPDP rules.',
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          AppButton(
-            label: 'Request Account & Data Deletion',
-            kind: AppButtonKind.secondary,
-            icon: Icons.delete_outline_rounded,
-            onPressed: () => _showAccountDeletionSheet(context),
-          ),
-          const SizedBox(height: AppSpacing.xxl),
-        ],
-      ),
+            _complianceBanner(),
+            const SizedBox(height: AppSpacing.md),
+            _quickSummaryCard(),
+            const SizedBox(height: AppSpacing.md),
+            _policySection(
+              icon: Icons.inventory_2_outlined,
+              title: '1. Data We Collect & Purpose Limitation',
+              tag: 'DPDP ACT SEC 5 & 6',
+              body:
+                  'We only collect information strictly required to fulfill your '
+                  'water deliveries and maintain reusable jar inventory:\n\n'
+                  '• Mobile Number & Name: For password login, delivery route '
+                  'coordination, and critical service notifications.\n'
+                  '• Delivery Address: Used to deliver your order to your door.\n'
+                  '• Order & Jar Ledger: To track bottles delivered and empty '
+                  'jars returned, preventing asset disputes.\n\n'
+                  'We never sell your data, use it for third-party advertisements, '
+                  'or track your activities outside our delivery services.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _policySection(
+              icon: Icons.lock_outline_rounded,
+              title: '2. Data Storage & Security Safeguards',
+              tag: 'AES-256 · TLS 1.3',
+              body:
+                  'All personal information is secured with bank-grade encryption '
+                  'in transit (TLS 1.3) and at rest (AES-256) hosted on secure Indian '
+                  'cloud infrastructure.\n\n'
+                  'Role-Based Access Control (RBAC): Delivery riders can only see '
+                  'the name, address, and phone number of stops assigned to their '
+                  'current shift. They have zero access to your billing history '
+                  'or other user records.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _policySection(
+              icon: Icons.shield_outlined,
+              title: '3. Data Breach & Incident Response',
+              tag: 'CERT-IN & DPDP ACT SEC 8(6)',
+              body:
+                  'Shodasha adheres to strict incident handling policies. In the '
+                  'unlikely event of any unauthorized data access or security incident:\n\n'
+                  '• 6-Hour Reporting: We immediately notify the Indian Computer '
+                  'Emergency Response Team (CERT-In) within 6 hours of discovery.\n'
+                  '• User Breach Notification: We inform every affected user and '
+                  'the Data Protection Board of India without delay, detailing the '
+                  'nature of the incident, data impacted, mitigation taken, and '
+                  'recommended safety steps.\n'
+                  '• Zero Cover-Up Guarantee: We believe in complete transparency '
+                  'and proactive security containment.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _policySection(
+              icon: Icons.assignment_return_outlined,
+              title: '4. ₹650 Reusable Jar Asset Terms',
+              tag: 'REUSABLE CONTAINER RULES',
+              body:
+                  'Shodasha delivers water in premium 20L food-grade polycarbonate '
+                  'jars without charging advance deposit for convenience.\n\n'
+                  '• Empty Jar Return: Empty jars remain the property of Shodasha '
+                  'and must be returned to the delivery partner on the next order.\n'
+                  '• Damage or Loss Charge: If a jar is physically cracked, broken, '
+                  'contaminated, or lost/unreturned, a replacement charge of ₹650 '
+                  'per jar will be billed to your account.\n'
+                  '• Explicit Agreement: You are prompted to confirm this agreement '
+                  'on each order checkout.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _policySection(
+              icon: Icons.person_outline_rounded,
+              title: '5. Your Rights as a Data Principal',
+              tag: 'DPDP ACT SEC 11-13',
+              body:
+                  'Under Indian law, you have full control over your personal data:\n\n'
+                  '• Right to Access: View your addresses, orders, and wallet balance '
+                  'anytime in-app.\n'
+                  '• Right to Correction: Edit your name, email and delivery '
+                  'addresses directly from the Profile section.\n'
+                  '• Right to Erasure: Request deletion of your account and personal '
+                  'data once outstanding orders, dues, and reusable jars are settled.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _policySection(
+              icon: Icons.support_agent_outlined,
+              title: '6. Grievance Redressal Officer',
+              tag: 'STATUTORY REDRESSAL',
+              body:
+                  'If you have any questions, feedback, or data privacy complaints, '
+                  'contact our designated Grievance Officer:\n\n'
+                  'Officer: Data Protection & Grievance Cell\n'
+                  'Entity: Shodasha Mineral Waters Pvt. Ltd.\n'
+                  'Location: Bhopal, Madhya Pradesh, India - 462001\n'
+                  'Email: shodashacontact@gmail.com\n\n'
+                  'Acknowledgment: Within 48 hours.\n'
+                  'Resolution: Within 30 days under Indian IT & DPDP rules.',
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            AppButton(
+              label: 'Request Account & Data Deletion',
+              kind: AppButtonKind.secondary,
+              icon: Icons.delete_outline_rounded,
+              onPressed: () => _showAccountDeletionSheet(context),
+            ),
+            const SizedBox(height: AppSpacing.xxl),
+          ],
+        ),
       ),
     );
   }
@@ -174,7 +171,11 @@ class PrivacyPolicyScreen extends StatelessWidget {
       child: const Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.verified_user_rounded, color: ShodashaTheme.blue, size: 22),
+          Icon(
+            Icons.verified_user_rounded,
+            color: ShodashaTheme.blue,
+            size: 22,
+          ),
           SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -226,10 +227,22 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          _summaryPoint(Icons.check_circle_outline, 'Zero data selling or third-party ads'),
-          _summaryPoint(Icons.check_circle_outline, 'Strictly limited to water delivery logistics'),
-          _summaryPoint(Icons.check_circle_outline, 'Encrypted in transit (TLS 1.3) & at rest'),
-          _summaryPoint(Icons.check_circle_outline, 'Full right to edit or erase your data'),
+          _summaryPoint(
+            Icons.check_circle_outline,
+            'Zero data selling or third-party ads',
+          ),
+          _summaryPoint(
+            Icons.check_circle_outline,
+            'Strictly limited to water delivery logistics',
+          ),
+          _summaryPoint(
+            Icons.check_circle_outline,
+            'Encrypted in transit (TLS 1.3) & at rest',
+          ),
+          _summaryPoint(
+            Icons.check_circle_outline,
+            'Full right to edit or erase your data',
+          ),
         ],
       ),
     );
@@ -334,7 +347,11 @@ class PrivacyPolicyScreen extends StatelessWidget {
             children: [
               const Row(
                 children: [
-                  Icon(Icons.warning_amber_rounded, color: ShodashaTheme.danger, size: 24),
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: ShodashaTheme.danger,
+                    size: 24,
+                  ),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -354,7 +371,11 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 'your personal data. Once submitted, your profile and addresses '
                 'will be permanently deleted after verifying that all reusable '
                 'jars have been returned and outstanding payments settled.',
-                style: TextStyle(fontSize: 13, height: 1.45, color: ShodashaTheme.ink),
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: ShodashaTheme.ink,
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               const Text(

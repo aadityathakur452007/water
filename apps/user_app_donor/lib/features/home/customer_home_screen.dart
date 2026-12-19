@@ -9,7 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/ui/incoming_order_sheet.dart';
 import '../addresses/address_screen.dart';
 import '../booking/booking_controller.dart';
@@ -177,7 +179,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
     if (sent == true && mounted) {
       showAppToast(
         context,
-        'Extra jar request sent to your vendor',
+        'Request sent',
         tone: AppToastTone.success,
       );
       await _loadAllowance();
@@ -198,212 +200,190 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
           child: Column(
             children: [
               DonorTopBar(
-              addressLabel: selected?.label,
-              addressDetail: selected?.addressLine,
-              addressLoading:
-                  addressStatus == AddrStatus.loading && selected == null,
-              addressError:
-                  addressStatus == AddrStatus.error && selected == null,
-              addressEmpty:
-                  addressStatus == AddrStatus.loaded &&
-                  widget.addresses.items.isEmpty,
-              onRetryAddress: widget.addresses.load,
-              onAddressTap: widget.onOpenAddresses,
-              onNotifications: widget.onOpenNotifications,
-            ),
-            if (ratesOffline)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.sm,
-                  AppSpacing.lg,
-                  0,
-                ),
-                child: AppBanner.offline(onRetry: widget.booking.refreshRates),
+                addressLabel: selected?.label,
+                addressDetail: selected?.addressLine,
+                addressLoading:
+                    addressStatus == AddrStatus.loading && selected == null,
+                addressError:
+                    addressStatus == AddrStatus.error && selected == null,
+                addressEmpty:
+                    addressStatus == AddrStatus.loaded &&
+                    widget.addresses.items.isEmpty,
+                onRetryAddress: widget.addresses.load,
+                onAddressTap: widget.onOpenAddresses,
+                onNotifications: widget.onOpenNotifications,
               ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: () async {
-                  await Future.wait([
-                    widget.booking.refreshRates(),
-                    widget.addresses.load(),
-                    _loadAllowance(),
-                  ]);
-                },
-                child: Scrollbar(
-                  child: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: EdgeInsets.only(
-                      bottom: MediaQuery.viewPaddingOf(context).bottom + 104,
-                    ),
-                    children: [
-                    if (widget.orders != null)
-                      AnimatedSize(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 220),
-                        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                        alignment: Alignment.topCenter,
-                        child: ListenableBuilder(
-                        listenable: widget.orders!,
-                        builder: (context, _) {
-                          Order? activeOrder;
-                          Order? recentFailedOrder;
-                          Order? staleOrder;
-                          final now = DateTime.now();
-                          for (final o in widget.orders!.allOrders) {
-                            if (o.state == OrderState.dispatched ||
-                                o.state == OrderState.assigned ||
-                                o.state == OrderState.placed ||
-                                o.state == OrderState.packed) {
-                              if (o.isStaleDelivery) {
-                                staleOrder ??= o;
-                              } else {
-                                activeOrder ??= o;
-                              }
-                            }
-                            if (recentFailedOrder == null &&
-                                o.state == OrderState.failed &&
-                                o.windowStart.isBefore(now) &&
-                                now.difference(o.windowStart).inHours < 24) {
-                              recentFailedOrder = o;
-                            }
-                          }
-                          if (staleOrder != null) {
-                            return _StaleDeliveryReconciliationCard(
-                              order: staleOrder,
-                              controller: widget.orders!,
-                              onCompleted: () => widget.orders!.refreshOrder(staleOrder!.id),
-                            );
-                          }
-                          if (activeOrder != null) {
-                            return _ActiveDeliveryCard(
-                              order: activeOrder,
-                              onTap: () => _trackSpecific(activeOrder!),
-                            );
-                          }
-                          if (recentFailedOrder != null) {
-                            return _FailedDeliveryNoticeCard(
-                              order: recentFailedOrder,
-                              onTap: widget.onOpenOrders,
-                            );
-                          }
-                          final candidate = widget.orders!.reorderCandidate;
-                          if (candidate == null) return const SizedBox.shrink();
-                          return Padding(
+              if (ratesOffline)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    0,
+                  ),
+                  child: AppBanner.offline(
+                    onRetry: widget.booking.refreshRates,
+                  ),
+                ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () async {
+                    await Future.wait([
+                      widget.booking.refreshRates(),
+                      widget.addresses.load(),
+                      _loadAllowance(),
+                    ]);
+                  },
+                  child: Scrollbar(
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.viewPaddingOf(context).bottom + 104,
+                      ),
+                      children: [
+                        if (widget.orders != null)
+                          AnimatedSize(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                            alignment: Alignment.topCenter,
+                            child: ListenableBuilder(
+                              listenable: widget.orders!,
+                              builder: (context, _) {
+                                Order? activeOrder;
+                                Order? recentFailedOrder;
+                                Order? staleOrder;
+                                final now = DateTime.now();
+                                for (final o in widget.orders!.allOrders) {
+                                  if (o.state == OrderState.dispatched ||
+                                      o.state == OrderState.assigned ||
+                                      o.state == OrderState.placed ||
+                                      o.state == OrderState.packed) {
+                                    if (o.isStaleDelivery) {
+                                      staleOrder ??= o;
+                                    } else {
+                                      activeOrder ??= o;
+                                    }
+                                  }
+                                  if (recentFailedOrder == null &&
+                                      o.state == OrderState.failed &&
+                                      o.windowStart.isBefore(now) &&
+                                      now.difference(o.windowStart).inHours <
+                                          24) {
+                                    recentFailedOrder = o;
+                                  }
+                                }
+                                if (staleOrder != null) {
+                                  return _StaleDeliveryReconciliationCard(
+                                    order: staleOrder,
+                                    controller: widget.orders!,
+                                    onCompleted: () => widget.orders!
+                                        .refreshOrder(staleOrder!.id),
+                                  );
+                                }
+                                if (activeOrder != null) {
+                                  return _ActiveDeliveryCard(
+                                    order: activeOrder,
+                                    onTap: () => _trackSpecific(activeOrder!),
+                                  );
+                                }
+                                if (recentFailedOrder != null) {
+                                  return _FailedDeliveryNoticeCard(
+                                    order: recentFailedOrder,
+                                    onTap: widget.onOpenOrders,
+                                  );
+                                }
+                                final candidate =
+                                    widget.orders!.reorderCandidate;
+                                if (candidate == null) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.lg,
+                                    0,
+                                    AppSpacing.lg,
+                                    AppSpacing.md,
+                                  ),
+                                  child: _QuickReorderCard(
+                                    order: candidate,
+                                    onReorder: () => widget.onOrderProduct(
+                                      refill: candidate.refillQty,
+                                      container: candidate.containerQty,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        if (widget.booking.ratesError != null &&
+                            widget.booking.rates != null)
+                          Padding(
                             padding: const EdgeInsets.fromLTRB(
                               AppSpacing.lg,
-                              0,
-                              AppSpacing.lg,
                               AppSpacing.md,
+                              AppSpacing.lg,
+                              0,
                             ),
-                            child: _QuickReorderCard(
-                              order: candidate,
-                              onReorder: () => widget.onOrderProduct(
-                                refill: candidate.refillQty,
-                                container: candidate.containerQty,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                      ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.xs,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Pure water, delivered.',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.6,
-                              height: 1.15,
-                              color: ShodashaTheme.ink,
+                            child: AppBanner.stale(
+                              message: widget.booking.ratesError,
+                              onRetry: widget.booking.refreshRates,
                             ),
                           ),
-                          SizedBox(height: 4),
-                          Text(
-                            'Morning delivery • 7 AM – 12 PM',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF475569),
-                            ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
                           ),
-                        ],
-                      ),
-                    ),
-                    if (widget.booking.ratesError != null &&
-                        widget.booking.rates != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.lg,
-                          AppSpacing.md,
-                          AppSpacing.lg,
-                          0,
+                          child: FeaturedProductsShowcase(
+                            rates: widget.booking.rates,
+                            loading: widget.booking.ratesLoading,
+                            error: widget.booking.ratesError,
+                            onRetry: widget.booking.refreshRates,
+                            onOrder: _handleOrderTap,
+                          ),
                         ),
-                        child: AppBanner.stale(
-                          message: widget.booking.ratesError,
-                          onRetry: widget.booking.refreshRates,
+                        AnimatedSize(
+                          duration: Duration(
+                            milliseconds:
+                                MediaQuery.disableAnimationsOf(context)
+                                ? 0
+                                : 220,
+                          ),
+                          curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                          child: _shouldShowAllowance
+                              ? Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    AppSpacing.lg,
+                                    AppSpacing.md,
+                                    AppSpacing.lg,
+                                    0,
+                                  ),
+                                  child: _DailyAllowanceStrip(
+                                    allowance: _allowance!,
+                                    onRequestExtra: _openExtraJarSheet,
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                      ),
-                      child: FeaturedProductsShowcase(
-                        rates: widget.booking.rates,
-                        loading: widget.booking.ratesLoading,
-                        error: widget.booking.ratesError,
-                        onRetry: widget.booking.refreshRates,
-                        onOrder: _handleOrderTap,
-                      ),
+                        const SizedBox(height: AppSpacing.md),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: _SubscriptionCtaButton(
+                            onTap: widget.onSubscribe,
+                          ),
+                        ),
+                      ],
                     ),
-                    AnimatedSize(
-                      duration: Duration(
-                        milliseconds:
-                            MediaQuery.disableAnimationsOf(context) ? 0 : 220,
-                      ),
-                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                      child: _shouldShowAllowance
-                          ? Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSpacing.lg,
-                                AppSpacing.md,
-                                AppSpacing.lg,
-                                0,
-                              ),
-                              child: _DailyAllowanceStrip(
-                                allowance: _allowance!,
-                                onRequestExtra: _openExtraJarSheet,
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.lg,
-                      ),
-                      child: _SubscriptionCtaButton(onTap: widget.onSubscribe),
-                    ),
-                  ],
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         );
       },
     );
   }
 }
-

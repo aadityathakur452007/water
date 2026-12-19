@@ -140,9 +140,7 @@ class SupportController extends ChangeNotifier {
             'retry.';
       }
       if (e.statusCode == 409) {
-        return e.message.isNotEmpty
-            ? e.message
-            : 'A complaint is already open for this order.';
+        return 'A complaint is already open for this order.';
       }
       if (e.isServerError) return 'server';
       return e.code == 'NETWORK' ? 'offline' : supportStrings['sendError'];

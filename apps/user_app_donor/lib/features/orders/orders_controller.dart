@@ -33,6 +33,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 
 part 'order_models.dart';
@@ -73,8 +74,8 @@ const Map<String, String> ordersStrings = {
   'duesNote': 'Remaining amount will be added to your next bill',
   'rateTitle': 'How was the delivery?',
   'rateSubmit': 'Submit rating',
-  'rateThanks': 'Thanks! Your rating was received',
-  'rateAgain': 'A rating can be submitted only once',
+  'rateThanks': 'Rating submitted',
+  'rateAgain': 'Already rated',
   'rateFailed': 'Could not submit your rating — try again',
   'complaintShortcut': 'Something wrong? File a complaint',
   'viewBill': 'View bill',
@@ -287,12 +288,13 @@ class OrdersController extends ChangeNotifier {
     } catch (e) {
       if (gen != _generation) return;
       if (!silent) {
-        _status = _all.isEmpty ? OrdersListStatus.error : OrdersListStatus.loaded;
-        _errorMessage = e is ApiException && e.isOffline
-            ? 'No internet — check your connection and retry.'
-            : e is ApiException && e.isServerError
-            ? 'Server problem — retry in a moment.'
-            : ordersStringsHi['errorTitle'];
+        _status = _all.isEmpty
+            ? OrdersListStatus.error
+            : OrdersListStatus.loaded;
+        _errorMessage = friendlyErrorText(
+          e,
+          fallback: ordersStringsHi['errorTitle']!,
+        );
         _isOffline = e is ApiException && e.isOffline;
         _isServerError = e is ApiException && e.isServerError;
       }
@@ -400,10 +402,13 @@ class OrdersController extends ChangeNotifier {
       _replace(updated);
       return true;
     } on ApiException catch (e) {
-      cancelErrorMessage = e.message;
+      cancelErrorMessage = friendlyErrorText(
+        e,
+        fallback: 'Could not cancel this order. Try again.',
+      );
       return false;
     } catch (e) {
-      cancelErrorMessage = e.toString().replaceFirst('Exception: ', '');
+      cancelErrorMessage = 'Could not cancel this order. Try again.';
       return false;
     } finally {
       _actionBusy = false;

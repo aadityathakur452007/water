@@ -1,15 +1,10 @@
 part of 'booking_sheet.dart';
 
 class _InfoCard extends StatelessWidget {
-  const _InfoCard({
-    required this.icon,
-    required this.text,
-    this.iconColor = InkHues.blue,
-  });
+  const _InfoCard({required this.icon, required this.text});
 
   final IconData icon;
   final String text;
-  final Color iconColor;
 
   @override
   Widget build(BuildContext context) {
@@ -17,7 +12,7 @@ class _InfoCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
-          AppIcon(icon, size: 18, color: iconColor),
+          AppIcon(icon, size: 18, color: InkHues.blue),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -49,11 +44,7 @@ class _AddressRow extends StatelessWidget {
             shape: BoxShape.circle,
             padding: EdgeInsets.all(9),
             shadowEnabled: false,
-            child: AppIcon(
-              AppIcons.mapPin,
-              color: Colors.white,
-              size: 18,
-            ),
+            child: AppIcon(AppIcons.mapPin, color: Colors.white, size: 18),
           ),
           const SizedBox(width: 12),
           Expanded(

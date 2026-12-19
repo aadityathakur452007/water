@@ -33,7 +33,7 @@ void main() {
     });
 
     test('honest cancel copy has no unearned refund promise', () {
-      expect(subStrings['cancelBody'], contains('paid for deliveries'));
+      expect(subStrings['cancelBody'], 'Future deliveries will stop.');
       expect(subStrings['cancelDoneBody'], isNot(contains('on its way')));
       expect(subStrings['cancelNoRefund'], contains('No refund is due'));
     });
@@ -58,12 +58,12 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+      expect(find.textContaining('Monthly bill'), findsNothing);
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Cash on Delivery at month end'), findsWidgets);
+      expect(find.textContaining('Cash on Delivery at month end'), findsNothing);
 
       await tester.ensureVisible(find.byType(Checkbox));
       await tester.tap(find.byType(Checkbox));
@@ -73,7 +73,7 @@ void main() {
       await tester.tap(find.text(subStrings['startPlan']!));
       await tester.pumpAndSettle();
 
-      expect(find.text('Monthly delivery plan created'), findsOneWidget);
+      expect(find.text('Plan created'), findsOneWidget);
       expect(find.text('Step 2 of 2'), findsNothing);
       expect(find.text(subStrings['startPlan']!), findsNothing);
 
@@ -83,7 +83,7 @@ void main() {
       expect(api.idempotencyKey, isNotEmpty);
     });
 
-    testWidgets('monthly COD card renders Monthly bill and Cash on delivery', (
+    testWidgets('monthly COD card no longer renders billing/payment rows', (
       tester,
     ) async {
       final api = _ScreenApi();
@@ -91,8 +91,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(subStrings['active']!), findsOneWidget);
-      expect(find.text(subStrings['billingPostpaid']!), findsOneWidget);
-      expect(find.text(subStrings['paymentCod']!), findsOneWidget);
+      expect(find.text(subStrings['billingPostpaid']!), findsNothing);
+      expect(find.text(subStrings['paymentCod']!), findsNothing);
     });
   });
 }

@@ -242,7 +242,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                                         if (req != null) {
                                           showAppToast(
                                             context,
-                                            'Return requested · Pickup scheduled',
+                                            'Pickup requested',
                                             tone: AppToastTone.success,
                                           );
                                         }
@@ -283,8 +283,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                                       icon: Icons.receipt_outlined,
                                       title: 'No receipts yet',
                                       message:
-                                          'Payments and deposit refunds will appear here after '
-                                          'your first delivery.',
+                                          'Receipts appear after your first delivery.',
                                     )
                                   else
                                     ..._payments.map(_paymentTile),
@@ -308,8 +307,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
         icon: Icons.water_drop_outlined,
         title: 'No jars with you yet',
         message:
-            'When your first 20L jar is delivered, its refundable deposit and '
-            'any dues will appear here.',
+            'Deposit and dues appear here after your first delivery.',
       );
     }
     final hasDeposit =
@@ -561,8 +559,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             ),
           ] else ...[
             const Text(
-              'Notify your delivery rider to collect cash dues at your doorstep. '
-              'You will get a 4-digit settlement code to confirm cash payment.',
+              'Your rider collects dues in cash. Share the 4-digit code after requesting.',
               style: TextStyle(
                 fontSize: 12.5,
                 height: 1.45,
@@ -594,16 +591,11 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                       if (ok) {
                         showAppToast(
                           context,
-                          'Rider notified for cash dues pickup',
+                          'Rider notified',
                           tone: AppToastTone.success,
                         );
-                      } else if (_controller.pickupError != null) {
-                        showAppToast(
-                          context,
-                          _controller.pickupError!,
-                          tone: AppToastTone.error,
-                        );
                       }
+                      // Failure stays inline (pickupError under the button).
                     },
             ),
           ],

@@ -382,7 +382,7 @@ class DailySheetController extends ChangeNotifier {
       _state = DailySheetState.loaded;
     } on ApiException catch (e) {
       _state = DailySheetState.error;
-      _error = e.message.isNotEmpty ? e.message : 'Could not load daily sheet';
+      _error = friendlyErrorText(e, fallback: 'Could not load daily sheet');
     } catch (_) {
       _state = DailySheetState.error;
       _error = 'Could not load daily sheet';
@@ -425,7 +425,7 @@ class DailySheetController extends ChangeNotifier {
       return true;
     } on ApiException catch (e) {
       _saving = false;
-      _error = e.message.isNotEmpty ? e.message : 'Could not save entries';
+      _error = friendlyErrorText(e, fallback: 'Could not save entries');
       notifyListeners();
       return false;
     } catch (_) {

@@ -42,7 +42,10 @@ class SupportController extends ChangeNotifier {
       // S5: surface instead of swallowing — verify-by-id below keeps working.
       _queue = const [];
       _queueError = e.isNetwork
-          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
+          ? vtr(
+              'नेटवर्क नहीं — दोबारा प्रयास करें',
+              'Network unavailable — please try again',
+            )
           : vtr('सूची लोड नहीं हुई', 'Could not load queue');
     } finally {
       _queueLoading = false;
@@ -60,15 +63,27 @@ class SupportController extends ChangeNotifier {
     notifyListeners();
     try {
       await _api.verifyComplaint(
-          complaintId: complaintId, agree: agree, note: note);
+        complaintId: complaintId,
+        agree: agree,
+        note: note,
+      );
       _notice = agree
-          ? vtr('सहमत — रीडिलीवरी/रिफंड जारी', 'Agreed — redelivery/refund issued')
-          : vtr('असहमत — एडमिन समीक्षा में (48h)', 'Disagreed — under admin review (48h)');
+          ? vtr(
+              'सहमत — रीडिलीवरी/रिफंड जारी',
+              'Agreed — redelivery/refund issued',
+            )
+          : vtr(
+              'असहमत — एडमिन समीक्षा में (48h)',
+              'Disagreed — under admin review (48h)',
+            );
       return true;
     } on ApiException catch (e) {
       _notice = e.isNetwork
-          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
-          : e.message;
+          ? vtr(
+              'नेटवर्क नहीं — दोबारा प्रयास करें',
+              'Network unavailable — please try again',
+            )
+          : friendlyErrorText(e);
       return false;
     } finally {
       _submitting = false;
@@ -87,15 +102,28 @@ class SupportController extends ChangeNotifier {
     notifyListeners();
     try {
       await _api.vendorCheckQuality(
-          incidentId: incidentId, agree: agree, check: check, note: note);
+        incidentId: incidentId,
+        agree: agree,
+        check: check,
+        note: note,
+      );
       _notice = agree
-          ? vtr('पुष्ट — रीडिलीवरी/रिफंड जारी', 'Confirmed — redelivery/refund issued')
-          : vtr('विवाद — एडमिन निर्णय करेगा', 'Disputed — sent for admin review');
+          ? vtr(
+              'पुष्ट — रीडिलीवरी/रिफंड जारी',
+              'Confirmed — redelivery/refund issued',
+            )
+          : vtr(
+              'विवाद — एडमिन निर्णय करेगा',
+              'Disputed — sent for admin review',
+            );
       return true;
     } on ApiException catch (e) {
       _notice = e.isNetwork
-          ? vtr('नेटवर्क नहीं — दोबारा प्रयास करें', 'Network unavailable — please try again')
-          : e.message;
+          ? vtr(
+              'नेटवर्क नहीं — दोबारा प्रयास करें',
+              'Network unavailable — please try again',
+            )
+          : friendlyErrorText(e);
       return false;
     } finally {
       _submitting = false;

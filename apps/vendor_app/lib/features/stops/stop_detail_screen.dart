@@ -178,7 +178,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                         child: Text(
                           hasRider
                               ? (riderName.isNotEmpty
-                                  ? riderName
+                                    ? riderName
                                     : (liveRider?.riderName ??
                                           'Assigned Rider'))
                               : vtr(
@@ -205,8 +205,8 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     liveRider != null
                         ? '${liveRider.ageLabel}${liveRider.speedMps != null ? ' · ${(liveRider.speedMps! * 3.6).toStringAsFixed(0)} km/h' : ''}'
                         : hasRider
-                            ? 'Assigned to this delivery'
-                            : 'Assign one of your riders to track live delivery progress',
+                        ? 'Assigned to this delivery'
+                        : 'Assign one of your riders to track live delivery progress',
                     style: const TextStyle(
                       fontSize: 12,
                       color: ShodashaTheme.muted,
@@ -232,10 +232,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                 onPressed: c.submitting
                     ? null
                     : () => _openAssignRider(
-                          context,
-                          c,
-                          riderId.isNotEmpty ? riderId : liveRider?.riderId,
-                        ),
+                        context,
+                        c,
+                        riderId.isNotEmpty ? riderId : liveRider?.riderId,
+                      ),
                 child: Text(hasRider ? 'Change' : 'Assign'),
               ),
           ],
@@ -298,93 +298,93 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
       builder: (ctx) => AppSheetDisposeScope(
         onDispose: noteCtrl.dispose,
         child: StatefulBuilder(
-        builder: (ctx, setSheetState) => AppSheet(
-          title: vtr('डिलीवरी समस्या (RTO)', 'Delivery issue (RTO)'),
-          onClose: () => Navigator.of(ctx).pop(false),
+          builder: (ctx, setSheetState) => AppSheet(
+            title: vtr('डिलीवरी समस्या (RTO)', 'Delivery issue (RTO)'),
+            onClose: () => Navigator.of(ctx).pop(false),
             footer: AppButton(
               label: vtr('RTO दर्ज करें', 'Mark RTO'),
               kind: AppButtonKind.danger,
               onPressed: () => Navigator.of(ctx).pop(true),
             ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Select why this delivery could not be completed:',
-                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              for (final r in reasons)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
-                    color: selectedReason == r.$1
-                        ? ShodashaTheme.dangerTint
-                        : ShodashaTheme.bg,
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(
-                        color: selectedReason == r.$1
-                            ? ShodashaTheme.danger.withValues(alpha: 0.45)
-                            : ShodashaTheme.border,
-                      ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Select why this delivery could not be completed:',
+                  style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                for (final r in reasons)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: selectedReason == r.$1
+                          ? ShodashaTheme.dangerTint
+                          : ShodashaTheme.bg,
+                      shape: RoundedRectangleBorder(
+                        side: BorderSide(
+                          color: selectedReason == r.$1
+                              ? ShodashaTheme.danger.withValues(alpha: 0.45)
+                              : ShodashaTheme.border,
+                        ),
                         borderRadius: BorderRadius.circular(
                           ShodashaTheme.radiusSm,
                         ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
                         onTap: () => setSheetState(() => selectedReason = r.$1),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                r.$2,
-                                style: TextStyle(
-                                  fontWeight: selectedReason == r.$1
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: selectedReason == r.$1
-                                      ? ShodashaTheme.danger
-                                      : ShodashaTheme.ink,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  r.$2,
+                                  style: TextStyle(
+                                    fontWeight: selectedReason == r.$1
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: selectedReason == r.$1
+                                        ? ShodashaTheme.danger
+                                        : ShodashaTheme.ink,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (selectedReason == r.$1)
-                              const Icon(
-                                Icons.check_circle_rounded,
-                                size: 18,
-                                color: ShodashaTheme.danger,
-                              ),
-                          ],
+                              if (selectedReason == r.$1)
+                                const Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 18,
+                                  color: ShodashaTheme.danger,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
+                const SizedBox(height: AppSpacing.xs),
+                TextField(
+                  controller: noteCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Note (optional)',
+                    hintText: 'e.g. Called 3 times, gate locked',
+                  ),
                 ),
-              const SizedBox(height: AppSpacing.xs),
-              TextField(
-                controller: noteCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Note (optional)',
-                  hintText: 'e.g. Called 3 times, gate locked',
+                const SizedBox(height: AppSpacing.lg),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                  child: const Text('Cancel'),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancel'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
       ),
     );
 
@@ -477,13 +477,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
       );
     } catch (e) {
       if (context.mounted) {
-        showAppToast(
-          context,
-          e is ApiException
-              ? e.message
-              : e.toString().replaceFirst('Exception: ', ''),
-          tone: AppToastTone.error,
-        );
+        showAppToast(context, friendlyErrorText(e), tone: AppToastTone.error);
       }
     } finally {
       if (mounted) setState(() => _issuingCancelOtp = false);
@@ -582,8 +576,8 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
         : const {};
     final cashCollectedPaise =
         ((podMap['cash'] ?? tripleMap['cash'] ?? s['cash_collected']) as num?)
-                ?.toInt() ??
-            0;
+            ?.toInt() ??
+        0;
     final unpaidToday =
         s['unpaid_today'] == true ||
         tripleMap['unpaid_today'] == true ||
@@ -629,10 +623,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final instructions = (s['instructions'] ?? '') as String;
     final items = (s['items'] is List)
         ? (s['items'] as List)
-            .whereType<Map<String, dynamic>>()
-            .map((e) => '${e['qty'] ?? 0} ${e['sku'] ?? ''}'.trim())
-            .where((e) => e.isNotEmpty && e != '0')
-            .join(' • ')
+              .whereType<Map<String, dynamic>>()
+              .map((e) => '${e['qty'] ?? 0} ${e['sku'] ?? ''}'.trim())
+              .where((e) => e.isNotEmpty && e != '0')
+              .join(' • ')
         : '';
 
     return PrimaryScrollController(
@@ -669,24 +663,24 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     stopDone && unpaidToday
                         ? 'Customer did not pay today (Udhaar)'
                         : stopDone && cashCollectedPaise > 0
-                            ? (riderName.isNotEmpty
-                                ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
-                                : 'Cash collected ${rupees(cashCollectedPaise)}')
+                        ? (riderName.isNotEmpty
+                              ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
+                              : 'Cash collected ${rupees(cashCollectedPaise)}')
                         : isPaid
-                            ? (totalPaise > 0
-                                ? '${paymentMode.toUpperCase()} · Paid ${rupees(totalPaise)}'
-                                : '${paymentMode.toUpperCase()} · Paid')
-                            : isAdvancePaid
-                                ? 'Advance paid · ₹0 cash at door'
-                                : isSubscription
-                                    ? 'Monthly plan · Billed at month-end'
-                                    : isLinkSent
-                                        ? '${paymentMode.toUpperCase()} · UPI link sent, verify'
-                                        : remainingPaise > 0
-                                            ? (pastDues > 0 && (orderAmountDue ?? 0) > 0
-                                                ? '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)} (${rupees(orderAmountDue!)} + ${rupees(pastDues)} dues)'
-                                                : '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)}')
-                                            : '${paymentMode.toUpperCase()} · ₹0 due',
+                        ? (totalPaise > 0
+                              ? '${paymentMode.toUpperCase()} · Paid ${rupees(totalPaise)}'
+                              : '${paymentMode.toUpperCase()} · Paid')
+                        : isAdvancePaid
+                        ? 'Advance paid · ₹0 cash at door'
+                        : isSubscription
+                        ? 'Monthly plan · Billed at month-end'
+                        : isLinkSent
+                        ? '${paymentMode.toUpperCase()} · UPI link sent, verify'
+                        : remainingPaise > 0
+                        ? (pastDues > 0 && (orderAmountDue ?? 0) > 0
+                              ? '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)} (${rupees(orderAmountDue!)} + ${rupees(pastDues)} dues)'
+                              : '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)}')
+                        : '${paymentMode.toUpperCase()} · ₹0 due',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(

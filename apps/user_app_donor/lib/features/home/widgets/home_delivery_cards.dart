@@ -337,15 +337,6 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.xs),
-            const Text(
-              'Our delivery partner was unable to complete the delivery. Tap to view details or contact support.',
-              style: TextStyle(
-                fontSize: 12,
-                color: ShodashaTheme.muted,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
             if (onTap != null) ...[
               const SizedBox(height: AppSpacing.sm),
               AppButton(
@@ -405,7 +396,7 @@ class _StaleDeliveryReconciliationCardState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Total amount: ₹${(widget.order.totalPaise / 100).toStringAsFixed(0)}',
+                    'Total amount: ${formatRupees(widget.order.totalPaise)}',
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -449,11 +440,7 @@ class _StaleDeliveryReconciliationCardState
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
-      showAppToast(
-        context,
-        'Delivery confirmed · 20L jar added to account',
-        tone: AppToastTone.success,
-      );
+      showAppToast(context, 'Delivery confirmed', tone: AppToastTone.success);
       widget.onCompleted();
     } else {
       showAppToast(
@@ -623,15 +610,6 @@ class _StaleDeliveryReconciliationCardState
               fontSize: 16,
               fontWeight: FontWeight.w800,
               color: ShodashaTheme.ink,
-            ),
-          ),
-          const SizedBox(height: 2),
-          const Text(
-            'Your delivery was scheduled for yesterday. Please confirm if the delivery partner handed over the jar.',
-            style: TextStyle(
-              fontSize: 12,
-              color: ShodashaTheme.muted,
-              height: 1.3,
             ),
           ),
           const SizedBox(height: AppSpacing.md),

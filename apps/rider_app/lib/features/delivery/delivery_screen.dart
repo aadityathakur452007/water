@@ -77,11 +77,16 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
 
   void _openPodSheet(Map<String, dynamic> stop) {
     if (widget.dutyStatus != 'on_duty') {
-      showAppToast(
-        context,
-        'You are off duty. Switch on duty in Shift to deliver stops.',
-        tone: AppToastTone.info,
-      );
+      // One tap to Shift instead of a dead-end toast.
+      if (widget.onOpenShift != null) {
+        widget.onOpenShift!();
+      } else {
+        showAppToast(
+          context,
+          'Off duty. Turn on duty in Shift.',
+          tone: AppToastTone.info,
+        );
+      }
       return;
     }
     showAppSheet<void>(
@@ -102,11 +107,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           widget.onRefresh(silent: false);
         },
         onCancelled: () {
-          showAppToast(
-            context,
-            'Stop cancelled · Stock updated',
-            tone: AppToastTone.info,
-          );
+          showAppToast(context, 'Stop cancelled', tone: AppToastTone.info);
           widget.onRefresh(silent: false);
         },
       ),

@@ -6,6 +6,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../addresses/address_screen.dart';
@@ -67,7 +68,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
       builder: (_) => EditProfileSheet(controller: widget.controller),
     );
     if (saved == true && mounted) {
-      showAppToast(context, 'Profile updated.', tone: AppToastTone.success);
+      showAppToast(context, 'Profile updated', tone: AppToastTone.success);
     }
   }
 
@@ -86,8 +87,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
       context: context,
       title: 'Log out?',
       message:
-          'You will need your mobile number and password to sign in again. '
-          'Your orders and deposit stay safe on the server.',
+          'You will need your mobile number and password to sign in again.',
       confirmLabel: 'Log out',
       cancelLabel: 'Cancel',
       destructive: true,
@@ -113,247 +113,255 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 onPressed: _refresh,
               ),
             ),
-                Expanded(
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      widget.controller,
-                      widget.addressController,
-                    ]),
-                    builder: (context, _) {
-                      final user = widget.controller.user;
-                      final name = _text(user, 'name');
-                      final phone = _text(user, 'phone');
-                      final email = _text(user, 'email');
-                      final addresses = widget.addressController.items.length;
-                      final initials =
-                          _initials(name.isEmpty ? 'Shodasha' : name);
-                      final loading =
-                          user == null &&
-                          (widget.controller.status == ProfileStatus.initial ||
-                              widget.controller.status ==
-                                  ProfileStatus.loading);
-                      final loadFailed =
-                          user == null &&
-                          widget.controller.status == ProfileStatus.error;
+            Expanded(
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  widget.controller,
+                  widget.addressController,
+                ]),
+                builder: (context, _) {
+                  final user = widget.controller.user;
+                  final name = _text(user, 'name');
+                  final phone = _text(user, 'phone');
+                  final email = _text(user, 'email');
+                  final addresses = widget.addressController.items.length;
+                  final initials = _initials(name.isEmpty ? 'Shodasha' : name);
+                  final loading =
+                      user == null &&
+                      (widget.controller.status == ProfileStatus.initial ||
+                          widget.controller.status == ProfileStatus.loading);
+                  final loadFailed =
+                      user == null &&
+                      widget.controller.status == ProfileStatus.error;
 
-                      return RefreshIndicator(
-                        onRefresh: _refresh,
-                        child: Scrollbar(
-                          child: ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              24,
-                              0,
-                              24,
-                              MediaQuery.viewPaddingOf(context).bottom + 92,
-                            ),
-              children: [
-                if (loading)
-                  const _ProfileSkeleton()
-                else if (loadFailed)
-                  _ProfileError(
-                    message:
-                        widget.controller.errorMessage ??
-                        'Could not load your profile.',
-                    onRetry: _refresh,
-                  )
-                else
-                  Container(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: ShodashaTheme.surface,
-                      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                      border: Border.all(color: ShodashaTheme.border),
-                    ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Semantics(
-                              label: 'Profile avatar for $name',
-                              child: CircleAvatar(
-                                radius: 32,
-                                backgroundColor: ShodashaTheme.blue.withValues(
-                                  alpha: 0.12,
+                  return RefreshIndicator(
+                    onRefresh: _refresh,
+                    child: Scrollbar(
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          0,
+                          24,
+                          MediaQuery.viewPaddingOf(context).bottom + 92,
+                        ),
+                        children: [
+                          if (loading)
+                            const _ProfileSkeleton()
+                          else if (loadFailed)
+                            _ProfileError(
+                              message:
+                                  widget.controller.errorMessage ??
+                                  'Could not load your profile.',
+                              onRetry: _refresh,
+                            )
+                          else
+                            Container(
+                              padding: const EdgeInsets.all(AppSpacing.lg),
+                              decoration: BoxDecoration(
+                                color: ShodashaTheme.surface,
+                                borderRadius: BorderRadius.circular(
+                                  ShodashaTheme.radius,
                                 ),
-                                child: Text(
-                                  initials,
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w900,
-                                    color: ShodashaTheme.blue,
-                                  ),
-                                ),
+                                border: Border.all(color: ShodashaTheme.border),
                               ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
                               child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    name.isEmpty ? 'Your profile' : name,
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -0.2,
-                                      color: ShodashaTheme.ink,
+                                  Row(
+                                    children: [
+                                      Semantics(
+                                        label: 'Profile avatar for $name',
+                                        child: CircleAvatar(
+                                          radius: 32,
+                                          backgroundColor: ShodashaTheme.blue
+                                              .withValues(alpha: 0.12),
+                                          child: Text(
+                                            initials,
+                                            style: const TextStyle(
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.w900,
+                                              color: ShodashaTheme.blue,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              name.isEmpty
+                                                  ? 'Your profile'
+                                                  : name,
+                                              style: const TextStyle(
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.w700,
+                                                letterSpacing: -0.2,
+                                                color: ShodashaTheme.ink,
+                                              ),
+                                            ),
+                                            if (phone.isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                phone,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: ShodashaTheme.muted,
+                                                ),
+                                              ),
+                                            ],
+                                            if (email.isNotEmpty)
+                                              Text(
+                                                email,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  color: ShodashaTheme.muted,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Edit profile',
+                                        onPressed: _edit,
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          color: ShodashaTheme.blue,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.lg),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: ShodashaTheme.blue.withValues(
+                                        alpha: 0.06,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        ShodashaTheme.radiusSm,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceAround,
+                                      children: [
+                                        _stat('${widget.orderCount}', 'Orders'),
+                                        Container(
+                                          height: 28,
+                                          width: 1,
+                                          color: ShodashaTheme.border,
+                                        ),
+                                        _stat('$addresses', 'Addresses'),
+                                      ],
                                     ),
                                   ),
-                                  if (phone.isNotEmpty) ...[
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      phone,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: ShodashaTheme.muted,
-                                      ),
-                                    ),
-                                  ],
-                                  if (email.isNotEmpty)
-                                    Text(
-                                      email,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: ShodashaTheme.muted,
-                                      ),
-                                    ),
                                 ],
                               ),
                             ),
-                            IconButton(
-                              tooltip: 'Edit profile',
-                              onPressed: _edit,
-                              icon: const Icon(
-                                Icons.edit_outlined,
-                                color: ShodashaTheme.blue,
-                              ),
+                          if (widget.controller.status == ProfileStatus.error &&
+                              user != null) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            AppBanner.stale(
+                              message:
+                                  widget.controller.errorMessage ??
+                                  'Could not refresh your profile.',
+                              onRetry: _refresh,
                             ),
                           ],
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
+                          const SizedBox(height: AppSpacing.xl),
+                          const Text(
+                            'Account',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.muted,
+                            ),
                           ),
-                          decoration: BoxDecoration(
-                            color: ShodashaTheme.blue.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                          const SizedBox(height: AppSpacing.sm),
+                          _menuTile(
+                            icon: AppIcons.mapPin,
+                            iconColor: InkHues.blue,
+                            title: 'Saved addresses',
+                            subtitle: addresses == 0
+                                ? 'Add a delivery address'
+                                : '$addresses saved',
+                            onTap: _openAddresses,
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceAround,
-                            children: [
-                              _stat('${widget.orderCount}', 'Orders'),
-                              Container(
-                                height: 28,
-                                width: 1,
-                                color: ShodashaTheme.border,
+                          _menuTile(
+                            icon: AppIcons.bell,
+                            iconColor: InkHues.amber,
+                            title: 'Notifications',
+                            subtitle: 'Order and subscription updates',
+                            onTap: widget.onOpenNotifications,
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          const Text(
+                            'Help & legal',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          _menuTile(
+                            icon: AppIcons.support,
+                            iconColor: InkHues.violet,
+                            title: 'Help & support',
+                            subtitle: 'Call, WhatsApp or raise a complaint',
+                            onTap: widget.onOpenSupport,
+                          ),
+                          _menuTile(
+                            icon: AppIcons.droplets,
+                            iconColor: InkHues.cyan,
+                            title: 'Water quality',
+                            subtitle: 'RO + UV + Ozone · 20L sealed jars',
+                            onTap: () => _showQuality(),
+                          ),
+                          _menuTile(
+                            icon: AppIcons.shield,
+                            iconColor: InkHues.green,
+                            title: 'Privacy Policy & Terms',
+                            subtitle:
+                                'DPDP Act 2023 · Data security · Grievance',
+                            onTap: () => PrivacyPolicyScreen.open(context),
+                          ),
+                          const SizedBox(height: AppSpacing.xl),
+                          AppButton(
+                            label: _loggingOut ? 'Logging out…' : 'Log out',
+                            kind: AppButtonKind.danger,
+                            icon: AppIcons.logout,
+                            busy: _loggingOut,
+                            onPressed: _logout,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          const Center(
+                            child: Text(
+                              'Shodasha · Version 1.0.0 (1)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: ShodashaTheme.muted,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
-                              _stat('$addresses', 'Addresses'),
-                            ],
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: AppSpacing.xl),
+                        ],
+                      ),
                     ),
-                  ),
-                if (widget.controller.status == ProfileStatus.error &&
-                    user != null) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  AppBanner.stale(
-                    message:
-                        widget.controller.errorMessage ??
-                        'Could not refresh your profile.',
-                    onRetry: _refresh,
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.xl),
-                const Text(
-                  'Account',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.muted,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _menuTile(
-                  icon: AppIcons.mapPin,
-                  iconColor: InkHues.blue,
-                  title: 'Saved addresses',
-                  subtitle: addresses == 0
-                      ? 'Add a delivery address'
-                      : '$addresses saved',
-                  onTap: _openAddresses,
-                ),
-                _menuTile(
-                  icon: AppIcons.bell,
-                  iconColor: InkHues.amber,
-                  title: 'Notifications',
-                  subtitle: 'Order and subscription updates',
-                  onTap: widget.onOpenNotifications,
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                const Text(
-                  'Help & legal',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.muted,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _menuTile(
-                  icon: AppIcons.support,
-                  iconColor: InkHues.violet,
-                  title: 'Help & support',
-                  subtitle: 'Call, WhatsApp or raise a complaint',
-                  onTap: widget.onOpenSupport,
-                ),
-                _menuTile(
-                  icon: AppIcons.droplets,
-                  iconColor: InkHues.cyan,
-                  title: 'Water quality',
-                  subtitle: 'RO + UV + Ozone · 20L sealed jars',
-                  onTap: () => _showQuality(),
-                ),
-                _menuTile(
-                  icon: AppIcons.shield,
-                  iconColor: InkHues.green,
-                  title: 'Privacy Policy & Terms',
-                  subtitle: 'DPDP Act 2023 · Data security · Grievance',
-                  onTap: () => PrivacyPolicyScreen.open(context),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                AppButton(
-                  label: _loggingOut ? 'Logging out…' : 'Log out',
-                  kind: AppButtonKind.danger,
-                  icon: AppIcons.logout,
-                  busy: _loggingOut,
-                  onPressed: _logout,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                const Center(
-                  child: Text(
-                    'Shodasha · Version 1.0.0 (1)',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: ShodashaTheme.muted,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-              ],
+                  );
+                },
               ),
             ),
-          );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -370,9 +378,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
           onPressed: () => Navigator.of(ctx).pop(),
         ),
         child: const Text(
-          'Every Shodasha 20L can undergoes automated 9-stage purification '
-          '(RO + UV + Ozonation), batch tested daily at our certified Bhopal '
-          'facility. Mineral analysis reports are verified and available upon request.',
+          'RO + UV purified. Batch tested daily.',
           style: TextStyle(height: 1.5, fontSize: 14, color: ShodashaTheme.ink),
         ),
       ),

@@ -80,7 +80,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = e.message.isNotEmpty ? e.message : 'Could not save customer';
+        _error = friendlyErrorText(e, fallback: 'Could not save customer');
       });
     } catch (_) {
       if (!mounted) return;

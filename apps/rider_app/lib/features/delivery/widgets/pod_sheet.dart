@@ -140,7 +140,7 @@ class _PodSheetState extends State<PodSheet> {
       if (mounted) {
         setState(() {
           _submitState = _PodSubmitState.idle;
-          _errorMessage = e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = friendlyErrorText(e);
         });
       }
     }
@@ -175,9 +175,7 @@ class _PodSheetState extends State<PodSheet> {
       if (mounted) {
         setState(() {
           _submitState = _PodSubmitState.idle;
-          _errorMessage = e is ApiException
-              ? e.message
-              : e.toString().replaceFirst('Exception: ', '');
+          _errorMessage = friendlyErrorText(e);
         });
       }
     }
@@ -411,6 +409,7 @@ class _PodSheetState extends State<PodSheet> {
             keyboardType: TextInputType.number,
             maxLength: 4,
             textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submitHandover(),
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(4),
@@ -716,6 +715,8 @@ class _PodSheetState extends State<PodSheet> {
           enabled: !busy,
           keyboardType: TextInputType.number,
           maxLength: 4,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submitCancel(),
           inputFormatters: [
             FilteringTextInputFormatter.digitsOnly,
             LengthLimitingTextInputFormatter(4),

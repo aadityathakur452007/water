@@ -43,30 +43,7 @@ class _IncomingOrderSheet extends StatefulWidget {
   State<_IncomingOrderSheet> createState() => _IncomingOrderSheetState();
 }
 
-class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseCtrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disable = MediaQuery.disableAnimationsOf(context);
-    if (disable) {
-      if (_pulseCtrl.isAnimating) _pulseCtrl.stop();
-    } else if (!_pulseCtrl.isAnimating) {
-      _pulseCtrl.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulseCtrl.dispose();
-    super.dispose();
-  }
-
+class _IncomingOrderSheetState extends State<_IncomingOrderSheet> {
   Future<void> _callVendor() async {
     HapticFeedback.lightImpact();
     final digits = kSupportPhone.replaceAll(RegExp(r'[^0-9+]'), '');
@@ -76,8 +53,6 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-
     return AppSheet(
       showHandle: true,
       onClose: () => Navigator.of(context).pop(),
@@ -103,49 +78,6 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          InkSurface(
-            borderRadius: BorderRadius.circular(999),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (reduceMotion)
-                  Container(
-                    width: 7,
-                    height: 7,
-                    decoration: const BoxDecoration(
-                      color: ShodashaTheme.blue,
-                      shape: BoxShape.circle,
-                    ),
-                  )
-                else
-                  FadeTransition(
-                    opacity: Tween<double>(
-                      begin: 0.35,
-                      end: 1.0,
-                    ).animate(_pulseCtrl),
-                    child: Container(
-                      width: 7,
-                      height: 7,
-                      decoration: const BoxDecoration(
-                        color: ShodashaTheme.blue,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 6),
-                const Text(
-                  'Order incoming',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.blue,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
           const Text(
             'Order is already incoming',
             style: TextStyle(
@@ -153,16 +85,6 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
               fontWeight: FontWeight.w800,
               letterSpacing: -0.35,
               color: ShodashaTheme.ink,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Wait for your current delivery to arrive before placing another order.',
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF475569),
-              height: 1.38,
             ),
           ),
           const SizedBox(height: 14),

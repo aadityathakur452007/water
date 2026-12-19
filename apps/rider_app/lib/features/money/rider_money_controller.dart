@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show newIdempotencyKey, friendlyErrorText;
 
 import '../../core/api_client.dart';
 
@@ -35,7 +36,9 @@ class RiderMoneySummary {
         totalPendingDuesPaise: _int(j['total_pending_dues_paise']),
         duesCollectedTodayPaise: _int(j['dues_collected_today_paise']),
         deliveryCashTodayPaise: _int(j['delivery_cash_today_paise']),
-        totalCashCollectedTodayPaise: _int(j['total_cash_collected_today_paise']),
+        totalCashCollectedTodayPaise: _int(
+          j['total_cash_collected_today_paise'],
+        ),
         requestedCount: _int(j['requested_count']),
         unpaidCount: _int(j['unpaid_count']),
         paidTodayCount: _int(j['paid_today_count']),
@@ -250,7 +253,7 @@ class RiderMoneyController extends ChangeNotifier {
           .toList();
       _error = null;
     } catch (e) {
-      _error = e.toString().replaceFirst('Exception: ', '');
+      _error = friendlyErrorText(e);
     } finally {
       _loading = false;
       _notify();

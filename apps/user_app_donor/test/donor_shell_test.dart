@@ -53,7 +53,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Pure water, delivered.'), findsOneWidget);
+    expect(find.text('Order 20L Water'), findsOneWidget);
     expect(_tabIcon(AppIcons.orders), findsOneWidget);
     expect(_tabIcon(AppIcons.plans), findsOneWidget);
     expect(_tabIcon(AppIcons.wallet), findsOneWidget);
@@ -77,7 +77,7 @@ void main() {
 
     await tester.tap(_tabIcon(AppIcons.home));
     await tester.pumpAndSettle();
-    expect(find.text('Pure water, delivered.'), findsOneWidget);
+    expect(find.text('Order 20L Water'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
@@ -131,7 +131,7 @@ void main() {
       // 2. Press back on Orders tab -> switches to Home tab
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Pure water, delivered.'), findsOneWidget);
+      expect(find.text('Order 20L Water'), findsOneWidget);
 
       // 3. Press back on Home tab -> shows double-back guard snackbar
       await tester.binding.handlePopRoute();

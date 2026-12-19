@@ -193,7 +193,7 @@ class _DuesStrip extends StatelessWidget {
                 Text(
                   hasRequest
                       ? 'Share settlement code ${activeRequestCode!.split('').join(' ')} when paying your rider.'
-                      : 'Request cash pickup and share your code with the rider.',
+                      : 'Cash pickup from your rider.',
                   style: const TextStyle(
                     fontSize: 12,
                     color: ShodashaTheme.muted,
@@ -319,10 +319,6 @@ class _PlanCard extends StatelessWidget {
   String get _skuLabel =>
       sub.skuMix == 'container' ? '20L jar + container' : '20L refill jar';
 
-  String get _billingLabel => subStrings['billingPostpaid']!;
-
-  String get _paymentLabel => subStrings['paymentCod']!;
-
   @override
   Widget build(BuildContext context) {
     final next = sub.nextRun;
@@ -375,8 +371,6 @@ class _PlanCard extends StatelessWidget {
                 color: ShodashaTheme.muted,
               ),
             ),
-          _DetailRow(label: subStrings['billing']!, value: _billingLabel),
-          _DetailRow(label: subStrings['payment']!, value: _paymentLabel),
           if (sub.lifecycle == SubscriptionLifecycle.active &&
               next != null) ...[
             const SizedBox(height: 2),
@@ -491,17 +485,11 @@ class _PlanCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Share this 4-digit code with your delivery partner at your doorstep.',
+                    'Share with rider',
                     style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
                   ),
                 ],
               ),
-            ),
-          ] else if (sub.lifecycle == SubscriptionLifecycle.active) ...[
-            const SizedBox(height: 8),
-            const Text(
-              "Today's delivery OTP appears here once your morning order is scheduled.",
-              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
             ),
           ],
           if (sub.paused)
@@ -727,38 +715,6 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 2),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: ShodashaTheme.muted,
-          ),
-        ),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: ShodashaTheme.ink,
-          ),
-        ),
-      ],
-    ),
-  );
-}
 
 class _MoneyRow extends StatelessWidget {
   const _MoneyRow({

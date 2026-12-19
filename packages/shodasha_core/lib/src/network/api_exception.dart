@@ -24,3 +24,62 @@ class ApiException implements Exception {
   @override
   String toString() => 'ApiException($code, $statusCode, $message)';
 }
+
+/// Default human message for an HTTP status when the server sent no usable
+/// message. Never contains the numeric code.
+String defaultApiMessage(int statusCode) {
+  if (statusCode == 401 || statusCode == 403) {
+    return 'Session expired. Sign in again.';
+  }
+  if (statusCode == 404) return 'Not found. Refresh and try again.';
+  if (statusCode == 409) return 'Already saved. Refresh and try again.';
+  if (statusCode == 429) {
+    return 'Too many tries. Wait a moment and try again.';
+  }
+  if (statusCode == 400 || statusCode == 422) {
+    return 'Check the details and try again.';
+  }
+  if (statusCode >= 500) return 'Server problem. Try again in a minute.';
+  return 'Something went wrong. Try again.';
+}
+
+/// Plain-words message for any thrown error, safe to show in UI.
+/// ApiException text is mapped by status/code (server sentences for
+/// 400/403/404/409/422 are kept — the backend writes them for people;
+/// 401 always reads as session expired, 5xx never leak server text);
+/// anything else falls back to [fallback]. Never returns codes or
+/// `toString()` dumps.
+String friendlyErrorText(
+  Object e, {
+  String fallback = 'Something went wrong. Try again.',
+}) {
+  if (e is ApiException) {
+    if (e.isOffline) {
+      return 'No network. Check your connection and try again.';
+    }
+    if (e.statusCode == 429) {
+      final wait = e.retryAfterSeconds;
+      return (wait != null && wait > 0)
+          ? 'Too many tries. Wait $wait seconds and try again.'
+          : 'Too many tries. Wait a moment and try again.';
+    }
+    if (e.statusCode == 401) {
+      return defaultApiMessage(e.statusCode);
+    }
+    // 400/403/404/409/422: backend writes these sentences for people
+    // (e.g. "This rider belongs to another vendor."). Keep them.
+    if (e.statusCode == 400 ||
+        e.statusCode == 403 ||
+        e.statusCode == 404 ||
+        e.statusCode == 409 ||
+        e.statusCode == 422) {
+      final m = e.message.trim();
+      return m.isNotEmpty ? m : defaultApiMessage(e.statusCode);
+    }
+    if (e.statusCode >= 500) {
+      return defaultApiMessage(e.statusCode);
+    }
+    return fallback;
+  }
+  return fallback;
+}

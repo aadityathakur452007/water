@@ -175,7 +175,7 @@ void main() {
     // Verify modal title and sanitized copy
     expect(find.text('Water quality'), findsWidgets);
     expect(
-      find.textContaining('Every Shodasha 20L can undergoes automated 9-stage purification'),
+      find.textContaining('RO + UV purified. Batch tested daily.'),
       findsOneWidget,
     );
     expect(find.textContaining('live plant telemetry'), findsNothing);

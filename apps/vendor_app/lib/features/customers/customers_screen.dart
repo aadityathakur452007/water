@@ -520,17 +520,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         containerPaise: container * 100,
       );
       if (!mounted) return;
-      showAppToast(
-        context,
-        'Updated rate for ${widget.customer.name}',
-        tone: AppToastTone.success,
-      );
+      showAppToast(context, 'Rate updated', tone: AppToastTone.success);
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _rateError = e.message.isNotEmpty ? e.message : 'Could not update rate';
+        _rateError = friendlyErrorText(e, fallback: 'Could not update rate');
       });
     } catch (_) {
       if (!mounted) return;
@@ -559,19 +555,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         dailyLimit: limit,
       );
       if (!mounted) return;
-      showAppToast(
-        context,
-        'Daily jar limit set to $limit for ${widget.customer.name}',
-        tone: AppToastTone.success,
-      );
+      showAppToast(context, 'Daily limit $limit', tone: AppToastTone.success);
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _savingLimit = false;
-        _limitError = e.message.isNotEmpty
-            ? e.message
-            : 'Could not update limit';
+        _limitError = friendlyErrorText(e, fallback: 'Could not update limit');
       });
     } catch (_) {
       if (!mounted) return;
@@ -1210,7 +1200,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         if (sCtx.mounted) {
                           setS(() {
                             busy = false;
-                            sheetError = e.message;
+                            sheetError = friendlyErrorText(e);
                           });
                         }
                       } catch (_) {
@@ -1366,7 +1356,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           if (mounted) {
                             showAppToast(
                               context,
-                              'Subscription updated for ${c.name}',
+                              'Plan updated',
                               tone: AppToastTone.success,
                             );
                             if (sCtx.mounted) Navigator.of(sCtx).pop();
@@ -1376,7 +1366,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           if (sCtx.mounted) {
                             setS(() {
                               busy = false;
-                              sheetError = e.message;
+                              sheetError = friendlyErrorText(e);
                             });
                           }
                         } catch (_) {
@@ -1397,7 +1387,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   }
 
   Future<void> _openRecordCashSheet(BuildContext ctx, VendorCustomer c) async {
-    final cashCtrl = TextEditingController();
+    // Prefilled with pending dues: the common case is full-dues cash.
+    final cashCtrl = TextEditingController(
+      text: c.duesPaise > 0 ? '${c.duesPaise ~/ 100}' : '',
+    );
     String? sheetError;
     var busy = false;
     await showAppSheet<void>(
@@ -1474,7 +1467,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         if (sCtx.mounted) {
                           setS(() {
                             busy = false;
-                            sheetError = e.message;
+                            sheetError = friendlyErrorText(e);
                           });
                         }
                       } catch (_) {
@@ -1517,7 +1510,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         if (mounted) {
           showAppToast(
             context,
-            'Collected ₹$duesRs & deleted ${c.name}',
+            '₹$duesRs collected · Customer deleted',
             tone: AppToastTone.success,
           );
           Navigator.of(context).pop();
@@ -1533,7 +1526,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     final ok = await showConfirmSheet(
       context: ctx,
       title: 'Delete ${c.name}?',
-      message: 'This removes the customer from your active list while preserving past records.',
+      message: 'Customer will be removed from your active list.',
       confirmLabel: 'Delete customer',
       destructive: true,
     );
@@ -1545,7 +1538,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         Navigator.of(context).pop();
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _deleteError = e.message);
+      if (mounted) {
+        setState(() => _deleteError = friendlyErrorText(e));
+      }
     }
   }
 }

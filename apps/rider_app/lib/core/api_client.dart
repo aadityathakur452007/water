@@ -8,7 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 
-export 'package:shodasha_core/shodasha_core.dart' show ApiException;
+export 'package:shodasha_core/shodasha_core.dart'
+    show ApiException, defaultApiMessage, friendlyErrorText;
 
 class ApiClient {
   ApiClient({
@@ -583,22 +584,26 @@ class ApiClient {
       return jsonDecode(res.body) as Map<String, dynamic>;
     }
 
-    String message = 'Server error (${res.statusCode})';
+    String message = defaultApiMessage(res.statusCode);
+    String code = 'HTTP_${res.statusCode}';
     try {
       final err = jsonDecode(res.body);
       if (err is Map) {
         if (err['error'] is Map && err['error']['message'] != null) {
-          message = err['error']['message'].toString();
-        } else if (err['detail'] != null) {
+          code = (err['error']['code'] ?? code).toString();
+          final serverMsg = err['error']['message'].toString();
+          if (serverMsg.isNotEmpty &&
+              res.statusCode != 401 &&
+              res.statusCode < 500) {
+            message = serverMsg;
+          }
+        } else if (err['detail'] != null && res.statusCode < 500) {
           message = err['detail'].toString();
         }
       }
     } catch (_) {}
-
-    if (res.statusCode == 404 && message.contains('Stop not found')) {
-      message =
-          'Incorrect delivery OTP. Please verify the code with the customer.';
-    }
+    // No global 404 remap: the pod handover catch maps 404 to the OTP
+    // message only for delivery completion, not every endpoint.
 
     int? retryAfter;
     final ra = res.headers['retry-after'];
@@ -606,7 +611,7 @@ class ApiClient {
       retryAfter = int.tryParse(ra.trim());
     }
     throw ApiException(
-      code: 'HTTP_${res.statusCode}',
+      code: code,
       message: message,
       statusCode: res.statusCode,
       retryAfterSeconds: retryAfter,
