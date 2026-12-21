@@ -26,6 +26,48 @@ export function Config() {
   const [drafts, setDrafts] = React.useState<Record<string, string>>({});
   const [busyKey, setBusyKey] = React.useState<string | null>(null);
   const marginRow = rows.find((r) => r.key === "platform_margin_paise");
+  const defBuyRow = rows.find((r) => r.key === "default_vendor_buy_paise");
+  const defSellRow = rows.find((r) => r.key === "default_customer_sell_paise");
+  const [buyDraft, setBuyDraft] = React.useState<string | null>(null);
+  const [sellDraft, setSellDraft] = React.useState<string | null>(null);
+  const [defaultsBusy, setDefaultsBusy] = React.useState(false);
+  const buyValue = buyDraft ?? defBuyRow?.value ?? "2300";
+  const sellValue = sellDraft ?? defSellRow?.value ?? "3000";
+  const buyNum = Number(buyValue);
+  const sellNum = Number(sellValue);
+  const defaultsValid =
+    /^\d+$/.test(buyValue) &&
+    /^\d+$/.test(sellValue) &&
+    buyNum >= 2000 &&
+    sellNum <= 10000 &&
+    buyNum <= sellNum;
+  const defaultsDirty =
+    buyValue !== (defBuyRow?.value ?? "2300") || sellValue !== (defSellRow?.value ?? "3000");
+
+  async function saveDefaults() {
+    if (!defaultsValid) return;
+    setDefaultsBusy(true);
+    try {
+      await adminPatchServer({
+        data: { path: "/v1/admin/config", body: { key: "default_vendor_buy_paise", value: String(buyNum) } },
+      });
+      await adminPatchServer({
+        data: { path: "/v1/admin/config", body: { key: "default_customer_sell_paise", value: String(sellNum) } },
+      });
+      toast.add({
+        title: "Default container pricing updated",
+        description: `Buy ₹${(buyNum / 100).toFixed(0)} · Sell ₹${(sellNum / 100).toFixed(0)} · Margin ₹${((sellNum - buyNum) / 100).toFixed(0)}`,
+      });
+      setBuyDraft(null);
+      setSellDraft(null);
+      invalidate("/v1/admin");
+    } catch (err) {
+      toast.add({ title: "Update failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setDefaultsBusy(false);
+    }
+  }
+
   const [marginDraft, setMarginDraft] = React.useState<string | null>(null);
   const [marginBusy, setMarginBusy] = React.useState(false);
   const [marginConfirm, setMarginConfirm] = React.useState(false);
@@ -79,7 +121,51 @@ export function Config() {
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader className="border-b">
-          <CardTitle className="text-xl leading-none">Platform margin</CardTitle>
+          <CardTitle className="text-xl leading-none">Default vendor container pricing</CardTitle>
+          <CardDescription>
+            Default Buy from Vendor and Sell to User rates (paise) prefilled when onboarding a new vendor. Admin margin
+            is Sell − Buy for Shodasha-acquired customers.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-end gap-3 py-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-muted-foreground text-xs">Default Vendor Buy (paise)</span>
+            <Input
+              aria-label="Default vendor buy paise"
+              className="h-9 w-40 tabular-nums"
+              value={buyValue}
+              disabled={defaultsBusy}
+              onChange={(e) => setBuyDraft(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-muted-foreground text-xs">Default Customer Sell (paise)</span>
+            <Input
+              aria-label="Default customer sell paise"
+              className="h-9 w-40 tabular-nums"
+              value={sellValue}
+              disabled={defaultsBusy}
+              onChange={(e) => setSellDraft(e.target.value)}
+            />
+          </div>
+          <span className="pb-2 text-muted-foreground text-sm tabular-nums">
+            {defaultsValid
+              ? `Buy ₹${(buyNum / 100).toFixed(0)} · Sell ₹${(sellNum / 100).toFixed(0)} · Margin ₹${((sellNum - buyNum) / 100).toFixed(0)}/jar`
+              : "2000–10000 paise, Sell ≥ Buy"}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!defaultsDirty || !defaultsValid || defaultsBusy}
+            onClick={() => void saveDefaults()}
+          >
+            {defaultsBusy ? "Saving..." : "Save defaults"}
+          </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader className="border-b">
+          <CardTitle className="text-xl leading-none">Platform margin (legacy fallback)</CardTitle>
           <CardDescription>
             Flat ₹ per jar added to the base rate only for Shodasha-acquired customers. Vendor-entered customers keep
             their vendor rates with no margin. 0 = off (max ₹20/jar). Every change is audit-logged.

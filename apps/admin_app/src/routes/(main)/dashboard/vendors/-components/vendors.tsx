@@ -31,6 +31,9 @@ type VendorView = {
   status: string;
   joinedDate: string;
   reviewHold: number;
+  vendorBuyPaise: number;
+  customerSellPaise: number;
+  marginPaise: number;
 };
 
 const VENDOR_COUNT = 50;
@@ -70,6 +73,9 @@ export function Vendors() {
           // (was hardcoded 0 — Release-hold never showed). Duty/in-hand
           // render live from the custody join below.
           reviewHold: Number(v.review_hold ?? 0),
+          vendorBuyPaise: Number(v.vendor_buy_paise ?? 2300),
+          customerSellPaise: Number(v.customer_sell_paise ?? 3000),
+          marginPaise: Number(v.margin_paise ?? 700),
         }),
       ),
     [data],
@@ -116,6 +122,16 @@ export function Vendors() {
         >
           {row.original.status}
         </Badge>
+      ),
+    },
+    {
+      accessorKey: "marginPaise",
+      header: "Buy / Sell / Margin",
+      cell: ({ row }: { row: { original: VendorView } }) => (
+        <span className="text-sm tabular-nums">
+          {`${rupees(row.original.vendorBuyPaise)} → ${rupees(row.original.customerSellPaise)} `}
+          <span className="text-emerald-600 dark:text-emerald-400">{`(+${rupees(row.original.marginPaise)})`}</span>
+        </span>
       ),
     },
     {

@@ -60,8 +60,10 @@ export type UserRow = {
   created_at: string;
   assigned_vendor_id?: string | null;
   assigned_vendor_name?: string | null;
-  custom_refill_paise?: number | null;
   custom_container_paise?: number | null;
+  vendor_buy_paise?: number | null;
+  customer_sell_paise?: number | null;
+  margin_paise?: number | null;
   is_offline_customer?: boolean | number;
   created_via?: "app" | "vendor" | string;
   created_by_vendor_id?: string | null;
@@ -115,7 +117,6 @@ export type VendorCustomerRow = {
   is_vendor_created?: boolean;
   held: number;
   dues: number;
-  custom_refill_paise?: number | null;
   custom_container_paise?: number | null;
 };
 
@@ -125,6 +126,9 @@ export type VendorDetail = {
     max_stops_per_shift: number;
     max_jars_per_shift: number;
     per_stop_fee: number;
+    vendor_buy_paise?: number;
+    customer_sell_paise?: number;
+    margin_paise?: number;
     active: number;
     on_duty: number;
     in_hand: number;
@@ -297,6 +301,8 @@ export type ReconResponse = {
   dues_cash_collected_today?: number;
   dues_collections?: DuesCashCollectionRow[];
   platform_margin_today_paise?: number;
+  vendor_buy_today_paise?: number;
+  margin_owed_today_paise?: number;
   orders_by_state: Array<Record<string, number | string>>;
 };
 

@@ -38,6 +38,8 @@ function FinancePage() {
   const duesCollections = reco?.dues_collections ?? [];
   const duesCollectedToday = reco?.dues_cash_collected_today ?? 0;
   const platformMarginToday = reco?.platform_margin_today_paise ?? 0;
+  const vendorBuyToday = reco?.vendor_buy_today_paise ?? 0;
+  const marginOwedToday = reco?.margin_owed_today_paise ?? 0;
   const invalidate = useInvalidateAdmin();
   const [day, setDay] = React.useState(istTodayIso);
   const [busy, setBusy] = React.useState(false);
@@ -66,9 +68,9 @@ function FinancePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Platform margin earned today</CardTitle>
-          <CardDescription>
-            {`Margin on delivered Shodasha-acquired customer orders · Total ${rupees(platformMarginToday)} (vendor-entered customers are exempt)`}
+          <CardTitle>Admin margin & vendor split today</CardTitle>
+          <CardDescription className="tabular-nums">
+            {`Admin margin: ${rupees(platformMarginToday)} · Vendor buy share: ${rupees(vendorBuyToday)} · COD margin owed by vendors: ${rupees(marginOwedToday)} (vendor-entered customers are exempt)`}
           </CardDescription>
         </CardHeader>
       </Card>
