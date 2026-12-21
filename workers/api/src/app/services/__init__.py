@@ -5,7 +5,6 @@ from app.services.pricing import (
     CONTAINER_PAISE,
     DEPOSIT_PAISE,
     RATE_VERSION,
-    REFILL_PAISE,
     compute_quote,
 )
 
@@ -15,6 +14,5 @@ __all__ = [
     "CONTAINER_PAISE",
     "DEPOSIT_PAISE",
     "RATE_VERSION",
-    "REFILL_PAISE",
     "compute_quote",
 ]

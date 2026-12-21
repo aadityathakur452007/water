@@ -64,12 +64,12 @@ def _rates() -> dict:
     from app.api.deps import get_settings
 
     s = get_settings()
-    return {"refill": s.rate_refill_paise, "container": s.rate_container_paise,
+    return {"container": s.rate_container_paise,
             "deposit": s.deposit_per_jar_paise}
 
 
 def _payload(mode="upi") -> dict:
-    items = [{"sku": "refill", "qty": 1}]
+    items = [{"sku": "container", "qty": 1}]
     q = pricing.compute_quote(items, 0, _rates(), address_id="a1",
                               window_start=WINDOW, rate_version=pricing.RATE_VERSION)
     return {

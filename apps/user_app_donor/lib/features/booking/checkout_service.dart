@@ -204,10 +204,7 @@ Future<Map<String, dynamic>> fetchServerQuote({
   if (windowStart.isEmpty) {
     throw const ServerDataException('Choose a delivery window first.');
   }
-  final items = orderItemsOf(
-    refill: controller.refillQty,
-    container: controller.containerQty,
-  );
+  final items = orderItemsOf(container: controller.containerQty);
   if (items.isEmpty) {
     throw const ServerDataException('Choose at least one jar.');
   }
@@ -244,10 +241,7 @@ Future<CheckoutResult> placeCheckout({
     final sub = await api.createSubscription(
       addressId: addressId,
       qty: controller.totalJars,
-      skuMix: skuMixOf(
-        refill: controller.refillQty,
-        container: controller.containerQty,
-      ),
+      skuMix: skuMixOf(),
       window: windowLabel,
       scheduleType: scheduleTypeOf(controller.deliveryType),
       recurrence: recurrence,
@@ -294,10 +288,7 @@ Future<CheckoutResult> placeCheckout({
     }
     try {
       return await api.createOrder(
-        items: orderItemsOf(
-          refill: controller.refillQty,
-          container: controller.containerQty,
-        ),
+        items: orderItemsOf(container: controller.containerQty),
         empties: controller.emptiesQty,
         addressId: addressId,
         windowStart: windowStart,

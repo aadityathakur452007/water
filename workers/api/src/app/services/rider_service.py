@@ -271,11 +271,9 @@ class RiderService:
                         pass
             prof_row = await self.ensure_rider_profile(rider_id)
 
-        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import vendor_pricing  # noqa: PLC0415
         from app.services.vendor._common import _parse_items  # noqa: PLC0415
-        _settings = get_settings()
-        base_refill = int(_settings.rate_refill_paise)
-        base_container = int(_settings.rate_container_paise)
+        _, vendor_sell = await vendor_pricing(self._conn, str(vendor_id))
 
         seen_dues_customers: set[str] = set()
         stops: list[dict[str, Any]] = []
@@ -353,10 +351,9 @@ class RiderService:
             qty = int(d["fulls_exp"] or 1)
             max_empties = max(jars_held, qty)
             cust_rates = rates_by_customer.get(cust_id) if cust_id else None
-            refill_p = cust_rates[0] if cust_rates else base_refill
-            container_p = cust_rates[1] if cust_rates else base_container
+            container_p = cust_rates[1] if (is_vendor_created and cust_rates) else vendor_sell
             parsed_items = _parse_items(d.get("items_json")) or _parse_items(d.get("order_items"))
-            daily_rate_paise = self._vendor_svc._calc_daily_rate_paise(parsed_items, qty, refill_p, container_p)
+            daily_rate_paise = self._vendor_svc._calc_daily_rate_paise(parsed_items, qty, container_p)
 
             stops.append({
                 "id": d["id"],
@@ -387,7 +384,6 @@ class RiderService:
                 "amount_due": amount_due,
                 "order_amount": order_amt,
                 "daily_rate_paise": daily_rate_paise,
-                "refill_paise": refill_p,
                 "container_paise": container_p,
                 "is_subscription": is_sub_order,
                 "billing_cycle": billing_cycle,
@@ -745,21 +741,19 @@ class RiderService:
         else:
             is_offline = False
 
-        raw_sku = str(payload.get("sku") or "refill_20l").strip().lower()
-        sku = "container" if raw_sku in ("container", "container_20l", "jar_container") else "refill"
+        raw_sku = str(payload.get("sku") or "container_20l").strip().lower()
+        if raw_sku in ("refill", "refill_20l"):
+            raise ValidationError("Only 20L Water Container is supported.", {"sku": raw_sku})
+        sku = "container"
         qty = max(1, min(20, int(payload.get("qty") or 1)))
         empties = max(0, min(20, int(payload.get("empties_returned") or 0)))
 
-        settings = get_settings()
-        rrow = (await self._conn.execute(
-            "SELECT refill_paise, container_paise FROM vendor_customer_rates WHERE vendor_id = ? AND customer_id = ?",
-            (vendor_id, customer_id),
-        )).fetchone()
-        unit_paise = int(
-            (rrow["container_paise"] if sku == "container" else rrow["refill_paise"])
-            if rrow is not None
-            else (settings.rate_container_paise if sku == "container" else settings.rate_refill_paise)
-        )
+        from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
+
+        resolved_p = await resolve_customer_pricing(self._conn, customer_id)
+        unit_paise = int(resolved_p["sell_paise"])
+        margin_per_jar = int(resolved_p["margin_paise"])
+        buy_per_jar = int(resolved_p["buy_paise"])
         total_paise = qty * unit_paise
         day = _today()
         now = utc_now_iso()
@@ -854,12 +848,18 @@ class RiderService:
                 if "delivery_otp" in o_cols:
                     o_fields.append("delivery_otp")
                     o_vals.append(otp_code)
+                if "platform_margin_paise" in o_cols:
+                    o_fields.append("platform_margin_paise")
+                    o_vals.append(margin_per_jar * qty)
+                if "vendor_buy_paise" in o_cols:
+                    o_fields.append("vendor_buy_paise")
+                    o_vals.append(buy_per_jar * qty)
                 if "refill_qty" in o_cols:
                     o_fields.append("refill_qty")
-                    o_vals.append(qty if sku == "refill" else 0)
+                    o_vals.append(0)
                 if "container_qty" in o_cols:
                     o_fields.append("container_qty")
-                    o_vals.append(qty if sku == "container" else 0)
+                    o_vals.append(qty)
                 await self._conn.execute(
                     f"INSERT INTO orders({', '.join(o_fields)}) VALUES ({', '.join('?' for _ in o_fields)})",  # noqa: S608
                     tuple(o_vals),

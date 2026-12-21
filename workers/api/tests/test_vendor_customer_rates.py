@@ -61,56 +61,56 @@ async def test_vendor_add_customer_rates_and_ssdlc_guards():
     # Reject out-of-bounds rates (< ₹20 or > ₹100)
     with pytest.raises(ValidationError):
         await svc.add_customer("v1", {
-            "name": "Low Rate", "phone": "9826054321", "refill_paise": 1900,
+            "name": "Low Rate", "phone": "9826054321", "container_paise": 1900,
         })
     with pytest.raises(ValidationError):
         await svc.add_customer("v1", {
             "name": "High Rate", "phone": "9826054321", "container_paise": 10100,
         })
 
-    # Happy path: onboard paper-register customer with ₹25 refill / ₹32 container + held=2 + dues=₹150 + sub
+    # Happy path: onboard paper-register customer with ₹32 container + held=2 + dues=₹150 + sub
     created = await svc.add_customer("v1", {
         "name": "Rajesh Sharma",
         "phone": "9826012345",
         "address": "14 Arera Colony",
         "pincode": "462016",
-        "refill_paise": 2500,
         "container_paise": 3200,
         "opening_held": 2,
         "opening_dues_paise": 15000,
         "start_subscription": True,
         "schedule_type": "daily",
         "sub_qty": 2,
-        "sub_sku_mix": "refill",
+        "sub_sku_mix": "container",
     })
     cid = created["customer_id"]
-    assert created["refill_paise"] == 2500
+    assert created["container_paise"] == 3200
     assert created["subscription_id"] is not None
 
-    # Cross-vendor hijacking blocked (409 Conflict)
+    # Duplicate / existing customer onboarding blocked for ALL vendors (409 Conflict)
     with pytest.raises(ConflictError):
         await svc.add_customer("v2", {"name": "Steal", "phone": "9826012345"})
     with pytest.raises(ConflictError):
-        await svc.set_customer_rate("v2", cid, 2600, 3000)
+        await svc.add_customer("v1", {"name": "Duplicate", "phone": "9826012345"})
+    with pytest.raises(ConflictError):
+        await svc.set_customer_rate("v2", cid, 3000)
 
     # Vendor customer directory lists new customer with custom rate & opening khata
     listed = await svc.today_customers("v1")
     row = next(c for c in listed["customers"] if c["customer_id"] == cid)
-    assert row["refill_paise"] == 2500
     assert row["container_paise"] == 3200
     assert row["has_custom_rate"] is True
     assert row["held"] == 2
     assert row["dues"] == 15000
 
-    # Subscription estimate & daily scheduler use custom ₹25 rate (2 jars × ₹25 = ₹50/day, ₹1500/mo)
-    est = await SubscriptionService(conn).estimate_first_cycle(cid, 2, "refill", "daily")
-    assert est["water_bill"] == 5000
-    assert est["monthly_estimate_paise"] == 5000 * 30
+    # Subscription estimate & daily scheduler use custom ₹32 rate (2 jars × ₹32 = ₹64/day, ₹1920/mo)
+    est = await SubscriptionService(conn).estimate_first_cycle(cid, 2, "container", "daily")
+    assert est["water_bill"] == 6400
+    assert est["monthly_estimate_paise"] == 6400 * 30
 
     sub_row = raw.execute("SELECT next_run FROM subscriptions WHERE id = ?", (created["subscription_id"],)).fetchone()
     run = await run_due_subscriptions(conn, sub_row["next_run"])
     assert len(run["created"]) == 1
-    assert run["created"][0]["total"] == 5000
+    assert run["created"][0]["total"] == 6400
 
 
 @pytest.mark.asyncio
@@ -169,7 +169,6 @@ async def test_vendor_added_customer_syncs_when_customer_registers():
     ).fetchone()
     assert addr_count == 1
     assert sub_count == 1
-    assert rate_row["refill_paise"] == 2600
     assert rate_row["container_paise"] == 3100
 
     # Password login works, and duplicate registration is now blocked with AccountExistsError.

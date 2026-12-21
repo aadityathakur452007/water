@@ -68,7 +68,7 @@ void main() {
         accessToken: 'test-token',
       );
       final controller = BookingController()
-        ..setRefill(2)
+        ..setContainer(2)
         ..paymentMode = PaymentMode.upi;
       // Pin the key so the assertions cover key REUSE, not uuid randomness.
       controller.idempotencyKey = idemKey;

@@ -27,14 +27,25 @@ import { adminPatchServer, adminPostServer } from "@/server/admin-api";
 
 import { VendorDetailPanels } from "./vendor-detail-panels";
 
-function dialogDescription(dialog: "block" | "hold" | "capacity" | null, blocked: boolean, hold: number): string {
+function dialogDescription(
+  dialog: "block" | "hold" | "capacity" | "pricing" | null,
+  blocked: boolean,
+  hold: number,
+): string {
+  if (dialog === "pricing")
+    return "Set per-jar Vendor Buy and Customer Sell price (₹20–₹100). Reprices Shodasha pending COD orders.";
   if (dialog === "capacity") return "Per-vendor zone load caps + per-stop fee (paise). Audited.";
   if (dialog === "block")
     return blocked ? "Restores vendor access. Audited." : "Blocking revokes the vendor's sessions. Reason required.";
   return hold ? "Vendor resumes accepting dispatches." : "Hold stops new dispatch assignments until released.";
 }
 
-function dialogTitle(dialog: "block" | "hold" | "capacity" | null, blocked: boolean, hold: number): string {
+function dialogTitle(
+  dialog: "block" | "hold" | "capacity" | "pricing" | null,
+  blocked: boolean,
+  hold: number,
+): string {
+  if (dialog === "pricing") return "Edit container pricing";
   if (dialog === "capacity") return "Edit capacity";
   if (dialog === "block") return blocked ? "Unblock vendor" : "Block vendor";
   return hold ? "Release review hold" : "Set review hold";
@@ -52,12 +63,14 @@ export function VendorDetail() {
   const { data, isError, error } = useAdminQuery<ApiVendorDetail>(`/v1/admin/vendors/${vendorId}/detail`);
   const { data: zones } = useAdminQuery<Page<ZoneRow>>("/v1/admin/zones");
 
-  const [dialog, setDialog] = React.useState<"block" | "hold" | "capacity" | null>(null);
+  const [dialog, setDialog] = React.useState<"block" | "hold" | "capacity" | "pricing" | null>(null);
   const [text, setText] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [maxStops, setMaxStops] = React.useState("");
   const [maxJars, setMaxJars] = React.useState("");
   const [feePaise, setFeePaise] = React.useState("");
+  const [buyRs, setBuyRs] = React.useState("23");
+  const [sellRs, setSellRs] = React.useState("30");
   const [attachZone, setAttachZone] = React.useState("");
   const [period, setPeriod] = React.useState(() => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 7));
 
@@ -112,6 +125,45 @@ export function VendorDetail() {
         });
         toast.add({ title: hold ? "Hold released" : "Review hold set", description: v.name ?? vendorId });
       }
+      setDialog(null);
+      invalidate("/v1/admin");
+    } catch (err) {
+      toast.add({ title: "Action failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePricing() {
+    const buyPaise = Math.round(Number(buyRs) * 100);
+    const sellPaise = Math.round(Number(sellRs) * 100);
+    if (
+      Number.isNaN(buyPaise) ||
+      Number.isNaN(sellPaise) ||
+      buyPaise < 2000 ||
+      sellPaise > 10000 ||
+      buyPaise > sellPaise
+    ) {
+      toast.add({
+        title: "Invalid pricing",
+        description: "Prices must be ₹20–₹100 and Customer Sell price cannot be below Vendor Buy price.",
+        type: "error",
+      });
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = (await adminPatchServer({
+        data: {
+          path: `/v1/admin/vendors/${vendorId}/pricing`,
+          body: { vendor_buy_paise: buyPaise, customer_sell_paise: sellPaise },
+        },
+      })) as { repriced_orders?: number };
+      const repriced = Number(res?.repriced_orders ?? 0);
+      toast.add({
+        title: "Pricing updated",
+        description: repriced > 0 ? `Updated rates & repriced ${repriced} pending COD order(s).` : (v.name ?? vendorId),
+      });
       setDialog(null);
       invalidate("/v1/admin");
     } catch (err) {
@@ -227,8 +279,27 @@ export function VendorDetail() {
               <p className="font-medium text-sm tabular-nums">{`${num(p?.on_duty ?? 0)} / ${rupees(p?.in_hand ?? 0)}`}</p>
             </div>
             <div>
-              <p className="text-muted-foreground text-xs">Per-stop fee</p>
-              <p className="font-medium text-sm tabular-nums">{p ? rupees(p.per_stop_fee) : "—"}</p>
+              <p className="text-muted-foreground text-xs">Per-stop fee &amp; jar pricing</p>
+              <p className="font-medium text-sm tabular-nums">
+                {p ? `${rupees(p.per_stop_fee)} / stop` : "—"}
+              </p>
+              <p className="text-muted-foreground text-xs tabular-nums">
+                {p
+                  ? `Buy ${rupees(p.vendor_buy_paise ?? 2300)} · Sell ${rupees(p.customer_sell_paise ?? 3000)} · Margin ${rupees(p.margin_paise ?? Math.max(0, (p.customer_sell_paise ?? 3000) - (p.vendor_buy_paise ?? 2300)))}`
+                  : ""}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-1"
+                onClick={() => {
+                  setBuyRs(String(Math.round((p?.vendor_buy_paise ?? 2300) / 100)));
+                  setSellRs(String(Math.round((p?.customer_sell_paise ?? 3000) / 100)));
+                  setDialog("pricing");
+                }}
+              >
+                Edit pricing
+              </Button>
             </div>
           </div>
           <Separator className="my-4" />
@@ -338,7 +409,44 @@ export function VendorDetail() {
             <DialogTitle>{dialogTitle(dialog, blocked, hold)}</DialogTitle>
             <DialogDescription>{dialogDescription(dialog, blocked, hold)}</DialogDescription>
           </DialogHeader>
-          {dialog === "capacity" ? (
+          {dialog === "pricing" ? (
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="vd-buy">Buy from Vendor (₹/jar)</Label>
+                  <Input
+                    id="vd-buy"
+                    type="number"
+                    min={20}
+                    max={100}
+                    value={buyRs}
+                    onChange={(e) => setBuyRs(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="vd-sell">Sell to User (₹/jar)</Label>
+                  <Input
+                    id="vd-sell"
+                    type="number"
+                    min={20}
+                    max={100}
+                    value={sellRs}
+                    onChange={(e) => setSellRs(e.target.value)}
+                  />
+                </div>
+              </div>
+              <p className="text-muted-foreground text-xs tabular-nums">
+                {(() => {
+                  const b = Math.round(Number(buyRs) * 100);
+                  const s = Math.round(Number(sellRs) * 100);
+                  if (Number.isNaN(b) || Number.isNaN(s) || b > s) {
+                    return "Sell price must be ≥ Buy price (₹20–₹100).";
+                  }
+                  return `Admin margin: ₹${Math.round((s - b) / 100)} / jar`;
+                })()}
+              </p>
+            </div>
+          ) : dialog === "capacity" ? (
             <div className="flex flex-col gap-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="vd-stops">Max stops / shift</Label>
@@ -384,7 +492,13 @@ export function VendorDetail() {
             <Button
               variant={dialog === "block" && !blocked ? "destructive" : "default"}
               disabled={busy || (dialog === "block" && !blocked && text.trim().length < 3)}
-              onClick={() => void (dialog === "capacity" ? saveCapacity() : act(dialog === "block" ? "block" : "hold"))}
+              onClick={() =>
+                void (dialog === "pricing"
+                  ? savePricing()
+                  : dialog === "capacity"
+                    ? saveCapacity()
+                    : act(dialog === "block" ? "block" : "hold"))
+              }
             >
               {busy ? "Working…" : "Confirm"}
             </Button>

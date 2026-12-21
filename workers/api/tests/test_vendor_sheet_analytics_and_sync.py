@@ -80,7 +80,7 @@ async def test_subscription_upsert_on_existing_vendor_customer():
             "status": "active",
             "qty": 2,
             "schedule_type": "daily",
-            "sku_mix": "refill",
+            "sku_mix": "container",
             "billing_cycle": "monthly",
             "billing_mode": "monthly_postpaid",
             "paid_days": 15,
@@ -139,8 +139,7 @@ async def test_daily_excel_sheet_commit_earnings_and_analytics():
         {
             "name": "Sita Verma",
             "phone": "9826100003",
-            "refill_paise": 3000,
-            "container_paise": 3500,
+            "container_paise": 3000,
             "opening_held": 1,
             "opening_dues_paise": 2000,
         },
@@ -157,7 +156,7 @@ async def test_daily_excel_sheet_commit_earnings_and_analytics():
                     "customer_id": cid,
                     "delivery_qty": 2,
                     "extra_qty": 1,
-                    "sku": "refill_20l",
+                    "sku": "container_20l",
                     "empties_returned": 1,
                     "payment_mode": "cash",
                     "collected_paise": 6000,
@@ -178,7 +177,7 @@ async def test_daily_excel_sheet_commit_earnings_and_analytics():
                 {
                     "sale_kind": "guest_order",
                     "customer_label": "Office Counter",
-                    "sku": "refill_20l",
+                    "sku": "container_20l",
                     "qty": 3,
                     "empties_returned": 3,
                     "payment_mode": "upi",
@@ -189,22 +188,22 @@ async def test_daily_excel_sheet_commit_earnings_and_analytics():
     )
     assert sheet["saved_stops"] == 1
     assert sheet["saved_sales"] == 3
-    # Total jars = 2 (delivery) + 1 (extra cash/upi -> note extra inherits cash unless delivery) + 2 (guest) + 3 (guest) = 8
+    # Total jars = 2 (delivery) + 1 (extra) + 2 (guest) + 3 (guest) = 8
     totals = sheet["totals"]
     assert totals["total_jars"] == 8
     assert totals["guest_jars"] == 5
     assert totals["extra_jars"] == 1
     # Cash = 6000 + 2000 (customer delivery + dues) + 3000 (customer extra) + 6000 (walk-in) = 17000
     assert totals["cash_paise"] == 17000
-    # UPI = 3 * 2800 (default refill) = 8400
-    assert totals["upi_paise"] == 8400
+    # UPI = 3 * 3000 (default container) = 9000
+    assert totals["upi_paise"] == 9000
     assert totals["in_hand_paise"] == 17000
 
     # Earnings reflects stops + vendor_counter_sales accurately
     earn = await vsvc.earnings("v1", today)
     assert earn["cash_total"] == 17000
     assert earn["vendor_cash_today"] == 17000
-    assert earn["upi_total"] == 8400
+    assert earn["upi_total"] == 9000
     assert earn["in_hand"] == 17000
     assert earn["counter_jars_today"] == 6
 
@@ -243,9 +242,9 @@ async def test_daily_excel_sheet_commit_earnings_and_analytics():
     # Analytics reflects real DB figures
     analytics = await vsvc.analytics_dashboard("v1", days=7)
     assert analytics["window_days"] == 7
-    assert analytics["summary"]["total_collected_paise"] == 25400
+    assert analytics["summary"]["total_collected_paise"] == 26000
     assert analytics["summary"]["cash_collected_paise"] == 17000
-    assert analytics["summary"]["upi_collected_paise"] == 8400
+    assert analytics["summary"]["upi_collected_paise"] == 9000
     assert analytics["summary"]["total_jars"] == 8
     assert analytics["summary"]["guest_jars"] == 5
     assert analytics["customers"]["vendor_created"] == 1
@@ -273,7 +272,6 @@ async def test_rider_vendor_customer_sync_and_admin_create():
             pincode="462016",
             created_via="vendor",
             vendor_id="v1",
-            refill_paise=2600,
             container_paise=3200,
             opening_held=2,
             start_subscription=True,
@@ -322,20 +320,20 @@ async def test_rider_vendor_customer_sync_and_admin_create():
         {
             "sale_kind": "extra_jars",
             "customer_id": c_vendor["customer_id"],
-            "sku": "refill_20l",
+            "sku": "container_20l",
             "qty": 2,
             "empties_returned": 1,
             "payment_mode": "cash",
         },
     )
-    assert sale["cash_paise"] == 5200  # 2 * custom rate 2600
+    assert sale["cash_paise"] == 6400  # 2 * custom rate 3200
 
     route = await rsvc.routes_today("r1", today)
-    assert route["summary"]["cash_collected_today"] == 5200
+    assert route["summary"]["cash_collected_today"] == 6400
 
     earn = await vsvc.earnings("v1", today)
-    assert earn["rider_cash_today"] == 5200
-    assert earn["in_hand"] == 5200
+    assert earn["rider_cash_today"] == 6400
+    assert earn["in_hand"] == 6400
 
 
 @pytest.mark.asyncio
@@ -357,7 +355,7 @@ async def test_rollup_row_and_analytics_cache_invalidation():
     await vsvc.record_counter_sale(
         "v1",
         {"sale_kind": "guest_order", "customer_label": "Rollup Guest",
-         "sku": "refill_20l", "qty": 2, "payment_mode": "cash"},
+         "sku": "container_20l", "qty": 2, "payment_mode": "cash"},
         actor_id="v1",
     )
     assert memo.version(key) > ver_before
@@ -371,9 +369,9 @@ async def test_rollup_row_and_analytics_cache_invalidation():
     assert row is not None
     assert row["counter_jars"] == 2
     assert row["guest_jars"] == 2
-    assert row["cash_paise"] == 5600
-    assert row["vendor_cash_paise"] == 5600
+    assert row["cash_paise"] == 6000
+    assert row["vendor_cash_paise"] == 6000
 
     analytics = await vsvc.analytics_dashboard("v1", days=7)
     assert analytics["summary"]["guest_jars"] == 2
-    assert analytics["summary"]["cash_collected_paise"] == 5600
+    assert analytics["summary"]["cash_collected_paise"] == 6000

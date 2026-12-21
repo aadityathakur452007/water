@@ -1,18 +1,14 @@
 // Product catalog — presentation facts only; prices come from GET /catalog.
 //
-// Exactly two SKUs (owner-confirmed): Refill (Rs 28) + Jar + Container
-// (Rs 30). No price is written in this file: [catalogFor] stamps the
-// latest server snapshot onto the two product cards.
-//
-// Rs 150 refundable deposit per new container, Rs 3 cap-missing charge and
-// empties-with-cap handover mirror the Bisleri rulebook (ADR-007).
+// Single 20L Water Container SKU. No price is written in this file:
+// [catalogFor] stamps the latest server snapshot onto the product card.
 
 import 'package:flutter/foundation.dart';
 
 import 'booking_controller.dart';
 
-/// Catalog SKU ids match the backend wire contract (refill|container).
-enum SkuId { refill, container }
+/// Catalog SKU ids match the backend wire contract ('container').
+enum SkuId { container }
 
 /// One sellable product: everything the buy-box needs in one place.
 @immutable
@@ -27,7 +23,6 @@ class CatalogSku {
     required this.tagline,
     required this.description,
     required this.tapNote,
-    required this.relatedId,
   });
 
   final SkuId id;
@@ -41,45 +36,24 @@ class CatalogSku {
   final String tagline;
   final String description;
   final String tapNote;
-  final SkuId relatedId;
 
-  String get wireId => id == SkuId.refill ? 'refill' : 'container';
+  String get wireId => 'container';
 }
 
-/// Builds the two storefront cards from the latest server snapshot.
+/// Builds the storefront catalog card from the latest server snapshot.
 List<CatalogSku> catalogFor(CatalogRates rates) => [
   CatalogSku(
-    id: SkuId.refill,
-    name: 'Refill (20L)',
-    pricePaise: rates.refillPaise,
-    depositPaise: rates.depositPaise,
-    capPaise: rates.capPaise,
-    asset: 'assets/20l.jpg',
-    tagline: 'RO+UV • Lab-tested • refill your empty jar',
-    description:
-        '20 litres of RO+UV treated water, filled into your empty 20L '
-        'jar. Return the empty jar with its cap. A refundable safety '
-        'deposit applies only to new containers.',
-    tapNote:
-        'No tap on this jar: place it upside down on a dispenser or '
-        'stand. Need a tap? Choose the Jar + Container option.',
-    relatedId: SkuId.container,
-  ),
-  CatalogSku(
     id: SkuId.container,
-    name: 'Jar + Container (20L)',
+    name: '20L Water Container',
     pricePaise: rates.containerPaise,
     depositPaise: rates.depositPaise,
     capPaise: rates.capPaise,
     asset: 'assets/20l.jpg',
-    tagline: 'New jar + container • zero safety deposit',
+    tagline: 'Pure RO+UV water • Food-grade 20L container',
     description:
-        'A new 20L food-grade jar with a container. Ready to use with tap '
-        'nozzle. Safety deposit waived for instant orders.',
-    tapNote:
-        'Tap (nozzle) jar: ready to use, no dispenser needed. The '
-        'cheaper no-tap option is Refill.',
-    relatedId: SkuId.refill,
+        '20 litres of lab-tested RO+UV drinking water in a sanitized food-grade '
+        '20L container. Return your empty jar with its cap on your next delivery.',
+    tapNote: 'Food-grade 20L jar ready for immediate household or dispenser use.',
   ),
 ];
 

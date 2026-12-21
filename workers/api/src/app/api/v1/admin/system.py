@@ -19,9 +19,11 @@ router = APIRouter(tags=["admin"])
 
 @router.patch("/admin/config")
 async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=Admin):
-    if payload.key.strip() == "platform_margin_paise":
-        from app.core.errors import ValidationError  # noqa: PLC0415
+    from app.core import memo  # noqa: PLC0415
+    from app.core.errors import ValidationError  # noqa: PLC0415
 
+    key_clean = payload.key.strip()
+    if key_clean == "platform_margin_paise":
         try:
             margin_v = int(str(payload.value).strip())
         except (TypeError, ValueError):
@@ -34,8 +36,21 @@ async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=A
                 message="platform_margin_paise must be between 0 and 2000 paise per jar.",
                 details={"value": margin_v},
             )
+    elif key_clean in ("default_vendor_buy_paise", "default_customer_sell_paise"):
+        try:
+            rate_v = int(str(payload.value).strip())
+        except (TypeError, ValueError):
+            raise ValidationError(
+                message=f"{key_clean} must be an integer in paise (2000-10000).",
+                details={"value": payload.value},
+            )
+        if rate_v < 2000 or rate_v > 10000:
+            raise ValidationError(
+                message=f"{key_clean} must be between 2000 and 10000 paise (₹20-₹100).",
+                details={"value": rate_v},
+            )
     with WRITE_LOCK:
-        before = (await conn.execute("SELECT * FROM config WHERE key = ?", (payload.key,))).fetchone()
+        before = (await conn.execute("SELECT * FROM config WHERE key = ?", (key_clean,))).fetchone()
         now = _now()
         await conn.execute(
             "INSERT INTO config(key, value, effective_from, updated_by, updated_at)"
@@ -43,12 +58,13 @@ async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=A
             " ON CONFLICT(key) DO UPDATE SET value = excluded.value,"
             " effective_from = excluded.effective_from, updated_by = excluded.updated_by,"
             " updated_at = excluded.updated_at",
-            (payload.key.strip(), payload.value, now, _uid(user), now),
+            (key_clean, payload.value, now, _uid(user), now),
         )
-        await _audit(conn, user, "config.set", "config", payload.key,
+        await _audit(conn, user, "config.set", "config", key_clean,
                dict(before) if before else {}, {"value": payload.value, "effective_from": now})
         conn.commit()
-    return {"key": payload.key, "value": payload.value, "effective_from": now}
+    memo.invalidate("catalog")
+    return {"key": key_clean, "value": payload.value, "effective_from": now}
 
 
 @router.get("/admin/config")

@@ -31,14 +31,13 @@ class AdminCreateCustomerIn(BaseModel):
     pincode: str = Field(default="", max_length=10)
     created_via: str = Field(default="vendor", pattern=r"^(vendor|app)$")
     vendor_id: str | None = Field(default=None, max_length=64)
-    refill_paise: int = Field(default=2800, ge=2000, le=10000)
-    container_paise: int = Field(default=3000, ge=2000, le=10000)
+    container_paise: int | None = Field(default=None, ge=2000, le=10000)
     opening_held: int = Field(default=0, ge=0, le=50)
     opening_dues_paise: int = Field(default=0, ge=0, le=500000)
     start_subscription: bool = False
-    schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate|weekly)$")
+    schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate)$")
     sub_qty: int = Field(default=1, ge=1, le=20)
-    sub_sku_mix: str = Field(default="refill", max_length=24)
+    sub_sku_mix: str = Field(default="container", max_length=24)
     billing_cycle: str = Field(default="monthly", pattern=r"^(daily|weekly|15_days|monthly)$")
     initial_paid_days: int = Field(default=0, ge=0, le=365)
 
@@ -86,8 +85,13 @@ async def admin_create_customer(
             details={"phone": phone, "existing_id": str(existing["id"])},
         )
 
-    refill_paise = validate_rate_paise(payload.refill_paise or pricing.REFILL_PAISE, "Refill price")
-    container_paise = validate_rate_paise(payload.container_paise or pricing.CONTAINER_PAISE, "Container price")
+    from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+
+    _, def_sell, _ = await default_vendor_pricing(conn)
+    container_paise = validate_rate_paise(
+        payload.container_paise if payload.container_paise is not None else def_sell,
+        "Container price",
+    )
     await ensure_rates_table(conn)
     u_cols = await user_columns(conn)
     sub_cols = await subscription_columns(conn)
@@ -130,11 +134,11 @@ async def admin_create_customer(
                     (addr_id, customer_id, address_text or "Registered delivery address", pincode or "462001", now),
                 )
 
-            if vendor_id:
+            if vendor_id and payload.created_via == "vendor":
                 await conn.execute(
                     "INSERT INTO vendor_customer_rates(vendor_id, customer_id, refill_paise, container_paise, updated_at)"
                     " VALUES (?, ?, ?, ?, ?)",
-                    (vendor_id, customer_id, refill_paise, container_paise, now),
+                    (vendor_id, customer_id, container_paise, container_paise, now),
                 )
 
             if payload.opening_held > 0 or payload.opening_dues_paise > 0:
@@ -151,7 +155,7 @@ async def admin_create_customer(
             if payload.start_subscription and addr_id is not None:
                 sub_id = uuid.uuid4().hex
                 nxt = (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=1)).isoformat()
-                sku_mix = "container" if payload.sub_sku_mix.strip().lower() == "container" else "refill"
+                sku_mix = "container"
                 paid_through = (
                     (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=payload.initial_paid_days - 1)).isoformat()
                     if payload.initial_paid_days > 0 else None

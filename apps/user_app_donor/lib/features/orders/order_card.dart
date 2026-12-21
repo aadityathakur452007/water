@@ -46,16 +46,10 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
       order.state == OrderState.rejected || order.state == OrderState.failed;
 
   String get _title {
-    final bits = <String>[];
-    if (order.refillQty > 0) {
-      bits.add('${order.refillQty} × 20L refill');
-    }
-    if (order.containerQty > 0) {
-      bits.add('${order.containerQty} × 20L new jar');
-    }
-    if (bits.isNotEmpty) return bits.join(' + ');
+    final total = order.refillQty + order.containerQty;
+    if (total > 0) return '$total × 20L Water Container';
     final summary = order.itemSummary.trim();
-    return summary.isEmpty ? '20L Jar Delivery' : summary;
+    return summary.isEmpty ? '20L Water Container' : summary;
   }
 
   String get _orderRef {

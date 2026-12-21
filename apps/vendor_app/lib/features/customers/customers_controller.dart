@@ -42,7 +42,6 @@ class VendorCustomer {
     this.held = 0,
     this.duesPaise = 0,
     this.advancePaise = 0,
-    this.refillPaise = 0,
     this.containerPaise = 0,
     this.hasCustomRate = false,
     this.dailyLimit = 10,
@@ -72,7 +71,6 @@ class VendorCustomer {
   final int held;
   final int duesPaise;
   final int advancePaise;
-  final int refillPaise;
   final int containerPaise;
   final bool hasCustomRate;
   final int dailyLimit;
@@ -109,8 +107,10 @@ class VendorCustomer {
     held: (j['held'] as num?)?.toInt() ?? 0,
     duesPaise: (j['dues'] as num?)?.toInt() ?? 0,
     advancePaise: (j['advance_paise'] as num?)?.toInt() ?? 0,
-    refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 0,
-    containerPaise: (j['container_paise'] as num?)?.toInt() ?? 0,
+    containerPaise:
+        (j['container_paise'] as num?)?.toInt() ??
+        (j['refill_paise'] as num?)?.toInt() ??
+        0,
     hasCustomRate: j['has_custom_rate'] == true,
     dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
     isOfflineCustomer: j['is_offline_customer'] == true,
@@ -217,14 +217,13 @@ class CustomersController extends ChangeNotifier {
     required String phone,
     String address = '',
     String pincode = '',
-    int refillPaise = 2800,
     int containerPaise = 3000,
     int openingHeld = 0,
     int openingDuesPaise = 0,
     bool startSubscription = false,
     String scheduleType = 'daily',
     int subQty = 1,
-    String subSkuMix = 'refill',
+    String subSkuMix = 'container',
     String billingCycle = 'monthly',
     int initialPaidDays = 0,
   }) async {
@@ -233,7 +232,6 @@ class CustomersController extends ChangeNotifier {
       phone: phone,
       address: address,
       pincode: pincode,
-      refillPaise: refillPaise,
       containerPaise: containerPaise,
       openingHeld: openingHeld,
       openingDuesPaise: openingDuesPaise,
@@ -299,12 +297,10 @@ class CustomersController extends ChangeNotifier {
 
   Future<void> updateRate({
     required String customerId,
-    required int refillPaise,
     required int containerPaise,
   }) async {
     await _api.updateCustomerRate(
       customerId: customerId,
-      refillPaise: refillPaise,
       containerPaise: containerPaise,
     );
     await load();

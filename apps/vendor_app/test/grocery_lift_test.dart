@@ -67,7 +67,6 @@ MockClient _mock() => MockClient((req) async {
                   'fulls_exp': 3,
                   'empties_exp': 1,
                   'done': 1,
-                  'refill_paise': 2800,
                   'container_paise': 3000,
                 }
               ]
@@ -124,7 +123,7 @@ void main() {
     expect(find.text('+912222222222'), findsOneWidget);
     expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
     expect(find.text('C'), findsOneWidget);
-    expect(find.text('₹28/jar'), findsOneWidget);
+    expect(find.text('₹30/jar'), findsOneWidget);
     expect(find.byType(CascadeScope), findsOneWidget);
     expect(find.byType(CascadeItem), findsOneWidget);
   });

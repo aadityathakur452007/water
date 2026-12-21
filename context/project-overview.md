@@ -2,7 +2,7 @@
 
 ## Overview
 
-Shodasha Mineral Waters is a 20L jar water delivery platform. Core SKUs from reference: 20L Jar Refill (Rs 28) + 20L Jar + Container (Rs 30), both with −/+ quantity steppers on product cards. Home screen is a repeat-order machine: one big BOOK NOW button with last settings pre-selected. Jar exchange with Rs 150 refundable deposit per jar is asked at booking time. Status shows a 30-min arrival window (not a live dot), rider name + call button. One-tap pause/resume for auto-delivery, WhatsApp help button, UPI + Cash on Delivery. Three surfaces: Flutter Android user app + Flutter Android vendor/delivery app + Next.js React Super Admin website.
+Shodasha Mineral Waters is a 20L jar water delivery platform. Core SKU: single **20L Water Container** (default customer price Rs 30, vendor buy price Rs 23, derived Admin margin Rs 7 per jar — configurable per vendor in Admin and overridable only for vendor-entered customers). Home screen features a repeat-order flow and a single primary 20L Water Container card, plus recurring Daily and Alternate-days monthly plans. Empty-jar exchange tracking and delivery OTP/POD verification prevent jar leakage, backed by WhatsApp support and COD payments. Surfaces: Flutter Android customer, vendor, and rider apps + React/TanStack Start Admin & Vendor web portal + Cloudflare Workers + D1 backend.
 
 ## Goals
 
@@ -14,15 +14,15 @@ Shodasha Mineral Waters is a 20L jar water delivery platform. Core SKUs from ref
 
 ## Core User Flow
 
-1. User opens home — sees repeat-order card, big BOOK NOW button, default 2 jars / tomorrow morning pre-selected.
-2. User adjusts quantity on 20L Refill (Rs 28) / Jar+Container (Rs 30) cards and sets empty-jar exchange count.
+1. User opens home — sees active delivery/repeat-order card and a single 20L Water Container order card at the vendor's Admin-configured price.
+2. User adjusts jar quantity, empties returned count, delivery address/morning window, and COD confirmation (or starts a Daily / Alternate-days recurring plan).
 3. User confirms address + GPS location, delivery window, and UPI/COD payment chip.
 4. User tracks order via 4-step status card with arrival window (e.g. 9–9:30 AM) + rider name/call, pause link available.
 5. User receives delivery, hands over empties, pays, gets confirmation; feedback/complaint via sheet or WhatsApp.
 
 ## Target Audience
 
-Households needing weekly/bi-weekly 20L refills who reorder when water runs low; later societies/RWAs and offices (bulk, standing orders). Low price sensitivity, high reliability need: clear pricing upfront, certain arrival window, easy pause during travel, WhatsApp support.
+Households needing Daily or Alternate-days 20L water container deliveries who reorder when water runs low; later societies/RWAs and offices (bulk, standing orders). Low price sensitivity, high reliability need: clear pricing upfront, certain arrival window, easy pause during travel, WhatsApp support.
 
 ## Success Metrics
 

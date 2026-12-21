@@ -469,9 +469,19 @@ class AdminReadRepo:
             else:
                 app_assigned += 1
             customers.append(row)
+        from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+
+        def_buy, def_sell, _ = await default_vendor_pricing(self._conn)
+        prof_dict = dict(profile) if profile else None
+        if prof_dict is not None:
+            buy = int(prof_dict["vendor_buy_paise"]) if prof_dict.get("vendor_buy_paise") is not None else def_buy
+            sell = int(prof_dict["customer_sell_paise"]) if prof_dict.get("customer_sell_paise") is not None else def_sell
+            prof_dict["vendor_buy_paise"] = buy
+            prof_dict["customer_sell_paise"] = sell
+            prof_dict["margin_paise"] = max(0, sell - buy)
         return {
             "vendor": dict(user),
-            "profile": dict(profile) if profile else None,
+            "profile": prof_dict,
             "zones": [dict(z) for z in zones],
             "stops_done": int(stops.get("stops_done") or 0),
             "jars_delivered": int(stops.get("jars_out") or 0),

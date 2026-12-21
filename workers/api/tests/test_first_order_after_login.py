@@ -129,9 +129,9 @@ def test_first_login_catalog_quote_order_list(client):
     assert [s["price_paise"] for s in r.json()["skus"]] == [3000]
 
     address_id = _address(http, token)
-    q, r = _quote_order(http, token, address_id, "refill", 2, "first-order-1")
+    q, r = _quote_order(http, token, address_id, "container", 2, "first-order-1")
     assert q["rate_version"] == pricing.RATE_VERSION
-    assert q["total"] == 5600
+    assert q["total"] == 6000
     assert r.status_code == 201, r.text
     order_id = r.json()["id"]
 
@@ -149,7 +149,8 @@ def test_no_refill_vendor_custom_rates_first_order(client):
         (NOW,),
     )
     conn.execute(
-        "INSERT INTO vendor_profile(user_id, supports_refill) VALUES ('vendor-nr', 0)"
+        "INSERT INTO vendor_profile(user_id, supports_refill, vendor_buy_paise, customer_sell_paise)"
+        " VALUES ('vendor-nr', 0, 2300, 3200)"
     )
     conn.commit()
 
@@ -157,16 +158,11 @@ def test_no_refill_vendor_custom_rates_first_order(client):
     me = http.get("/v1/auth/me", headers=_auth(token)).json()
     user_id = me["user"]["id"]
     conn.execute(
-        "UPDATE users SET assigned_vendor_id = 'vendor-nr' WHERE id = ?", (user_id,)
-    )
-    conn.execute(
-        "INSERT INTO vendor_customer_rates(vendor_id, customer_id, refill_paise,"
-        " container_paise, updated_at) VALUES ('vendor-nr', ?, 2500, 3200, ?)",
-        (user_id, NOW),
+        "UPDATE users SET assigned_vendor_id = 'vendor-nr', created_via = 'app' WHERE id = ?", (user_id,)
     )
     conn.commit()
 
-    # Authed catalog for this customer: container only, at the custom price.
+    # Authed catalog for Shodasha-acquired customer: container only, at vendor's Admin-set sell price.
     r = http.get("/v1/catalog", headers=_auth(token))
     assert r.status_code == 200, r.text
     skus = {s["id"]: s["price_paise"] for s in r.json()["skus"]}
@@ -174,12 +170,15 @@ def test_no_refill_vendor_custom_rates_first_order(client):
 
     address_id = _address(http, token)
 
-    # Refill is rejected for a supports_refill=0 vendor.
-    _q, r = _quote_order(http, token, address_id, "refill", 1, "nr-refill-1")
-    assert r.status_code == 400, r.text
-    assert r.json()["error"]["details"]["code"] == "VENDOR_NO_REFILL"
+    # Refill is retired globally -> 400 validation on /quotes.
+    bad_q = http.post(
+        "/v1/quotes",
+        json={"items": [{"sku": "refill", "qty": 1}], "e": 0, "address_id": address_id, "window_start": WINDOW},
+        headers=_auth(token),
+    )
+    assert bad_q.status_code == 400
 
-    # Container at the custom rate succeeds on the first attempt.
+    # Container at the vendor sell rate succeeds on the first attempt.
     q, r = _quote_order(http, token, address_id, "container", 1, "nr-cont-1")
     assert q["total"] == 3200
     assert r.status_code == 201, r.text
@@ -191,6 +190,6 @@ def test_rate_version_round_trips_through_order(client, monkeypatch):
     token = _register_login(http)
     address_id = _address(http, token)
 
-    q, r = _quote_order(http, token, address_id, "refill", 1, "rv-v2-1")
+    q, r = _quote_order(http, token, address_id, "container", 1, "rv-v2-1")
     assert q["rate_version"] == "v2"
     assert r.status_code == 201, r.text

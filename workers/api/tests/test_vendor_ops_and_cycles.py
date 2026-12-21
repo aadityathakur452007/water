@@ -10,7 +10,6 @@ from app.core.errors import ConflictError, ValidationError
 from app.core.time_utils import ist_today_iso
 from app.db import get_connection
 from app.db_d1 import AsyncSqliteConn
-from app.repositories.customer_rate_repo import vendor_supports_refill
 from app.services.rider_service import RiderService
 from app.services.subscription._common import SubValidationError
 from app.services.subscription_service import SubscriptionService
@@ -163,15 +162,15 @@ async def test_vendor_daily_mark_and_payment_cycles():
         "fulls_given": 2,
         "empties_returned": 1,
         "paid_today": True,
-        "cash_paise": 5600,
+        "cash_paise": 6000,
     })
     assert mark["fulls_given"] == 2
     assert mark["dues_added_paise"] == 0
 
     earn = await vsvc.earnings("v1")
-    assert earn["vendor_cash_today"] == 5600
+    assert earn["vendor_cash_today"] == 6000
     assert earn["rider_cash_today"] == 0
-    assert earn["in_hand"] == 5600
+    assert earn["in_hand"] == 6000
 
     # Record 15 more days paid
     pay = await vsvc.record_payment_days("v1", cid, {
@@ -185,12 +184,10 @@ async def test_vendor_daily_mark_and_payment_cycles():
 
 
 @pytest.mark.asyncio
-async def test_non_refill_vendor_blocks_refill_orders_and_subscriptions():
+async def test_refill_subscriptions_rejected_single_container_only():
     raw = _make_db()
     conn = AsyncSqliteConn(raw)
     _seed_vendor_and_rider(raw)
-    raw.execute("UPDATE vendor_profile SET supports_refill = 0 WHERE user_id = 'v1'")
-    raw.commit()
     vsvc = VendorService(conn)
 
     cust = await vsvc.add_customer("v1", {
@@ -200,8 +197,6 @@ async def test_non_refill_vendor_blocks_refill_orders_and_subscriptions():
     })
     cid = cust["customer_id"]
     addr_id = raw.execute("SELECT id FROM addresses WHERE user_id = ? LIMIT 1", (cid,)).fetchone()["id"]
-
-    assert await vendor_supports_refill(conn, cid) is False
 
     ssvc = SubscriptionService(conn)
     with pytest.raises(SubValidationError) as exc:
@@ -213,7 +208,7 @@ async def test_non_refill_vendor_blocks_refill_orders_and_subscriptions():
             "payment_method": "cod",
             "billing_mode": "monthly_postpaid",
         })
-    assert exc.value.details["code"] == "VENDOR_NO_REFILL"
+    assert exc.value.details["code"] == "INVALID_SKU"
 
 
 @pytest.mark.asyncio

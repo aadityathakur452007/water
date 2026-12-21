@@ -145,8 +145,8 @@ export function VendorDetailPanels({
                         )}
                       </TableCell>
                       <TableCell className="py-3 text-sm tabular-nums">
-                        {c.custom_refill_paise != null
-                          ? `₹${Math.round(c.custom_refill_paise / 100)} / ₹${Math.round((c.custom_container_paise ?? 3000) / 100)}`
+                        {c.custom_container_paise != null
+                          ? `₹${Math.round(c.custom_container_paise / 100)} / jar`
                           : "Default"}
                       </TableCell>
                       <TableCell className="py-3 text-sm tabular-nums">{num(c.held)}</TableCell>

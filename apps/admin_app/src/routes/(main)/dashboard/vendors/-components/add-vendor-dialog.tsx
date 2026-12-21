@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { toast } from "@/components/ui/toast";
 import { errorMessage, useAdminQuery, useInvalidateAdmin } from "@/hooks/use-admin-api";
-import type { Page, ZoneRow } from "@/lib/admin-types";
+import type { ConfigRow, Page, ZoneRow } from "@/lib/admin-types";
 import { adminPostServer } from "@/server/admin-api";
 
 import { AddZoneDialog } from "../../zones/-components/add-zone-dialog";
@@ -43,13 +43,27 @@ export function AddVendorDialog() {
   const [zoneId, setZoneId] = React.useState("");
   const [maxStops, setMaxStops] = React.useState("50");
   const [maxJars, setMaxJars] = React.useState("250");
+  const [buyRs, setBuyRs] = React.useState("23");
+  const [sellRs, setSellRs] = React.useState("30");
+  const [pricingTouched, setPricingTouched] = React.useState(false);
   const [kycNote, setKycNote] = React.useState("Verified by Admin");
 
   const invalidate = useInvalidateAdmin();
 
-  // Load active zones
+  // Load active zones & default vendor pricing config
   const { data: zonesData } = useAdminQuery<Page<ZoneRow>>("/v1/admin/zones");
+  const { data: cfgData } = useAdminQuery<Page<ConfigRow>>("/v1/admin/config");
   const zones = React.useMemo(() => zonesData?.data ?? [], [zonesData]);
+  const defaultBuyRs = React.useMemo(() => {
+    const raw = cfgData?.data?.find((r) => r.key === "default_vendor_buy_paise")?.value;
+    const p = raw ? Number.parseInt(raw, 10) : 2300;
+    return Number.isFinite(p) && p >= 2000 ? String(Math.round(p / 100)) : "23";
+  }, [cfgData]);
+  const defaultSellRs = React.useMemo(() => {
+    const raw = cfgData?.data?.find((r) => r.key === "default_customer_sell_paise")?.value;
+    const p = raw ? Number.parseInt(raw, 10) : 3000;
+    return Number.isFinite(p) && p >= 2000 ? String(Math.round(p / 100)) : "30";
+  }, [cfgData]);
 
   // Set default zone if available
   React.useEffect(() => {
@@ -58,12 +72,22 @@ export function AddVendorDialog() {
     }
   }, [zones, zoneId]);
 
+  React.useEffect(() => {
+    if (!pricingTouched) {
+      setBuyRs(defaultBuyRs);
+      setSellRs(defaultSellRs);
+    }
+  }, [defaultBuyRs, defaultSellRs, pricingTouched]);
+
   function resetForm() {
     setName("");
     setPhone("");
     if (zones.length > 0) setZoneId(zones[0].id);
     setMaxStops("50");
     setMaxJars("250");
+    setPricingTouched(false);
+    setBuyRs(defaultBuyRs);
+    setSellRs(defaultSellRs);
     setKycNote("Verified by Admin");
     setCreatedResult(null);
     setCopied(false);
@@ -101,6 +125,23 @@ export function AddVendorDialog() {
       return;
     }
 
+    const buyPaise = Math.round(Number(buyRs) * 100);
+    const sellPaise = Math.round(Number(sellRs) * 100);
+    if (
+      Number.isNaN(buyPaise) ||
+      Number.isNaN(sellPaise) ||
+      buyPaise < 2000 ||
+      sellPaise > 10000 ||
+      buyPaise > sellPaise
+    ) {
+      toast.add({
+        title: "Invalid pricing",
+        description: "Prices must be ₹20–₹100 and Customer Sell price cannot be below Vendor Buy price.",
+        type: "error",
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const stopsNum = Number.parseInt(maxStops, 10);
@@ -116,6 +157,8 @@ export function AddVendorDialog() {
             kyc_note: kycNote.trim() || "Verified by Admin",
             max_stops: !Number.isNaN(stopsNum) && stopsNum > 0 ? stopsNum : 50,
             max_jars: !Number.isNaN(jarsNum) && jarsNum > 0 ? jarsNum : 250,
+            vendor_buy_paise: buyPaise,
+            customer_sell_paise: sellPaise,
             auto_verify: true,
           },
         },
@@ -296,6 +339,49 @@ export function AddVendorDialog() {
                   />
                 </div>
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1.5">
+                  <Label htmlFor="vendor-buy">Buy from Vendor (₹/jar)</Label>
+                  <Input
+                    id="vendor-buy"
+                    type="number"
+                    min={20}
+                    max={100}
+                    value={buyRs}
+                    onChange={(e) => {
+                      setPricingTouched(true);
+                      setBuyRs(e.target.value);
+                    }}
+                    disabled={submitting}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="vendor-sell">Sell to User (₹/jar)</Label>
+                  <Input
+                    id="vendor-sell"
+                    type="number"
+                    min={20}
+                    max={100}
+                    value={sellRs}
+                    onChange={(e) => {
+                      setPricingTouched(true);
+                      setSellRs(e.target.value);
+                    }}
+                    disabled={submitting}
+                  />
+                </div>
+              </div>
+              <p className="text-muted-foreground text-xs tabular-nums">
+                {(() => {
+                  const b = Math.round(Number(buyRs) * 100);
+                  const s = Math.round(Number(sellRs) * 100);
+                  if (Number.isNaN(b) || Number.isNaN(s) || b > s) {
+                    return "Sell price must be ≥ Buy price (₹20–₹100).";
+                  }
+                  return `Admin margin: ₹${Math.round((s - b) / 100)} / jar (Shodasha customers pay ₹${Math.round(s / 100)})`;
+                })()}
+              </p>
 
               <div className="grid gap-1.5">
                 <Label htmlFor="vendor-kyc">KYC & Verification Notes</Label>

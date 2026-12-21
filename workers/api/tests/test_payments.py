@@ -50,7 +50,7 @@ def _rates() -> dict:
     from app.api.deps import get_settings
 
     s = get_settings()
-    return {"refill": s.rate_refill_paise, "container": s.rate_container_paise,
+    return {"container": s.rate_container_paise,
             "deposit": s.deposit_per_jar_paise}
 
 
@@ -86,7 +86,7 @@ def _osvc(c) -> OrderService:
 
 
 def _payload(items=None, e=0, mode="upi", **over) -> dict:
-    items = items if items is not None else [{"sku": "refill", "qty": 2}]
+    items = items if items is not None else [{"sku": "container", "qty": 2}]
     q = pricing.compute_quote(items, e, _rates(), address_id="a1", window_start=WINDOW,
                               rate_version=pricing.RATE_VERSION)
     base = {

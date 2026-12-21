@@ -572,14 +572,13 @@ class ApiClient {
     required String phone,
     String address = '',
     String pincode = '',
-    int refillPaise = 2800,
     int containerPaise = 3000,
     int openingHeld = 0,
     int openingDuesPaise = 0,
     bool startSubscription = false,
     String scheduleType = 'daily',
     int subQty = 1,
-    String subSkuMix = 'refill',
+    String subSkuMix = 'container',
     String billingCycle = 'monthly',
     int initialPaidDays = 0,
   }) async {
@@ -591,7 +590,6 @@ class ApiClient {
         'phone': phone,
         'address': address,
         'pincode': pincode,
-        'refill_paise': refillPaise,
         'container_paise': containerPaise,
         'opening_held': openingHeld,
         'opening_dues_paise': openingDuesPaise,
@@ -669,13 +667,12 @@ class ApiClient {
 
   Future<Map<String, dynamic>> updateCustomerRate({
     required String customerId,
-    required int refillPaise,
     required int containerPaise,
   }) async {
     final raw = await send(
       'PATCH',
       '/vendor/customers/$customerId/rate',
-      body: {'refill_paise': refillPaise, 'container_paise': containerPaise},
+      body: {'container_paise': containerPaise},
     );
     return (raw as Map<String, dynamic>);
   }

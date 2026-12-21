@@ -24,7 +24,7 @@ void main() {
       ),
     );
 
-    expect(find.text('2 × 20L refill'), findsOneWidget);
+    expect(find.text('2 × 20L Water Container'), findsOneWidget);
     expect(find.text('Rider assigned'), findsOneWidget);
     expect(find.text('Track live order'), findsOneWidget);
     expect(find.text('View bill'), findsNothing);
@@ -199,7 +199,7 @@ void main() {
       ),
     );
 
-    expect(find.text('20L Jar Delivery'), findsOneWidget);
+    expect(find.text('20L Water Container'), findsOneWidget);
     expect(find.text('Water order'), findsNothing);
   });
 

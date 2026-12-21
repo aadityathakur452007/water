@@ -65,18 +65,16 @@ void main() {
           windowStart: DateTime.now(),
           refillQty: 2,
           containerQty: 0,
-          itemSummary: '2 refill',
+          itemSummary: '2 × 20L Water Container',
         ),
       ]);
       final orders = OrdersController(repo: repo);
       await orders.load();
 
-      int orderedRefill = 0;
       int orderedContainer = 0;
 
       final booking = BookingController(
         initialRates: const CatalogRates(
-          refillPaise: 2800,
           containerPaise: 3000,
           depositPaise: 15000,
           capPaise: 300,
@@ -101,8 +99,7 @@ void main() {
               onOpenProfile: () {},
               onOpenSupport: () {},
               onOpenCart: () {},
-              onOrderProduct: ({required int refill, required int container}) {
-                orderedRefill = refill;
+              onOrderProduct: ({required int container}) {
                 orderedContainer = container;
               },
             ),
@@ -112,14 +109,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Reorder last delivery'), findsOneWidget);
-      expect(find.text('2 refill'), findsOneWidget);
+      expect(find.text('2 × 20L Water Container'), findsOneWidget);
       expect(find.text('Reorder'), findsOneWidget);
 
       await tester.tap(find.text('Reorder'));
       await tester.pumpAndSettle();
 
-      expect(orderedRefill, 2);
-      expect(orderedContainer, 0);
+      expect(orderedContainer, 2);
     });
 
     testWidgets('does not render QuickReorderCard when orders is null or no candidate', (tester) async {
@@ -129,7 +125,6 @@ void main() {
 
       final booking = BookingController(
         initialRates: const CatalogRates(
-          refillPaise: 2800,
           containerPaise: 3000,
           depositPaise: 15000,
           capPaise: 300,
@@ -154,7 +149,7 @@ void main() {
               onOpenProfile: () {},
               onOpenSupport: () {},
               onOpenCart: () {},
-              onOrderProduct: ({required int refill, required int container}) {},
+              onOrderProduct: ({required int container}) {},
             ),
           ),
         ),
@@ -177,7 +172,6 @@ class _DummyApi extends ApiClient {
   @override
   Future<Map<String, dynamic>> catalog({bool allowStale = false}) async => {
         'skus': [
-          {'id': 'refill', 'price_paise': 2800},
           {'id': 'container', 'price_paise': 3000},
         ],
         'deposit_per_jar': 15000,

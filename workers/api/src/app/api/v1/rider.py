@@ -50,7 +50,7 @@ class RiderCounterSaleIn(BaseModel):
     sale_kind: str = Field(default="extra_jars", pattern=r"^(guest_order|extra_order|extra_jars)$")
     customer_id: str | None = Field(default=None, max_length=64)
     customer_label: str = Field(default="", max_length=100)
-    sku: str = Field(default="refill_20l", max_length=24)
+    sku: str = Field(default="container_20l", max_length=24)
     qty: int = Field(ge=1, le=100)
     empties_returned: int = Field(default=0, ge=0, le=100)
     unit_paise: int | None = Field(default=None, ge=2000, le=10000)
@@ -61,7 +61,7 @@ class RiderCounterSaleIn(BaseModel):
 
 
 class RiderQuickOrderIn(BaseModel):
-    sku: str = Field(default="refill_20l", max_length=24)
+    sku: str = Field(default="container_20l", max_length=24)
     qty: int = Field(default=1, ge=1, le=20)
     empties_returned: int = Field(default=0, ge=0, le=20)
     idempotency_key: str | None = Field(default=None, max_length=80)

@@ -21,7 +21,6 @@ class DailySheetCustomerRow {
     required this.subscriptionSkuMix,
     required this.billingCycle,
     required this.paidDaysRemaining,
-    required this.refillPaise,
     required this.containerPaise,
     required this.held,
     required this.duesPaise,
@@ -32,9 +31,7 @@ class DailySheetCustomerRow {
     required this.todayUpiPaise,
     required this.todayUdhaarPaise,
   }) : draftPaymentMode = 'cash',
-       draftSku = subscriptionSkuMix == 'refill'
-           ? 'refill_20l'
-           : 'container_20l';
+       draftSku = 'container_20l';
 
   final String customerId;
   final String name;
@@ -47,7 +44,6 @@ class DailySheetCustomerRow {
   final String subscriptionSkuMix;
   final String billingCycle;
   final int paidDaysRemaining;
-  final int refillPaise;
   final int containerPaise;
   final int held;
   final int duesPaise;
@@ -79,8 +75,7 @@ class DailySheetCustomerRow {
       draftEmpties > 0 ||
       draftCollectedPaise > 0;
 
-  int get unitPaise =>
-      draftSku == 'container_20l' ? containerPaise : refillPaise;
+  int get unitPaise => containerPaise;
 
   int get draftDeliveryChargePaise => draftDeliveryQty * unitPaise;
 
@@ -119,8 +114,10 @@ class DailySheetCustomerRow {
             (j['subscription_sku_mix'] as String?) ?? 'container',
         billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
         paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
-        refillPaise: (j['refill_paise'] as num?)?.toInt() ?? 0,
-        containerPaise: (j['container_paise'] as num?)?.toInt() ?? 0,
+        containerPaise:
+            (j['container_paise'] as num?)?.toInt() ??
+            (j['refill_paise'] as num?)?.toInt() ??
+            0,
         held: (j['held'] as num?)?.toInt() ?? 0,
         duesPaise: (j['dues_paise'] as num?)?.toInt() ?? 0,
         todayDeliveredJars: (j['today_delivered_jars'] as num?)?.toInt() ?? 0,
@@ -201,7 +198,7 @@ class SavedCounterSale {
     saleKind: (j['sale_kind'] ?? 'guest_order') as String,
     customerId: j['customer_id'] as String?,
     customerLabel: (j['customer_label'] ?? '') as String,
-    sku: (j['sku'] ?? 'refill_20l') as String,
+    sku: (j['sku'] ?? 'container_20l') as String,
     qty: (j['qty'] as num?)?.toInt() ?? 1,
     totalPaise: (j['total_paise'] as num?)?.toInt() ?? 0,
     paymentMode: (j['payment_mode'] ?? 'cash') as String,

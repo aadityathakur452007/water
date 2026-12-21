@@ -71,7 +71,7 @@ class _SubscriptionCtaButtonState extends State<_SubscriptionCtaButton> {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'Auto-refill every morning · Pause anytime',
+                        'Auto-delivery every morning · Pause anytime',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,

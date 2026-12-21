@@ -187,7 +187,7 @@ _PROFILE_UNION = {
     "user_id", "max_stops_per_shift", "max_jars_per_shift", "per_stop_fee",
     "active", "on_duty", "in_hand", "kyc_note", "review_hold",
     "duty_on", "duty_off", "name", "phone", "address", "hours", "updated_at",
-    "supports_refill",
+    "supports_refill", "vendor_buy_paise", "customer_sell_paise",
 }
 
 # Column DDL for convergence ALTERs (NOT NULL ⇒ needs explicit DEFAULT).
@@ -207,6 +207,8 @@ _PROFILE_COLS = {
     "address": "address TEXT NOT NULL DEFAULT ''",
     "hours": "hours TEXT NOT NULL DEFAULT ''",
     "supports_refill": "supports_refill INTEGER NOT NULL DEFAULT 0",
+    "vendor_buy_paise": "vendor_buy_paise INTEGER",
+    "customer_sell_paise": "customer_sell_paise INTEGER",
     "updated_at": "updated_at TEXT",
 }
 

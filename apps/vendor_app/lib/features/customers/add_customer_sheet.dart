@@ -15,13 +15,12 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   final _phone = TextEditingController();
   final _address = TextEditingController();
   final _pincode = TextEditingController(text: '462001');
-  final _refill = TextEditingController(text: '28');
   final _container = TextEditingController(text: '30');
   final _held = TextEditingController(text: '0');
   final _dues = TextEditingController(text: '0');
 
   bool _startSub = false;
-  final String _schedule = 'daily';
+  String _schedule = 'daily';
   final String _billingCycle = 'monthly';
   int _subQty = 1;
   bool _saving = false;
@@ -33,7 +32,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
     _phone.dispose();
     _address.dispose();
     _pincode.dispose();
-    _refill.dispose();
     _container.dispose();
     _held.dispose();
     _dues.dispose();
@@ -55,7 +53,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
       _error = null;
     });
     try {
-      final refillRupees = int.parse(_refill.text.trim());
       final containerRupees = int.parse(_container.text.trim());
       final heldCount = int.tryParse(_held.text.trim()) ?? 0;
       final duesRupees = int.tryParse(_dues.text.trim()) ?? 0;
@@ -64,7 +61,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         phone: _phone.text.trim(),
         address: _address.text.trim(),
         pincode: _pincode.text.trim(),
-        refillPaise: refillRupees * 100,
         containerPaise: containerRupees * 100,
         openingHeld: heldCount.clamp(0, 50),
         openingDuesPaise: (duesRupees * 100).clamp(0, 500000),
@@ -195,41 +191,18 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _refill,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    style: const TextStyle(
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: '20L Refill (₹)',
-                      prefixText: '₹ ',
-                    ),
-                    validator: (v) => _validateRate(v, 'Refill'),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: TextFormField(
-                    controller: _container,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    style: const TextStyle(
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'With container (₹)',
-                      prefixText: '₹ ',
-                    ),
-                    validator: (v) => _validateRate(v, 'Container'),
-                  ),
-                ),
-              ],
+            TextFormField(
+              controller: _container,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              decoration: const InputDecoration(
+                labelText: '20L Water Container rate (₹)',
+                prefixText: '₹ ',
+              ),
+              validator: (v) => _validateRate(v, 'Container rate'),
             ),
             const SizedBox(height: AppSpacing.xl),
             Text(
@@ -327,41 +300,24 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: AppSpacing.md,
-                                  vertical: AppSpacing.xs,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: ShodashaTheme.blueTint,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: ShodashaTheme.blue.withValues(
-                                      alpha: 0.35,
+                              Expanded(
+                                child: SegmentedButton<String>(
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: 'daily',
+                                      label: Text('Daily'),
                                     ),
-                                  ),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.today_rounded,
-                                      size: 16,
-                                      color: ShodashaTheme.blueDark,
-                                    ),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      'Daily delivery',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: ShodashaTheme.blueDark,
-                                      ),
+                                    ButtonSegment(
+                                      value: 'alternate',
+                                      label: Text('Alternate'),
                                     ),
                                   ],
+                                  selected: {_schedule},
+                                  onSelectionChanged: (v) =>
+                                      setState(() => _schedule = v.first),
                                 ),
                               ),
-                              const Spacer(),
+                              const SizedBox(width: AppSpacing.sm),
                               IconButton(
                                 onPressed: _subQty > 1
                                     ? () => setState(() => _subQty--)

@@ -46,17 +46,24 @@ class VendorRoutesMixin:
             subscription_columns,
             user_columns,
             vendor_customer_rates_columns,
+            vendor_profile_columns,
         )
         u_cols = await user_columns(self._conn)
         vcr_cols = await vendor_customer_rates_columns(self._conn)
+        vp_cols = await vendor_profile_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
-        has_vcr = "refill_paise" in vcr_cols
-        vcr_col = ", vcr.refill_paise AS custom_refill_paise, vcr.container_paise AS custom_container_paise" if has_vcr else ""
+        has_origin = "created_via" in u_cols
+        orig_col = ", u.created_via" if has_origin else ""
+        has_vcr = "container_paise" in vcr_cols
+        vcr_col = ", vcr.container_paise AS custom_container_paise" if has_vcr else ""
         vcr_join = " LEFT JOIN vendor_customer_rates vcr ON vcr.vendor_id = r.vendor_id AND vcr.customer_id = s.customer_id" if has_vcr else ""
+        vp_sell_col = ", vp.customer_sell_paise AS vp_sell_paise" if "customer_sell_paise" in vp_cols else ", NULL AS vp_sell_paise"
+        vp_join = " LEFT JOIN vendor_profile vp ON vp.user_id = r.vendor_id" if "customer_sell_paise" in vp_cols else ""
         res_route, res_stops = await self._conn.batch([
             (
-                "SELECT id, date, vendor_id, zone, status FROM routes WHERE vendor_id = ? AND date = ?",
+                f"SELECT r.id, r.date, r.vendor_id, r.zone, r.status{vp_sell_col}"
+                f" FROM routes r{vp_join} WHERE r.vendor_id = ? AND r.date = ?",
                 (vendor_id, day),
             ),
             (
@@ -65,7 +72,7 @@ class VendorRoutesMixin:
                 " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
                 " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
                 " a.label AS address_label, a.formatted AS address_text, a.pincode,"
-                f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}"
+                f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}{orig_col}"
                 f"{rid_col}{vcr_col}{ij}{ins}{fr}{asnap}"
                 " FROM stops s"
                 " JOIN routes r ON r.id = s.route_id"
@@ -145,9 +152,9 @@ class VendorRoutesMixin:
                         dues_posted_orders.add(oid_k)
 
         from app.api.deps import get_settings  # noqa: PLC0415
-        _settings = get_settings()
-        base_refill = int(_settings.rate_refill_paise)
-        base_container = int(_settings.rate_container_paise)
+
+        _vp_sell = route.get("vp_sell_paise") if route is not None else None
+        vendor_sell = int(_vp_sell) if _vp_sell is not None else int(get_settings().rate_container_paise)
 
         seen_dues_customers: set[str] = set()
         for s in stops:
@@ -190,13 +197,11 @@ class VendorRoutesMixin:
             cid_s = s.get("customer_id") or ""
             raw_dues = dues_by_customer.get(cid_s, 0)
             s["dues"] = raw_dues
-            raw_cr = s.pop("custom_refill_paise", None)
             raw_cc = s.pop("custom_container_paise", None)
-            refill_p = int(raw_cr) if raw_cr is not None else base_refill
-            container_p = int(raw_cc) if raw_cc is not None else base_container
-            s["refill_paise"] = refill_p
+            is_vc = str(s.get("created_via") or ("vendor" if s["is_offline_customer"] else "app")).lower() == "vendor"
+            container_p = int(raw_cc) if (is_vc and raw_cc is not None) else vendor_sell
             s["container_paise"] = container_p
-            s["daily_rate_paise"] = self._calc_daily_rate_paise(s.get("items"), qty, refill_p, container_p)
+            s["daily_rate_paise"] = self._calc_daily_rate_paise(s.get("items"), qty, container_p)
             triple_obj = s.get("triple") if isinstance(s.get("triple"), dict) else {}
             pod_obj = triple_obj.get("pod") if isinstance(triple_obj.get("pod"), dict) else {}
             s["cash_collected"] = int(pod_obj.get("cash") or triple_obj.get("cash") or 0)
@@ -979,15 +984,19 @@ class VendorRoutesMixin:
         else:
             stop["is_offline_customer"] = not bool((str(raw_pw or "")).strip())
 
+        from app.repositories.customer_rate_repo import resolve_customer_pricing, vendor_pricing  # noqa: PLC0415
+
         cust_id = stop.get("customer_id")
         held = 0
         raw_dues = 0
         paid = 0
         paid_through: str | None = None
         billing_cycle = "monthly"
-        _settings = get_settings()
-        refill_p = int(_settings.rate_refill_paise)
-        container_p = int(_settings.rate_container_paise)
+        if cust_id:
+            resolved_p = await resolve_customer_pricing(self._conn, str(cust_id))
+            container_p = int(resolved_p["sell_paise"])
+        else:
+            _, container_p = await vendor_pricing(self._conn, vendor_id)
 
         batch_q: list[tuple[str, tuple]] = []
         if cust_id:
@@ -999,11 +1008,6 @@ class VendorRoutesMixin:
                 f"SELECT status, {bc_sel}, {pt_sel} FROM subscriptions WHERE user_id = ? ORDER BY rowid DESC",  # noqa: S608
                 (cust_id,),
             ))
-            batch_q.append((
-                "SELECT refill_paise, container_paise FROM vendor_customer_rates"
-                " WHERE vendor_id = ? AND customer_id = ?",
-                (vendor_id, cust_id),
-            ))
         if stop.get("order_id"):
             batch_q.append((
                 "SELECT COALESCE(SUM(amount), 0) AS s FROM payments"
@@ -1011,13 +1015,7 @@ class VendorRoutesMixin:
                 (stop["order_id"],),
             ))
         if batch_q:
-            try:
-                bq_res = await self._conn.batch(batch_q)
-            except Exception:
-                filtered = [b for b in batch_q if "vendor_customer_rates" not in b[0]]
-                bq_res = await self._conn.batch(filtered)
-                if cust_id:
-                    bq_res.insert(2, None)  # type: ignore[arg-type]
+            bq_res = await self._conn.batch(batch_q)
             idx = 0
             if cust_id:
                 lrow = bq_res[idx].fetchone()
@@ -1032,12 +1030,6 @@ class VendorRoutesMixin:
                         if sr["status"] == "active":
                             break
                 idx += 1
-                if bq_res[idx] is not None:
-                    rrow = bq_res[idx].fetchone()
-                    if rrow is not None:
-                        refill_p = int(rrow["refill_paise"])
-                        container_p = int(rrow["container_paise"])
-                idx += 1
             if stop.get("order_id"):
                 prow = bq_res[idx].fetchone()
                 paid = int(prow["s"] or 0) if prow is not None else 0
@@ -1051,10 +1043,9 @@ class VendorRoutesMixin:
         stop["paid_sum"] = paid
         stop["billing_cycle"] = billing_cycle
         stop["paid_through_date"] = paid_through
-        stop["refill_paise"] = refill_p
         stop["container_paise"] = container_p
         parsed_items = _parse_items(stop.get("items_json")) or _parse_items(stop.get("order_items"))
-        stop["daily_rate_paise"] = self._calc_daily_rate_paise(parsed_items, qty, refill_p, container_p)
+        stop["daily_rate_paise"] = self._calc_daily_rate_paise(parsed_items, qty, container_p)
 
         idem_key = str(stop.get("order_idempotency_key") or "")
         is_sub = ":sub:" in idem_key or idem_key.startswith("sub:")
@@ -1090,18 +1081,13 @@ class VendorRoutesMixin:
         return stop
 
     @staticmethod
-    def _calc_daily_rate_paise(items: object, qty: int, refill_p: int, container_p: int) -> int:
+    def _calc_daily_rate_paise(items: object, qty: int, container_p: int, _unused: int | None = None) -> int:
+        rate = _unused if _unused is not None else container_p
         if isinstance(items, list) and items:
-            total = 0
-            for it in items:
-                if not isinstance(it, dict):
-                    continue
-                q = max(0, int(it.get("qty") or 0))
-                sku = str(it.get("sku") or "container").strip().lower()
-                total += q * (container_p if sku == "container" else refill_p)
+            total = sum(max(0, int(it.get("qty") or 0)) * rate for it in items if isinstance(it, dict))
             if total > 0:
                 return total
-        return max(1, qty) * container_p
+        return max(1, qty) * rate
 
     async def _stop_pin(self, stop: dict) -> tuple[float, float] | None:
         if not stop["order_id"]:

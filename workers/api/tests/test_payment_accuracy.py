@@ -28,8 +28,7 @@ async def test_separated_order_and_past_dues_and_overpay_rejected():
         "name": "Split Dues",
         "phone": "9826012345",
         "address": "10 Main Rd",
-        "refill_paise": 3500,
-        "container_paise": 4000,
+        "container_paise": 3500,
         "opening_dues_paise": 5000,
     })
     cid = cust["customer_id"]
@@ -44,7 +43,7 @@ async def test_separated_order_and_past_dues_and_overpay_rejected():
         " payment_mode, payment_status, state, idempotency_key, window_start, created_at)"
         " VALUES (?, ?, (SELECT id FROM addresses WHERE user_id=? LIMIT 1), ?, 1, 3500, 0, 3500,"
         " 'cod', 'unpaid', 'assigned', ?, ?, ?)",
-        (oid, cid, cid, '[{"sku":"refill","qty":1}]', f"ord:{oid}", f"{day}T08:00:00", now),
+        (oid, cid, cid, '[{"sku":"container","qty":1}]', f"ord:{oid}", f"{day}T08:00:00", now),
     )
     raw.execute(
         "INSERT INTO routes(id, date, vendor_id, zone, status) VALUES (?, ?, 'v1', '', 'active')",
@@ -106,7 +105,6 @@ async def test_rate_change_reprices_pending_cod_orders_only_and_advance_paid_ski
         "name": "Dynamic Rate Cust",
         "phone": "9826054321",
         "address": "22 Lake View",
-        "refill_paise": 2800,
         "container_paise": 3000,
         "start_subscription": True,
         "initial_paid_days": 5,
@@ -122,31 +120,31 @@ async def test_rate_change_reprices_pending_cod_orders_only_and_advance_paid_ski
     raw.execute(
         "INSERT INTO orders(id, user_id, address_id, items, n, water_bill, deposit_due, total,"
         " payment_mode, payment_status, state, idempotency_key, window_start, created_at)"
-        " VALUES (?, ?, ?, ?, 2, 5600, 0, 5600, 'cod', 'unpaid', 'assigned', ?, ?, ?)",
-        (oid_pending, cid, addr_id, '[{"sku":"refill","qty":2}]', f"ord:{oid_pending}", f"{day}T08:00:00", now),
+        " VALUES (?, ?, ?, ?, 2, 6000, 0, 6000, 'cod', 'unpaid', 'assigned', ?, ?, ?)",
+        (oid_pending, cid, addr_id, '[{"sku":"container","qty":2}]', f"ord:{oid_pending}", f"{day}T08:00:00", now),
     )
     raw.execute(
         "INSERT INTO orders(id, user_id, address_id, items, n, water_bill, deposit_due, total,"
         " payment_mode, payment_status, state, idempotency_key, window_start, created_at)"
-        " VALUES (?, ?, ?, ?, 1, 2800, 0, 2800, 'cod', 'unpaid', 'delivered', ?, ?, ?)",
-        (oid_delivered, cid, addr_id, '[{"sku":"refill","qty":1}]', f"ord:{oid_delivered}", f"{day}T06:00:00", now),
+        " VALUES (?, ?, ?, ?, 1, 3000, 0, 3000, 'cod', 'unpaid', 'delivered', ?, ?, ?)",
+        (oid_delivered, cid, addr_id, '[{"sku":"container","qty":1}]', f"ord:{oid_delivered}", f"{day}T06:00:00", now),
     )
     raw.commit()
 
-    res = await set_customer_rates(conn, "v1", cid, 4000, 4500)
+    res = await set_customer_rates(conn, "v1", cid, 4500)
     assert res["repriced_orders"] == 1
     p_row = raw.execute("SELECT water_bill, total FROM orders WHERE id = ?", (oid_pending,)).fetchone()
     d_row = raw.execute("SELECT water_bill, total FROM orders WHERE id = ?", (oid_delivered,)).fetchone()
-    assert int(p_row["water_bill"]) == 8000 and int(p_row["total"]) == 8000
-    assert int(d_row["water_bill"]) == 2800 and int(d_row["total"]) == 2800
+    assert int(p_row["water_bill"]) == 9000 and int(p_row["total"]) == 9000
+    assert int(d_row["water_bill"]) == 3000 and int(d_row["total"]) == 3000
 
     # Advance-paid subscription order must NOT post ledger.dues when delivered
     oid_sub = uuid.uuid4().hex
     raw.execute(
         "INSERT INTO orders(id, user_id, address_id, items, n, water_bill, deposit_due, total,"
         " payment_mode, payment_status, state, idempotency_key, window_start, created_at)"
-        " VALUES (?, ?, ?, ?, 1, 4000, 0, 4000, 'cod', 'unpaid', 'dispatched', ?, ?, ?)",
-        (oid_sub, cid, addr_id, '[{"sku":"refill","qty":1}]', f"POST /v1/orders:sub:{sub_id}:{day}", f"{day}T08:00:00", now),
+        " VALUES (?, ?, ?, ?, 1, 4500, 0, 4500, 'cod', 'unpaid', 'dispatched', ?, ?, ?)",
+        (oid_sub, cid, addr_id, '[{"sku":"container","qty":1}]', f"POST /v1/orders:sub:{sub_id}:{day}", f"{day}T08:00:00", now),
     )
     raw.commit()
     await OrderRepo(conn).transition(oid_sub, "delivered", {"id": "v1", "role": "vendor"}, "advance covered")
@@ -165,7 +163,7 @@ async def test_vendor_daily_mark_and_payment_days_enforce_limits():
         "name": "Limit Guard",
         "phone": "9826076543",
         "address": "11 Cedar Ln",
-        "refill_paise": 3000,
+        "container_paise": 3000,
         "start_subscription": True,
     })
     cid = cust["customer_id"]

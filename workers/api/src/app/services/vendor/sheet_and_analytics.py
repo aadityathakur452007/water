@@ -29,12 +29,12 @@ from app.services.vendor.rollup import bump_vendor_rollup
 def _norm_sku(raw: str | None) -> str:
     s = (raw or "container_20l").strip().lower()
     if s in ("refill", "refill_20l"):
-        return "refill_20l"
+        raise ValidationError("Only 20L Water Container is supported.", {"sku": raw})
     return "container_20l"
 
 
 def _sku_short(sku_norm: str) -> str:
-    return "container" if sku_norm == "container_20l" else "refill"
+    return "container"
 
 
 def _stop_cash_upi(triple_raw: object) -> tuple[int, int]:
@@ -80,8 +80,8 @@ class VendorSheetAnalyticsMixin:
             raise ValidationError("Subscription qty must be between 1 and 20.", {"qty": qty})
 
         schedule_type = str(payload.get("schedule_type") or "daily").strip().lower()
-        if schedule_type not in ("daily", "alternate", "weekly"):
-            raise ValidationError("schedule_type must be daily, alternate, or weekly.", {"schedule_type": schedule_type})
+        if schedule_type not in ("daily", "alternate"):
+            raise ValidationError("schedule_type must be daily or alternate.", {"schedule_type": schedule_type})
 
         sku_mix = _sku_short(_norm_sku(payload.get("sku_mix")))
         billing_cycle = str(payload.get("billing_cycle") or "monthly").strip().lower()
@@ -271,11 +271,14 @@ class VendorSheetAnalyticsMixin:
             raise ValidationError("qty must be between 1 and 100.", {"qty": qty})
         empties = max(0, min(100, int(payload.get("empties_returned") or 0)))
 
+        from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+
         settings = get_settings()
+        _, def_sell, _ = await default_vendor_pricing(self._conn)
         default_unit = int(
-            rates_cache[cust_id][1 if sku == "container_20l" else 0]
+            rates_cache[cust_id][1]
             if cust_id and cust_id in rates_cache
-            else (settings.rate_container_paise if sku == "container_20l" else settings.rate_refill_paise)
+            else (def_sell or settings.rate_container_paise)
         )
         raw_unit = payload.get("unit_paise")
         unit_paise = int(raw_unit) if raw_unit is not None else default_unit
@@ -577,10 +580,9 @@ class VendorSheetAnalyticsMixin:
                 "is_offline_customer": bool(c.get("is_offline_customer")),
                 "subscription_status": c.get("subscription_status"),
                 "subscription_qty": c.get("subscription_qty", 1),
-                "subscription_sku_mix": c.get("subscription_sku_mix", "container"),
+                "subscription_sku_mix": "container",
                 "billing_cycle": c.get("billing_cycle", "monthly"),
                 "paid_days_remaining": c.get("paid_days_remaining", 0),
-                "refill_paise": c.get("refill_paise", 2800),
                 "container_paise": c.get("container_paise", 3000),
                 "held": c.get("held", 0),
                 "dues_paise": c.get("dues", 0),
@@ -730,22 +732,14 @@ class VendorSheetAnalyticsMixin:
                     paid_through_cache.setdefault(str(pr["user_id"]), str(_pt))
             for cid in uniq_cids:
                 ledger_cache.setdefault(cid, (0, 0, 0))
-            # Margin-aware rates for customers without a vendor rate row.
-            from app.api.deps import get_settings as _gs2  # noqa: PLC0415
-            from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+            # Resolve rates via single source of truth (vendor-entered custom rate
+            # vs Shodasha-acquired vendor sell price).
+            from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
 
-            _s2 = _gs2()
             for _cid in uniq_cids:
-                if _cid not in rates_cache:
-                    _eff = await get_effective_rates(
-                        self._conn, _cid,
-                        {"refill": int(_s2.rate_refill_paise),
-                         "container": int(_s2.rate_container_paise)},
-                    )
-                    rates_cache[_cid] = (
-                        int(_eff.get("refill") or _s2.rate_refill_paise),
-                        int(_eff.get("container") or _s2.rate_container_paise),
-                    )
+                _res_p = await resolve_customer_pricing(self._conn, _cid)
+                _sell = int(_res_p["sell_paise"])
+                rates_cache[_cid] = (_sell, _sell)
 
         from app.api.deps import get_settings  # noqa: PLC0415
 
@@ -774,9 +768,9 @@ class VendorSheetAnalyticsMixin:
                         raise ValidationError("Invalid payment_mode on customer row.", {"payment_mode": pmode})
                     sku_norm = _norm_sku(entry.get("sku"))
                     unit_rate = (
-                        rates_cache[cid][1 if sku_norm == "container_20l" else 0]
+                        rates_cache[cid][1]
                         if cid in rates_cache
-                        else (settings.rate_container_paise if sku_norm == "container_20l" else settings.rate_refill_paise)
+                        else settings.rate_container_paise
                     )
                     collected = max(0, int(entry.get("collected_paise") or 0))
                     dues_col = max(0, int(entry.get("dues_collected_paise") or 0))

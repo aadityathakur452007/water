@@ -27,18 +27,17 @@ try:  # B1-owned Settings; ImportError (e.g. deps not installed) falls back.
 except ImportError:
     _Settings = None  # type: ignore[assignment]
 
-RATE_KEYS = ("refill", "container", "deposit", "cap")
+RATE_KEYS = ("container", "deposit", "cap")
 
 # B1 Settings attribute per rate key.
 _SETTINGS_ATTRS = {
-    "refill": "rate_refill_paise",
     "container": "rate_container_paise",
     "deposit": "deposit_per_jar_paise",
     "cap": "cap_charge_paise",
 }
 
 # Scope-lock values in paise (mirror B1 Settings defaults).
-_FALLBACK_DEFAULTS = {"refill": "2800", "container": "3000", "deposit": "0", "cap": "300"}
+_FALLBACK_DEFAULTS = {"container": "3000", "deposit": "0", "cap": "300"}
 
 
 def _default_rates() -> dict[str, str]:
@@ -98,7 +97,7 @@ class ConfigRepo:
             self._conn.commit()
 
     async def all_rates(self) -> dict[str, int]:
-        """Seed {refill, container, deposit, cap} on first use, then return them."""
+        """Seed {container, deposit, cap} on first use, then return them."""
         defaults = _default_rates()
         now = _now()
         with WRITE_LOCK:
@@ -112,7 +111,7 @@ class ConfigRepo:
             self._conn.commit()
         rows = (
             await self._conn.execute(
-                "SELECT key, value FROM config WHERE key IN (?, ?, ?, ?)", RATE_KEYS
+                "SELECT key, value FROM config WHERE key IN (?, ?, ?)", RATE_KEYS
             )
         ).fetchall()
         rates = dict(defaults)

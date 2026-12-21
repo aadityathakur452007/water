@@ -29,7 +29,6 @@ void main() {
 
     final booking = BookingController(
       initialRates: const CatalogRates(
-        refillPaise: 2800,
         containerPaise: 3000,
         depositPaise: 15000,
         capPaise: 300,
@@ -99,7 +98,6 @@ void main() {
 
       final booking = BookingController(
         initialRates: const CatalogRates(
-          refillPaise: 2800,
           containerPaise: 3000,
           depositPaise: 15000,
           capPaise: 300,
@@ -159,7 +157,6 @@ void main() {
 
     final booking = BookingController(
       initialRates: const CatalogRates(
-        refillPaise: 2800,
         containerPaise: 3000,
         depositPaise: 15000,
         capPaise: 300,
@@ -206,7 +203,6 @@ class _FakeApi extends ApiClient {
   @override
   Future<Map<String, dynamic>> catalog({bool allowStale = false}) async => {
     'skus': [
-      {'id': 'refill', 'price_paise': 2800},
       {'id': 'container', 'price_paise': 3000},
     ],
     'deposit_per_jar': 15000,

@@ -115,7 +115,7 @@ def _auth(token):
 
 def _quote_payload(address_id):
     return {
-        "items": [{"sku": "refill", "qty": 2}],
+        "items": [{"sku": "container", "qty": 2}],
         "e": 0,
         "address_id": address_id,
         "window_start": WINDOW,
@@ -124,7 +124,7 @@ def _quote_payload(address_id):
 
 def _order_payload(quote, address_id, mode="cod"):
     return {
-        "items": [{"sku": "refill", "qty": 2}],
+        "items": [{"sku": "container", "qty": 2}],
         "e": 0,
         "address_id": address_id,
         "window_start": WINDOW,
@@ -215,9 +215,9 @@ async def test_e2e_full_lifecycle(client):
     assert r.status_code == 201, r.text
     address_id = r.json()["id"]
 
-    # (3) 014 quote: 2 refills (5600) + refill never deposits = 5600 ------
+    # (3) 048 single-container quote: 2 containers (6000) + 0 deposit = 6000 ------
     quote = http.post("/v1/quotes", json=_quote_payload(address_id)).json()
-    assert (quote["water_bill"], quote["deposit_due"], quote["total"]) == (5600, 0, 5600)
+    assert (quote["water_bill"], quote["deposit_due"], quote["total"]) == (6000, 0, 6000)
 
     # (4) order create: 201 + server-frozen totals, no deposit ledger ------
     r = http.post(
@@ -226,8 +226,8 @@ async def test_e2e_full_lifecycle(client):
     )
     assert r.status_code == 201, r.text
     order = r.json()
-    assert (order["state"], order["total"]) == ("placed", 5600)
-    assert (order["water_bill"], order["deposit_due"]) == (5600, 0)
+    assert (order["state"], order["total"]) == ("placed", 6000)
+    assert (order["water_bill"], order["deposit_due"]) == (6000, 0)
     oid = order["id"]
     me = http.get("/v1/auth/me", headers=_auth(user_tok)).json()
     assert me["ledger_summary"]["deposit_paid"] == 0
@@ -235,10 +235,10 @@ async def test_e2e_full_lifecycle(client):
     # (5) COD confirm -> dues --------------------------------------------------
     r = http.post(f"/v1/orders/{oid}/cod-confirm", headers=_auth(user_tok))
     assert r.status_code == 200, r.text
-    assert r.json()["payment_status"] == "unpaid" and r.json()["dues"] == 5600
-    assert http.get("/v1/billing/dues", headers=_auth(user_tok)).json()["dues"] == 5600
+    assert r.json()["payment_status"] == "unpaid" and r.json()["dues"] == 6000
+    assert http.get("/v1/billing/dues", headers=_auth(user_tok)).json()["dues"] == 6000
     inv = http.get(f"/v1/invoices/{oid}", headers=_auth(user_tok)).json()
-    assert inv["total"] == 5600 and inv["amount_due"] == 5600
+    assert inv["total"] == 6000 and inv["amount_due"] == 6000
 
     # (6) admin seed direct-DB -> assign to vendor ------------------------------
     await _seed_admin_vendor(conn)
@@ -277,21 +277,21 @@ async def test_e2e_full_lifecycle(client):
     assert r.status_code == 200, r.text
     detail = http.get(f"/v1/orders/{oid}", headers=_auth(user_tok)).json()
     assert detail["state"] == "delivered"
-    assert detail["bill"]["total"] == 5600
+    assert detail["bill"]["total"] == 6000
 
     # (8) ledger/dues/reconcile consistent ---------------------------------------
     me = http.get("/v1/auth/me", headers=_auth(user_tok)).json()["ledger_summary"]
     assert (me["held"], me["deposit_paid"], me["deposit_refunded"]) == (1, 0, 0)
     inv = http.get(f"/v1/invoices/{oid}", headers=_auth(user_tok)).json()
     assert inv["water_bill"] + inv["deposit_due"] + inv["cap_charge"] - inv["paid"] == inv["amount_due"]
-    assert inv["amount_due"] == 5600  # COD unpaid: bill = water+deposit-payments
+    assert inv["amount_due"] == 6000  # COD unpaid: bill = water+deposit-payments
     dues = http.get("/v1/billing/dues", headers=_auth(user_tok)).json()
-    assert dues["dues"] == 5600
-    assert any(line["order_id"] == oid and line["due"] == 5600 for line in dues["lines"])
+    assert dues["dues"] == 6000
+    assert any(line["order_id"] == oid and line["due"] == 6000 for line in dues["lines"])
     rec = http.get("/v1/admin/reconciliation", headers=_auth("tok-admin-1")).json()
     assert rec["jars_out"] == me["held"] == 1
     assert rec["deposit_liability"] == me["deposit_paid"] - me["deposit_refunded"] == 0
-    assert rec["dues_receivable"] == 5600
+    assert rec["dues_receivable"] == 6000
 
     # (9) second order -> cancel -> void. The user is now assigned to
     # vendor-1 (refill off by default since 046), so this order is container.

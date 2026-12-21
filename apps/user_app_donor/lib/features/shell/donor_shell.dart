@@ -254,8 +254,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
   void _instantOrder() {
     if (widget.booking.totalJars == 0) {
-      widget.booking.setRefill(1);
-      widget.booking.setContainer(0);
+      widget.booking.setContainer(1);
     }
     _openCheckout();
   }
@@ -272,11 +271,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     _openCheckout();
   }
 
-  Future<void> _orderProduct({
-    required int refill,
-    required int container,
-  }) async {
-    widget.booking.setRefill(refill);
+  Future<void> _orderProduct({required int container}) async {
     widget.booking.setContainer(container);
     await _openCheckout();
   }

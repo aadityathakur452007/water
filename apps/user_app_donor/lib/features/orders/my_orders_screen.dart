@@ -366,15 +366,15 @@ class _DeliveredSummaryCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (stats.totalRefillJars > 0 || stats.totalNewJars > 0) ...[
+                if (stats.totalDeliveredJars > 0) ...[
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      _MiniStatChip(label: '${stats.totalRefillJars} refills'),
-                      if (stats.totalNewJars > 0)
-                        _MiniStatChip(label: '${stats.totalNewJars} new jars'),
+                      _MiniStatChip(
+                        label: '${stats.totalDeliveredJars} containers delivered',
+                      ),
                     ],
                   ),
                 ],

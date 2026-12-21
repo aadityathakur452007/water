@@ -69,9 +69,8 @@ def _order_payload():
     from app.services import pricing
 
     s = get_settings()
-    rates = {"refill": s.rate_refill_paise, "container": s.rate_container_paise,
-             "deposit": s.deposit_per_jar_paise}
-    items = [{"sku": "refill", "qty": 2}]
+    rates = {"container": s.rate_container_paise, "deposit": s.deposit_per_jar_paise}
+    items = [{"sku": "container", "qty": 2}]
     window = "2026-10-01T08:00:00+00:00"
     q = pricing.compute_quote(items, 0, rates, address_id="a1",
                               window_start=window, rate_version=pricing.RATE_VERSION)

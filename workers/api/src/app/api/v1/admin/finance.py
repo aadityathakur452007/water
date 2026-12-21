@@ -109,23 +109,37 @@ async def reconciliation(date: str | None = Query(default=None),
             dues_cash_collected += int(dr["amount_paise"] or 0)
             dues_collections.append({**dict(dr), "verified_with_code": bool(dr["verified_with_code"])})
 
-    # Platform margin earned on orders delivered that day (046 snapshot).
+    # Platform margin & vendor buy share earned on orders delivered that day (046/048 snapshots).
     platform_margin_today = 0
+    vendor_buy_today = 0
+    margin_owed_today = 0
     try:
         from app.db_schema import order_columns  # noqa: PLC0415
 
-        if "platform_margin_paise" in await order_columns(conn):
+        ocols = await order_columns(conn)
+        if "platform_margin_paise" in ocols:
+            vb_sel = "COALESCE(SUM(vendor_buy_paise),0)" if "vendor_buy_paise" in ocols else "0"
             mrow = (await conn.execute(
-                "SELECT COALESCE(SUM(platform_margin_paise),0) AS m FROM orders"
+                f"SELECT COALESCE(SUM(platform_margin_paise),0) AS m,"
+                f" {vb_sel} AS vb,"
+                " COALESCE(SUM(CASE WHEN payment_mode = 'cod' THEN platform_margin_paise ELSE 0 END), 0) AS mo"
+                " FROM orders"
                 " WHERE state = 'delivered' AND substr(created_at, 1, 10) = ?",
                 (day,),
             )).fetchone()
-            platform_margin_today = int(mrow["m"] or 0) if mrow is not None else 0
+            if mrow is not None:
+                platform_margin_today = int(mrow["m"] or 0)
+                vendor_buy_today = int(mrow["vb"] or 0)
+                margin_owed_today = int(mrow["mo"] or 0)
     except Exception:
         platform_margin_today = 0
+        vendor_buy_today = 0
+        margin_owed_today = 0
 
     return {"date": day,
             "platform_margin_today_paise": platform_margin_today,
+            "vendor_buy_today_paise": vendor_buy_today,
+            "margin_owed_today_paise": margin_owed_today,
             "routes": [{**dict(r), "stops": int(r["stops"]), "delivered": int(r["delivered"] or 0),
                         "failed": int(r["failed"] or 0),
                         "jars_out": int(r["jars_out"]), "empties_expected": int(r["empties_expected"]),
@@ -195,14 +209,34 @@ async def payout_generate(payload: PayoutGenerateIn, conn=Depends(get_db_conn), 
             "SELECT COUNT(*) c FROM stops s JOIN routes r ON r.id = s.route_id"
             " WHERE r.vendor_id = ? AND r.date LIKE ? AND s.status = 'done'",
             (payload.vendor_id, f"{payload.period}%"))).fetchone()["c"]
-        gross = int(n) * int(prof.get("per_stop_fee", 0))
+        from app.db_schema import order_columns  # noqa: PLC0415
+
+        ocols = await order_columns(conn)
+        upi_vendor_buy = 0
+        cod_margin_deduct = 0
+        if "platform_margin_paise" in ocols and "vendor_buy_paise" in ocols:
+            prow = (await conn.execute(
+                "SELECT"
+                " COALESCE(SUM(CASE WHEN o.payment_mode != 'cod' THEN o.vendor_buy_paise ELSE 0 END), 0) AS upi_buy,"
+                " COALESCE(SUM(CASE WHEN o.payment_mode = 'cod' THEN o.platform_margin_paise ELSE 0 END), 0) AS cod_margin"
+                " FROM stops s JOIN routes r ON r.id = s.route_id"
+                " JOIN orders o ON o.id = s.order_id"
+                " WHERE r.vendor_id = ? AND r.date LIKE ? AND s.status = 'done'",
+                (payload.vendor_id, f"{payload.period}%"),
+            )).fetchone()
+            if prow is not None:
+                upi_vendor_buy = int(prow["upi_buy"] or 0)
+                cod_margin_deduct = int(prow["cod_margin"] or 0)
+        gross = int(n) * int(prof.get("per_stop_fee", 0)) + upi_vendor_buy
+        deductions = cod_margin_deduct
+        net = gross - deductions
         pid = uuid.uuid4().hex
         now = _now()
         await conn.execute(
             "INSERT INTO payouts(id, vendor_id, period, stops_done, gross_fee,"
             " deductions, net, status, created_at)"
-            " VALUES (?, ?, ?, ?, ?, 0, ?, 'pending', ?)",
-            (pid, payload.vendor_id, payload.period, int(n), gross, gross, now),
+            " VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+            (pid, payload.vendor_id, payload.period, int(n), gross, deductions, net, now),
         )
         row = dict((await conn.execute("SELECT * FROM payouts WHERE id = ?", (pid,))).fetchone())
         row["in_hand_custody"] = int(prof.get("in_hand", 0))

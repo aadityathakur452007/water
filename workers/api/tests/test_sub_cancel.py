@@ -54,7 +54,7 @@ async def test_per_delivery_cancel_refunds_nothing_and_returns_bottles():
     svc = SubscriptionService(conn)
     sub = await svc.create("u1", {
         "address_id": "a1", "qty": 1, "schedule_type": "daily",
-        "payment_method": "cod", "sku_mix": "refill",
+        "payment_method": "cod", "sku_mix": "container",
         "billing_mode": "monthly_postpaid",
     })
     res = await svc.cancel("u1", sub["id"], reason="Relocating", upi_id="")

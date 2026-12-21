@@ -1,7 +1,7 @@
 // S6 — Plan builder: 2-step server estimate -> create (one idempotent submit).
 //
 // Explicit enum-driven state machines (_PlanBuilderPhase, _AsyncListState,
-// _EstimateState, _PlanSku) with shared AppGradientButton and gated
+// _EstimateState, _PlanSchedule) with shared AppGradientButton and gated
 // ease-out motion.
 
 import 'dart:async' show unawaited;
@@ -26,15 +26,16 @@ enum _AsyncListState { loading, error, empty, ready }
 
 enum _EstimateState { loading, error, ready }
 
-enum _PlanSku {
-  refill('refill', '20L Refill', 'Refill'),
-  container('container', '20L + New Jar', 'New Jar');
+enum _PlanSchedule {
+  daily('daily', 'Daily', 'Daily', '~30 deliveries / mo'),
+  alternate('alternate', 'Alternate days', 'Alternate days', '~15 deliveries / mo');
 
-  const _PlanSku(this.apiValue, this.title, this.shortLabel);
+  const _PlanSchedule(this.apiValue, this.title, this.shortLabel, this.hint);
 
   final String apiValue;
   final String title;
   final String shortLabel;
+  final String hint;
 }
 
 /// Opens the 2-step plan builder; pops immediately on success with the server
@@ -91,15 +92,14 @@ class PlanBuilderSheet extends StatefulWidget {
 
 class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   static const int _maxQty = 10;
-  static const String _schedule = 'daily';
+  static const String _skuMix = 'container';
   static const String _billing = 'monthly_postpaid';
   static const String _payment = 'cod';
   static const _damagePrefKey = 'shodasha.damage_agreement_v1';
 
   late _PlanBuilderPhase _phase;
-  _PlanSku _sku = _PlanSku.refill;
+  _PlanSchedule _schedule = _PlanSchedule.daily;
   CatalogRates? _rates;
-  bool _supportsRefill = true;
   int _qty = 1;
   bool _agreedToDamage = false;
   bool _alreadyAcceptedDamage = false;
@@ -140,25 +140,12 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       if (!mounted) return;
       setState(() {
         _rates = parsed;
-        _supportsRefill = parsed.supportsRefill;
-        if (!parsed.supportsRefill) {
-          _sku = _PlanSku.container;
-        }
       });
-      if (!parsed.supportsRefill) {
-        unawaited(_refreshEstimate());
-      }
     } catch (_) {}
   }
 
-  int? _unitPaiseFor(_PlanSku sku) {
-    final r = _rates;
-    if (r == null) return null;
-    return sku == _PlanSku.container ? r.containerPaise : r.refillPaise;
-  }
-
-  String _priceLabelFor(_PlanSku sku) {
-    final p = _unitPaiseFor(sku);
+  String _unitPriceLabel() {
+    final p = _rates?.containerPaise;
     return p == null ? 'Loading…' : '${formatInr(p)} / jar';
   }
 
@@ -239,8 +226,8 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     try {
       final raw = await widget.api.subscriptionEstimate(
         qty: _qty,
-        skuMix: _sku.apiValue,
-        scheduleType: _schedule,
+        skuMix: _skuMix,
+        scheduleType: _schedule.apiValue,
       );
       final estimate = SubscriptionEstimate.fromApi(raw);
       if (!mounted || seq != _estimateSeq) return;
@@ -280,11 +267,11 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     _refreshEstimate();
   }
 
-  void _setSku(_PlanSku next) {
-    if (next == _sku) return;
+  void _setSchedule(_PlanSchedule next) {
+    if (next == _schedule) return;
     HapticFeedback.selectionClick();
     setState(() {
-      _sku = next;
+      _schedule = next;
       _idemKey = const Uuid().v4();
     });
     _refreshEstimate();
@@ -328,9 +315,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       final res = await widget.api.createSubscription(
         addressId: addressId,
         qty: _qty,
-        skuMix: _sku.apiValue,
+        skuMix: _skuMix,
         window: '',
-        scheduleType: _schedule,
+        scheduleType: _schedule.apiValue,
         recurrence: '',
         billingMode: _billing,
         paymentMethod: _payment,
@@ -482,33 +469,24 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionLabel('Choose jar type'),
+          _sectionLabel('Delivery schedule'),
           const SizedBox(height: 8),
           Row(
             children: [
-              for (var i = 0; i < _PlanSku.values.length; i++)
-                if (_supportsRefill ||
-                    _PlanSku.values[i] != _PlanSku.refill) ...[
-                  if (_supportsRefill && i > 0) const SizedBox(width: 10),
-                  Expanded(
-                    child: _SkuOptionCard(
-                      title: _PlanSku.values[i].title,
-                      price: _priceLabelFor(_PlanSku.values[i]),
-                      selected: _sku == _PlanSku.values[i],
-                      reduceMotion: reduceMotion,
-                      onTap: () => _setSku(_PlanSku.values[i]),
-                    ),
+              for (var i = 0; i < _PlanSchedule.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: _SkuOptionCard(
+                    title: _PlanSchedule.values[i].title,
+                    price: _PlanSchedule.values[i].hint,
+                    selected: _schedule == _PlanSchedule.values[i],
+                    reduceMotion: reduceMotion,
+                    onTap: () => _setSchedule(_PlanSchedule.values[i]),
                   ),
-                ],
+                ),
+              ],
             ],
           ),
-          if (!_supportsRefill) ...[
-            const SizedBox(height: 6),
-            const Text(
-              'Your assigned vendor supplies 20L + New Jar only.',
-              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
-            ),
-          ],
           const SizedBox(height: 16),
           _sectionLabel('Jars per delivery'),
           const SizedBox(height: 8),
@@ -519,19 +497,20 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Daily quantity',
-                        style: TextStyle(
+                      Text(
+                        '20L Water Container · ${_unitPriceLabel()}',
+                        style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           color: ShodashaTheme.ink,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _sku == _PlanSku.container
-                            ? '20L water + food-grade container'
-                            : '20L RO + UV refill jar',
+                        _schedule == _PlanSchedule.alternate
+                            ? 'Delivered every alternate day'
+                            : 'Delivered every morning',
                         style: const TextStyle(
                           fontSize: 12,
                           color: ShodashaTheme.muted,
@@ -578,9 +557,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
-                            const Text(
-                              ' / month · Daily',
-                              style: TextStyle(
+                            Text(
+                              ' / month · ${_schedule.shortLabel}',
+                              style: const TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
                                 color: ShodashaTheme.ink,
@@ -814,7 +793,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               ),
             ),
             Text(
-              '$_qty × ${_sku.shortLabel} · Daily',
+              '$_qty × 20L Container · ${_schedule.shortLabel}',
               style: const TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
@@ -857,7 +836,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             const Divider(height: 16),
             _totalRow(
               _estimate!.monthlyEstimatePaise != null
-                  ? 'Estimated monthly bill (30 days)'
+                  ? (_schedule == _PlanSchedule.alternate
+                      ? 'Estimated monthly bill (15 deliveries)'
+                      : 'Estimated monthly bill (30 days)')
                   : 'First delivery',
               _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
             ),

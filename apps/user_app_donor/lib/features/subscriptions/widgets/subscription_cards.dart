@@ -316,8 +316,7 @@ class _PlanCard extends StatelessWidget {
   final VoidCallback onSkip;
   final VoidCallback onCancel;
 
-  String get _skuLabel =>
-      sub.skuMix == 'container' ? '20L jar + container' : '20L refill jar';
+  String get _skuLabel => '20L Water Container';
 
   @override
   Widget build(BuildContext context) {
