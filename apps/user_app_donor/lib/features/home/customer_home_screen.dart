@@ -54,8 +54,7 @@ class DonorHomeTab extends StatefulWidget {
   final VoidCallback onOpenSupport;
   final VoidCallback? onOpenCart;
   final OrdersController? orders;
-  final void Function({required int refill, required int container})
-  onOrderProduct;
+  final void Function({required int container}) onOrderProduct;
 
   @override
   State<DonorHomeTab> createState() => _DonorHomeTabState();
@@ -128,10 +127,8 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
   }
 
   String _orderSummary(Order order) {
-    final bits = <String>[];
-    if (order.refillQty > 0) bits.add('${order.refillQty} × 20L refill');
-    if (order.containerQty > 0) bits.add('${order.containerQty} × 20L new jar');
-    return bits.isEmpty ? '20L Jar Delivery' : bits.join(' + ');
+    final total = order.containerQty + order.refillQty;
+    return total > 0 ? '$total × 20L Water Container' : '20L Jar Delivery';
   }
 
   void _trackSpecific(Order order) {
@@ -142,7 +139,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
     }
   }
 
-  void _handleOrderTap({required int refill, required int container}) {
+  void _handleOrderTap({required int container}) {
     final active = _findActiveOrder();
     if (active != null) {
       showIncomingOrderSheet(
@@ -158,7 +155,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
       _openExtraJarSheet();
       return;
     }
-    widget.onOrderProduct(refill: refill, container: container);
+    widget.onOrderProduct(container: container);
   }
 
   Future<void> _openExtraJarSheet() async {
@@ -309,8 +306,9 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                                   child: _QuickReorderCard(
                                     order: candidate,
                                     onReorder: () => widget.onOrderProduct(
-                                      refill: candidate.refillQty,
-                                      container: candidate.containerQty,
+                                      container:
+                                          candidate.containerQty +
+                                          candidate.refillQty,
                                     ),
                                   ),
                                 );

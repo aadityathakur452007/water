@@ -1,7 +1,7 @@
 part of 'pod_sheet.dart';
 
 enum HandoverMode {
-  /// Daily subscription refill: ₹0 due, do not collect daily cash
+  /// Daily subscription delivery: ₹0 due, do not collect daily cash
   dailySubscription,
 
   /// Subscription month-end dues: cash collection required for accumulated dues

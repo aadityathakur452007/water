@@ -73,18 +73,14 @@ class ServerDataException implements Exception {
 @immutable
 class CatalogRates {
   const CatalogRates({
-    required this.refillPaise,
     required this.containerPaise,
     required this.depositPaise,
     required this.capPaise,
-    this.supportsRefill = true,
   });
 
-  final int refillPaise;
   final int containerPaise;
   final int depositPaise;
   final int capPaise;
-  final bool supportsRefill;
 
   /// Parses GET /catalog. Throws [CatalogUnavailable] when any priced
   /// field is absent/invalid — no per-field defaults, no hardcoded rates.
@@ -112,7 +108,6 @@ class CatalogRates {
         'A product is missing from the price list.',
       );
     }
-    final refillPrice = tryPriceOf('refill');
 
     final deposit = (res['deposit_per_jar'] as num?)?.toInt();
     final cap = (res['cap_charge'] as num?)?.toInt();
@@ -121,11 +116,9 @@ class CatalogRates {
     }
 
     return CatalogRates(
-      refillPaise: refillPrice ?? containerPrice,
       containerPaise: containerPrice,
       depositPaise: deposit,
       capPaise: cap,
-      supportsRefill: refillPrice != null,
     );
   }
 }
@@ -150,14 +143,13 @@ class HttpCatalogApi implements CatalogApi {
 
 // ── Quote math (server rates passed in; no local price constants) ────────
 
-/// Water bill only: refill + container at the supplied server rates.
+/// Water bill only: 20L Water Container at the supplied server rate.
 int computeWaterBillPaise({
-  required int refill,
   required int container,
   required CatalogRates rates,
-}) => refill * rates.refillPaise + container * rates.containerPaise;
+}) => container * rates.containerPaise;
 
-/// Container-only, once-only deposit. Refill never deposits.
+/// Container-only, once-only deposit.
 int computeDepositDuePaise({
   required int container,
   required int empties,
@@ -172,14 +164,13 @@ int computeDepositDuePaise({
 /// Used only for the on-screen estimate from server rates; checkout uses
 /// the server-issued quote total.
 int computeQuoteTotalPaise({
-  required int refill,
   required int container,
   required int empties,
   required CatalogRates rates,
   int capsMissing = 0,
   int depositPaidPaise = 0,
 }) =>
-    computeWaterBillPaise(refill: refill, container: container, rates: rates) +
+    computeWaterBillPaise(container: container, rates: rates) +
     computeDepositDuePaise(
       container: container,
       empties: empties,
@@ -215,11 +206,10 @@ bool isQuoteStale({
 /// Cheap content hash for quote-freeze comparison (the server hash wins;
 /// this is the client-side change detector only).
 String quoteHashOf({
-  required int refill,
   required int container,
   required int empties,
   required int capsMissing,
-}) => '$refill|$container|$empties|$capsMissing';
+}) => '$container|$empties|$capsMissing';
 
 /// Idempotency key factory (one per sheet-open, reused on retry).
 String newIdempotencyKey() => const Uuid().v4();
@@ -263,27 +253,20 @@ DateTime nextServiceableDay(DateTime from, {Set<DateTime>? holidays}) {
 enum PaymentMode { upi, cod }
 
 /// Buy path: one-time order vs recurring subscription.
-enum DeliveryType { once, daily, alternate, weekly, custom }
+enum DeliveryType { once, daily, alternate }
 
 /// schedule_type wire value ('' for once — no subscription is created).
 String scheduleTypeOf(DeliveryType t) => switch (t) {
   DeliveryType.once => '',
   DeliveryType.daily => 'daily',
   DeliveryType.alternate => 'alternate',
-  DeliveryType.weekly => 'weekly',
-  DeliveryType.custom => 'custom',
 };
 
-/// sku_mix wire value for subscription create (dominant SKU wins; ties refill).
-String skuMixOf({required int refill, required int container}) =>
-    container > refill ? 'container' : 'refill';
+/// sku_mix wire value for subscription create (single container SKU).
+String skuMixOf() => 'container';
 
 /// Order/quote items payload: [{sku, qty}] skipping zero lines.
-List<Map<String, dynamic>> orderItemsOf({
-  required int refill,
-  required int container,
-}) => [
-  if (refill > 0) {'sku': 'refill', 'qty': refill},
+List<Map<String, dynamic>> orderItemsOf({required int container}) => [
   if (container > 0) {'sku': 'container', 'qty': container},
 ];
 
@@ -308,7 +291,6 @@ class BookingController extends ChangeNotifier {
   /// live catalog without recreating the controller. First wiring wins.
   void ensureCatalog(CatalogApi catalog) => _catalog ??= catalog;
 
-  int refillQty = 0;
   int containerQty = 0;
   int emptiesQty = 0;
   int capsMissing = 0;
@@ -379,19 +361,12 @@ class BookingController extends ChangeNotifier {
   /// Default window day (next serviceable morning). Set on sheet-open.
   DateTime? windowDay;
 
-  int get totalJars => refillQty + containerQty;
+  int get totalJars => containerQty;
 
   /// E ≤ N invariant: clamp live on every stepper change.
   void _clampEmpties() {
     if (emptiesQty > totalJars) emptiesQty = totalJars;
     if (emptiesQty < 0) emptiesQty = 0;
-  }
-
-  void setRefill(int v) {
-    refillQty = v.clamp(kStepperMin, kStepperMax);
-    _clampEmpties();
-    refreshIdempotencyKey(); // changed payload → old key would mismatch
-    notifyListeners();
   }
 
   void setContainer(int v) {
@@ -416,11 +391,7 @@ class BookingController extends ChangeNotifier {
 
   int? get waterBillPaise => rates == null
       ? null
-      : computeWaterBillPaise(
-          refill: refillQty,
-          container: containerQty,
-          rates: rates!,
-        );
+      : computeWaterBillPaise(container: containerQty, rates: rates!);
 
   int? get depositDuePaise => rates == null
       ? null
@@ -434,7 +405,6 @@ class BookingController extends ChangeNotifier {
   int? get quoteTotalPaise => rates == null
       ? null
       : computeQuoteTotalPaise(
-          refill: refillQty,
           container: containerQty,
           empties: emptiesQty,
           rates: rates!,
@@ -443,7 +413,6 @@ class BookingController extends ChangeNotifier {
         );
 
   String get currentHash => quoteHashOf(
-    refill: refillQty,
     container: containerQty,
     empties: emptiesQty,
     capsMissing: capsMissing,
@@ -523,9 +492,7 @@ class BookingController extends ChangeNotifier {
 
   /// Drops every user-scoped field so the next account never sees the
   /// previous user's lines, ledger or pending key. Catalog rates are also
-  /// dropped: authed catalog responses carry per-user custom rates and
-  /// `supports_refill`, so the next account must refetch its own pricing
-  /// (home `refreshRates` does this on mount).
+  /// dropped so the next account fetches its own pricing.
   void resetUserScoped() {
     rates = null;
     ratesError = null;
@@ -544,7 +511,6 @@ class BookingController extends ChangeNotifier {
   /// Reset booking state and idempotency key after order completion.
   void resetBookingSession() {
     idempotencyKey = null;
-    refillQty = 0;
     containerQty = 0;
     emptiesQty = 0;
     capsMissing = 0;

@@ -19,7 +19,6 @@ void main() {
       final api = _FakeHomeApi();
       final booking = BookingController(
         initialRates: const CatalogRates(
-          refillPaise: 2800,
           containerPaise: 3000,
           depositPaise: 15000,
           capPaise: 300,
@@ -48,8 +47,7 @@ void main() {
               onOpenProfile: () {},
               onOpenSupport: () {},
               onOpenCart: () {},
-              onOrderProduct:
-                  ({required int refill, required int container}) {},
+              onOrderProduct: ({required int container}) {},
             ),
           ),
         ),
@@ -61,12 +59,13 @@ void main() {
       expect(find.text('Morning delivery • 7 AM – 12 PM'), findsNothing);
       expect(find.widgetWithText(StatusPill, 'RO + UV'), findsNothing);
 
-      // 2. Verify 2-column Water Jar Grid
+      // 2. Verify Single 20L Water Container Card
       expect(find.text('Order 20L Water'), findsOneWidget);
-      expect(find.text('20L Refill'), findsOneWidget);
-      expect(find.text('20L + New Jar'), findsOneWidget);
-      expect(find.text('Exchange empty jar · RO + UV purified'), findsOneWidget);
-      expect(find.text('Includes ₹150 deposit · Food-grade'), findsOneWidget);
+      expect(find.text('20L Water Container'), findsOneWidget);
+      expect(
+        find.text('Pure RO + UV water · ₹150 deposit on new jar'),
+        findsOneWidget,
+      );
 
       // 3. Verify daily water delivery CTA button below
       await tester.scrollUntilVisible(
@@ -93,7 +92,6 @@ class _FakeHomeApi extends ApiClient {
   @override
   Future<Map<String, dynamic>> catalog({bool allowStale = false}) async => {
     'skus': [
-      {'id': 'refill', 'price_paise': 2800},
       {'id': 'container', 'price_paise': 3000},
     ],
     'deposit_per_jar': 15000,

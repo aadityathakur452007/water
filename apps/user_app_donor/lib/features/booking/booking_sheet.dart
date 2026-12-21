@@ -17,7 +17,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:table_calendar/table_calendar.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
@@ -160,8 +159,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   String _estimateError = '';
 
   bool _advancing = false;
-  final Set<DateTime> _customDays = {};
-  DateTime _focusedDay = DateTime.now();
 
   Razorpay? _gateway;
   CheckoutResult? _pendingUpi;
@@ -182,7 +179,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
 
   BookingController get c => widget.controller;
   bool get _isOnce => c.deliveryType == DeliveryType.once;
-  bool get _isCustom => c.deliveryType == DeliveryType.custom;
   bool get _paying => _phase == _Phase.paying;
 
   int get _payStepIdx => _isOnce ? 1 : 2;
@@ -269,23 +265,14 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       if (_slots.isEmpty) return 'Delivery window not selected';
       return '${_slotDateLabel(_slotDate)} • Morning (7 AM – 12 PM)';
     }
-    if (_isCustom) {
-      final days = _customDays.toList()..sort();
-      return days.map(ApiClient.dateOnly).join(',');
-    }
     return _deliveryLabels[c.deliveryType] ?? 'Recurring';
   }
 
-  String get _recurrence {
-    if (!_isCustom) return '';
-    final days = _customDays.toList()..sort();
-    return days.map(ApiClient.dateOnly).join(',');
-  }
+  String get _recurrence => '';
 
   bool get _stepValid {
     if (_step == 0) return widget.address != null;
     if (_step == _payStepIdx) return true;
-    if (_isCustom) return _customDays.isNotEmpty;
     return true;
   }
 
@@ -298,7 +285,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     try {
       final res = await widget.api.subscriptionEstimate(
         qty: c.totalJars,
-        skuMix: skuMixOf(refill: c.refillQty, container: c.containerQty),
+        skuMix: skuMixOf(),
+        scheduleType: scheduleTypeOf(c.deliveryType),
       );
       if (!mounted) return;
       final estimate = res['first_cycle_estimate'];
@@ -958,61 +946,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Widget _scheduleStep() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _scheduleChips(),
-        const SizedBox(height: 12),
-        if (_isCustom) ...[
-          TableCalendar<DateTime>(
-            firstDay: DateTime.now(),
-            lastDay: DateTime.now().add(const Duration(days: 60)),
-            focusedDay: _focusedDay,
-            calendarFormat: CalendarFormat.month,
-            availableCalendarFormats: const {CalendarFormat.month: 'Month'},
-            headerStyle: const HeaderStyle(formatButtonVisible: false),
-            selectedDayPredicate: (d) => _customDays.any(isSameDayCompat(d)),
-            onDaySelected: (selected, focused) {
-              setState(() {
-                _focusedDay = focused;
-                final day = DateTime(
-                  selected.year,
-                  selected.month,
-                  selected.day,
-                );
-                if (_customDays.any(isSameDayCompat(day))) {
-                  _customDays.removeWhere(isSameDayCompat(day));
-                } else if (_customDays.length < 6) {
-                  _customDays.add(day);
-                }
-                // Dates are part of the create payload → fresh key.
-                c.refreshIdempotencyKey();
-              });
-            },
-            calendarStyle: const CalendarStyle(
-              selectedDecoration: BoxDecoration(
-                color: ShodashaTheme.blue,
-                shape: BoxShape.circle,
-              ),
-              todayDecoration: BoxDecoration(
-                color: Color(0xFFEFF6FF),
-                shape: BoxShape.circle,
-              ),
-              todayTextStyle: TextStyle(
-                fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
-              ),
-            ),
-          ),
-          Text(
-            _customDays.isEmpty
-                ? 'Choose delivery dates (up to 6)'
-                : '${_customDays.length} ${_customDays.length == 1 ? 'date' : 'dates'} selected',
-            style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
-          ),
-        ],
-      ],
-    );
+    return _scheduleChips();
   }
 
   Widget _scheduleChips() {
@@ -1367,21 +1301,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         text: 'Waiting for the server price…',
       );
     }
-    final isContainerOnly = c.containerQty > 0 && c.refillQty == 0;
-    final activeQty = isContainerOnly ? c.containerQty : c.refillQty;
-    final otherQty = isContainerOnly ? c.refillQty : c.containerQty;
+    final activeQty = c.containerQty;
     final canStep = _placed == null && _phase != _Phase.paying;
     final waterDisplay = c.serverWaterPaise ?? displayTotal;
 
     void stepActive(int delta) {
-      final next = (activeQty + delta).clamp(otherQty > 0 ? 0 : 1, kStepperMax);
+      final next = (activeQty + delta).clamp(1, kStepperMax);
       if (next == activeQty) return;
       HapticFeedback.selectionClick();
-      if (isContainerOnly) {
-        c.setContainer(next);
-      } else {
-        c.setRefill(next);
-      }
+      c.setContainer(next);
       _quoteDebounce?.cancel();
       _quoteDebounce = Timer(const Duration(milliseconds: 350), () {
         if (mounted) _loadQuote(keepOptimistic: true);
@@ -1447,7 +1375,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               ),
               AppStepper(
                 value: activeQty,
-                min: otherQty > 0 ? 0 : 1,
+                min: 1,
                 max: kStepperMax,
                 onChanged: canStep
                     ? (next) => stepActive(next - activeQty)

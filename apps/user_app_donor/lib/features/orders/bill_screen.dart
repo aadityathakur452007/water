@@ -102,7 +102,7 @@ class BillScreen extends StatelessWidget {
                     _Line(
                       label: o.itemSummary.trim().isNotEmpty
                           ? o.itemSummary.trim()
-                          : '20L Water Refill',
+                          : '20L Water Container',
                       amount: formatRupees(o.waterBillPaise),
                     ),
                     _Line(

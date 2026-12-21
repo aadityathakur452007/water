@@ -285,7 +285,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, i) {
                     final v = items[i];
-                    final refillRupees = v.refillPaise ~/ 100;
+                    final unitRupees = v.containerPaise ~/ 100;
                     final duesRupees = v.duesPaise ~/ 100;
                     final initial = v.name.trim().isNotEmpty
                         ? v.name.trim()[0].toUpperCase()
@@ -358,7 +358,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                   BorderRadius.circular(999),
                                             ),
                                             child: Text(
-                                              '₹$refillRupees/jar',
+                                              '₹$unitRupees/jar',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w700,
@@ -468,7 +468,6 @@ class _CustomerDetailSheet extends StatefulWidget {
 }
 
 class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
-  late final TextEditingController _refillCtrl;
   late final TextEditingController _containerCtrl;
   late final TextEditingController _limitCtrl;
   bool _saving = false;
@@ -480,9 +479,6 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   @override
   void initState() {
     super.initState();
-    _refillCtrl = TextEditingController(
-      text: '${widget.customer.refillPaise ~/ 100}',
-    );
     _containerCtrl = TextEditingController(
       text: '${widget.customer.containerPaise ~/ 100}',
     );
@@ -491,22 +487,15 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
 
   @override
   void dispose() {
-    _refillCtrl.dispose();
     _containerCtrl.dispose();
     _limitCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _saveRate() async {
-    final refill = int.tryParse(_refillCtrl.text.trim());
     final container = int.tryParse(_containerCtrl.text.trim());
-    if (refill == null ||
-        refill < 20 ||
-        refill > 100 ||
-        container == null ||
-        container < 20 ||
-        container > 100) {
-      setState(() => _rateError = 'Rates must be between ₹20 and ₹100');
+    if (container == null || container < 20 || container > 100) {
+      setState(() => _rateError = 'Rate must be between ₹20 and ₹100');
       return;
     }
     setState(() {
@@ -516,7 +505,6 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     try {
       await widget.controller.updateRate(
         customerId: widget.customer.id,
-        refillPaise: refill * 100,
         containerPaise: container * 100,
       );
       if (!mounted) return;
@@ -668,67 +656,77 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          const Text(
-            'Custom jar rates (₹20 – ₹100)',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: ShodashaTheme.ink,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _refillCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: '20L Refill (₹)',
-                    prefixText: '₹ ',
-                  ),
-                ),
+          if (widget.customer.isVendorCreated) ...[
+            const Text(
+              'Custom jar rate (₹20 – ₹100)',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.ink,
               ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: TextField(
-                  controller: _containerCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'With container (₹)',
-                    prefixText: '₹ ',
-                  ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _containerCtrl,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+              decoration: const InputDecoration(
+                labelText: '20L Water Container rate (₹)',
+                prefixText: '₹ ',
+              ),
+            ),
+            if (_rateError != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _rateError!,
+                style: const TextStyle(
+                  color: ShodashaTheme.danger,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
-          ),
-          if (_rateError != null) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              _rateError!,
-              style: const TextStyle(
-                color: ShodashaTheme.danger,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
+            const SizedBox(height: AppSpacing.md),
+            AppGradientButton(
+              label: 'Save rate',
+              icon: Icons.check_rounded,
+              busy: _saving,
+              enabled: !_saving,
+              onTap: _saveRate,
+            ),
+          ] else ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: ShodashaTheme.blueTint,
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 18,
+                    color: ShodashaTheme.blueDark,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Shodasha price · ₹${widget.customer.containerPaise ~/ 100}/jar · Managed by Admin',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: ShodashaTheme.blueDark,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
-          AppGradientButton(
-            label: 'Save rates',
-            icon: Icons.check_rounded,
-            busy: _saving,
-            enabled: !_saving,
-            onTap: _saveRate,
-          ),
           const SizedBox(height: AppSpacing.xl),
           const Text(
             'Daily jar limit (1 – 100)',
@@ -966,7 +964,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     var fulls = 1;
     var empties = 0;
     var paidToday = true;
-    final cashCtrl = TextEditingController(text: '${c.refillPaise ~/ 100}');
+    final cashCtrl = TextEditingController(text: '${c.containerPaise ~/ 100}');
     String? sheetError;
     var busy = false;
     await showAppSheet<void>(
@@ -975,7 +973,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         onDispose: cashCtrl.dispose,
         child: StatefulBuilder(
           builder: (sCtx, setS) {
-            final maxPaise = fulls * c.refillPaise + c.duesPaise;
+            final maxPaise = fulls * c.containerPaise + c.duesPaise;
             final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
             final overCap = delivered && paidToday && (cashRs * 100) > maxPaise;
             return AppSheet(
@@ -1041,7 +1039,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                               ? () => setS(() {
                                   fulls--;
                                   cashCtrl.text =
-                                      '${(fulls * c.refillPaise) ~/ 100}';
+                                      '${(fulls * c.containerPaise) ~/ 100}';
                                   sheetError = null;
                                 })
                               : null,
@@ -1061,7 +1059,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           ),
                           onPressed: () => setS(() {
                             fulls++;
-                            cashCtrl.text = '${(fulls * c.refillPaise) ~/ 100}';
+                            cashCtrl.text =
+                                '${(fulls * c.containerPaise) ~/ 100}';
                             sheetError = null;
                           }),
                           icon: const Icon(Icons.add_circle_outline),
@@ -1299,14 +1298,15 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 segments: const [
                   ButtonSegment(value: 'daily', label: Text('Daily')),
                   ButtonSegment(value: 'alternate', label: Text('Alternate')),
-                  ButtonSegment(value: 'weekly', label: Text('Weekly')),
                 ],
-                selected: {schedule},
+                selected: {
+                  schedule == 'alternate' ? 'alternate' : 'daily',
+                },
                 onSelectionChanged: (v) => setS(() => schedule = v.first),
               ),
               const SizedBox(height: AppSpacing.md),
               const Text(
-                '20L jar · with container',
+                '20L Water Container',
                 style: TextStyle(fontWeight: FontWeight.w500),
               ),
               if (sheetError != null) ...[
