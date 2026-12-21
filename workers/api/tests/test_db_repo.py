@@ -24,7 +24,7 @@ def test_connection_uses_row_factory():
 
 
 async def test_seed_defaults():
-    assert await _repo().all_rates() == {"refill": 2800, "container": 3000, "deposit": 0, "cap": 300}
+    assert await _repo().all_rates() == {"container": 3000, "deposit": 0, "cap": 300}
 
 
 async def test_seed_defaults_match_settings():
@@ -34,7 +34,6 @@ async def test_seed_defaults_match_settings():
         return  # B1 deps not installed here; fallback constants cover it
     fields = Settings.model_fields
     assert await _repo().all_rates() == {
-        "refill": fields["rate_refill_paise"].default,
         "container": fields["rate_container_paise"].default,
         "deposit": fields["deposit_per_jar_paise"].default,
         "cap": fields["cap_charge_paise"].default,
@@ -44,11 +43,11 @@ async def test_seed_defaults_match_settings():
 async def test_get_set_roundtrip():
     repo = _repo()
     await repo.all_rates()  # seeds defaults on first use
-    assert await repo.get("refill") == "2800"
+    assert await repo.get("container") == "3000"
     assert await repo.get("missing", "fallback") == "fallback"
-    await repo.set("refill", "3500", updated_by="admin")
-    assert await repo.get("refill") == "3500"
-    assert (await repo.all_rates())["refill"] == 3500
+    await repo.set("container", "3500", updated_by="admin")
+    assert await repo.get("container") == "3500"
+    assert (await repo.all_rates())["container"] == 3500
 
 
 async def test_set_writes_audit_row():
@@ -72,4 +71,4 @@ async def test_sql_injection_attempt_stored_harmlessly():
     await repo.set(evil, "1", updated_by="admin")
     assert await repo.get(evil) == "1"
     # Table intact + seed data still queryable.
-    assert (await repo.all_rates())["refill"] == 2800
+    assert (await repo.all_rates())["container"] == 3000

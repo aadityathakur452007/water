@@ -31,10 +31,12 @@ async def create_quote(
     conn=Depends(get_db_conn),
     user: dict | None = Depends(get_optional_user),
 ) -> QuoteOut:
+    from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+
     s = get_settings()
+    _, default_sell, _ = await default_vendor_pricing(conn)
     base_rates = {
-        "refill": s.rate_refill_paise,
-        "container": s.rate_container_paise,
+        "container": default_sell or s.rate_container_paise,
         "deposit": s.deposit_per_jar_paise,
     }
     eff_rates = (

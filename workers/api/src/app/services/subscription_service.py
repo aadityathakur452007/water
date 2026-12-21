@@ -52,13 +52,25 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         from app.services import pricing  # noqa: PLC0415 (leaf module, no cycle)
 
         q = max(0, int(qty or 0))
-        sku = "refill" if str(sku_mix or "").strip().lower() == "refill" else "container"
+        sku_in = str(sku_mix or "container").strip().lower()
+        if sku_in == "refill":
+            raise SubValidationError(
+                message="Only 20L Water Container is supported.",
+                details={"code": "INVALID_SKU"},
+            )
+        sku = "container"
         from app.core.config import get_settings  # noqa: PLC0415
-        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+            default_vendor_pricing,
+            get_effective_rates,
+        )
 
         s = get_settings()
-        base_rates = {"refill": int(s.rate_refill_paise), "container": int(s.rate_container_paise),
-                      "deposit": int(s.deposit_per_jar_paise)}
+        _, default_sell, _ = await default_vendor_pricing(self._conn)
+        base_rates = {
+            "container": default_sell or int(s.rate_container_paise),
+            "deposit": int(s.deposit_per_jar_paise),
+        }
         rates = await get_effective_rates(self._conn, user_id, base_rates)
         try:
             paid = int((await LedgerRepo(self._conn).get(user_id)).get("deposit_paid", 0))
@@ -68,7 +80,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                                       deposit_already_paid_paise=paid)
         monthly_est = _monthly_estimate(
             q, sku, schedule_type,
-            refill_paise=rates["refill"], container_paise=rates["container"],
+            container_paise=rates["container"],
         )
         return {"water_bill": quote["water_bill"], "deposit_due": quote["deposit_due"],
                 "total": quote["total"], "rate_version": quote["rate_version"],
@@ -108,11 +120,10 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 details={"billing_mode": billing_mode})
         sku_mix_chk = str(payload.get("sku_mix") or "container").strip().lower()
         if sku_mix_chk == "refill":
-            from app.repositories.customer_rate_repo import vendor_supports_refill  # noqa: PLC0415
-            if not await vendor_supports_refill(self._conn, user_id):
-                raise SubValidationError(
-                    message="Your assigned vendor supplies 20L + New Jar only (no refills).",
-                    details={"code": "VENDOR_NO_REFILL"})
+            raise SubValidationError(
+                message="Only 20L Water Container is supported.",
+                details={"code": "INVALID_SKU"},
+            )
         key = (idempotency_key or "").strip()
         scoped = f"POST /v1/subscriptions:{key}" if key else ""
         idem_phash = hashlib.sha256(json.dumps(
@@ -151,7 +162,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             "user_id": user_id,
             "address_id": address_id,
             "qty": qty,
-            "sku_mix": str(payload.get("sku_mix") or "container"),
+            "sku_mix": "container",
             "window": str(payload.get("window") or ""),
             "next_run": next_run,
             "schedule_type": schedule,
@@ -211,47 +222,28 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             " WHERE o.user_id = ? AND o.state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
             " AND o.idempotency_key LIKE '%sub:%'"
         )
+        from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
+
         try:
-            res_subs, res_rates, res_orders = await self._conn.batch([
+            res_subs, res_orders = await self._conn.batch([
                 ("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY rowid", (user_id,)),
-                (
-                    "SELECT r.refill_paise, r.container_paise"
-                    " FROM users u"
-                    " JOIN vendor_customer_rates r"
-                    "   ON r.vendor_id = u.assigned_vendor_id AND r.customer_id = u.id"
-                    " WHERE u.id = ?",
-                    (user_id,),
-                ),
                 (orders_sql, (user_id,)),
             ])
-            rrow = res_rates.fetchone()
             order_rows = res_orders.fetchall()
         except Exception:
-            # Minimal test schemas may omit vendor_customer_rates, stops, or order columns like delivery_otp
+            # Minimal test schemas may omit stops or order columns like delivery_otp
             res_subs = await self._conn.execute(
                 "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY rowid", (user_id,),
             )
-            rrow = None
             order_rows = []
-            try:
-                rrow = (await self._conn.execute(
-                    "SELECT r.refill_paise, r.container_paise"
-                    " FROM users u"
-                    " JOIN vendor_customer_rates r"
-                    "   ON r.vendor_id = u.assigned_vendor_id AND r.customer_id = u.id"
-                    " WHERE u.id = ?",
-                    (user_id,),
-                )).fetchone()
-            except Exception:
-                pass
             try:
                 order_rows = (await self._conn.execute(orders_sql, (user_id,))).fetchall()
             except Exception:
                 pass
         rows = res_subs.fetchall()
-        refill_p = int(rrow["refill_paise"]) if rrow is not None else pricing.REFILL_PAISE
-        container_p = int(rrow["container_paise"]) if rrow is not None else pricing.CONTAINER_PAISE
-        subs = [self._decorate_sub(_row(r), refill_p, container_p) for r in rows]
+        resolved = await resolve_customer_pricing(self._conn, user_id, pricing.CONTAINER_PAISE)
+        container_p = int(resolved["sell_paise"])
+        subs = [self._decorate_sub(_row(r), container_p) for r in rows]
         if not subs:
             return []
         today_orders = {}
@@ -286,9 +278,9 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         from app.services import pricing  # noqa: PLC0415
 
         eff = await get_effective_rates(
-            self._conn, user_id, {"refill": pricing.REFILL_PAISE, "container": pricing.CONTAINER_PAISE},
+            self._conn, user_id, {"container": pricing.CONTAINER_PAISE},
         )
-        sub = self._decorate_sub(_row(row), eff["refill"], eff["container"])
+        sub = self._decorate_sub(_row(row), eff["container"])
         from app.core.time_utils import ist_today_iso  # noqa: PLC0415
 
         today_str = ist_today_iso()
@@ -321,23 +313,23 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
     @staticmethod
     def _decorate_sub(
         d: dict,
-        refill_paise: int | None = None,
         container_paise: int | None = None,
     ) -> dict:
         if d.get("canceled_at"):
             d["status"] = "canceled"
+        d["sku_mix"] = "container"
         d["billing_mode"] = "monthly_postpaid"
         d["payment_method"] = "cod"
         d["billing_status"] = "canceled" if d.get("canceled_at") else "active"
         d["credit_balance_paise"] = 0
         due_today = _due_today(
-            d.get("qty"), d.get("sku_mix"),
-            refill_paise=refill_paise, container_paise=container_paise,
+            d.get("qty"), "container",
+            container_paise=container_paise,
         )
         d["due_today_paise"] = due_today
         d["monthly_estimate_paise"] = _monthly_estimate(
-            d.get("qty"), d.get("sku_mix"), d.get("schedule_type"),
-            refill_paise=refill_paise, container_paise=container_paise,
+            d.get("qty"), "container", d.get("schedule_type"),
+            container_paise=container_paise,
         )
         d["low_balance"] = False
         return d

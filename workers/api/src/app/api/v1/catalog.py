@@ -50,15 +50,12 @@ async def get_catalog(
 
         s = get_settings()
         base = {
-            "refill": s.rate_refill_paise,
             "container": s.rate_container_paise,
             "deposit": s.deposit_per_jar_paise,
         }
         uid = str(user.get("id") or "")
-        eff, supports_refill = await get_catalog_context(conn, uid, base)
+        eff, _ = await get_catalog_context(conn, uid, base)
         skus = [SkuOut(id="container", price_paise=eff["container"])]
-        if supports_refill:
-            skus.insert(0, SkuOut(id="refill", price_paise=eff["refill"]))
         user_body = CatalogOut(
             skus=skus,
             deposit_per_jar=s.deposit_per_jar_paise,
@@ -72,12 +69,13 @@ async def get_catalog(
     # not per request). Shape identical to the former response_model.
     body = memo.get("catalog")
     if body is None:
+        from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+
         s = get_settings()
-        # Single-container model (046): anonymous catalog is container-only;
-        # refill appears only for authed users whose vendor supports it.
+        _, default_sell, _ = await default_vendor_pricing(conn)
         body = CatalogOut(
             skus=[
-                SkuOut(id="container", price_paise=s.rate_container_paise),
+                SkuOut(id="container", price_paise=default_sell or s.rate_container_paise),
             ],
             deposit_per_jar=s.deposit_per_jar_paise,
             cap_charge=s.cap_charge_paise,

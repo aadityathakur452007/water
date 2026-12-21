@@ -78,7 +78,7 @@ async def test_claim_backfills_otp_and_enforces_rider_otp_and_history():
         "INSERT INTO orders(id, user_id, address_id, items, n, e, m, water_bill, deposit_due, cap_charge,"
         " total, payment_mode, payment_status, state, window_start, window_end, idempotency_key, payload_hash,"
         " quote_hash, quote_rate_version, created_at)"
-        " VALUES ('ord1', ?, ?, '[{\"sku\":\"refill\",\"qty\":1}]', 1, 0, 0, 2800, 0, 0, 2800,"
+        " VALUES ('ord1', ?, ?, '[{\"sku\":\"container\",\"qty\":1}]', 1, 0, 0, 3000, 0, 0, 3000,"
         " 'cod', 'unpaid', 'dispatched', ?, ?, 'k1', '', '', 'v1', datetime('now'))",
         (cid, addr["id"], f"{today}T09:00:00Z", f"{today}T09:30:00Z"),
     )
@@ -134,11 +134,11 @@ async def test_claim_backfills_otp_and_enforces_rider_otp_and_history():
     assert exc_cs.value.details["code"] == "APP_CUSTOMER_OTP_REQUIRED"
 
     # 5. Rider uses Quick Order -> creates dispatched order with OTP visible to customer, not rider
-    qo = await rsvc.create_quick_order("r1", cid, {"sku": "refill_20l", "qty": 2, "empties_returned": 1})
+    qo = await rsvc.create_quick_order("r1", cid, {"sku": "container_20l", "qty": 2, "empties_returned": 1})
     assert "delivery_otp" not in qo
     assert "delivery_otp" not in qo["stop"]
 
-    osvc = OrderService(OrderRepo(conn), vsvc.ledger, __import__("app.services.pricing", fromlist=["pricing"]), {"refill": 2800, "container": 3000, "deposit": 15000})
+    osvc = OrderService(OrderRepo(conn), vsvc.ledger, __import__("app.services.pricing", fromlist=["pricing"]), {"container": 3000, "deposit": 15000})
     detail = await osvc.detail(cid, qo["order_id"])
     otp = detail["delivery_otp"]
     assert otp and len(otp) == 4
@@ -147,7 +147,7 @@ async def test_claim_backfills_otp_and_enforces_rider_otp_and_history():
     res = await rsvc.complete_stop("r1", qo["stop_id"], {
         "delivery_otp": otp,
         "empties_count": 1,
-        "cash": 5600,
+        "cash": 6000,
     })
     assert res["status"] == "delivered"
 

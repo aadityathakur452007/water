@@ -74,6 +74,8 @@ class VendorCreateIn(BaseModel):
     kyc_note: str = Field(default="", max_length=500)
     max_stops: int | None = Field(default=None, ge=1, le=500)
     max_jars: int | None = Field(default=None, ge=1, le=5000)
+    vendor_buy_paise: int | None = Field(default=None, ge=2000, le=10000)
+    customer_sell_paise: int | None = Field(default=None, ge=2000, le=10000)
     auto_verify: bool = False
 
 

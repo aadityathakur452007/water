@@ -1,13 +1,13 @@
 """Pure quote math. No FastAPI imports. All money integer paise.
 
-deposit_due = max(0, N-E) * deposit; water_bill = refills*refill + containers*container.
+Single-container model: only `container` (20L Water Container) is sold.
+deposit_due = max(0, N-E) * deposit; water_bill = containers * container_rate.
 OVER_LIMIT policy (N>10) is NOT enforced here — the service returns n_total and the
-route maps N>10 to 422 OVER_LIMIT (home-vs-office policy needs address type, B3 slice).
+route maps N>10 to 422 OVER_LIMIT.
 """
 import hashlib
 import json
 
-REFILL_PAISE = 2800
 CONTAINER_PAISE = 3000
 DEPOSIT_PAISE = 0
 CAP_PAISE = 300
@@ -24,22 +24,18 @@ def _sku_qty(item):
 def compute_quote(items, e, rates=None, address_id="", window_start="", rate_version=RATE_VERSION,
                     deposit_already_paid_paise=0):
     rates = rates or {}
-    refill = int(rates.get("refill", REFILL_PAISE))
     container = int(rates.get("container", CONTAINER_PAISE))
     deposit = int(rates.get("deposit", DEPOSIT_PAISE))
-    n_refill = n_container = 0
+    n_container = 0
     norm = []
     for it in items:
         sku, qty = _sku_qty(it)
-        if sku not in ("refill", "container"):
-            raise ValueError(f"unknown sku: {sku}")
+        if sku != "container":
+            raise ValueError(f"Only 20L Water Container ('container') is supported (got '{sku}').")
         norm.append({"sku": sku, "qty": qty})
-        if sku == "refill":
-            n_refill += qty
-        else:
-            n_container += qty
-    n_total = n_refill + n_container
-    water_bill = n_refill * refill + n_container * container
+        n_container += qty
+    n_total = n_container
+    water_bill = n_container * container
     # Container deposit calculation: refill never carries deposit.
     # Container carries deposit for any net new jars that exceed both
     # the returned empties and deposits already held in the customer's wallet.

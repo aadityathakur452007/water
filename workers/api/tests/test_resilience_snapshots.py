@@ -36,7 +36,7 @@ def _conn():
 
 
 def _order_svc(conn) -> OrderService:
-    rates = {"refill": 8000, "container": 15000, "deposit": 15000}
+    rates = {"container": 15000, "deposit": 15000}
     return OrderService(OrderRepo(conn), LedgerRepo(conn), pricing, rates)
 
 
@@ -70,9 +70,9 @@ async def test_address_snapshot_preservation_on_edit():
 
     # 2. Place order with address
     o_svc = _order_svc(conn)
-    rates = {"refill": 8000, "container": 15000, "deposit": 15000}
+    rates = {"container": 15000, "deposit": 15000}
     q = pricing.compute_quote(
-        [{"sku": "refill", "qty": 1}],
+        [{"sku": "container", "qty": 1}],
         0,
         rates,
         address_id=addr_id,
@@ -80,7 +80,7 @@ async def test_address_snapshot_preservation_on_edit():
         rate_version=pricing.RATE_VERSION,
     )
     order = await o_svc.create("u1", {
-        "items": [{"sku": "refill", "qty": 1}],
+        "items": [{"sku": "container", "qty": 1}],
         "e": 0,
         "address_id": addr_id,
         "window_start": "2026-10-15T08:00:00Z",

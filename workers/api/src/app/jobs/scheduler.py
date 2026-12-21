@@ -67,10 +67,10 @@ def _rates() -> dict:
         from app.api.deps import get_settings  # noqa: PLC0415
 
         s = get_settings()
-        return {"refill": int(s.rate_refill_paise), "container": int(s.rate_container_paise),
+        return {"container": int(s.rate_container_paise),
                 "deposit": int(s.deposit_per_jar_paise)}
     except Exception:
-        return {"refill": pricing.REFILL_PAISE, "container": pricing.CONTAINER_PAISE,
+        return {"container": pricing.CONTAINER_PAISE,
                 "deposit": pricing.DEPOSIT_PAISE}
 
 
@@ -112,8 +112,7 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
     while pending:
         batch, pending = pending[:_SCHED_BATCH], pending[_SCHED_BATCH:]
         for d in batch:
-            sku = str(d.get("sku_mix") or "container").lower()
-            items = [{"sku": sku if sku in ("refill", "container") else "container", "qty": int(d["qty"])}]
+            items = [{"sku": "container", "qty": int(d["qty"])}]
             window_start = f"{d['date']}T{SUB_WINDOW_START}"
             billing_mode = "monthly_postpaid"
             try:

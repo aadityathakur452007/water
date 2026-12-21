@@ -53,7 +53,7 @@ def _rates() -> dict:
     from app.api.deps import get_settings
 
     s = get_settings()
-    return {"refill": s.rate_refill_paise, "container": s.rate_container_paise, "deposit": s.deposit_per_jar_paise}
+    return {"container": s.rate_container_paise, "deposit": s.deposit_per_jar_paise}
 
 
 def _conn():
@@ -79,7 +79,7 @@ def _svc(c) -> OrderService:
 
 
 def _payload(items=None, e=0, rates=None, **over) -> dict:
-    items = items if items is not None else [{"sku": "refill", "qty": 2}]
+    items = items if items is not None else [{"sku": "container", "qty": 2}]
     use_rates = rates or _rates()
     q = pricing.compute_quote(items, e, use_rates, address_id="a1", window_start=WINDOW,
                               rate_version=pricing.RATE_VERSION)
@@ -100,11 +100,10 @@ def _payload(items=None, e=0, rates=None, **over) -> dict:
 
 # -- create ---------------------------------------------------------------
 
-# 014: refill never deposits; container deposits once, waived after.
 async def test_create_ok_freezes_server_totals():
     c = _conn()
     o = await _svc(c).create("u1", _payload(), "k1")
-    assert o["state"] == "placed" and o["total"] == 5600
+    assert o["state"] == "placed" and o["total"] == 6000
     assert o["idempotency_key"] == "POST /v1/orders:k1"  # scoped key stored
     led = await LedgerRepo(_w(c)).get("u1")
     assert led["deposit_paid"] == 0
@@ -113,7 +112,7 @@ async def test_create_ok_freezes_server_totals():
 
 async def test_container_first_deposit_then_waived():
     c = _conn()
-    r = {"refill": 2800, "container": 3000, "deposit": 15000}
+    r = {"container": 3000, "deposit": 15000}
     s = OrderService(OrderRepo(_w(c)), LedgerRepo(_w(c)), pricing, r)
     cont = _payload(items=[{"sku": "container", "qty": 1}], e=0, rates=r)
     o1 = await s.create("u1", cont, "kc1")
@@ -141,7 +140,7 @@ async def test_stale_quote_409():
 async def test_over_limit_and_hold_blocked_422():
     c = _conn()
     s = _svc(c)
-    big = [{"sku": "refill", "qty": 10}, {"sku": "container", "qty": 1}]
+    big = [{"sku": "container", "qty": 10}, {"sku": "container", "qty": 1}]
     with pytest.raises(OverLimitError) as e:
         await s.create("u1", _payload(items=big, e=0), "k1")
     assert e.value.code == "OVER_LIMIT" and e.value.status_code == 422
@@ -340,7 +339,7 @@ def test_router_create_replay_and_cross_user():
     oid = r1.json()["id"]
     assert client.get(f"/v1/orders/{oid}").status_code == 200
     body = client.get(f"/v1/orders/{oid}").json()
-    assert body["tracker"]["current"] == "placed" and body["bill"]["total"] == 5600
+    assert body["tracker"]["current"] == "placed" and body["bill"]["total"] == 6000
     assert body["rider"] is None and isinstance(body["events"], list)
     other = _client(c, user="u2")
     assert other.get(f"/v1/orders/{oid}").status_code == 404  # not-yours == not-found

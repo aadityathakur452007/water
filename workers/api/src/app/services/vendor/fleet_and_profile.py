@@ -371,9 +371,9 @@ class VendorFleetMixin:
         customers = list(grouped.values())
         import datetime as _dt
 
-        from app.repositories.customer_rate_repo import platform_margin_paise  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import vendor_pricing  # noqa: PLC0415
 
-        _margin_all = await platform_margin_paise(self._conn)
+        _, vendor_sell = await vendor_pricing(self._conn, vendor_id)
         today_d = _dt.date.fromisoformat(day)
         for g in customers:
             cid = g["customer_id"]
@@ -385,10 +385,10 @@ class VendorFleetMixin:
             g.setdefault("created_by_vendor_id", None)
             g["is_vendor_created"] = g["created_via"] == "vendor"
             custom = rates_by_cid.get(cid)
-            _m = _margin_all if (not custom and not g["is_vendor_created"]) else 0
-            g["refill_paise"] = custom[0] if custom else pricing.REFILL_PAISE + _m
-            g["container_paise"] = custom[1] if custom else pricing.CONTAINER_PAISE + _m
-            g["has_custom_rate"] = custom is not None
+            container_p = custom[1] if (g["is_vendor_created"] and custom) else vendor_sell
+            g["container_paise"] = container_p
+            g["has_custom_rate"] = g["is_vendor_created"] and custom is not None
+            g["is_rate_editable"] = g["is_vendor_created"]
             sub = sub_by_cid.get(cid)
             sub_status = (
                 "canceled"
@@ -399,13 +399,11 @@ class VendorFleetMixin:
             g["subscription_status"] = sub_status
             g["subscription_schedule"] = str((sub.get("schedule_type") if sub else None) or "daily")
             g["subscription_qty"] = max(1, int((sub.get("qty") if sub else None) or 1))
-            g["subscription_sku_mix"] = str((sub.get("sku_mix") if sub else None) or "container").strip().lower()
+            g["subscription_sku_mix"] = "container"
             g["billing_mode"] = str((sub.get("billing_mode") if sub else None) or "monthly_postpaid")
             g["billing_cycle"] = (sub.get("billing_cycle") or "monthly") if sub else "monthly"
             sub_qty = max(1, int((sub.get("qty") if sub else None) or g.get("fulls_exp") or 1))
-            sub_sku = g["subscription_sku_mix"]
-            unit_p = g["container_paise"] if sub_sku == "container" else g["refill_paise"]
-            g["daily_rate_paise"] = sub_qty * unit_p
+            g["daily_rate_paise"] = sub_qty * container_p
             pt = sub.get("paid_through_date") if sub else None
             g["paid_through_date"] = pt
             if pt:
@@ -424,9 +422,10 @@ class VendorFleetMixin:
         from app.core.phone_utils import normalize_indian_phone  # noqa: PLC0415
         from app.core.time_utils import ist_today_iso, utc_now_iso  # noqa: PLC0415
         from app.repositories.customer_rate_repo import (  # noqa: PLC0415
-            ensure_rates_table, reprice_pending_orders, validate_rate_paise,
+            default_vendor_pricing,
+            ensure_rates_table,
+            validate_rate_paise,
         )
-        from app.services import pricing  # noqa: PLC0415
 
         name = str(payload.get("name") or "").strip()
         if len(name) < 2:
@@ -441,11 +440,10 @@ class VendorFleetMixin:
         if address_text and pincode and (len(pincode) != 6 or not pincode.isdigit() or pincode.startswith("0")):
             raise ValidationError(message="Enter a valid 6-digit Indian pincode.", details={"field": "pincode"})
 
-        refill_paise = validate_rate_paise(
-            int(payload.get("refill_paise") or pricing.REFILL_PAISE), "Refill price",
-        )
+        _, def_sell, _ = await default_vendor_pricing(self._conn)
+        raw_container = payload.get("container_paise")
         container_paise = validate_rate_paise(
-            int(payload.get("container_paise") or pricing.CONTAINER_PAISE), "Container price",
+            int(raw_container) if raw_container is not None else def_sell, "Container price",
         )
         opening_held = max(0, min(50, int(payload.get("opening_held") or 0)))
         opening_dues = max(0, min(500000, int(payload.get("opening_dues_paise") or 0)))
@@ -455,40 +453,27 @@ class VendorFleetMixin:
         if schedule_type not in ("daily", "alternate"):
             schedule_type = "daily"
         sub_qty = max(1, min(10, int(payload.get("sub_qty") or 1)))
-        sub_sku = "refill" if str(payload.get("sub_sku_mix") or "").strip().lower() == "refill" else "container"
+        sub_sku = "container"
 
         await ensure_rates_table(self._conn)
         user_cols = await table_cols(self._conn, "users")
         now = utc_now_iso()
 
         has_origin = "created_via" in user_cols and "created_by_vendor_id" in user_cols
-        orig_sel = ", created_via, created_by_vendor_id" if has_origin else ""
         existing = (await self._conn.execute(
-            f"SELECT id, name, role, assigned_vendor_id{orig_sel} FROM users WHERE phone = ?",
+            "SELECT id, role, assigned_vendor_id FROM users WHERE phone = ?",
             (phone,),
         )).fetchone()
 
         if existing is not None:
-            if str(existing["role"]) != "user":
-                raise ConflictError(
-                    message="This mobile number belongs to a non-customer account.",
-                    details={"phone": phone},
-                )
-            bound = str(existing["assigned_vendor_id"] or "")
-            if bound and bound != vendor_id:
-                raise ConflictError(
-                    message="Customer is already registered with another partner. Contact Admin to transfer.",
-                    details={"phone": phone},
-                )
-            customer_id = str(existing["id"])
-            is_new = False
-            created_via = str(existing["created_via"] or "app") if has_origin else "app"
-            created_by_vendor_id = existing["created_by_vendor_id"] if has_origin else None
-        else:
-            customer_id = uuid.uuid4().hex
-            is_new = True
-            created_via = "vendor"
-            created_by_vendor_id = vendor_id
+            raise ConflictError(
+                message="A customer with this mobile number already exists.",
+                details={"phone": phone},
+            )
+        customer_id = uuid.uuid4().hex
+        is_new = True
+        created_via = "vendor"
+        created_by_vendor_id = vendor_id
 
         addr_id: str | None = None
         sub_id: str | None = None
@@ -558,10 +543,8 @@ class VendorFleetMixin:
                     " refill_paise = excluded.refill_paise,"
                     " container_paise = excluded.container_paise,"
                     " updated_at = excluded.updated_at",
-                    (vendor_id, customer_id, refill_paise, container_paise, now),
+                    (vendor_id, customer_id, container_paise, container_paise, now),
                 )
-                if not is_new:
-                    await reprice_pending_orders(self._conn, customer_id, refill_paise, container_paise)
 
                 # Opening register balance: only on new customers or accounts with zero prior ledger events
                 if opening_held > 0 or opening_dues > 0:
@@ -618,7 +601,7 @@ class VendorFleetMixin:
                     entity="users",
                     entity_id=customer_id,
                     before="",
-                    after=f"refill={refill_paise},container={container_paise},held={opening_held},dues={opening_dues}",
+                    after=f"container={container_paise},held={opening_held},dues={opening_dues}",
                 )
                 self._conn.commit()
             except Exception:
@@ -629,7 +612,6 @@ class VendorFleetMixin:
             "customer_id": customer_id,
             "name": name,
             "phone": phone,
-            "refill_paise": refill_paise,
             "container_paise": container_paise,
             "opening_held": opening_held,
             "opening_dues_paise": opening_dues,
@@ -640,12 +622,13 @@ class VendorFleetMixin:
         }
 
     async def set_customer_rate(
-        self, vendor_id: str, customer_id: str, refill_paise: int, container_paise: int,
+        self, vendor_id: str, customer_id: str, container_paise: int, _unused: int | None = None,
     ) -> dict:
         from app.repositories.customer_rate_repo import set_customer_rates  # noqa: PLC0415
 
+        target = _unused if _unused is not None else container_paise
         return await set_customer_rates(
-            self._conn, vendor_id, customer_id, refill_paise, container_paise,
+            self._conn, vendor_id, customer_id, target,
         )
 
     async def delete_customer(self, vendor_id: str, customer_id: str) -> dict:
@@ -764,11 +747,13 @@ class VendorFleetMixin:
         now = utc_now_iso()
 
         from app.api.deps import get_settings  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
 
         s = get_settings()
-        base = {"refill": int(s.rate_refill_paise), "container": int(s.rate_container_paise)}
+        _, def_sell, _ = await default_vendor_pricing(self._conn)
+        base = {"container": def_sell or int(s.rate_container_paise)}
         rates = await get_effective_rates(self._conn, customer_id, base)
-        unit_rate = int(rates.get("refill") or s.rate_refill_paise)
+        unit_rate = int(rates.get("container") or def_sell or s.rate_container_paise)
         charge_paise = fulls_given * unit_rate
 
         led_pre = await self.ledger.get(customer_id)

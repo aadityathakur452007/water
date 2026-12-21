@@ -509,6 +509,9 @@ class OrderRepo:
         if "platform_margin_paise" in tcols or not tcols:
             cols.append("platform_margin_paise")
             vals.append(int(order.get("platform_margin_paise") or 0))
+        if "vendor_buy_paise" in tcols:
+            cols.append("vendor_buy_paise")
+            vals.append(int(order.get("vendor_buy_paise") or 0))
 
         ph = ", ".join(["?"] * len(vals))
         stmts.append((

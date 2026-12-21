@@ -28,6 +28,18 @@ router = APIRouter(tags=["admin"])
 
 @router.post("/admin/vendors", status_code=201)
 async def vendor_create(payload: VendorCreateIn, conn=Depends(get_db_conn), user=Admin):
+    from app.db_schema import vendor_profile_columns  # noqa: PLC0415
+    from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+        default_vendor_pricing,
+        validate_vendor_pricing,
+    )
+
+    def_buy, def_sell, _ = await default_vendor_pricing(conn)
+    buy_p, sell_p = validate_vendor_pricing(
+        payload.vendor_buy_paise if payload.vendor_buy_paise is not None else def_buy,
+        payload.customer_sell_paise if payload.customer_sell_paise is not None else def_sell,
+    )
+    vp_cols = await vendor_profile_columns(conn)
     with WRITE_LOCK:
         phone_n = normalize_phone(payload.phone)
         if (await conn.execute("SELECT id FROM users WHERE phone = ? OR phone = ?", (phone_n, payload.phone.strip()))).fetchone():
@@ -45,11 +57,19 @@ async def vendor_create(payload: VendorCreateIn, conn=Depends(get_db_conn), user
         )
         max_stops = payload.max_stops if payload.max_stops is not None else 50
         max_jars = payload.max_jars if payload.max_jars is not None else 250
-        await conn.execute(
-            "INSERT INTO vendor_profile(user_id, kyc_note, max_stops_per_shift, max_jars_per_shift, updated_at)"
-            " VALUES (?, ?, ?, ?, ?)",
-            (vid, payload.kyc_note or "Verified by Admin", max_stops, max_jars, now_iso),
-        )
+        if "vendor_buy_paise" in vp_cols and "customer_sell_paise" in vp_cols:
+            await conn.execute(
+                "INSERT INTO vendor_profile(user_id, kyc_note, max_stops_per_shift, max_jars_per_shift,"
+                " vendor_buy_paise, customer_sell_paise, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (vid, payload.kyc_note or "Verified by Admin", max_stops, max_jars, buy_p, sell_p, now_iso),
+            )
+        else:
+            await conn.execute(
+                "INSERT INTO vendor_profile(user_id, kyc_note, max_stops_per_shift, max_jars_per_shift, updated_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (vid, payload.kyc_note or "Verified by Admin", max_stops, max_jars, now_iso),
+            )
         await conn.execute("INSERT OR IGNORE INTO vendor_zones(vendor_id, zone_id) VALUES (?, ?)",
                      (vid, payload.zone_id))
 
@@ -91,6 +111,9 @@ async def vendor_create(payload: VendorCreateIn, conn=Depends(get_db_conn), user
         "role": role,
         "kyc_status": kyc,
         "zone_id": payload.zone_id,
+        "vendor_buy_paise": buy_p,
+        "customer_sell_paise": sell_p,
+        "margin_paise": sell_p - buy_p,
     }
     if code:
         res["code"] = code
@@ -130,56 +153,82 @@ async def vendor_capacity(vendor_id: str, payload: CapacityPatchIn, conn=Depends
             "max_jars": after["max_jars_per_shift"], "per_stop_fee": after["per_stop_fee"]}
 
 
-class CapabilitiesPatchIn(BaseModel):
-    supports_refill: bool
+class VendorPricingPatchIn(BaseModel):
+    vendor_buy_paise: int = Field(ge=2000, le=10000)
+    customer_sell_paise: int = Field(ge=2000, le=10000)
 
 
-@router.patch("/admin/vendors/{vendor_id}/capabilities")
-async def vendor_capabilities(
+@router.patch("/admin/vendors/{vendor_id}/pricing")
+async def vendor_pricing_patch(
     vendor_id: str,
-    payload: CapabilitiesPatchIn,
+    payload: VendorPricingPatchIn,
     conn=Depends(get_db_conn),
     user=Admin,
 ):
+    from app.core import memo  # noqa: PLC0415
     from app.db_schema import vendor_profile_columns  # noqa: PLC0415
+    from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+        reprice_vendor_pending_orders,
+        validate_vendor_pricing,
+    )
 
+    buy_p, sell_p = validate_vendor_pricing(payload.vendor_buy_paise, payload.customer_sell_paise)
     vp_cols = await vendor_profile_columns(conn)
-    if "supports_refill" not in vp_cols:
-        raise ValidationError(message="supports_refill column not migrated yet.", details={})
+    if "vendor_buy_paise" not in vp_cols or "customer_sell_paise" not in vp_cols:
+        raise ValidationError(message="Vendor pricing columns not migrated yet.", details={})
     with WRITE_LOCK:
         before = await ensure_profile(conn, vendor_id)
-        val = 1 if payload.supports_refill else 0
         await conn.execute(
-            "UPDATE vendor_profile SET supports_refill = ?, updated_at = ? WHERE user_id = ?",
-            (val, _now(), vendor_id),
+            "UPDATE vendor_profile SET vendor_buy_paise = ?, customer_sell_paise = ?, updated_at = ? WHERE user_id = ?",
+            (buy_p, sell_p, _now(), vendor_id),
         )
+        repriced = await reprice_vendor_pending_orders(conn, vendor_id, buy_p, sell_p)
         await _audit(
             conn,
             user,
-            "vendor.capabilities",
+            "vendor.pricing",
             "users",
             vendor_id,
-            {"supports_refill": before.get("supports_refill", 1)},
-            {"supports_refill": val},
+            {"vendor_buy_paise": before.get("vendor_buy_paise"), "customer_sell_paise": before.get("customer_sell_paise")},
+            {"vendor_buy_paise": buy_p, "customer_sell_paise": sell_p, "repriced_orders": repriced},
         )
         conn.commit()
-    return {"vendor_id": vendor_id, "supports_refill": payload.supports_refill}
+    memo.invalidate("catalog")
+    return {
+        "vendor_id": vendor_id,
+        "vendor_buy_paise": buy_p,
+        "customer_sell_paise": sell_p,
+        "margin_paise": sell_p - buy_p,
+        "repriced_orders": repriced,
+    }
 
 
 @router.get("/admin/vendors")
 async def vendor_list(conn=Depends(get_db_conn), user=Admin):
     from app.db_schema import vendor_profile_columns  # noqa: PLC0415
+    from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
 
     vp_cols = await vendor_profile_columns(conn)
-    sr_col = ", COALESCE(p.supports_refill, 1) AS supports_refill" if "supports_refill" in vp_cols else ", 1 AS supports_refill"
+    def_buy, def_sell, _ = await default_vendor_pricing(conn)
+    vb_col = ", p.vendor_buy_paise" if "vendor_buy_paise" in vp_cols else ", NULL AS vendor_buy_paise"
+    vs_col = ", p.customer_sell_paise" if "customer_sell_paise" in vp_cols else ", NULL AS customer_sell_paise"
     rows = (await conn.execute(
         "SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended, u.created_at,"
         " p.max_stops_per_shift, p.max_jars_per_shift, p.per_stop_fee,"
-        f" p.active, p.on_duty, p.in_hand, p.review_hold{sr_col}"
+        f" p.active, p.on_duty, p.in_hand, p.review_hold{vb_col}{vs_col}"
         " FROM users u LEFT JOIN vendor_profile p ON p.user_id = u.id"
         " WHERE u.role = 'vendor' OR p.user_id IS NOT NULL ORDER BY u.created_at DESC"
     )).fetchall()
-    return {"data": [dict(r) for r in rows]}
+    out = []
+    for r in rows:
+        d = dict(r)
+        buy = int(d["vendor_buy_paise"]) if d.get("vendor_buy_paise") is not None else def_buy
+        sell = int(d["customer_sell_paise"]) if d.get("customer_sell_paise") is not None else def_sell
+        d["vendor_buy_paise"] = buy
+        d["customer_sell_paise"] = sell
+        d["margin_paise"] = max(0, sell - buy)
+        out.append(d)
+    return {"data": out}
 
 
 @router.get("/admin/vendors/{vendor_id}/duty")

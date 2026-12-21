@@ -221,14 +221,13 @@ class VendorAddCustomerIn(BaseModel):
     phone: str = Field(min_length=10, max_length=16)
     address: str = Field(default="", max_length=300)
     pincode: str = Field(default="", max_length=10)
-    refill_paise: int = Field(default=2800, ge=2000, le=10000)
-    container_paise: int = Field(default=3000, ge=2000, le=10000)
+    container_paise: int | None = Field(default=None, ge=2000, le=10000)
     opening_held: int = Field(default=0, ge=0, le=50)
     opening_dues_paise: int = Field(default=0, ge=0, le=500000)
     start_subscription: bool = False
-    schedule_type: str = Field(default="daily", max_length=16)
+    schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate)$")
     sub_qty: int = Field(default=1, ge=1, le=10)
-    sub_sku_mix: str = Field(default="refill", max_length=24)
+    sub_sku_mix: str = Field(default="container", max_length=24)
     billing_cycle: str = Field(default="monthly", max_length=16)
     initial_paid_days: int = Field(default=0, ge=0, le=365)
 
@@ -240,7 +239,6 @@ async def vendor_add_customer(payload: VendorAddCustomerIn,
 
 
 class VendorCustomerRateIn(BaseModel):
-    refill_paise: int = Field(ge=2000, le=10000)
     container_paise: int = Field(ge=2000, le=10000)
 
 
@@ -248,7 +246,7 @@ class VendorCustomerRateIn(BaseModel):
 async def vendor_set_customer_rate(customer_id: str, payload: VendorCustomerRateIn,
                                    conn=Depends(get_db_conn), user=Depends(_vendor)):
     return await _svc(conn).set_customer_rate(
-        _uid(user), customer_id, payload.refill_paise, payload.container_paise,
+        _uid(user), customer_id, payload.container_paise,
     )
 
 
@@ -298,8 +296,8 @@ async def vendor_record_payment_days(customer_id: str, payload: PaymentDaysIn,
 class SubscriptionUpsertIn(BaseModel):
     status: str = Field(default="active", pattern=r"^(active|paused|canceled|cancelled)$")
     qty: int = Field(default=1, ge=1, le=20)
-    schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate|weekly)$")
-    sku_mix: str = Field(default="refill", max_length=24)
+    schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate)$")
+    sku_mix: str = Field(default="container", max_length=24)
     billing_cycle: str = Field(default="monthly", pattern=r"^(daily|weekly|15_days|monthly)$")
     billing_mode: str = Field(default="monthly_postpaid", pattern=r"^(per_delivery|monthly_prepaid|monthly_postpaid)$")
     paid_days: int = Field(default=0, ge=0, le=365)
@@ -309,7 +307,7 @@ class SheetCustomerEntryIn(BaseModel):
     customer_id: str = Field(min_length=1, max_length=64)
     delivery_qty: int = Field(default=0, ge=0, le=50)
     extra_qty: int = Field(default=0, ge=0, le=50)
-    sku: str = Field(default="refill_20l", max_length=24)
+    sku: str = Field(default="container_20l", max_length=24)
     empties_returned: int = Field(default=0, ge=0, le=50)
     payment_mode: str = Field(default="cash", pattern=r"^(cash|upi|udhaar|advance)$")
     collected_paise: int = Field(default=0, ge=0, le=10000000)
@@ -321,7 +319,7 @@ class SheetGuestEntryIn(BaseModel):
     sale_kind: str = Field(default="guest_order", pattern=r"^(guest_order|extra_order|extra_jars)$")
     customer_id: str | None = Field(default=None, max_length=64)
     customer_label: str = Field(default="", max_length=100)
-    sku: str = Field(default="refill_20l", max_length=24)
+    sku: str = Field(default="container_20l", max_length=24)
     qty: int = Field(ge=1, le=100)
     empties_returned: int = Field(default=0, ge=0, le=100)
     unit_paise: int | None = Field(default=None, ge=2000, le=10000)

@@ -95,7 +95,7 @@ def test_cors_allowlist_and_preflight():
 
 def _quote_payload(pad: int = 0) -> dict:
     payload = {
-        "items": [{"sku": "refill", "qty": 2}],
+        "items": [{"sku": "container", "qty": 2}],
         "e": 1,
         "address_id": "a1",
         "window_start": "2026-09-30T08:00:00Z",

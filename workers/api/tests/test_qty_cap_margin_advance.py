@@ -148,6 +148,7 @@ async def test_mark_daily_caps_qty_and_credits_excess_cash():
     _seed_order_stop(raw, order_qty=1, total=3000, held=0, dues=1000, daily_limit=2)
     # No pending stop for the daily-mark path: remove the seeded stop.
     raw.execute("DELETE FROM stops WHERE id = 'stop-1'")
+    raw.execute("UPDATE users SET created_via = 'vendor' WHERE id = 'cust-1'")
     raw.execute(
         "INSERT INTO vendor_customer_rates(vendor_id, customer_id, refill_paise,"
         " container_paise, updated_at) VALUES ('vend-1', 'cust-1', 2500, 3200, ?)",
@@ -164,11 +165,11 @@ async def test_mark_daily_caps_qty_and_credits_excess_cash():
         "delivered": True, "fulls_given": 1, "empties_returned": 0,
         "cash_paise": 10000, "paid_today": True,
     })
-    # charge = 1 x refill rate 2500; dues 1000 paid; advance = 6500.
-    assert out["advance_balance_paise"] == 6500
+    # charge = 1 x container rate 3200; dues 1000 paid; advance = 5800.
+    assert out["advance_balance_paise"] == 5800
     led = raw.execute(
         "SELECT dues, advance_paise FROM ledger WHERE customer_id = 'cust-1'").fetchone()
-    assert led["dues"] == 0 and led["advance_paise"] == 6500
+    assert led["dues"] == 0 and led["advance_paise"] == 5800
 
 
 @pytest.mark.asyncio
@@ -289,12 +290,19 @@ def test_margin_applies_to_app_customer_not_vendor_customer(http_client):
     ).fetchone()
     assert snap["platform_margin_paise"] == 2000  # Rs10 x 2 jars
 
-    # Vendor-priced customer: own rate row -> zero margin.
+    # Shodasha-acquired customer ignores any stale vendor_customer_rates row
+    # (vendors cannot override Admin sell price for Shodasha customers).
     conn.execute(
         "INSERT INTO vendor_customer_rates(vendor_id, customer_id, refill_paise,"
         " container_paise, updated_at) VALUES ('vend-m', ?, 2500, 3200, ?)",
         (uid, NOW),
     )
+    conn.commit()
+    r = http.get("/v1/catalog", headers=_auth(token))
+    assert {s["id"]: s["price_paise"] for s in r.json()["skus"]} == {"container": 4000}
+
+    # Whereas a vendor-created customer keeps their custom rate and pays zero margin.
+    conn.execute("UPDATE users SET created_via = 'vendor' WHERE id = ?", (uid,))
     conn.commit()
     r = http.get("/v1/catalog", headers=_auth(token))
     assert {s["id"]: s["price_paise"] for s in r.json()["skus"]} == {"container": 3200}
