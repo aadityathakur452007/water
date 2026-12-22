@@ -192,8 +192,8 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
         final addressStatus = widget.addresses.status;
         final ratesOffline = widget.booking.ratesOffline;
 
-        return ColoredBox(
-          color: ShodashaTheme.bg,
+        return SkyWaterScaffoldBody(
+          backdropHeight: 260,
           child: Column(
             children: [
               DonorTopBar(

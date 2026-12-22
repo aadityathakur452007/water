@@ -46,8 +46,7 @@ class BillScreen extends StatelessWidget {
     final o = order;
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
-      body: SafeArea(
-        bottom: false,
+      body: SkyWaterScaffoldBody(
         child: Column(
           children: [
             SkyWaterPageHeader(

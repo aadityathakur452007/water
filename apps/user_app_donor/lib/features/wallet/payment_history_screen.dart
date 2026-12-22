@@ -145,8 +145,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
-      body: SafeArea(
-        bottom: false,
+      body: SkyWaterScaffoldBody(
         child: Column(
           children: [
             const SkyWaterPageHeader(

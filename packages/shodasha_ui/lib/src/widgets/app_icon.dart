@@ -1,15 +1,29 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/shodasha_theme.dart';
+
 export 'package:lucide_icons_flutter/lucide_icons.dart' show LucideIcons;
 
-/// Single icon wrapper enforcing uniform Lucide stroke and optional Dew ink shadow.
+/// Returns true when [color] matches Shodasha's brand blue palette so light/glass
+/// icon controls automatically receive [ShodashaTheme.blueIconGradient].
+bool isShodashaBrandBlue(Color? color) =>
+    color == null ||
+    color == ShodashaTheme.blue ||
+    color == ShodashaTheme.blueDark ||
+    color == ShodashaTheme.blueBright ||
+    color == ShodashaTheme.blueDeep ||
+    color == InkHues.blue;
+
+/// Single icon wrapper enforcing uniform Lucide stroke, optional [gradient]
+/// shader fill, and optional Dew ink shadow.
 class AppIcon extends StatelessWidget {
   const AppIcon(
     this.icon, {
     super.key,
     this.size = 20,
     this.color,
+    this.gradient,
     this.shadows,
     this.semanticLabel,
   });
@@ -17,17 +31,24 @@ class AppIcon extends StatelessWidget {
   final IconData icon;
   final double size;
   final Color? color;
+  final Gradient? gradient;
   final List<Shadow>? shadows;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    return Icon(
+    final glyph = Icon(
       icon,
       size: size,
-      color: color,
+      color: gradient != null ? Colors.white : color,
       shadows: shadows,
       semanticLabel: semanticLabel,
+    );
+    if (gradient == null) return glyph;
+    return ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) => gradient!.createShader(bounds),
+      child: glyph,
     );
   }
 }

@@ -1,23 +1,55 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 import 'app_icon.dart';
 import 'app_press_wrap.dart';
 import 'dew_bead.dart';
+import 'glass_host.dart';
 
 const LinearGradient kSkyWaterHeaderGradient = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,
   colors: [
-    ShodashaTheme.bg,
+    ShodashaTheme.skyLight,
+    ShodashaTheme.skyWash,
+    ShodashaTheme.blueTint,
     ShodashaTheme.bg,
   ],
+  stops: [0.0, 0.34, 0.72, 1.0],
 );
 
-/// Passthrough wrapper retained for backwards compatibility.
+/// Static sky-water background painter declared to `GlassHost` so static
+/// screens cost zero backdrop captures.
+class SkyWaterProxyPainter extends GlassProxyPainter {
+  const SkyWaterProxyPainter({this.height = 240});
+
+  final double height;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = ShodashaTheme.bg,
+    );
+    final bandHeight = math.min(size.height, height + 64);
+    final rect = Rect.fromLTWH(0, 0, size.width, bandHeight);
+    canvas.drawRect(
+      rect,
+      Paint()..shader = kSkyWaterHeaderGradient.createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(SkyWaterProxyPainter oldDelegate) =>
+      oldDelegate.height != height;
+}
+
+/// Declares the static Sky-Water backdrop gradient for static screens
+/// so glass surfaces sample the cached texture without GPU captures.
 class SkyWaterBackdropRegion extends StatelessWidget {
   const SkyWaterBackdropRegion({
     super.key,
@@ -29,21 +61,72 @@ class SkyWaterBackdropRegion extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => child;
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return GlassBackdrop.painter(
+      SkyWaterProxyPainter(height: height + topPad),
+      child: child,
+    );
+  }
 }
 
-/// Calm neutral upper backdrop retained so existing `Stack`-based screens keep
-/// clean proportions without decorative gradient washes (`unslop` / `dew-taste`).
+/// Shared sky-water upper gradient backdrop used inside `Stack`-based screens
+/// across all Shodasha apps.
 class SkyWaterBackdrop extends StatelessWidget {
   const SkyWaterBackdrop({super.key, this.height = 240});
 
   final double height;
 
   @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: height + topPad,
+      child: const IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(gradient: kSkyWaterHeaderGradient),
+        ),
+      ),
+    );
+  }
 }
 
 typedef EmeraldGlassBackdrop = SkyWaterBackdrop;
+
+/// Reusable Sky-Water gradient backdrop wrapper for `Scaffold` bodies across
+/// all Shodasha apps: paints [SkyWaterBackdrop] seamlessly from the top edge
+/// behind [child] on [ShodashaTheme.bg].
+class SkyWaterScaffoldBody extends StatelessWidget {
+  const SkyWaterScaffoldBody({
+    super.key,
+    required this.child,
+    this.backdropHeight = 240,
+    this.safeAreaTop = true,
+  });
+
+  final Widget child;
+  final double backdropHeight;
+  final bool safeAreaTop;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = safeAreaTop
+        ? SafeArea(bottom: false, child: child)
+        : child;
+    return ColoredBox(
+      color: ShodashaTheme.bg,
+      child: Stack(
+        children: [
+          SkyWaterBackdrop(height: backdropHeight),
+          Positioned.fill(child: content),
+        ],
+      ),
+    );
+  }
+}
 
 /// Passthrough wrapper retained for backwards compatibility (the bottom bar
 /// itself owns the pure 0-opacity liquid glass effect).
@@ -65,7 +148,8 @@ class DewScrollEdge extends StatelessWidget {
   Widget build(BuildContext context) => child ?? const SizedBox.shrink();
 }
 
-/// Dew circular white bead housing a crisp icon (`dew-taste` §4 white bead).
+/// Dew circular liquid-glass bead housing a crisp Lucide icon (with Sky-Water
+/// blue gradient when using brand blue).
 class LiquidGlassIcon extends StatelessWidget {
   const LiquidGlassIcon({
     super.key,
@@ -82,6 +166,7 @@ class LiquidGlassIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final useBlueGradient = isShodashaBrandBlue(color);
     return SizedBox(
       width: size,
       height: size,
@@ -89,8 +174,18 @@ class LiquidGlassIcon extends StatelessWidget {
         tone: AppGlassTone.white,
         shape: BoxShape.circle,
         shadowEnabled: false,
-        child: Center(
-          child: AppIcon(icon, size: iconSize, color: color),
+        child: GlassSurface(
+          borderRadius: kGlassCapsule,
+          labelled: false,
+          finish: kPureClearLiquidFinish,
+          child: Center(
+            child: AppIcon(
+              icon,
+              size: iconSize,
+              color: color,
+              gradient: useBlueGradient ? ShodashaTheme.blueIconGradient : null,
+            ),
+          ),
         ),
       ),
     );
@@ -181,7 +276,8 @@ typedef SkyWaterPageHeader = LiquidGlassPageHeader;
 typedef VendorPageHeader = LiquidGlassPageHeader;
 typedef RiderPageHeader = LiquidGlassPageHeader;
 
-/// Crisp circular Paper Ink icon button (`48dp` target, `0.97` press sink).
+/// Crisp circular Liquid Glass Lucide icon button (`48dp` target, blue gradient,
+/// `GlassRipple` repel, `0.94` press sink, and `1.06` hover lift).
 class BubbleIconButton extends StatelessWidget {
   const BubbleIconButton({
     super.key,
@@ -204,9 +300,11 @@ class BubbleIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final showBadge = badge != null && badge! > 0;
     final target = math.max(ShodashaTheme.minTarget, size);
     final enabled = onPressed != null;
+    final useBlueGradient = enabled && isShodashaBrandBlue(color);
 
     final Widget core = Semantics(
       button: true,
@@ -217,33 +315,51 @@ class BubbleIconButton extends StatelessWidget {
           message: tooltip,
           child: AppPressWrap(
             enabled: enabled,
+            scale: 0.94,
+            hoverScale: 1.06,
             onTap: enabled
                 ? () {
                     HapticFeedback.selectionClick();
                     onPressed!();
                   }
                 : null,
-            builder: (context, pressed) => ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: target, minHeight: target),
-                  child: Center(
-                    child: Container(
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: InkColors.paper,
-                        border: Border.all(color: InkColors.ring),
-                        boxShadow: InkColors.paperShadow,
-                      ),
-                      alignment: Alignment.center,
-                      child: AppIcon(
-                        icon,
-                        size: iconSize,
-                        color: enabled ? color : ShodashaTheme.muted,
-                      ),
+            stateBuilder: (context, pressed, hovered) {
+              final iconChild = Center(
+                child: AppIcon(
+                  icon,
+                  size: iconSize,
+                  color: enabled ? color : ShodashaTheme.muted,
+                  gradient:
+                      useBlueGradient ? ShodashaTheme.blueIconGradient : null,
+                ),
+              );
+              return ConstrainedBox(
+                constraints: BoxConstraints(minWidth: target, minHeight: target),
+                child: Center(
+                  child: SizedBox(
+                    width: size,
+                    height: size,
+                    child: DewBeadSurface(
+                      tone: AppGlassTone.white,
+                      shape: BoxShape.circle,
+                      pressed: pressed,
+                      hovered: hovered,
+                      enabled: enabled,
+                      child: enabled
+                          ? GlassSurface(
+                              borderRadius: kGlassCapsule,
+                              labelled: false,
+                              finish: kPureClearLiquidFinish,
+                              ripple:
+                                  reduceMotion ? null : kShodashaButtonRipple,
+                              child: iconChild,
+                            )
+                          : iconChild,
                     ),
                   ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -271,7 +387,7 @@ typedef WaterBubbleIconButton = BubbleIconButton;
 typedef EmeraldBubbleIconButton = BubbleIconButton;
 typedef SkyBubbleIconButton = BubbleIconButton;
 
-/// Action item inside a shared-surface Ink [BubbleIconGroup].
+/// Action item inside a shared-surface Liquid Glass [BubbleIconGroup].
 class BubbleIconAction {
   const BubbleIconAction({
     required this.icon,
@@ -286,8 +402,9 @@ class BubbleIconAction {
   final Color color;
 }
 
-/// Groups adjacent icon actions into one Paper Ink bar (`#FDFDFD`, engraved
-/// seam, `0.97` press sink, vivid icon hues).
+/// Groups adjacent icon actions into one Liquid Glass bar (`GlassSurface` +
+/// [kShodashaButtonRipple] repel, engraved seam, `0.93` press sink, `1.06`
+/// hover lift, and blue gradient on brand-blue Lucide icons).
 class BubbleIconGroup extends StatelessWidget {
   const BubbleIconGroup({
     super.key,
@@ -299,27 +416,37 @@ class BubbleIconGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (actions.isEmpty) return const SizedBox.shrink();
-    return Container(
-      decoration: BoxDecoration(
-        color: InkColors.paper,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: InkColors.ring),
-        boxShadow: InkColors.paperShadow,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < actions.length; i++) ...[
-            if (i > 0)
-              Container(
-                width: 1,
-                height: 20,
-                color: InkColors.seam,
-              ),
-            _GroupActionButton(action: actions[i]),
-          ],
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final anyEnabled = actions.any((a) => a.onPressed != null);
+    final radius = BorderRadius.circular(14);
+
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < actions.length; i++) ...[
+          if (i > 0)
+            Container(
+              width: 1,
+              height: 20,
+              color: InkColors.seam,
+            ),
+          _GroupActionButton(action: actions[i]),
         ],
-      ),
+      ],
+    );
+
+    return DewBeadSurface(
+      tone: AppGlassTone.white,
+      borderRadius: radius,
+      child: anyEnabled
+          ? GlassSurface(
+              borderRadius: radius,
+              labelled: false,
+              finish: kPureClearLiquidFinish,
+              ripple: reduceMotion ? null : kShodashaButtonRipple,
+              child: row,
+            )
+          : row,
     );
   }
 }
@@ -332,6 +459,7 @@ class _GroupActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = action.onPressed != null;
+    final useBlueGradient = enabled && isShodashaBrandBlue(action.color);
     return Semantics(
       button: true,
       enabled: enabled,
@@ -341,6 +469,8 @@ class _GroupActionButton extends StatelessWidget {
           message: action.tooltip,
           child: AppPressWrap(
             enabled: enabled,
+            scale: 0.93,
+            hoverScale: 1.06,
             onTap: enabled
                 ? () {
                     HapticFeedback.selectionClick();
@@ -355,6 +485,8 @@ class _GroupActionButton extends StatelessWidget {
                   action.icon,
                   size: 19,
                   color: enabled ? action.color : ShodashaTheme.muted,
+                  gradient:
+                      useBlueGradient ? ShodashaTheme.blueIconGradient : null,
                 ),
               ),
             ),

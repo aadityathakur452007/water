@@ -114,8 +114,7 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
 
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
-      body: SafeArea(
-        bottom: false,
+      body: SkyWaterScaffoldBody(
         child: RefreshIndicator(
           color: ShodashaTheme.blue,
           onRefresh: _load,

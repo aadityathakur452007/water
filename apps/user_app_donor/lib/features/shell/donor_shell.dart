@@ -478,26 +478,30 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       child: Scaffold(
         backgroundColor: ShodashaTheme.bg,
         extendBody: true,
-        body: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _maxWidth),
-              child: Column(
-                children: [
-                  ValueListenableBuilder<bool>(
-                    valueListenable: widget.api.offline,
-                    builder: (_, offline, _) => offline
-                        ? _OfflineStrip(
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxWidth),
+            child: Column(
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: widget.api.offline,
+                  builder: (_, offline, _) => offline
+                      ? SafeArea(
+                          bottom: false,
+                          child: _OfflineStrip(
                             retrying: _retrying,
                             onRetry: _retryOffline,
-                          )
-                        : const SizedBox.shrink(),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                if (_showRestored)
+                  const SafeArea(
+                    bottom: false,
+                    child: _RestoredStrip(),
                   ),
-                  if (_showRestored) const _RestoredStrip(),
-                  Expanded(child: _tabs()),
-                ],
-              ),
+                Expanded(child: _tabs()),
+              ],
             ),
           ),
         ),

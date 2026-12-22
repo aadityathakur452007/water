@@ -1,13 +1,17 @@
+import 'package:flutter/services.dart';
+import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 import 'app_icon.dart';
+import 'app_press_wrap.dart';
 import 'dew_bead.dart';
+import 'glass_host.dart';
 
 enum AppBannerTone { offline, stale, success }
 
-/// Quiet inline state strip on a calm neutral surface with a semantic Dew icon
-/// bead and `48dp` retry affordance.
+/// Elevated inline state strip with subtle status-tinted wash, leading Dew +
+/// Liquid Glass icon bead, and tactile liquid-glass pill action (`48dp` target).
 class AppBanner extends StatelessWidget {
   const AppBanner({
     super.key,
@@ -60,24 +64,32 @@ class AppBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (beadTone, icon, actionColor) = switch (tone) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final (beadTone, icon, actionColor, wash, lineColor) = switch (tone) {
       AppBannerTone.offline => (
           AppGlassTone.red,
           AppIcons.cloudOff,
           ShodashaTheme.danger,
+          const Color(0xFFFEF7F7),
+          ShodashaTheme.danger.withValues(alpha: 0.22),
         ),
       AppBannerTone.stale => (
           AppGlassTone.blue,
           AppIcons.history,
           ShodashaTheme.blueDark,
+          const Color(0xFFF3F9FE),
+          ShodashaTheme.blue.withValues(alpha: 0.22),
         ),
       AppBannerTone.success => (
           AppGlassTone.green,
           AppIcons.check,
           ShodashaTheme.greenDark,
+          const Color(0xFFF3FCF6),
+          ShodashaTheme.green.withValues(alpha: 0.24),
         ),
     };
     final beadSpec = AppGlassToneSpec.of(beadTone);
+    final pillRadius = BorderRadius.circular(999);
 
     return Semantics(
       container: true,
@@ -90,28 +102,37 @@ class AppBanner extends StatelessWidget {
           AppSpacing.sm,
         ),
         decoration: BoxDecoration(
-          color: ShodashaTheme.surface,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [ShodashaTheme.surface, wash],
+          ),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-          border: Border.all(color: ShodashaTheme.border),
+          border: Border.all(color: lineColor),
           boxShadow: ShodashaTheme.subtleCardShadow,
         ),
         child: Row(
           children: [
             SizedBox(
-              width: 30,
-              height: 30,
+              width: 34,
+              height: 34,
               child: DewBeadSurface(
                 tone: beadTone,
                 shape: BoxShape.circle,
                 shadowEnabled: false,
-                child: Center(
-                  child: AppIcon(
-                    icon,
-                    size: 15,
-                    color: beadSpec.foreground,
-                    shadows: beadSpec.inkShadow != null
-                        ? [beadSpec.inkShadow!]
-                        : null,
+                child: GlassSurface(
+                  borderRadius: kGlassCapsule,
+                  labelled: false,
+                  finish: kPureClearLiquidFinish,
+                  child: Center(
+                    child: AppIcon(
+                      icon,
+                      size: 16,
+                      color: beadSpec.foreground,
+                      shadows: beadSpec.inkShadow != null
+                          ? [beadSpec.inkShadow!]
+                          : null,
+                    ),
                   ),
                 ),
               ),
@@ -145,21 +166,68 @@ class AppBanner extends StatelessWidget {
                 ],
               ),
             ),
-            if (onRetry != null)
-              TextButton(
-                onPressed: onRetry,
-                style: TextButton.styleFrom(
-                  foregroundColor: actionColor,
-                  minimumSize: const Size(
-                    ShodashaTheme.minTarget,
-                    ShodashaTheme.minTarget,
+            if (onRetry != null) ...[
+              const SizedBox(width: AppSpacing.xs),
+              AppPressWrap(
+                enabled: true,
+                scale: 0.96,
+                hoverScale: 1.04,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onRetry!();
+                },
+                stateBuilder: (context, pressed, hovered) => ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
                   ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
+                  child: Center(
+                    child: DewBeadSurface(
+                      tone: AppGlassTone.white,
+                      borderRadius: pillRadius,
+                      pressed: pressed,
+                      hovered: hovered,
+                      shadowEnabled: false,
+                      borderColorOverride: lineColor,
+                      child: GlassSurface(
+                        borderRadius: pillRadius,
+                        labelled: false,
+                        finish: kSecondaryGlassFinish,
+                        ripple: reduceMotion ? null : kShodashaButtonRipple,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppIcon(
+                                AppIcons.sync,
+                                size: 14,
+                                color: actionColor,
+                                gradient: isShodashaBrandBlue(actionColor)
+                                    ? ShodashaTheme.blueIconGradient
+                                    : null,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                retryLabel,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: actionColor,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                child: Text(retryLabel),
               ),
+            ],
           ],
         ),
       ),

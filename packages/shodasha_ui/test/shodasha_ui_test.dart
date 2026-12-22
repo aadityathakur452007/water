@@ -269,7 +269,14 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(GlassSurface), findsNothing);
+    // BubbleIconGroup now uses a shared GlassSurface with water-repel ripple.
+    final groupGlass = tester.widget<GlassSurface>(
+      find.descendant(
+        of: find.byType(BubbleIconGroup),
+        matching: find.byType(GlassSurface),
+      ),
+    );
+    expect(groupGlass.ripple, kShodashaButtonRipple);
     expect(find.byType(GlassButton), findsNothing);
     expect(find.byType(GlassSwitch), findsNothing);
     expect(find.byType(GlassStepper), findsNothing);
@@ -404,6 +411,76 @@ void main() {
     Navigator.of(tester.element(find.text('Scoped'))).pop();
     await tester.pumpAndSettle();
     expect(disposed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('SkyWater gradient, Liquid Glass buttons, Lucide gradient icons, and AppBanner render cleanly', (
+    tester,
+  ) async {
+    var retried = 0;
+    await tester.pumpWidget(
+      _wrapHost(
+        SkyWaterScaffoldBody(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              AppGradientButton(label: 'Continue', onTap: () {}),
+              const SizedBox(height: 12),
+              AppButton(
+                label: 'Secondary action',
+                kind: AppButtonKind.secondary,
+                icon: AppIcons.sync,
+                onPressed: () {},
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const LiquidGlassIcon(icon: AppIcons.droplet),
+                  const SizedBox(width: 8),
+                  BubbleIconButton(
+                    icon: AppIcons.bell,
+                    tooltip: 'Alerts',
+                    onPressed: () {},
+                  ),
+                  const SizedBox(width: 8),
+                  AppIconButton(
+                    icon: AppIcons.mapPin,
+                    tooltip: 'Pin',
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              AppBanner.offline(onRetry: () => retried++),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(SkyWaterBackdrop), findsOneWidget);
+    expect(find.byType(ShaderMask), findsWidgets);
+
+    final gradGlass = tester.widget<GlassSurface>(
+      find.descendant(
+        of: find.byType(AppGradientButton),
+        matching: find.byType(GlassSurface),
+      ),
+    );
+    expect(gradGlass.ripple, kShodashaButtonRipple);
+
+    final secGlass = tester.widget<GlassSurface>(
+      find.descendant(
+        of: find.byType(AppButton),
+        matching: find.byType(GlassSurface),
+      ),
+    );
+    expect(secGlass.ripple, kShodashaButtonRipple);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(retried, 1);
     expect(tester.takeException(), isNull);
   });
 }
