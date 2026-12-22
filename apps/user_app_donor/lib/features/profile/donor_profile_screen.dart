@@ -101,8 +101,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
-      body: SafeArea(
-        bottom: false,
+      body: SkyWaterScaffoldBody(
         child: Column(
           children: [
             SkyWaterPageHeader(

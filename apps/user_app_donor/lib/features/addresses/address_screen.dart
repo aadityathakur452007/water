@@ -209,8 +209,7 @@ class _AddressScreenState extends State<AddressScreen> {
     final c = widget.controller;
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
-      body: SafeArea(
-        bottom: false,
+      body: SkyWaterScaffoldBody(
         child: Column(
           children: [
             SkyWaterPageHeader(title: addressStrings['title']!, showBack: true),

@@ -16,10 +16,12 @@ class DewBeadSurface extends StatelessWidget {
     this.borderRadius = const BorderRadius.all(Radius.circular(14)),
     this.shape = BoxShape.rectangle,
     this.pressed = false,
+    this.hovered = false,
     this.enabled = true,
     this.focused = false,
     this.padding,
     this.shadowEnabled = true,
+    this.borderColorOverride,
   });
 
   final Widget child;
@@ -27,10 +29,12 @@ class DewBeadSurface extends StatelessWidget {
   final BorderRadius borderRadius;
   final BoxShape shape;
   final bool pressed;
+  final bool hovered;
   final bool enabled;
   final bool focused;
   final EdgeInsetsGeometry? padding;
   final bool shadowEnabled;
+  final Color? borderColorOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +43,9 @@ class DewBeadSurface extends StatelessWidget {
     final animDur = reduce ? Duration.zero : AppMotion.press;
     final isCircle = shape == BoxShape.circle;
     final effectiveRadius = isCircle ? null : borderRadius;
+    final double targetGlossOpacity =
+        pressed ? 0.38 : (hovered && enabled ? 1.0 : 0.85);
+    final double targetSinkOpacity = pressed && enabled ? 1.0 : 0.0;
 
     final body = DecoratedBox(
       decoration: BoxDecoration(
@@ -51,15 +58,18 @@ class DewBeadSurface extends StatelessWidget {
           colors: [spec.top, spec.mid, spec.bottom],
           stops: const [0.0, 0.55, 1.0],
         ),
-        border: Border.all(color: spec.edge, width: 0.75),
+        border: Border.all(
+          color: borderColorOverride ?? spec.edge,
+          width: borderColorOverride != null ? 1.15 : 0.75,
+        ),
         boxShadow: !shadowEnabled || !enabled
             ? null
             : [
                 BoxShadow(
                   color: spec.shadow,
-                  blurRadius: pressed ? 9 : 16,
+                  blurRadius: pressed ? 9 : (hovered ? 20 : 16),
                   spreadRadius: pressed ? -4 : -6,
-                  offset: Offset(0, pressed ? 2 : 7),
+                  offset: Offset(0, pressed ? 2 : (hovered ? 8 : 7)),
                 ),
                 const BoxShadow(
                   color: Color(0x14000000),
@@ -84,7 +94,7 @@ class DewBeadSurface extends StatelessWidget {
                       center: const Alignment(0.1, 0.95),
                       radius: 0.85,
                       colors: [
-                        spec.pool.withValues(alpha: 0.55),
+                        spec.pool.withValues(alpha: hovered ? 0.70 : 0.55),
                         const Color(0x00FFFFFF),
                       ],
                     ),
@@ -96,7 +106,7 @@ class DewBeadSurface extends StatelessWidget {
                 ),
               ),
             ),
-            // 3. Gloss: soft radial top highlight (never a hard-edged rectangle)
+            // 3. Gloss: soft radial top highlight (color-alpha tween, zero Opacity layer)
             Positioned(
               top: 1.5,
               left: 4,
@@ -105,11 +115,11 @@ class DewBeadSurface extends StatelessWidget {
               child: FractionallySizedBox(
                 widthFactor: 0.92,
                 child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: pressed ? 0.38 : 0.85,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: targetGlossOpacity),
                     duration: animDur,
                     curve: AppMotion.easeOut,
-                    child: SizedBox(
+                    builder: (context, glossAlpha, _) => SizedBox(
                       height: 18,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
@@ -119,7 +129,9 @@ class DewBeadSurface extends StatelessWidget {
                             center: Alignment.topCenter,
                             radius: 1.15,
                             colors: [
-                              spec.gloss,
+                              spec.gloss.withValues(
+                                alpha: spec.gloss.a * glossAlpha,
+                              ),
                               const Color(0x00FFFFFF),
                             ],
                           ),
@@ -133,25 +145,30 @@ class DewBeadSurface extends StatelessWidget {
             // 4. Sink: inset darken overlay visible while pressed
             Positioned.fill(
               child: IgnorePointer(
-                child: AnimatedOpacity(
-                  opacity: pressed && enabled ? 1.0 : 0.0,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: targetSinkOpacity),
                   duration: animDur,
                   curve: AppMotion.easeOut,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: shape,
-                      borderRadius: effectiveRadius,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          spec.sink,
-                          const Color(0x00000000),
-                        ],
-                        stops: const [0.0, 0.55],
+                  builder: (context, sinkAlpha, _) {
+                    if (sinkAlpha <= 0.005) return const SizedBox.shrink();
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: shape,
+                        borderRadius: effectiveRadius,
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            spec.sink.withValues(
+                              alpha: spec.sink.a * sinkAlpha,
+                            ),
+                            const Color(0x00000000),
+                          ],
+                          stops: const [0.0, 0.55],
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
             ),

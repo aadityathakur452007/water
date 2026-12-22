@@ -17,11 +17,31 @@ const GlassRipple kShodashaWaterRipple = GlassRipple(
   light: 0.04,
 );
 
+/// Calibrated water-repel touch-wave impulse for buttons, icon pills, and toasts.
+const GlassRipple kShodashaButtonRipple = GlassRipple(
+  viscosity: 0.38,
+  amplitude: 5.5,
+  speed: 360,
+  width: 14,
+  press: 0.55,
+  pressRadius: 26,
+  light: 0.06,
+);
+
 /// Pure 0-opacity clear liquid glass finish (`tint` alpha = 0, `blur` = 0,
 /// measured `clear` optics + `kCalibratedRim` specular edge).
 final GlassFinish kPureClearLiquidFinish = GlassFinish.clear.copyWith(
   tint: const Color(0x00FFFFFF),
 );
+
+/// Frosted clear-white glass finish for secondary buttons and light glass pills.
+final GlassFinish kSecondaryGlassFinish = GlassFinish.regularLight.copyWith(
+  tint: const Color(0xB8FFFFFF),
+);
+
+/// Returns true when a [GlassHost] is mounted above [context].
+bool hasShodashaGlassHost(BuildContext context) =>
+    GlassScope.maybeOf(context) != null;
 
 /// Single root GPU Liquid Glass host wrapping an app's `Navigator` inside
 /// `MaterialApp.builder` solely to drive [LiquidGlassNavBar].

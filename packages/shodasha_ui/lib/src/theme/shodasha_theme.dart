@@ -68,6 +68,17 @@ abstract final class ShodashaTheme {
   static const Color dangerDark = Color(0xFFB91C1C);
   static const Color dangerTint = Color(0xFFFEF2F2);
 
+  /// Brand Sky-Water blue gradient applied to Lucide icons on light/glass surfaces.
+  static const LinearGradient blueIconGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      Color(0xFF38BDF8),
+      blue,
+      blueDark,
+    ],
+  );
+
   // Metrics
   static const double radiusSm = 12.0;
   static const double radius = 16.0;

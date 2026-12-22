@@ -67,9 +67,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      body: SafeArea(
-        bottom: false,
+      backgroundColor: ShodashaTheme.bg,
+      body: SkyWaterScaffoldBody(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
