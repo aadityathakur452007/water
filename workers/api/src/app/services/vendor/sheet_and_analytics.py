@@ -12,6 +12,7 @@ from app.core.time_utils import ist_today_iso, utc_now_iso
 from app.db import WRITE_LOCK
 from app.db_schema import (
     ledger_columns,
+    order_columns,
     stop_columns,
     subscription_columns,
     user_columns,
@@ -997,6 +998,7 @@ class VendorSheetAnalyticsMixin:
             return cached[1]
 
         stop_cols = await stop_columns(self._conn)
+        o_cols = await order_columns(self._conn)
         u_cols = await user_columns(self._conn)
         vcs_cols = await vendor_counter_sales_columns(self._conn)
         rollup_cols = await vendor_day_rollup_columns(self._conn)
@@ -1004,6 +1006,10 @@ class VendorSheetAnalyticsMixin:
         rid_sel = ", s.rider_id" if "rider_id" in stop_cols else ", NULL AS rider_id"
         arch_filter = " AND COALESCE(is_archived, 0) = 0" if "is_archived" in u_cols else ""
         origin_expr = "COALESCE(created_via, 'app')" if "created_via" in u_cols else "'app'"
+        margin_sel = ", COALESCE(o.platform_margin_paise, 0) AS platform_margin_paise" if "platform_margin_paise" in o_cols else ", 0 AS platform_margin_paise"
+        buy_sel = ", COALESCE(o.vendor_buy_paise, 0) AS vendor_buy_paise" if "vendor_buy_paise" in o_cols else ", 0 AS vendor_buy_paise"
+        stop_u_join = " LEFT JOIN users u ON u.id = s.customer_id" if "created_via" in u_cols else ""
+        stop_orig_sel = ", COALESCE(u.created_via, 'app') AS customer_origin" if "created_via" in u_cols else ", 'app' AS customer_origin"
 
         first_stmt: tuple[str, tuple] = (
             (
@@ -1052,6 +1058,8 @@ class VendorSheetAnalyticsMixin:
                 (vendor_id,),
             ),
         ]
+        split_idx: int | None = None
+        split_vcs_idx: int | None = None
         if vcs_cols and not has_rollup:
             stmts.append((
                 "SELECT sale_date, sale_kind, recorded_by_role,"
@@ -1063,6 +1071,30 @@ class VendorSheetAnalyticsMixin:
                 " WHERE vendor_id = ? AND sale_date >= ? AND sale_date <= ?"
                 " GROUP BY sale_date, sale_kind, recorded_by_role",
                 (vendor_id, prev_start, today_iso),
+            ))
+
+        split_idx = len(stmts)
+        stmts.append((
+            f"SELECT COALESCE(r.date, substr(o.window_start, 1, 10)) AS d,"  # noqa: S608
+            f" s.fulls_exp, s.triple, COALESCE(o.total, 0) AS order_total{margin_sel}{buy_sel}{stop_orig_sel}"
+            " FROM stops s JOIN routes r ON r.id = s.route_id"
+            " LEFT JOIN orders o ON o.id = s.order_id"
+            f"{stop_u_join}"
+            " WHERE r.vendor_id = ? AND r.date >= ? AND r.date <= ? AND s.status = 'done'",
+            (vendor_id, cur_start, today_iso),
+        ))
+        if vcs_cols:
+            split_vcs_idx = len(stmts)
+            vcs_u_join = " LEFT JOIN users u ON u.id = vcs.customer_id" if "created_via" in u_cols else ""
+            vcs_orig = "COALESCE(u.created_via, 'vendor')" if "created_via" in u_cols else "'vendor'"
+            stmts.append((
+                f"SELECT vcs.sale_date AS d, {vcs_orig} AS customer_origin,"  # noqa: S608
+                " COALESCE(SUM(vcs.qty), 0) AS jars,"
+                " COALESCE(SUM(vcs.cash_paise + vcs.upi_paise), 0) AS collected_p"
+                f" FROM vendor_counter_sales vcs{vcs_u_join}"
+                " WHERE vcs.vendor_id = ? AND vcs.sale_date >= ? AND vcs.sale_date <= ?"
+                f" GROUP BY vcs.sale_date, {vcs_orig}",
+                (vendor_id, cur_start, today_iso),
             ))
 
         res = await self._conn.batch(stmts)
@@ -1082,6 +1114,13 @@ class VendorSheetAnalyticsMixin:
                 "jars": 0,
                 "guest_jars": 0,
                 "extra_jars": 0,
+                "shodasha_jars": 0,
+                "vendor_own_jars": 0,
+                "shodasha_collected_paise": 0,
+                "vendor_own_collected_paise": 0,
+                "vendor_shodasha_share_paise": 0,
+                "shodasha_margin_paise": 0,
+                "vendor_net_paise": 0,
             }
 
         cur_cash = cur_vendor_cash = cur_rider_cash = cur_upi = cur_udhaar = 0
@@ -1190,6 +1229,70 @@ class VendorSheetAnalyticsMixin:
                 elif d_iso >= prev_start and d_iso < cur_start:
                     prev_collected += cp + up
 
+        shodasha_jars_tot = vendor_own_jars_tot = 0
+        shodasha_coll_tot = vendor_own_coll_tot = 0
+        shodasha_share_tot = shodasha_margin_tot = 0
+        if split_idx is not None and len(res) > split_idx:
+            for sp in res[split_idx].fetchall():
+                d_iso = str(sp["d"] or "")[:10]
+                c_val, u_val = _stop_cash_upi(sp["triple"])
+                try:
+                    t = json.loads(sp["triple"]) if sp["triple"] else {}
+                except (ValueError, TypeError):
+                    t = {}
+                jars = int(t.get("fulls_given") or sp["fulls_exp"] or 1)
+                coll = c_val + u_val
+                orig = str(sp["customer_origin"] or "app")
+                if orig != "vendor":
+                    marg = int(sp["platform_margin_paise"] or 0)
+                    buy = int(sp["vendor_buy_paise"] or 0)
+                    gross = coll if coll > 0 else int(sp["order_total"] or 0)
+                    share = buy if buy > 0 else max(0, gross - marg)
+                    shodasha_jars_tot += jars
+                    shodasha_coll_tot += coll
+                    shodasha_margin_tot += marg
+                    shodasha_share_tot += share
+                    if d_iso in series_map:
+                        b = series_map[d_iso]
+                        b["shodasha_jars"] += jars
+                        b["shodasha_collected_paise"] += coll
+                        b["vendor_shodasha_share_paise"] += share
+                        b["shodasha_margin_paise"] += marg
+                        b["vendor_net_paise"] += share
+                else:
+                    vendor_own_jars_tot += jars
+                    vendor_own_coll_tot += coll
+                    if d_iso in series_map:
+                        b = series_map[d_iso]
+                        b["vendor_own_jars"] += jars
+                        b["vendor_own_collected_paise"] += coll
+                        b["vendor_net_paise"] += coll
+
+        if split_vcs_idx is not None and len(res) > split_vcs_idx:
+            for vr in res[split_vcs_idx].fetchall():
+                d_iso = str(vr["d"] or "")[:10]
+                jars = int(vr["jars"] or 0)
+                coll = int(vr["collected_p"] or 0)
+                orig = str(vr["customer_origin"] or "vendor")
+                if orig != "vendor":
+                    shodasha_jars_tot += jars
+                    shodasha_coll_tot += coll
+                    shodasha_share_tot += coll
+                    if d_iso in series_map:
+                        b = series_map[d_iso]
+                        b["shodasha_jars"] += jars
+                        b["shodasha_collected_paise"] += coll
+                        b["vendor_shodasha_share_paise"] += coll
+                        b["vendor_net_paise"] += coll
+                else:
+                    vendor_own_jars_tot += jars
+                    vendor_own_coll_tot += coll
+                    if d_iso in series_map:
+                        b = series_map[d_iso]
+                        b["vendor_own_jars"] += jars
+                        b["vendor_own_collected_paise"] += coll
+                        b["vendor_net_paise"] += coll
+
         vendor_customers = app_customers = new_vendor_cur = new_app_cur = new_prev = 0
         for ur in res[1].fetchall():
             origin = str(ur["origin"] or "app")
@@ -1240,6 +1343,13 @@ class VendorSheetAnalyticsMixin:
                 "extra_jars": extra_jars,
                 "subscription_jars": sub_jars,
                 "app_jars": app_jars,
+                "shodasha_jars": shodasha_jars_tot,
+                "vendor_own_jars": vendor_own_jars_tot,
+                "shodasha_collected_paise": shodasha_coll_tot,
+                "vendor_own_collected_paise": vendor_own_coll_tot,
+                "vendor_shodasha_share_paise": shodasha_share_tot,
+                "shodasha_margin_paise": shodasha_margin_tot,
+                "vendor_net_earnings_paise": shodasha_share_tot + vendor_own_coll_tot,
             },
             "customers": {
                 "total": vendor_customers + app_customers,

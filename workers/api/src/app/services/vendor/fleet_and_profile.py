@@ -22,17 +22,29 @@ from app.services.vendor._common import (
 
 class VendorFleetMixin:
     async def earnings(self, vendor_id: str, shift: str | None = None) -> dict:
-        from app.db_schema import stop_columns, vendor_counter_sales_columns  # noqa: PLC0415
+        from app.db_schema import (  # noqa: PLC0415
+            order_columns,
+            stop_columns,
+            user_columns,
+            vendor_counter_sales_columns,
+        )
 
         day = shift or _today()
         stop_cols = await stop_columns(self._conn)
+        o_cols = await order_columns(self._conn)
+        u_cols = await user_columns(self._conn)
         vcs_cols = await vendor_counter_sales_columns(self._conn)
         rid_sel = ", s.rider_id" if "rider_id" in stop_cols else ", NULL AS rider_id"
+        margin_sel = ", COALESCE(o.platform_margin_paise, 0) AS platform_margin_paise" if "platform_margin_paise" in o_cols else ", 0 AS platform_margin_paise"
+        buy_sel = ", COALESCE(o.vendor_buy_paise, 0) AS vendor_buy_paise" if "vendor_buy_paise" in o_cols else ", 0 AS vendor_buy_paise"
+        orig_sel = ", COALESCE(u.created_via, 'app') AS customer_origin" if "created_via" in u_cols else ", 'app' AS customer_origin"
+        u_join = " LEFT JOIN users u ON u.id = s.customer_id" if "created_via" in u_cols else ""
         stmts: list[tuple[str, tuple]] = [
             (
-                f"SELECT s.triple{rid_sel} FROM stops s"
+                f"SELECT s.triple, s.fulls_exp, COALESCE(o.total, 0) AS order_total{rid_sel}{margin_sel}{buy_sel}{orig_sel} FROM stops s"  # noqa: S608
                 " JOIN routes r ON r.id = s.route_id"
                 " LEFT JOIN orders o ON o.id = s.order_id"
+                f"{u_join}"
                 " WHERE r.vendor_id = ? AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
                 " AND s.status = 'done'",
                 (vendor_id, day, day),
@@ -43,20 +55,24 @@ class VendorFleetMixin:
             ),
         ]
         if vcs_cols:
+            vcs_orig = ", COALESCE(u.created_via, 'vendor') AS customer_origin" if "created_via" in u_cols else ", 'vendor' AS customer_origin"
+            vcs_u_join = " LEFT JOIN users u ON u.id = vcs.customer_id" if "created_via" in u_cols else ""
             stmts.append((
-                "SELECT recorded_by_role, COALESCE(SUM(cash_paise), 0) AS cash_p,"
-                " COALESCE(SUM(upi_paise), 0) AS upi_p,"
-                " COALESCE(SUM(udhaar_paise), 0) AS udhaar_p,"
-                " COALESCE(SUM(qty), 0) AS jars_qty,"
-                " COUNT(*) AS cnt"
-                " FROM vendor_counter_sales WHERE vendor_id = ? AND sale_date = ?"
-                " GROUP BY recorded_by_role",
+                f"SELECT vcs.recorded_by_role, COALESCE(SUM(vcs.cash_paise), 0) AS cash_p,"  # noqa: S608
+                " COALESCE(SUM(vcs.upi_paise), 0) AS upi_p,"
+                " COALESCE(SUM(vcs.udhaar_paise), 0) AS udhaar_p,"
+                " COALESCE(SUM(vcs.qty), 0) AS jars_qty,"
+                f" COUNT(*) AS cnt{vcs_orig}"
+                f" FROM vendor_counter_sales vcs{vcs_u_join} WHERE vcs.vendor_id = ? AND vcs.sale_date = ?"
+                f" GROUP BY vcs.recorded_by_role{', COALESCE(u.created_via, \'vendor\')' if 'created_via' in u_cols else ''}",
                 (vendor_id, day),
             ))
         res_batch = await self._conn.batch(stmts)
         res_stops, res_prof = res_batch[0], res_batch[1]
         rows = res_stops.fetchall()
         cash = upi = rider_cash = vendor_cash = held_cash = held_upi = flagged = done = 0
+        shodasha_jars = vendor_own_jars = 0
+        shodasha_share = shodasha_margin = vendor_own_paise = 0
         for r in rows:
             try:
                 t = json.loads(r["triple"]) if r["triple"] else {}
@@ -66,6 +82,7 @@ class VendorFleetMixin:
             pod_obj = t.get("pod") if isinstance(t.get("pod"), dict) else {}
             c = int(pod_obj.get("cash") or t.get("cash") or 0)
             u = int(t.get("upi") or 0)
+            jars = int(pod_obj.get("fulls_given") or t.get("fulls_given") or r["fulls_exp"] or 1)
             cash += c
             upi += u
             if r["rider_id"]:
@@ -77,15 +94,28 @@ class VendorFleetMixin:
                 held_cash += c
                 held_upi += u
 
+            origin = str(r["customer_origin"] or "app")
+            if origin != "vendor":
+                shodasha_jars += jars
+                marg = int(r["platform_margin_paise"] or 0)
+                buy = int(r["vendor_buy_paise"] or 0)
+                gross = c + u if (c + u) > 0 else int(r["order_total"] or 0)
+                shodasha_margin += marg
+                shodasha_share += buy if buy > 0 else max(0, gross - marg)
+            else:
+                vendor_own_jars += jars
+                vendor_own_paise += c + u
+
         counter_cash = counter_upi = counter_udhaar = counter_jars = counter_count = 0
         if len(res_batch) > 2:
             for cr in res_batch[2].fetchall():
                 cc = int(cr["cash_p"] or 0)
                 cu = int(cr["upi_p"] or 0)
+                jq = int(cr["jars_qty"] or 0)
                 counter_cash += cc
                 counter_upi += cu
                 counter_udhaar += int(cr["udhaar_p"] or 0)
-                counter_jars += int(cr["jars_qty"] or 0)
+                counter_jars += jq
                 counter_count += int(cr["cnt"] or 0)
                 cash += cc
                 upi += cu
@@ -93,11 +123,18 @@ class VendorFleetMixin:
                     rider_cash += cc
                 else:
                     vendor_cash += cc
+                if str(cr["customer_origin"] or "vendor") != "vendor":
+                    shodasha_jars += jq
+                    shodasha_share += cc + cu
+                else:
+                    vendor_own_jars += jq
+                    vendor_own_paise += cc + cu
 
         prof_row = res_prof.fetchone()
         in_hand = int(prof_row["in_hand"]) if prof_row and prof_row["in_hand"] is not None else 0
         per_stop_fee = int(prof_row["per_stop_fee"]) if prof_row and prof_row["per_stop_fee"] is not None else 0
         earned_payout = done * per_stop_fee
+        vendor_net_today = shodasha_share + vendor_own_paise + earned_payout
 
         return {
             "shift": day,
@@ -114,6 +151,12 @@ class VendorFleetMixin:
             "in_hand": in_hand,
             "per_stop_fee": per_stop_fee,
             "earned_payout": earned_payout,
+            "vendor_net_today_paise": vendor_net_today,
+            "shodasha_margin_today_paise": shodasha_margin,
+            "shodasha_share_today_paise": shodasha_share,
+            "vendor_own_today_paise": vendor_own_paise,
+            "shodasha_jars_today": shodasha_jars,
+            "vendor_own_jars_today": vendor_own_jars,
             "flagged_stops": flagged,
             "flagged_hold": held_cash + held_upi,  # §11: accrues, held out of payouts till cleared
             "note": "GPS-flagged stops accrue but are held out of payouts until admin clears the flag.",
@@ -632,18 +675,26 @@ class VendorFleetMixin:
         )
 
     async def delete_customer(self, vendor_id: str, customer_id: str) -> dict:
-        """Archive a vendor's customer after verifying zero unpaid dues."""
+        """Archive a vendor-created customer after verifying zero unpaid dues, keeping all history."""
         from app.core.db_utils import table_cols, write_audit  # noqa: PLC0415
+        from app.core.time_utils import utc_now_iso  # noqa: PLC0415
+        from app.db_schema import subscription_columns  # noqa: PLC0415
 
         user_cols = await table_cols(self._conn, "users")
         if "assigned_vendor_id" not in user_cols:
             raise ValidationError(message="Customer ownership not supported.", details={})
+        orig_sel = ", COALESCE(created_via, 'vendor') AS created_via" if "created_via" in user_cols else ", 'vendor' AS created_via"
         row = (await self._conn.execute(
-            "SELECT id, assigned_vendor_id, name FROM users WHERE id = ? AND role = 'user'",
+            f"SELECT id, assigned_vendor_id, name{orig_sel} FROM users WHERE id = ? AND role = 'user'",  # noqa: S608
             (customer_id,),
         )).fetchone()
         if row is None or str(row["assigned_vendor_id"] or "") != vendor_id:
             raise NotFoundError(message="Customer not found.", details={"customer_id": customer_id})
+        if str(row["created_via"] or "vendor") != "vendor":
+            raise ConflictError(
+                message="Shodasha app customers are managed by Admin.",
+                details={"code": "CUSTOMER_MANAGED_BY_ADMIN", "customer_id": customer_id},
+            )
 
         led = await self.ledger.get(customer_id)
         dues = max(0, int(led.get("dues") or 0))
@@ -653,6 +704,8 @@ class VendorFleetMixin:
                 details={"code": "DUES_PENDING", "dues_paise": dues, "customer_id": customer_id},
             )
 
+        sub_cols = await subscription_columns(self._conn)
+        now_iso = utc_now_iso()
         with WRITE_LOCK:
             try:
                 if "is_archived" in user_cols:
@@ -665,10 +718,25 @@ class VendorFleetMixin:
                         "UPDATE users SET suspended = 1, assigned_vendor_id = NULL WHERE id = ?",
                         (customer_id,),
                     )
-                await self._conn.execute(
-                    "UPDATE subscriptions SET status = 'canceled' WHERE user_id = ? AND status != 'canceled'",
-                    (customer_id,),
-                )
+                # Subscriptions CHECK allows only ('active','paused'); mark canceled via paused + canceled_at.
+                if "canceled_at" in sub_cols:
+                    if "cancel_reason" in sub_cols:
+                        await self._conn.execute(
+                            "UPDATE subscriptions SET status = 'paused', canceled_at = ?, cancel_reason = 'deleted_by_vendor'"
+                            " WHERE user_id = ? AND canceled_at IS NULL",
+                            (now_iso, customer_id),
+                        )
+                    else:
+                        await self._conn.execute(
+                            "UPDATE subscriptions SET status = 'paused', canceled_at = ?"
+                            " WHERE user_id = ? AND canceled_at IS NULL",
+                            (now_iso, customer_id),
+                        )
+                else:
+                    await self._conn.execute(
+                        "UPDATE subscriptions SET status = 'paused' WHERE user_id = ? AND status = 'active'",
+                        (customer_id,),
+                    )
                 await write_audit(
                     self._conn,
                     actor=vendor_id,

@@ -143,10 +143,14 @@ void main() {
 
     final cashFinder = find.widgetWithText(AppButton, 'Collect cash (Rs 160)');
     expect(cashFinder, findsOneWidget);
-    expect(tester.widget<AppButton>(cashFinder).kind, AppButtonKind.money);
+    expect(tester.widget<AppButton>(cashFinder).kind, AppButtonKind.secondary);
 
-    final rtoFinder = find.widgetWithText(AppButton, vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'));
-    expect(rtoFinder, findsOneWidget);
-    expect(tester.widget<AppButton>(rtoFinder).kind, AppButtonKind.danger);
+    final moreFinder = find.widgetWithText(AppButton, 'More actions');
+    expect(moreFinder, findsOneWidget);
+    await tester.tap(moreFinder);
+    await tester.pumpAndSettle();
+
+    expect(find.text(vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)')), findsOneWidget);
+    expect(find.text(vtr('राइडर कैंसिलेशन OTP जारी करें', 'Issue Rider Cancellation OTP')), findsOneWidget);
   });
 }

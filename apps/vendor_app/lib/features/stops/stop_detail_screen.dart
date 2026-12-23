@@ -248,6 +248,71 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     );
   }
 
+  Future<void> _openMoreActionsSheet(
+    BuildContext context,
+    StopsController c,
+  ) async {
+    final choice = await showAppSheet<String>(
+      context: context,
+      expandable: false,
+      builder: (sCtx) => AppSheet(
+        title: 'Stop actions',
+        onClose: () => Navigator.of(sCtx).pop(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.vpn_key_outlined,
+                color: ShodashaTheme.blueDark,
+              ),
+              title: Text(
+                vtr(
+                  'राइडर कैंसिलेशन OTP जारी करें',
+                  'Issue Rider Cancellation OTP',
+                ),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text('4-digit code if rider needs to cancel at door'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: ShodashaTheme.border),
+              ),
+              onTap: () => Navigator.of(sCtx).pop('cancel_otp'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ListTile(
+              leading: const Icon(
+                Icons.report_problem_outlined,
+                color: ShodashaTheme.danger,
+              ),
+              title: Text(
+                vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.danger,
+                ),
+              ),
+              subtitle: const Text('Door locked, unreachable, or refused delivery'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: ShodashaTheme.border),
+              ),
+              onTap: () => Navigator.of(sCtx).pop('rto'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted || choice == null) return;
+    if (choice == 'cancel_otp') {
+      await _issueCancelOtp(context, c);
+    } else if (choice == 'rto') {
+      await _showFailSheet(context, c);
+    }
+  }
+
   Future<void> _postCash(StopsController c, int amountPaise) async {
     final orderId = (c.stop?['order_id'] ?? '') as String;
     final due = orderId.isNotEmpty ? await c.amountDue(orderId) : null;
@@ -704,8 +769,38 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       ),
                     ),
                   ],
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      _StopStatPill(
+                        icon: Icons.water_drop_outlined,
+                        label: '$fullsExp jars out',
+                      ),
+                      _StopStatPill(
+                        icon: Icons.recycling_outlined,
+                        label: '$emptiesExp empties back',
+                      ),
+                      if (held != null && held > 0)
+                        _StopStatPill(
+                          icon: Icons.inventory_2_outlined,
+                          label: '$held held',
+                        ),
+                      if (dues != null && dues > 0)
+                        _StopStatPill(
+                          icon: Icons.account_balance_wallet_outlined,
+                          label: '${rupees(dues)} past due',
+                        ),
+                      if (deposit != null && deposit > 0)
+                        _StopStatPill(
+                          icon: Icons.savings_outlined,
+                          label: '${rupees(deposit)} deposit',
+                        ),
+                    ],
+                  ),
                   if (items.isNotEmpty) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
                       items,
                       maxLines: 2,
@@ -778,66 +873,6 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
               stopDone: stopDone,
               stopFailed: stopFailed,
               isCancelled: isCancelled,
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: ShodashaTheme.surface,
-                border: Border.all(color: ShodashaTheme.border),
-                borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.receipt_long_outlined,
-                    size: 18,
-                    color: ShodashaTheme.emeraldDark,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$fullsExp jars to deliver · $emptiesExp empties expected · ${rupees(cashDue)}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13.5,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                        if ((held != null && held > 0) ||
-                            (deposit != null && deposit > 0) ||
-                            (dues != null && dues > 0))
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Text(
-                              'Ledger: ${[
-                                if (held != null && held > 0) '$held held',
-                                if (deposit != null && deposit > 0)
-                                  '${rupees(deposit)} deposit',
-                                if (dues != null && dues > 0)
-                                  '${rupees(dues)} due',
-                              ].join(' · ')}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: ShodashaTheme.muted,
-                                fontSize: 12.5,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
             ),
             const SizedBox(height: 18),
             if (isCancelled)
@@ -992,25 +1027,6 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   ),
                 ),
             ],
-            if (!stopDone &&
-                !stopFailed &&
-                !isCancelled &&
-                returnId.isEmpty &&
-                !isSubscription &&
-                !isAdvancePaid &&
-                paymentMode != 'upi' &&
-                !isLinkSent &&
-                remainingPaise > 0) ...[
-              const SizedBox(height: AppSpacing.sm),
-              AppButton(
-                label: 'Collect cash (${rupees(remainingPaise)})',
-                kind: AppButtonKind.money,
-                icon: Icons.payments_outlined,
-                onPressed: c.submitting
-                    ? null
-                    : () => _postCash(c, remainingPaise),
-              ),
-            ],
             if (!stopDone && !stopFailed && !isCancelled && isLinkSent)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -1021,27 +1037,75 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
               ),
             if (!stopDone && !stopFailed && !isCancelled) ...[
               const SizedBox(height: AppSpacing.md),
-              AppButton(
-                label: vtr(
-                  'राइडर कैंसिलेशन OTP जारी करें',
-                  'Issue Rider Cancellation OTP',
-                ),
-                kind: AppButtonKind.secondary,
-                icon: Icons.vpn_key_outlined,
-                onPressed:
-                    c.submitting ? null : () => _issueCancelOtp(context, c),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              AppButton(
-                label: vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
-                kind: AppButtonKind.danger,
-                icon: Icons.report_problem_outlined,
-                onPressed:
-                    c.submitting ? null : () => _showFailSheet(context, c),
+              Row(
+                children: [
+                  if (returnId.isEmpty &&
+                      !isSubscription &&
+                      !isAdvancePaid &&
+                      paymentMode != 'upi' &&
+                      !isLinkSent &&
+                      cashDue > 0) ...[
+                    Expanded(
+                      child: AppButton(
+                        label: 'Collect cash (${rupees(cashDue)})',
+                        kind: AppButtonKind.secondary,
+                        icon: Icons.payments_outlined,
+                        onPressed: c.submitting
+                            ? null
+                            : () => _postCash(c, cashDue),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                  ],
+                  Expanded(
+                    child: AppButton(
+                      label: 'More actions',
+                      kind: AppButtonKind.secondary,
+                      icon: Icons.more_horiz_rounded,
+                      onPressed: c.submitting
+                          ? null
+                          : () => _openMoreActionsSheet(context, c),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _StopStatPill extends StatelessWidget {
+  const _StopStatPill({required this.icon, required this.label});
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: ShodashaTheme.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13.5, color: ShodashaTheme.emeraldDark),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: ShodashaTheme.ink,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -4,6 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**VENDOR DAILY JAR CARDS, CLICKABLE EARNINGS SPLIT, CUSTOMER DELETE FIX & ROUTE/STOP REDESIGN (`main`, `2026-12-23`, ADR-309):**
+- **Spec:** `Feature_docs/vendor-daily-sheet-earnings-route-stop-redesign/spec.md` (Design-First approved).
+- **Daily Jar Sheet (`apps/vendor_app/lib/features/daily_sheet/daily_sheet_screen.dart`):** Replaced the `754px` horizontal Excel table with full-width `_MobileCustomerJarCard` ledger rows (origin badge, rate/held/dues summary, inline `Regular`, `Extra`, `Empties` steppers, `Cash | UPI` tender toggle, and `Cash ₹` field) with sticky summary footer and Guest sheet preserved.
+- **Vendor Earnings & Clickable Date Split (`workers/api`, `apps/vendor_app/lib/features/earnings/`):**
+  - Updated `VendorFleetMixin.earnings()` and `analytics_dashboard()` to compute **Shodasha App customers** (`₹23/jar` vendor share, `₹7/jar` Shodasha margin payable) vs **Vendor's own customers** (`100%` vendor revenue, `₹0` margin), returning `vendor_net_today_paise`, `shodasha_margin_today_paise`, `vendor_net_earnings_paise`, `shodasha_margin_paise`, `shodasha_jars`, `vendor_own_jars`, and per-day breakdown fields inside `daily_series` (keeping `per_stop_fee` / `earned_payout` compatible).
+  - Updated `EarningsScreen` to replace `"Your commission ₹0"` with **"Your net earnings"** + Shodasha vs Own-customer breakdown, and upgraded the chart to `_InteractiveCollectionCard` (`CustomPaint` + `ValueNotifier<int?>` tap/scrub + Calendar `Pick date` displaying selected-date Jars, Cash/UPI, Own vs Shodasha share, and Margin payable).
+- **Vendor Delete Customer Fix (`fleet_and_profile.py:delete_customer`, `customers_screen.dart`):** Fixed the `500 SQLITE_CONSTRAINT` crash (`UPDATE subscriptions SET status = 'canceled'` violated `CHECK(status IN ('active','paused'))` → replaced with `status = 'paused', canceled_at = ?, cancel_reason = 'deleted_by_vendor'`), blocked deleting Shodasha app customers (`CUSTOMER_MANAGED_BY_ADMIN`), and preserved past orders/rollup history (`is_archived = 1`).
+- **Today Route & Stop Detail Redesign (`route_screen.dart`, `stop_detail_screen.dart`):** Broadened `Today's summary` Hero card (progress bar, headline stats, Next Delivery CTA) + 3 segmented tabs (`Pending (N)` · `Delivered (N)` · `Skipped (N)`). Merged duplicate jars/empties/amount cards into `StopDetailScreen`'s top card and replaced the 4 differently-colored button stack with 1 Primary CTA (`Delivery Handover`) + 1 calm secondary row (`Collect cash` + `More actions` sheet for `Issue Rider Cancellation OTP` & `Report Issue (RTO)`).
+
 **CUSTOMER ORDERS POS SUMMARY, INTERACTIVE WALLET CHART & DUES/DELIVERY CONSISTENCY (`main`, `2026-12-23`, ADR-308):**
 - **Spec:** `Feature_docs/donor-ux-dues-orders-wallet-chart/spec.md` (Design-First approved).
 - **Bug Fixes (`workers/api`, `apps/user_app_donor`, remote D1):**

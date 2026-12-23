@@ -949,11 +949,17 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          AppButton(
-            label: 'Delete customer',
-            kind: AppButtonKind.danger,
-            onPressed: () => _confirmDeleteCustomer(context, c),
-          ),
+          if (c.isVendorCreated)
+            AppButton(
+              label: 'Delete customer',
+              kind: AppButtonKind.danger,
+              onPressed: () => _confirmDeleteCustomer(context, c),
+            )
+          else
+            const Text(
+              'Shodasha app customers are managed by Admin (history preserved).',
+              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+            ),
         ],
       ),
     );

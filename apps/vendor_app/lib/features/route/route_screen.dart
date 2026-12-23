@@ -49,8 +49,11 @@ class RouteScreen extends StatefulWidget {
   State<RouteScreen> createState() => _RouteScreenState();
 }
 
+enum _RouteTab { pending, delivered, skipped }
+
 class _RouteScreenState extends State<RouteScreen> {
   final ScrollController _scrollCtrl = ScrollController();
+  _RouteTab _tab = _RouteTab.pending;
 
   @override
   void initState() {
@@ -314,8 +317,15 @@ class _RouteScreenState extends State<RouteScreen> {
     final pendingStops =
         c.stops.where((s) => !s.isDone && !s.isFailed && !s.isCancelled).toList();
     final deliveredStops = c.stops.where((s) => s.isDone).toList();
-    final closedOtherStops =
-        c.stops.where((s) => s.isFailed || s.isCancelled).toList();
+    final skippedAll = [
+      ...c.stops.where((s) => s.isFailed || s.isCancelled),
+      ...c.skipped,
+    ];
+    final activeStops = switch (_tab) {
+      _RouteTab.pending => pendingStops,
+      _RouteTab.delivered => deliveredStops,
+      _RouteTab.skipped => skippedAll,
+    };
 
     return RefreshIndicator(
       color: ShodashaTheme.emerald,
@@ -325,13 +335,13 @@ class _RouteScreenState extends State<RouteScreen> {
         child: Scrollbar(
           controller: _scrollCtrl,
           child: CascadeScope(
-            itemCount: c.stops.length + c.skipped.length,
+            itemCount: activeStops.length,
             child: ListView(
               controller: _scrollCtrl,
               padding: EdgeInsets.fromLTRB(
-                24,
+                20,
                 4,
-                24,
+                20,
                 BottomPadding.of(context, minimum: 116),
               ),
               children: [
@@ -340,7 +350,7 @@ class _RouteScreenState extends State<RouteScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   _liveFleetStrip(widget.tracking!),
                 ],
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.sm),
                 _newOrdersStrip(c),
                 AnimatedSize(
                   duration: MediaQuery.disableAnimationsOf(context)
@@ -355,104 +365,50 @@ class _RouteScreenState extends State<RouteScreen> {
                         )
                       : const SizedBox.shrink(),
                 ),
-                SectionHeader(
-                  title: vtr('बाकी डिलीवरी', 'Pending'),
-                  trailing: Text(
-                    '${pendingStops.length}',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                      color: ShodashaTheme.muted,
-                    ),
-                  ),
+                const SizedBox(height: AppSpacing.md),
+                _RouteFilterTabs(
+                  selected: _tab,
+                  pendingCount: pendingStops.length,
+                  deliveredCount: deliveredStops.length,
+                  skippedCount: skippedAll.length,
+                  onSelect: (t) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _tab = t);
+                  },
                 ),
-                if (pendingStops.isEmpty)
+                const SizedBox(height: AppSpacing.sm),
+                if (activeStops.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      vtr(
-                        'आज की सभी डिलीवरी पूरी हो गईं',
-                        'All pending stops completed for today',
-                      ),
-                      style: const TextStyle(
-                        color: ShodashaTheme.muted,
-                        fontSize: 13.5,
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: Text(
+                        switch (_tab) {
+                          _RouteTab.pending => vtr(
+                            'आज की सभी डिलीवरी पूरी हो गईं',
+                            'All pending stops completed for today',
+                          ),
+                          _RouteTab.delivered => 'No completed deliveries yet today',
+                          _RouteTab.skipped => 'No skipped or cancelled stops today',
+                        },
+                        style: const TextStyle(
+                          color: ShodashaTheme.muted,
+                          fontSize: 13.5,
+                        ),
                       ),
                     ),
                   )
                 else
-                  for (var i = 0; i < pendingStops.length; i++) ...[
-                    CascadeItem(index: i, child: _stopCard(pendingStops[i])),
-                    if (i < pendingStops.length - 1)
-                      const SizedBox(height: AppSpacing.sm),
-                  ],
-                if (deliveredStops.isNotEmpty) ...[
-                  SectionHeader(
-                    title: vtr('पूरी हुई डिलीवरी', 'Delivered'),
-                    trailing: Text(
-                      '${deliveredStops.length}',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: ShodashaTheme.muted,
+                  for (var i = 0; i < activeStops.length; i++) ...[
+                    CascadeItem(
+                      index: i,
+                      child: _stopCard(
+                        activeStops[i],
+                        greyed: _tab == _RouteTab.skipped,
                       ),
                     ),
-                  ),
-                  for (var i = 0; i < deliveredStops.length; i++) ...[
-                    CascadeItem(
-                      index: pendingStops.length + i,
-                      child: _stopCard(deliveredStops[i]),
-                    ),
-                    if (i < deliveredStops.length - 1)
+                    if (i < activeStops.length - 1)
                       const SizedBox(height: AppSpacing.sm),
                   ],
-                ],
-                if (closedOtherStops.isNotEmpty) ...[
-                  SectionHeader(
-                    title: vtr('रद्द / असफल', 'Cancelled / Failed'),
-                    trailing: Text(
-                      '${closedOtherStops.length}',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: ShodashaTheme.muted,
-                      ),
-                    ),
-                  ),
-                  for (var i = 0; i < closedOtherStops.length; i++) ...[
-                    CascadeItem(
-                      index: pendingStops.length + deliveredStops.length + i,
-                      child: _stopCard(closedOtherStops[i], greyed: true),
-                    ),
-                    if (i < closedOtherStops.length - 1)
-                      const SizedBox(height: AppSpacing.sm),
-                  ],
-                ],
-                if (c.skipped.isNotEmpty) ...[
-                  SectionHeader(
-                    title: vtr('रोकी गई (SKIP)', 'Skipped'),
-                    trailing: Text(
-                      '${c.skipped.length}',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: ShodashaTheme.muted,
-                      ),
-                    ),
-                  ),
-                  for (var i = 0; i < c.skipped.length; i++) ...[
-                    CascadeItem(
-                      index: c.stops.length + i,
-                      child: _stopCard(c.skipped[i], greyed: true),
-                    ),
-                    if (i < c.skipped.length - 1)
-                      const SizedBox(height: AppSpacing.sm),
-                  ],
-                ],
               ],
             ),
           ),
@@ -569,8 +525,11 @@ class _RouteScreenState extends State<RouteScreen> {
         ? '$deliveredJars jars delivered today ($newContainerJars with container) · ${s.jars} total'
         : '$deliveredJars of ${s.jars} jars delivered today · ${s.users} customers';
 
+    final progress = s.total > 0 ? (s.done / s.total).clamp(0.0, 1.0) : 0.0;
+
     return LiquidGlassCard(
       tinted: true,
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -581,19 +540,19 @@ class _RouteScreenState extends State<RouteScreen> {
                 vtr('आज का हिसाब', "Today's summary"),
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
-                  fontSize: 16,
-                  letterSpacing: -0.2,
+                  fontSize: 18,
+                  letterSpacing: -0.3,
                   color: ShodashaTheme.ink,
                 ),
               ),
               Container(
                 padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.85),
+                  color: Colors.white.withValues(alpha: 0.88),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: ShodashaTheme.emerald.withValues(alpha: 0.2),
+                    color: ShodashaTheme.emerald.withValues(alpha: 0.25),
                   ),
                 ),
                 child: Text(
@@ -601,14 +560,26 @@ class _RouteScreenState extends State<RouteScreen> {
                   style: const TextStyle(
                     color: ShodashaTheme.emeraldDark,
                     fontWeight: FontWeight.w700,
-                    fontSize: 12,
+                    fontSize: 12.5,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: Colors.white.withValues(alpha: 0.65),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                ShodashaTheme.emeraldDark,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           AnimatedSwitcher(
             duration: MediaQuery.disableAnimationsOf(context)
                 ? Duration.zero
@@ -620,29 +591,30 @@ class _RouteScreenState extends State<RouteScreen> {
               alignment: Alignment.centerLeft,
               child: Text(
                 deliveredText,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: ShodashaTheme.inkSecondary,
-                  fontSize: 13.5,
+                  color: ShodashaTheme.ink,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.5,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 4),
           Text(
             'Collect ${rupees(s.collect)} (COD ${rupees(s.codCollect)} · UPI ${rupees(s.upiCollect)})',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w500,
               fontSize: 13.5,
               fontFeatures: [FontFeature.tabularFigures()],
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkSecondary,
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: 16),
           _dashboardCta(c),
         ],
       ),
@@ -948,6 +920,73 @@ class _RouteScreenState extends State<RouteScreen> {
           ),
         ),
       );
+  }
+}
+
+class _RouteFilterTabs extends StatelessWidget {
+  const _RouteFilterTabs({
+    required this.selected,
+    required this.pendingCount,
+    required this.deliveredCount,
+    required this.skippedCount,
+    required this.onSelect,
+  });
+
+  final _RouteTab selected;
+  final int pendingCount;
+  final int deliveredCount;
+  final int skippedCount;
+  final ValueChanged<_RouteTab> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tab(_RouteTab value, String label, int count) {
+      final active = selected == value;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => onSelect(value),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: AppMotion.easeOut,
+            height: 44,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            decoration: BoxDecoration(
+              color: active ? ShodashaTheme.emeraldDark : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              '$label ($count)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: active ? Colors.white : ShodashaTheme.inkSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: ShodashaTheme.border),
+      ),
+      child: Row(
+        children: [
+          tab(_RouteTab.pending, 'Pending', pendingCount),
+          tab(_RouteTab.delivered, 'Delivered', deliveredCount),
+          tab(_RouteTab.skipped, 'Skipped', skippedCount),
+        ],
+      ),
+    );
   }
 }
 

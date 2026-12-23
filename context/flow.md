@@ -12,6 +12,12 @@
 
 ## Overview
 
+- Vendor Daily Jar Cards, Clickable Earnings Split, Customer Delete Fix & Route/Stop Redesign (`main`, `2026-12-23`, ADR-309):
+  1. **Mobile Daily Jar Sheet (`daily_sheet_screen.dart:_MobileCustomerJarCard`, `_LabeledJarStepper`)**: Full-width customer cards with origin badges, inline Regular/Extra/Empties steppers, Cash/UPI pill, and `collectedCtrl`, saving via `DailySheetController.commit()`.
+  2. **Earnings & Clickable Date Inspector (`fleet_and_profile.py:earnings`, `sheet_and_analytics.py:analytics_dashboard`, `earnings_screen.dart:_InteractiveCollectionCard`)**: Computes per-day and window Shodasha (`vendor_buy_paise` share vs `platform_margin_paise`) vs Vendor-own customer (`100%`) earnings and jars; `_InteractiveCollectionCard` (`ValueNotifier<int?>` tap/drag + `showDatePicker`) displays exact date Jars, Cash/UPI, Own vs App revenue, and Net earnings.
+  3. **Vendor Delete Customer (`fleet_and_profile.py:delete_customer`, `customers_screen.dart`)**: Requires `created_via == 'vendor'` and zero dues, archives user (`is_archived = 1, assigned_vendor_id = NULL`), cancels plans via `status = 'paused', canceled_at = ?`, and retains all past orders & `vendor_day_rollup`.
+  4. **Today Route & Stop Detail (`route_screen.dart:_RouteFilterTabs`, `stop_detail_screen.dart:_openMoreActionsSheet`)**: `RouteScreen` groups stops into `Pending | Delivered | Skipped` tabs below the broadened summary hero; `StopDetailScreen` unifies customer/jars/ledger stats on 1 card with `Delivery Handover` primary CTA + `Collect cash` & `More actions` sheet (`Cancel OTP`, `Report Issue RTO`).
+
 - Customer Orders POS Summary, Interactive Wallet Chart & Dues/Delivery Consistency (`main`, `2026-12-23`, ADR-308):
   1. **Delivery Self-Confirm (`order_service.py:confirm_delivery`, `home_delivery_cards.dart:_StaleDeliveryReconciliationCard`)**: Sums all delivered item SKUs (including `container`) into `LedgerRepo.apply_event(d_held=delivered_qty)`; card displays quantity, ₹ total, and payment status upfront prior to confirmation.
   2. **Payable Dues Split (`payment_service.py:get_dues`, `subscription_controller.dart:_loadDues`, `subscription_cards.dart:_DuesStrip`)**: `GET /v1/billing/dues` exposes `payable_dues` (`ledger.dues`) alongside `upcoming_order_due` and compatible `dues`; `SubscriptionController` reads `payable_dues` (falling back to `ledgerMe()['dues']` if pre-deploy) so Plans only prompts dues settlement when `POST /billing/dues/request` can succeed, routing via a single `"Pay in Wallet"` action (`onOpenWallet`).

@@ -50,6 +50,13 @@ void main() {
               'extra_jars': 8,
               'subscription_jars': 90,
               'app_jars': 30,
+              'shodasha_jars': 40,
+              'vendor_own_jars': 100,
+              'shodasha_collected_paise': 120000,
+              'vendor_own_collected_paise': 330000,
+              'vendor_shodasha_share_paise': 92000,
+              'shodasha_margin_paise': 28000,
+              'vendor_net_earnings_paise': 422000,
             },
             'customers': {
               'total': 42,
@@ -73,6 +80,13 @@ void main() {
                 'upi_paise': 15000,
                 'total_collected_paise': 55000,
                 'jars': 18,
+                'shodasha_jars': 6,
+                'vendor_own_jars': 12,
+                'shodasha_collected_paise': 18000,
+                'vendor_own_collected_paise': 37000,
+                'vendor_shodasha_share_paise': 13800,
+                'shodasha_margin_paise': 4200,
+                'vendor_net_paise': 50800,
               },
               {
                 'date': '2026-12-16',
@@ -81,6 +95,13 @@ void main() {
                 'upi_paise': 25000,
                 'total_collected_paise': 85000,
                 'jars': 26,
+                'shodasha_jars': 10,
+                'vendor_own_jars': 16,
+                'shodasha_collected_paise': 30000,
+                'vendor_own_collected_paise': 55000,
+                'vendor_shodasha_share_paise': 23000,
+                'shodasha_margin_paise': 7000,
+                'vendor_net_paise': 78000,
               },
             ],
           }),
@@ -101,8 +122,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Your commission'), findsOneWidget);
+    expect(find.text('Your net earnings (7d)'), findsOneWidget);
+    expect(find.text('Shodasha margin: Rs 280'), findsOneWidget);
     expect(find.text('Daily money collected (7d)'), findsOneWidget);
+
+    // Tap right half of interactive chart to inspect 16 Dec Shodasha vs Own breakdown
+    final chartBox = find.byKey(const ValueKey('vendor_analytics_chart_canvas'));
+    await tester.ensureVisible(chartBox);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(chartBox);
+    await tester.tapAt(Offset(rect.right - rect.width * 0.2, rect.center.dy));
+    await tester.pumpAndSettle();
+    expect(find.text('16 Dec · 26 jars'), findsOneWidget);
+    expect(find.text('Shodasha app (10 jars)'), findsOneWidget);
+    expect(find.text('Your customers (16 jars)'), findsOneWidget);
+    expect(find.text('Your total net on 16 Dec'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Customers & origin split'),
       200,

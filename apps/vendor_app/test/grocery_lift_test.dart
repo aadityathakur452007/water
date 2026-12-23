@@ -95,16 +95,18 @@ void main() {
     );
     await _settle(tester);
 
-    // Section-header rows with live counts.
+    // Broadened summary + 3 segmented tabs replace stacked Pending/Skipped sections.
     expect(find.text("Today's summary"), findsOneWidget);
-    expect(find.text('Pending'), findsOneWidget);
-    expect(find.text('Skipped'), findsOneWidget);
-    // Stop cards (active + greyed skip).
+    expect(find.text('Pending (1)'), findsOneWidget);
+    expect(find.text('Delivered (0)'), findsOneWidget);
+    expect(find.text('Skipped (1)'), findsOneWidget);
+    // Pending card shown initially; switching to Skipped tab shows skipped stop.
     expect(find.text('Sharma Ji'), findsOneWidget);
-    expect(find.text('Paused Ji'), findsOneWidget);
-    // Hand-rolled cascade wraps every row.
     expect(find.byType(CascadeScope), findsOneWidget);
-    expect(find.byType(CascadeItem), findsNWidgets(2));
+    expect(find.byType(CascadeItem), findsNWidgets(1));
+    await tester.tap(find.text('Skipped (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Paused Ji'), findsOneWidget);
   });
 
   testWidgets('customers render tile rows + cascade', (tester) async {

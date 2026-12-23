@@ -5,6 +5,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -192,84 +193,109 @@ class _EarningsScreenState extends State<EarningsScreen> {
               ),
               const SizedBox(height: 12),
 
-              // Compact Stat Row (commission + today's cash/UPI or window revenue)
+              // Compact Stat Row (Real Vendor Net Earnings vs Payable to Shodasha + Period Collected)
               _LedgerCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Your commission',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: ShodashaTheme.muted,
-                                ),
+                    Builder(
+                      builder: (context) {
+                        final netWindowPaise = (a != null && a.vendorNetEarningsPaise > 0)
+                            ? a.vendorNetEarningsPaise
+                            : (c.vendorNetTodayPaise > 0
+                                  ? c.vendorNetTodayPaise
+                                  : c.earnedPayout);
+                        final marginWindowPaise = a != null
+                            ? a.shodashaMarginPaise
+                            : c.shodashaMarginTodayPaise;
+                        final headlineLabel = (a != null && a.vendorNetEarningsPaise > 0)
+                            ? 'Your net earnings (${a.windowDays}d)'
+                            : 'Your net earnings';
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    headlineLabel,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: ShodashaTheme.muted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    rupees(netWindowPaise),
+                                    style: const TextStyle(
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w600,
+                                      color: ShodashaTheme.ink,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    marginWindowPaise > 0
+                                        ? 'Shodasha margin: ${rupees(marginWindowPaise)}'
+                                        : c.perStopFee > 0
+                                        ? '${c.stopsDone} stops × ${rupees(c.perStopFee)}'
+                                        : '${c.stopsDone} stops · today ${rupees(todayTotalPaise)}',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: ShodashaTheme.muted,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                rupees(c.earnedPayout),
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w500,
-                                  color: ShodashaTheme.ink,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
+                            ),
+                            if (a != null)
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '${a.windowDays}d collected',
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: ShodashaTheme.muted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    rupees(a.totalCollectedPaise),
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w600,
+                                      color: ShodashaTheme.blueDark,
+                                      fontFeatures: [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${a.collectedDeltaPct >= 0 ? "+" : ""}${a.collectedDeltaPct.toStringAsFixed(0)}% vs prev ${a.windowDays}d',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: a.collectedDeltaPct >= 0
+                                          ? ShodashaTheme.successDark
+                                          : ShodashaTheme.danger,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                c.perStopFee > 0
-                                    ? '${c.stopsDone} stops × ${rupees(c.perStopFee)}'
-                                    : '${c.stopsDone} stops · today ${rupees(todayTotalPaise)}',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: ShodashaTheme.muted,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (a != null)
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '${a.windowDays}d collected',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  color: ShodashaTheme.muted,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                rupees(a.totalCollectedPaise),
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w500,
-                                  color: ShodashaTheme.blueDark,
-                                  fontFeatures: [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${a.collectedDeltaPct >= 0 ? "+" : ""}${a.collectedDeltaPct.toStringAsFixed(0)}% vs prev ${a.windowDays}d',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: a.collectedDeltaPct >= 0
-                                      ? ShodashaTheme.successDark
-                                      : ShodashaTheme.danger,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
+                          ],
+                        );
+                      },
                     ),
                     if (a != null) ...[
                       const SizedBox(height: 16),
@@ -283,8 +309,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                             value: '${a.totalJars}',
                           ),
                           _MiniMetric(
-                            label: 'Guest / Extra',
-                            value: '${a.guestJars + a.extraJars}',
+                            label: 'Own vs App',
+                            value: (a.vendorOwnJars > 0 || a.shodashaJars > 0)
+                                ? '${a.vendorOwnJars} · ${a.shodashaJars}'
+                                : '${a.guestJars + a.extraJars} extra',
                           ),
                           _MiniMetric(
                             label: 'Total Dues',
@@ -292,6 +320,28 @@ class _EarningsScreenState extends State<EarningsScreen> {
                           ),
                         ],
                       ),
+                      if (a.shodashaMarginPaise > 0 ||
+                          a.vendorShodashaSharePaise > 0 ||
+                          a.vendorOwnCollectedPaise > 0) ...[
+                        const SizedBox(height: 12),
+                        const Divider(height: 1, color: ShodashaTheme.border),
+                        const SizedBox(height: 10),
+                        _KVRow(
+                          label: 'Shodasha share (${a.shodashaJars} jars · ₹23/jar)',
+                          value: rupees(a.vendorShodashaSharePaise),
+                        ),
+                        const SizedBox(height: 6),
+                        _KVRow(
+                          label: 'Your customer sales (${a.vendorOwnJars} jars)',
+                          value: rupees(a.vendorOwnCollectedPaise),
+                        ),
+                        const SizedBox(height: 6),
+                        _KVRow(
+                          label: 'Shodasha margin payable (${a.shodashaJars} jars · ₹7/jar)',
+                          value: rupees(a.shodashaMarginPaise),
+                          valueColor: ShodashaTheme.warningDark,
+                        ),
+                      ],
                     ],
                   ],
                 ),
@@ -299,41 +349,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
 
               if (a != null) ...[
                 const SizedBox(height: 16),
-                // ── Main Collection Chart (Cash vs UPI daily bars) ──
-                _LedgerCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Daily money collected (${a.windowDays}d)',
-                            style: const TextStyle(
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w500,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
-                          const Spacer(),
-                          const _ChartLegend(
-                            color: ShodashaTheme.blue,
-                            label: 'Cash',
-                          ),
-                          const SizedBox(width: 12),
-                          const _ChartLegend(
-                            color: ShodashaTheme.green,
-                            label: 'UPI',
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        height: 180,
-                        child: _CollectionBarChart(points: a.dailySeries),
-                      ),
-                    ],
-                  ),
-                ),
+                // ── Main Interactive Collection Chart (Clickable / Scrub + Date Picker) ──
+                _InteractiveCollectionCard(analytics: a),
 
                 const SizedBox(height: 16),
                 // ── Customer Source & Growth Breakdown ──
@@ -803,80 +820,325 @@ class _CustomerSplitBar extends StatelessWidget {
   }
 }
 
-class _CollectionBarChart extends StatelessWidget {
-  const _CollectionBarChart({required this.points});
+class _InteractiveCollectionCard extends StatefulWidget {
+  const _InteractiveCollectionCard({required this.analytics});
 
-  final List<DailyAnalyticsPoint> points;
+  final VendorAnalyticsData analytics;
+
+  @override
+  State<_InteractiveCollectionCard> createState() =>
+      _InteractiveCollectionCardState();
+}
+
+class _InteractiveCollectionCardState
+    extends State<_InteractiveCollectionCard> {
+  final ValueNotifier<int?> _selectedIdx = ValueNotifier<int?>(null);
+
+  @override
+  void didUpdateWidget(covariant _InteractiveCollectionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.analytics.windowDays != widget.analytics.windowDays ||
+        oldWidget.analytics.dailySeries != widget.analytics.dailySeries) {
+      _selectedIdx.value = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _selectedIdx.dispose();
+    super.dispose();
+  }
+
+  void _pickAtDx(double dx, double width, {required bool toggleSame}) {
+    final pts = widget.analytics.dailySeries;
+    if (pts.isEmpty || width <= 0) return;
+    final slotW = width / pts.length;
+    final raw = (dx / slotW).floor().clamp(0, pts.length - 1);
+    final prev = _selectedIdx.value;
+    if (toggleSame && prev == raw) {
+      _selectedIdx.value = null;
+      HapticFeedback.selectionClick();
+      return;
+    }
+    if (prev != raw) {
+      _selectedIdx.value = raw;
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  Future<void> _openCalendarPicker() async {
+    final pts = widget.analytics.dailySeries;
+    if (pts.isEmpty) return;
+    final first = DateTime.tryParse(pts.first.date);
+    final last = DateTime.tryParse(pts.last.date);
+    if (first == null || last == null) return;
+    final currentIdx = _selectedIdx.value;
+    final initial =
+        (currentIdx != null && currentIdx >= 0 && currentIdx < pts.length)
+        ? (DateTime.tryParse(pts[currentIdx].date) ?? last)
+        : last;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
+    );
+    if (picked == null || !mounted) return;
+    final key =
+        '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+    final idx = pts.indexWhere((p) => p.date == key);
+    if (idx >= 0) {
+      HapticFeedback.selectionClick();
+      _selectedIdx.value = idx;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (points.isEmpty) {
-      return const Center(
-        child: Text(
-          'No collections recorded in this window',
-          style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
-        ),
-      );
-    }
-    final displayPoints =
-        points.length > 14 ? points.sublist(points.length - 14) : points;
+    final a = widget.analytics;
+    final pts = a.dailySeries;
     var maxPaise = 10000;
-    for (final p in displayPoints) {
+    for (final p in pts) {
       if (p.totalCollectedPaise > maxPaise) {
         maxPaise = p.totalCollectedPaise;
       }
     }
-    return Column(
-      children: [
-        Expanded(
-          child: CustomPaint(
-            painter: _BarPainter(
-              points: displayPoints,
-              maxPaise: maxPaise,
-            ),
-            child: const SizedBox.expand(),
+
+    return _LedgerCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Daily money collected (${a.windowDays}d)',
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: ShodashaTheme.ink,
+                  ),
+                ),
+              ),
+              if (pts.isNotEmpty)
+                IconButton(
+                  tooltip: 'Pick date',
+                  constraints: const BoxConstraints(
+                    minWidth: 40,
+                    minHeight: 40,
+                  ),
+                  padding: EdgeInsets.zero,
+                  onPressed: _openCalendarPicker,
+                  icon: const Icon(
+                    Icons.calendar_today_outlined,
+                    size: 17,
+                    color: ShodashaTheme.blueDark,
+                  ),
+                ),
+              const SizedBox(width: 4),
+              const _ChartLegend(color: ShodashaTheme.blue, label: 'Cash'),
+              const SizedBox(width: 10),
+              const _ChartLegend(color: ShodashaTheme.green, label: 'UPI'),
+            ],
           ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              displayPoints.first.label,
-              style: const TextStyle(
-                fontSize: 11,
-                color: ShodashaTheme.muted,
-                fontFeatures: [FontFeature.tabularFigures()],
+          const SizedBox(height: 8),
+          ValueListenableBuilder<int?>(
+            valueListenable: _selectedIdx,
+            builder: (context, idx, _) {
+              final DailyAnalyticsPoint? sel =
+                  (idx != null && idx >= 0 && idx < pts.length)
+                  ? pts[idx]
+                  : null;
+              if (sel == null) {
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    pts.isEmpty
+                        ? 'No collections recorded in this window'
+                        : 'Tap or drag any bar, or pick a date to see Shodasha vs Own split',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ShodashaTheme.muted,
+                    ),
+                  ),
+                );
+              }
+              return Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0F9FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: ShodashaTheme.blue.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          '${sel.label} · ${sel.jars} ${sel.jars == 1 ? 'jar' : 'jars'}',
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: ShodashaTheme.ink,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          rupees(sel.totalCollectedPaise),
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: ShodashaTheme.blueDark,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        InkWell(
+                          onTap: () => _selectedIdx.value = null,
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 16,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    _KVRow(
+                      label: 'Cash / UPI',
+                      value:
+                          '${rupees(sel.cashPaise)} · ${rupees(sel.upiPaise)}',
+                      muted: true,
+                    ),
+                    if (sel.shodashaJars > 0 || sel.vendorOwnJars > 0) ...[
+                      const SizedBox(height: 4),
+                      _KVRow(
+                        label: 'Shodasha app (${sel.shodashaJars} jars)',
+                        value:
+                            'You ${rupees(sel.vendorShodashaSharePaise)} · Margin ${rupees(sel.shodashaMarginPaise)}',
+                      ),
+                      const SizedBox(height: 4),
+                      _KVRow(
+                        label: 'Your customers (${sel.vendorOwnJars} jars)',
+                        value: '${rupees(sel.vendorOwnCollectedPaise)} (100%)',
+                      ),
+                      const SizedBox(height: 4),
+                      _KVRow(
+                        label: 'Your total net on ${sel.label}',
+                        value: rupees(sel.vendorNetPaise),
+                        valueColor: ShodashaTheme.successDark,
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+          if (pts.isEmpty)
+            const SizedBox(
+              height: 120,
+              child: Center(
+                child: Text(
+                  'No collections recorded in this window',
+                  style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                ),
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: 170,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  return GestureDetector(
+                    key: const ValueKey('vendor_analytics_chart_canvas'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => _pickAtDx(
+                      d.localPosition.dx,
+                      width,
+                      toggleSame: true,
+                    ),
+                    onHorizontalDragStart: (d) => _pickAtDx(
+                      d.localPosition.dx,
+                      width,
+                      toggleSame: false,
+                    ),
+                    onHorizontalDragUpdate: (d) => _pickAtDx(
+                      d.localPosition.dx,
+                      width,
+                      toggleSame: false,
+                    ),
+                    child: ValueListenableBuilder<int?>(
+                      valueListenable: _selectedIdx,
+                      builder: (context, activeIdx, _) => CustomPaint(
+                        painter: _BarPainter(
+                          points: pts,
+                          maxPaise: maxPaise,
+                          selectedIndex: activeIdx,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
-            Text(
-              'Peak ₹${maxPaise ~/ 100}',
-              style: const TextStyle(
-                fontSize: 11,
-                color: ShodashaTheme.muted,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-            Text(
-              displayPoints.last.label,
-              style: const TextStyle(
-                fontSize: 11,
-                color: ShodashaTheme.muted,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  pts.first.label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: ShodashaTheme.muted,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  'Peak ₹${maxPaise ~/ 100}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: ShodashaTheme.muted,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  pts.last.label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: ShodashaTheme.muted,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
             ),
           ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
 class _BarPainter extends CustomPainter {
-  const _BarPainter({required this.points, required this.maxPaise});
+  const _BarPainter({
+    required this.points,
+    required this.maxPaise,
+    this.selectedIndex,
+  });
 
   final List<DailyAnalyticsPoint> points;
   final int maxPaise;
+  final int? selectedIndex;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -891,25 +1153,50 @@ class _BarPainter extends CustomPainter {
     final n = points.length;
     if (n == 0) return;
     final slotW = size.width / n;
-    final barW = math.min(20.0, slotW * 0.56);
+    final barW = math.max(3.5, math.min(20.0, slotW * 0.56));
+    final usableH = size.height - 8;
 
-    final cashPaint = Paint()..color = ShodashaTheme.blue;
-    final upiPaint = Paint()..color = ShodashaTheme.green;
+    if (selectedIndex != null &&
+        selectedIndex! >= 0 &&
+        selectedIndex! < n) {
+      final gx = selectedIndex! * slotW + slotW / 2;
+      canvas.drawLine(
+        Offset(gx, 0),
+        Offset(gx, size.height),
+        Paint()
+          ..color = ShodashaTheme.blue.withValues(alpha: 0.25)
+          ..strokeWidth = 1.5,
+      );
+    }
 
     for (var i = 0; i < n; i++) {
       final p = points[i];
+      final dimmed = selectedIndex != null && selectedIndex != i;
+      final alpha = dimmed ? 0.35 : 1.0;
+      final cashPaint = Paint()
+        ..color = ShodashaTheme.blue.withValues(alpha: alpha);
+      final upiPaint = Paint()
+        ..color = ShodashaTheme.green.withValues(alpha: alpha);
       final x = i * slotW + (slotW - barW) / 2;
-      final cashH = (p.cashPaise / maxPaise) * (size.height - 4);
-      final upiH = (p.upiPaise / maxPaise) * (size.height - 4);
+      final cashH = (p.cashPaise / maxPaise) * usableH;
+      final upiH = (p.upiPaise / maxPaise) * usableH;
       if (cashH > 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(x, size.height - cashH, barW, cashH),
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            Rect.fromLTWH(x, size.height - cashH, barW, cashH),
+            topLeft: upiH <= 0 ? const Radius.circular(3) : Radius.zero,
+            topRight: upiH <= 0 ? const Radius.circular(3) : Radius.zero,
+          ),
           cashPaint,
         );
       }
       if (upiH > 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(x, size.height - cashH - upiH, barW, upiH),
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            Rect.fromLTWH(x, size.height - cashH - upiH, barW, upiH),
+            topLeft: const Radius.circular(3),
+            topRight: const Radius.circular(3),
+          ),
           upiPaint,
         );
       }
@@ -918,5 +1205,7 @@ class _BarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BarPainter oldDelegate) =>
-      oldDelegate.points != points || oldDelegate.maxPaise != maxPaise;
+      oldDelegate.points != points ||
+      oldDelegate.maxPaise != maxPaise ||
+      oldDelegate.selectedIndex != selectedIndex;
 }

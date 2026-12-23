@@ -210,7 +210,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump();
 
-      expect(find.text('Your commission'), findsOneWidget);
+      expect(find.text('Your net earnings'), findsOneWidget);
       expect(find.text('Custody'), findsOneWidget);
       expect(find.text('Rs 240'), findsOneWidget);
 

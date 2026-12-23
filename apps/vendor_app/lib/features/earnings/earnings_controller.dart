@@ -19,6 +19,13 @@ class DailyAnalyticsPoint {
     required this.jars,
     required this.guestJars,
     required this.extraJars,
+    this.shodashaJars = 0,
+    this.vendorOwnJars = 0,
+    this.shodashaCollectedPaise = 0,
+    this.vendorOwnCollectedPaise = 0,
+    this.vendorShodashaSharePaise = 0,
+    this.shodashaMarginPaise = 0,
+    this.vendorNetPaise = 0,
   });
 
   final String date;
@@ -30,6 +37,13 @@ class DailyAnalyticsPoint {
   final int jars;
   final int guestJars;
   final int extraJars;
+  final int shodashaJars;
+  final int vendorOwnJars;
+  final int shodashaCollectedPaise;
+  final int vendorOwnCollectedPaise;
+  final int vendorShodashaSharePaise;
+  final int shodashaMarginPaise;
+  final int vendorNetPaise;
 
   static DailyAnalyticsPoint fromJson(Map<String, dynamic> j) =>
       DailyAnalyticsPoint(
@@ -42,6 +56,17 @@ class DailyAnalyticsPoint {
         jars: (j['jars'] as num?)?.toInt() ?? 0,
         guestJars: (j['guest_jars'] as num?)?.toInt() ?? 0,
         extraJars: (j['extra_jars'] as num?)?.toInt() ?? 0,
+        shodashaJars: (j['shodasha_jars'] as num?)?.toInt() ?? 0,
+        vendorOwnJars: (j['vendor_own_jars'] as num?)?.toInt() ?? 0,
+        shodashaCollectedPaise:
+            (j['shodasha_collected_paise'] as num?)?.toInt() ?? 0,
+        vendorOwnCollectedPaise:
+            (j['vendor_own_collected_paise'] as num?)?.toInt() ?? 0,
+        vendorShodashaSharePaise:
+            (j['vendor_shodasha_share_paise'] as num?)?.toInt() ?? 0,
+        shodashaMarginPaise:
+            (j['shodasha_margin_paise'] as num?)?.toInt() ?? 0,
+        vendorNetPaise: (j['vendor_net_paise'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -75,6 +100,13 @@ class VendorAnalyticsData {
     required this.subscriptionPaise,
     required this.appOrderPaise,
     required this.dailySeries,
+    this.shodashaJars = 0,
+    this.vendorOwnJars = 0,
+    this.shodashaCollectedPaise = 0,
+    this.vendorOwnCollectedPaise = 0,
+    this.vendorShodashaSharePaise = 0,
+    this.shodashaMarginPaise = 0,
+    this.vendorNetEarningsPaise = 0,
   });
 
   final int windowDays;
@@ -107,6 +139,13 @@ class VendorAnalyticsData {
   final int subscriptionPaise;
   final int appOrderPaise;
   final List<DailyAnalyticsPoint> dailySeries;
+  final int shodashaJars;
+  final int vendorOwnJars;
+  final int shodashaCollectedPaise;
+  final int vendorOwnCollectedPaise;
+  final int vendorShodashaSharePaise;
+  final int shodashaMarginPaise;
+  final int vendorNetEarningsPaise;
 
   static VendorAnalyticsData? tryParse(Map<String, dynamic> raw) {
     if (raw['summary'] is! Map || raw['daily_series'] is! List) return null;
@@ -148,6 +187,17 @@ class VendorAnalyticsData {
       subscriptionPaise: (m['subscription_paise'] as num?)?.toInt() ?? 0,
       appOrderPaise: (m['app_order_paise'] as num?)?.toInt() ?? 0,
       dailySeries: series,
+      shodashaJars: (s['shodasha_jars'] as num?)?.toInt() ?? 0,
+      vendorOwnJars: (s['vendor_own_jars'] as num?)?.toInt() ?? 0,
+      shodashaCollectedPaise:
+          (s['shodasha_collected_paise'] as num?)?.toInt() ?? 0,
+      vendorOwnCollectedPaise:
+          (s['vendor_own_collected_paise'] as num?)?.toInt() ?? 0,
+      vendorShodashaSharePaise:
+          (s['vendor_shodasha_share_paise'] as num?)?.toInt() ?? 0,
+      shodashaMarginPaise: (s['shodasha_margin_paise'] as num?)?.toInt() ?? 0,
+      vendorNetEarningsPaise:
+          (s['vendor_net_earnings_paise'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -172,6 +222,12 @@ class EarningsController extends ChangeNotifier {
   int _inHand = 0;
   int _perStopFee = 0;
   int _earnedPayout = 0;
+  int _vendorNetTodayPaise = 0;
+  int _shodashaMarginTodayPaise = 0;
+  int _shodashaShareTodayPaise = 0;
+  int _vendorOwnTodayPaise = 0;
+  int _shodashaJarsToday = 0;
+  int _vendorOwnJarsToday = 0;
   int _flaggedStops = 0;
   int _flaggedHold = 0;
   String? _note;
@@ -194,6 +250,12 @@ class EarningsController extends ChangeNotifier {
   int get inHand => _inHand;
   int get perStopFee => _perStopFee;
   int get earnedPayout => _earnedPayout;
+  int get vendorNetTodayPaise => _vendorNetTodayPaise;
+  int get shodashaMarginTodayPaise => _shodashaMarginTodayPaise;
+  int get shodashaShareTodayPaise => _shodashaShareTodayPaise;
+  int get vendorOwnTodayPaise => _vendorOwnTodayPaise;
+  int get shodashaJarsToday => _shodashaJarsToday;
+  int get vendorOwnJarsToday => _vendorOwnJarsToday;
   int get flaggedStops => _flaggedStops;
   int get flaggedHold => _flaggedHold;
   String? get note => _note;
@@ -239,6 +301,17 @@ class EarningsController extends ChangeNotifier {
       _inHand = (raw['in_hand'] as num?)?.toInt() ?? _cashTotal;
       _perStopFee = (raw['per_stop_fee'] as num?)?.toInt() ?? 0;
       _earnedPayout = (raw['earned_payout'] as num?)?.toInt() ?? 0;
+      _vendorNetTodayPaise =
+          (raw['vendor_net_today_paise'] as num?)?.toInt() ?? _earnedPayout;
+      _shodashaMarginTodayPaise =
+          (raw['shodasha_margin_today_paise'] as num?)?.toInt() ?? 0;
+      _shodashaShareTodayPaise =
+          (raw['shodasha_share_today_paise'] as num?)?.toInt() ?? 0;
+      _vendorOwnTodayPaise =
+          (raw['vendor_own_today_paise'] as num?)?.toInt() ?? 0;
+      _shodashaJarsToday = (raw['shodasha_jars_today'] as num?)?.toInt() ?? 0;
+      _vendorOwnJarsToday =
+          (raw['vendor_own_jars_today'] as num?)?.toInt() ?? 0;
       _flaggedStops = (raw['flagged_stops'] as num?)?.toInt() ?? 0;
       _flaggedHold = (raw['flagged_hold'] as num?)?.toInt() ?? 0;
       _note = raw['note'] as String?;

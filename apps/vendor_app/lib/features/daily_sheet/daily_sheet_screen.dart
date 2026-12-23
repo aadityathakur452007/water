@@ -351,7 +351,7 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
           ),
           Container(height: 1, color: ShodashaTheme.border),
 
-          // Main Excel-like Grid
+          // Mobile Card Ledger (zero horizontal spreadsheet scrolling)
           Expanded(
             child: switch (c.state) {
               DailySheetState.loading => const Center(
@@ -378,32 +378,24 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
                   controller: _scrollCtrl,
                   child: ListView(
                     controller: _scrollCtrl,
-                    padding: const EdgeInsets.only(bottom: 24),
-                  children: [
-                    if (c.draftGuests.isNotEmpty || c.savedSales.isNotEmpty)
-                      _buildGuestSection(c),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SizedBox(
-                        width: 754,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _tableHeader(),
-                            for (final row in rows) _customerGridRow(c, row),
-                            if (rows.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Text(
-                                  'No matching customers',
-                                  style: TextStyle(color: ShodashaTheme.muted),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    children: [
+                      if (c.draftGuests.isNotEmpty || c.savedSales.isNotEmpty)
+                        _buildGuestSection(c),
+                      if (rows.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(
+                            child: Text(
+                              'No matching customers',
+                              style: TextStyle(color: ShodashaTheme.muted),
+                            ),
+                          ),
+                        )
+                      else
+                        for (final row in rows)
+                          _MobileCustomerJarCard(c: c, row: row),
+                    ],
                   ),
                 ),
             },
@@ -532,278 +524,310 @@ class _DailySheetScreenState extends State<DailySheetScreen> {
       ),
     );
   }
+}
 
-  Widget _tableHeader() {
-    return Container(
-      color: const Color(0xFFECEFF4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: const Row(
-        children: [
-          SizedBox(
-            width: 170,
-            child: Text(
-              'Customer',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
-            ),
-          ),
-          SizedBox(
-            width: 116,
-            child: Text(
-              'Regular',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
-            ),
-          ),
-          SizedBox(
-            width: 116,
-            child: Text(
-              'Extra',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
-            ),
-          ),
-          SizedBox(
-            width: 116,
-            child: Text(
-              'Empty',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
-            ),
-          ),
-          SizedBox(
-            width: 64,
-            child: Text(
-              'Tender',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
-            ),
-          ),
-          SizedBox(
-            width: 110,
-            child: Text(
-              'Collected (₹)',
-              textAlign: TextAlign.right,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: ShodashaTheme.inkSecondary),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+class _MobileCustomerJarCard extends StatelessWidget {
+  const _MobileCustomerJarCard({required this.c, required this.row});
 
-  Widget _customerGridRow(DailySheetController c, DailySheetCustomerRow row) {
+  final DailySheetController c;
+  final DailySheetCustomerRow row;
+
+  @override
+  Widget build(BuildContext context) {
     final highlighted = row.isDirty;
-    return Container(
-      decoration: BoxDecoration(
-        color: highlighted ? const Color(0xFFF0F9FF) : ShodashaTheme.surface,
-        border: const Border(
-          bottom: BorderSide(color: ShodashaTheme.border),
+    final doneToday = row.todayDeliveredJars + row.todayExtraJars;
+    final rateRs = row.containerPaise ~/ 100;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: highlighted ? const Color(0xFFF0F9FF) : ShodashaTheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: highlighted
+                ? ShodashaTheme.blue.withValues(alpha: 0.45)
+                : ShodashaTheme.border,
+          ),
         ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 170,
-            child: Column(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  row.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    color: ShodashaTheme.ink,
-                  ),
-                ),
-                Text(
-                  '${row.isVendorCreated ? "Vendor" : "App"} · Held ${row.held} · Due ₹${row.duesPaise ~/ 100}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            width: 116,
-            child: _CellStepper(
-              value: row.draftDeliveryQty,
-              onDec: () => c.updateRow(row, (r) {
-                if (r.draftDeliveryQty > 0) r.draftDeliveryQty--;
-              }),
-              onInc: () => c.updateRow(row, (r) => r.draftDeliveryQty++),
-            ),
-          ),
-          SizedBox(
-            width: 116,
-            child: _CellStepper(
-              value: row.draftExtraQty,
-              onDec: () => c.updateRow(row, (r) {
-                if (r.draftExtraQty > 0) r.draftExtraQty--;
-              }),
-              onInc: () => c.updateRow(row, (r) => r.draftExtraQty++),
-            ),
-          ),
-          SizedBox(
-            width: 116,
-            child: _CellStepper(
-              value: row.draftEmpties,
-              onDec: () => c.updateRow(row, (r) {
-                if (r.draftEmpties > 0) r.draftEmpties--;
-              }),
-              onInc: () => c.updateRow(row, (r) => r.draftEmpties++),
-            ),
-          ),
-          SizedBox(
-            width: 64,
-            child: Center(
-              child: InkWell(
-                onTap: () {
-                  c.updateRow(
-                    row,
-                    (r) => r.draftPaymentMode =
-                        r.draftPaymentMode == 'upi' ? 'cash' : 'upi',
-                  );
-                },
-                borderRadius: BorderRadius.circular(8),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minHeight: ShodashaTheme.minTarget,
-                    minWidth: 48,
-                  ),
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              row.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: ShodashaTheme.ink,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: row.isVendorCreated
+                                  ? ShodashaTheme.amberTint
+                                  : ShodashaTheme.blueTint,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              row.isVendorCreated ? 'Own' : 'Shodasha',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: row.isVendorCreated
+                                    ? ShodashaTheme.warningDark
+                                    : ShodashaTheme.blueDark,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF5F7FA),
-                        border: Border.all(color: ShodashaTheme.border),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        row.draftPaymentMode == 'upi' ? 'UPI' : 'Cash',
-                        style: const TextStyle(
+                      const SizedBox(height: 3),
+                      Text(
+                        '${rateRs > 0 ? '₹$rateRs/jar · ' : ''}Held ${row.held}'
+                        '${row.duesPaise > 0 ? ' · Due ₹${row.duesPaise ~/ 100}' : ''}',
+                        style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: ShodashaTheme.ink,
+                          color: row.duesPaise > 0
+                              ? ShodashaTheme.danger
+                              : ShodashaTheme.muted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              ),
-            ),
-          ),
-          SizedBox(
-            width: 110,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                TextField(
-                  controller: row.collectedCtrl,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  onChanged: (_) => c.updateRow(row, (r) {}),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                    color: ShodashaTheme.ink,
-                  ),
-                  decoration: const InputDecoration(
-                    prefixText: '₹ ',
-                    hintText: '0',
-                    isDense: true,
-                    counterText: '',
-                    contentPadding: EdgeInsets.symmetric(
+                if (doneToday > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
                       horizontal: 8,
-                      vertical: 8,
+                      vertical: 4,
                     ),
-                  ),
-                ),
-                if (row.todayDeliveredJars > 0 || row.todayExtraJars > 0)
-                  Text(
-                    'Done ${row.todayDeliveredJars + row.todayExtraJars}',
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      color: ShodashaTheme.successDark,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                    decoration: BoxDecoration(
+                      color: ShodashaTheme.greenTint,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'Done $doneToday',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: ShodashaTheme.successDark,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: ShodashaTheme.border),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _LabeledJarStepper(
+                    label: 'Regular',
+                    value: row.draftDeliveryQty,
+                    onDec: () => c.updateRow(row, (r) {
+                      if (r.draftDeliveryQty > 0) r.draftDeliveryQty--;
+                    }),
+                    onInc: () => c.updateRow(row, (r) => r.draftDeliveryQty++),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _LabeledJarStepper(
+                    label: 'Extra',
+                    value: row.draftExtraQty,
+                    onDec: () => c.updateRow(row, (r) {
+                      if (r.draftExtraQty > 0) r.draftExtraQty--;
+                    }),
+                    onInc: () => c.updateRow(row, (r) => r.draftExtraQty++),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  flex: 5,
+                  child: _LabeledJarStepper(
+                    label: 'Empties',
+                    value: row.draftEmpties,
+                    onDec: () => c.updateRow(row, (r) {
+                      if (r.draftEmpties > 0) r.draftEmpties--;
+                    }),
+                    onInc: () => c.updateRow(row, (r) => r.draftEmpties++),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    c.updateRow(
+                      row,
+                      (r) => r.draftPaymentMode =
+                          r.draftPaymentMode == 'upi' ? 'cash' : 'upi',
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    height: 44,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F7FA),
+                      border: Border.all(color: ShodashaTheme.border),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      row.draftPaymentMode == 'upi' ? 'UPI' : 'Cash',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 4,
+                  child: TextField(
+                    controller: row.collectedCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => c.updateRow(row, (r) {}),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                      color: ShodashaTheme.ink,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Cash ₹',
+                      prefixText: '₹ ',
+                      hintText: '0',
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _CellStepper extends StatelessWidget {
-  const _CellStepper({
+class _LabeledJarStepper extends StatelessWidget {
+  const _LabeledJarStepper({
+    required this.label,
     required this.value,
     required this.onDec,
     required this.onInc,
   });
 
+  final String label;
   final int value;
   final VoidCallback onDec;
   final VoidCallback onInc;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        InkWell(
-          onTap: value > 0 ? onDec : null,
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            width: 44,
-            height: ShodashaTheme.minTarget,
-            child: Icon(
-              Icons.remove_rounded,
-              size: 16,
-              color: value > 0 ? ShodashaTheme.ink : ShodashaTheme.muted,
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: ShodashaTheme.border),
+      ),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: ShodashaTheme.muted,
             ),
           ),
-        ),
-        SizedBox(
-          width: 24,
-          child: Text(
-            '$value',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: value > 0 ? FontWeight.w600 : FontWeight.w400,
-              color: value > 0 ? ShodashaTheme.blueDark : ShodashaTheme.muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          const Spacer(),
+          InkWell(
+            onTap: value > 0
+                ? () {
+                    HapticFeedback.selectionClick();
+                    onDec();
+                  }
+                : null,
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              width: 34,
+              height: 40,
+              child: Icon(
+                Icons.remove_rounded,
+                size: 17,
+                color: value > 0 ? ShodashaTheme.ink : ShodashaTheme.muted,
+              ),
             ),
           ),
-        ),
-        InkWell(
-          onTap: onInc,
-          borderRadius: BorderRadius.circular(8),
-          child: const SizedBox(
-            width: 44,
-            height: ShodashaTheme.minTarget,
-            child: Icon(
-              Icons.add_rounded,
-              size: 16,
-              color: ShodashaTheme.blueDark,
+          SizedBox(
+            width: 22,
+            child: Text(
+              '$value',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: value > 0 ? FontWeight.w700 : FontWeight.w500,
+                color: value > 0 ? ShodashaTheme.blueDark : ShodashaTheme.ink,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
-        ),
-      ],
+          InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onInc();
+            },
+            borderRadius: BorderRadius.circular(8),
+            child: const SizedBox(
+              width: 34,
+              height: 40,
+              child: Icon(
+                Icons.add_rounded,
+                size: 17,
+                color: ShodashaTheme.blueDark,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

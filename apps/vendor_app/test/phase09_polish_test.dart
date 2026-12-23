@@ -73,6 +73,9 @@ void main() {
       await c.load();
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Delivered (1)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(find.byIcon(Icons.check_rounded), findsOneWidget);
       // No transition ever plays: every settled fade sits at exactly 1.
       final fades =
