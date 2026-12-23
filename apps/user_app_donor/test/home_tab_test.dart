@@ -6,6 +6,7 @@ import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/booking/booking_controller.dart';
 import 'package:shodasha_donor/features/home/customer_home_screen.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
+import 'package:shodasha_donor/shared/ui/status_pill.dart';
 
 void main() {
   testWidgets(
@@ -54,10 +55,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Verify heading (hero subline + RO pill removed in friction pass)
-      expect(find.text('Order 20L Water'), findsOneWidget);
-      expect(find.text('Morning delivery • 7 AM – 12 PM'), findsNothing);
-      expect(find.widgetWithText(StatusPill, 'RO + UV'), findsNothing);
+      // 1. Verify Hero & RO + UV trust pill
+      expect(find.text('Pure water, delivered.'), findsOneWidget);
+      expect(find.text('Morning delivery • 7 AM – 12 PM'), findsOneWidget);
+      expect(find.widgetWithText(StatusPill, 'RO + UV'), findsOneWidget);
 
       // 2. Verify Single 20L Water Container Card
       expect(find.text('Order 20L Water'), findsOneWidget);

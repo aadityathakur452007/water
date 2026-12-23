@@ -7,10 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/api_client.dart';
 import 'features/auth/auth_api_impl.dart';
-
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import 'core/vendor_locale.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_gate.dart';
@@ -154,13 +152,15 @@ class _VendorAppState extends State<VendorApp> {
         );
         return MediaQuery(
           data: mq.copyWith(textScaler: clampedScaler),
-          child: ShodashaGlassHost(child: child ?? const SizedBox.shrink()),
+          child: ShodashaGlassHost(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: !_ready
           ? const Scaffold(
               body: Center(
-                child: CircularProgressIndicator(color: ShodashaTheme.blue),
+                child: CircularProgressIndicator(color: ShodashaTheme.emerald),
               ),
             )
           : AuthGate(

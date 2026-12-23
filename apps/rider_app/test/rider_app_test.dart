@@ -50,7 +50,7 @@ class _MockRiderApi extends ApiClient {
             'landmark': 'Near Chetak Bridge',
             'has_lift': true,
           },
-        },
+        }
       ],
     };
   }
@@ -85,148 +85,102 @@ class _MockRiderApi extends ApiClient {
     required String stopId,
     required String deliveryOtp,
     int emptiesCount = 0,
+    int? fullsGiven,
     int cash = 0,
     bool unpaidToday = false,
-    int? fullsGiven,
   }) async {
     return {'status': 'delivered', 'stop_id': stopId};
   }
 }
 
 void main() {
-  testWidgets('unauthenticated boot lands on Sign In; Back reaches Welcome', (
-    tester,
-  ) async {
+  testWidgets('unauthenticated boot mounts LoginScreen Welcome and transitions to Sign In', (tester) async {
     final api = _MockRiderApi(authed: false);
 
     await tester.pumpWidget(RiderApp(api: api));
     await tester.pumpAndSettle();
 
-    // Workers land straight on the sign-in form (friction pass).
     expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('Shodasha Rider'), findsOneWidget);
+    expect(find.text('Login'), findsOneWidget);
+    expect(find.text('Need your sign-in code?'), findsOneWidget);
+
+    // Tapping Login transitions to the sign-in form.
+    await tester.tap(find.text('Login'));
+    await tester.pumpAndSettle();
+
     expect(find.text('Sign in to Rider'), findsOneWidget);
     expect(find.text('Your Name'), findsOneWidget);
     expect(find.text('Mobile Number'), findsOneWidget);
     expect(find.text('Sign-in Code'), findsOneWidget);
     expect(find.text('Start Delivery Shift'), findsOneWidget);
-
-    // Back still reaches Welcome; Login returns to the form.
-    await tester.tap(find.byTooltip('Back'));
-    await tester.pumpAndSettle();
-    expect(find.text('Shodasha Rider'), findsOneWidget);
-    expect(find.text('Login'), findsOneWidget);
-    expect(find.text('Need your sign-in code?'), findsOneWidget);
-
-    await tester.tap(find.text('Login'));
-    await tester.pumpAndSettle();
-    expect(find.text('Sign in to Rider'), findsOneWidget);
-    expect(find.text('Your Name'), findsOneWidget);
   });
 
-  testWidgets(
-    'authenticated boot mounts RiderShell & DeliveryScreen with today stops and lift badge',
-    (tester) async {
-      final api = _MockRiderApi(authed: true);
+  testWidgets('authenticated boot mounts RiderShell & DeliveryScreen with today stops and lift badge', (tester) async {
+    final api = _MockRiderApi(authed: true);
 
-      await tester.pumpWidget(RiderApp(api: api));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(RiderApp(api: api));
+    await tester.pumpAndSettle();
 
-      expect(find.byType(RiderShell), findsOneWidget);
-      expect(find.byType(DeliveryScreen), findsOneWidget);
-      expect(find.text('Ramesh Rider · On duty'), findsOneWidget);
-      expect(find.text('Ram Sharma'), findsOneWidget);
-      expect(find.text('+919876543210'), findsOneWidget);
-      expect(find.text('Flat 402, Royal Palms, MP Nagar'), findsOneWidget);
-      expect(find.text('2 × 20L Cane'), findsOneWidget);
-      expect(find.text('Lift Available'), findsOneWidget);
-      expect(find.text('Collect ₹140 Cash'), findsOneWidget);
+    expect(find.byType(RiderShell), findsOneWidget);
+    expect(find.byType(DeliveryScreen), findsOneWidget);
+    expect(find.text('Ramesh Rider · On duty'), findsOneWidget);
+    expect(find.text('Ram Sharma'), findsOneWidget);
+    expect(find.text('+919876543210'), findsOneWidget);
+    expect(find.text('Flat 402, Royal Palms, MP Nagar'), findsOneWidget);
+    expect(find.text('2 × 20L Cane'), findsOneWidget);
+    expect(find.text('Lift Available'), findsOneWidget);
+    expect(find.text('Collect ₹140 Cash'), findsOneWidget);
 
-      // Verify single primary Mark Delivered CTA is rendered
-      expect(
-        find.widgetWithText(AppGradientButton, 'Mark Delivered'),
-        findsOneWidget,
-      );
+    // Verify single primary Mark Delivered CTA is rendered
+    expect(find.widgetWithText(AppGradientButton, 'Mark Delivered'), findsOneWidget);
 
-      // Switch to Shift tab via LiquidGlassNavBar
-      await tester.tap(find.text('Shift'));
-      await tester.pumpAndSettle();
-      expect(find.byType(ShiftScreen), findsOneWidget);
-      expect(find.text('Shift & account'), findsOneWidget);
-    },
-  );
+    // Switch to Shift tab via LiquidGlassNavBar
+    await tester.tap(find.text('Shift'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ShiftScreen), findsOneWidget);
+    expect(find.text('Shift & account'), findsOneWidget);
+  });
 
-  testWidgets(
-    'tapping Mark Delivered opens PodSheet with user name, phone, address, cane count, and OTP input',
-    (tester) async {
-      final api = _MockRiderApi(authed: true);
+  testWidgets('tapping Mark Delivered opens PodSheet with user name, phone, address, cane count, and OTP input', (tester) async {
+    final api = _MockRiderApi(authed: true);
 
-      await tester.pumpWidget(RiderApp(api: api));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(RiderApp(api: api));
+    await tester.pumpAndSettle();
 
-      // Tap mark delivered button
-      await tester.tap(
-        find.widgetWithText(AppGradientButton, 'Mark Delivered'),
-      );
-      await tester.pumpAndSettle();
+    // Tap mark delivered button
+    await tester.tap(find.widgetWithText(AppGradientButton, 'Mark Delivered'));
+    await tester.pumpAndSettle();
 
-      expect(find.byType(PodSheet), findsOneWidget);
-      expect(find.text('Doorstep handover'), findsOneWidget);
+    expect(find.byType(PodSheet), findsOneWidget);
+    expect(find.text('Doorstep handover'), findsOneWidget);
 
-      // Verify all 5 user & order details are rendered in PodSheet
-      final podFinder = find.byType(PodSheet);
-      expect(
-        find.descendant(of: podFinder, matching: find.text('Ram Sharma')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: podFinder, matching: find.text('+919876543210')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: podFinder,
-          matching: find.text('Flat 402, Royal Palms, MP Nagar'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: podFinder, matching: find.text('2 × 20L Cane')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: podFinder,
-          matching: find.text('Customer Delivery OTP'),
-        ),
-        findsOneWidget,
-      );
+    // Verify all 5 user & order details are rendered in PodSheet
+    final podFinder = find.byType(PodSheet);
+    expect(find.descendant(of: podFinder, matching: find.text('Ram Sharma')), findsOneWidget);
+    expect(find.descendant(of: podFinder, matching: find.text('+919876543210')), findsOneWidget);
+    expect(find.descendant(of: podFinder, matching: find.text('Flat 402, Royal Palms, MP Nagar')), findsOneWidget);
+    expect(find.descendant(of: podFinder, matching: find.text('2 × 20L Cane')), findsOneWidget);
+    expect(find.descendant(of: podFinder, matching: find.text('Customer Delivery OTP')), findsOneWidget);
 
-      expect(find.text('Empty Canes Collected'), findsOneWidget);
-      expect(
-        find.descendant(of: podFinder, matching: find.text('Collect ₹140')),
-        findsOneWidget,
-      );
-      expect(find.text('Jars delivered'), findsOneWidget);
-      expect(find.text('Verify & Complete'), findsOneWidget);
-      expect(find.text('Cancel stop instead'), findsOneWidget);
-    },
-  );
+    expect(find.text('Empty Canes Collected'), findsOneWidget);
+    expect(find.descendant(of: podFinder, matching: find.text('Collect ₹140')), findsOneWidget);
+    expect(find.text('Verify & Complete'), findsOneWidget);
+    expect(find.text('Cancel stop instead'), findsOneWidget);
+  });
 
-  testWidgets(
-    'Customers tab shows synced vendor-added customer with No OTP label',
-    (tester) async {
-      final api = _MockRiderApi(authed: true);
+  testWidgets('Customers tab shows synced vendor-added customer with No OTP label', (tester) async {
+    final api = _MockRiderApi(authed: true);
 
-      await tester.pumpWidget(RiderApp(api: api));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(RiderApp(api: api));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Customers'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Customers'));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Vendor customers'), findsOneWidget);
-      expect(find.text('Mohan Vendor Cust'), findsOneWidget);
-      expect(find.text('Vendor · No OTP'), findsOneWidget);
-      expect(find.text('Quick Deliver'), findsOneWidget);
-    },
-  );
+    expect(find.text('Vendor customers'), findsOneWidget);
+    expect(find.text('Mohan Vendor Cust'), findsOneWidget);
+    expect(find.text('Vendor · No OTP'), findsOneWidget);
+    expect(find.text('Quick Deliver (No OTP)'), findsOneWidget);
+  });
 }

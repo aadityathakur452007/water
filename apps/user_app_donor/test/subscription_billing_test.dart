@@ -58,12 +58,12 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Monthly bill'), findsNothing);
+      expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Cash on Delivery at month end'), findsNothing);
+      expect(find.textContaining('Cash on Delivery at month end'), findsWidgets);
 
       await tester.ensureVisible(find.byType(Checkbox));
       await tester.tap(find.byType(Checkbox));
@@ -73,9 +73,10 @@ void main() {
       await tester.tap(find.text(subStrings['startPlan']!));
       await tester.pumpAndSettle();
 
-      expect(find.text('Plan created'), findsOneWidget);
+      expect(find.text('Monthly delivery plan created'), findsOneWidget);
       expect(find.text('Step 2 of 2'), findsNothing);
-      expect(find.text(subStrings['startPlan']!), findsNothing);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
 
       expect(api.createCalls, 1);
       expect(api.billingMode, 'monthly_postpaid');
@@ -83,7 +84,7 @@ void main() {
       expect(api.idempotencyKey, isNotEmpty);
     });
 
-    testWidgets('monthly COD card no longer renders billing/payment rows', (
+    testWidgets('monthly COD card renders Monthly bill and Cash on delivery', (
       tester,
     ) async {
       final api = _ScreenApi();
@@ -91,8 +92,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text(subStrings['active']!), findsOneWidget);
-      expect(find.text(subStrings['billingPostpaid']!), findsNothing);
-      expect(find.text(subStrings['paymentCod']!), findsNothing);
+      expect(find.text(subStrings['billingPostpaid']!), findsOneWidget);
+      expect(find.text(subStrings['paymentCod']!), findsOneWidget);
     });
   });
 }

@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import '../../core/vendor_locale.dart';
 import '../sync/sync_controller.dart';
 import '../tracking/assign_rider_sheet.dart';
@@ -45,7 +44,6 @@ class StopDetailScreen extends StatefulWidget {
 
 class _StopDetailScreenState extends State<StopDetailScreen> {
   final ScrollController _scrollCtrl = ScrollController();
-  bool _issuingCancelOtp = false;
 
   @override
   void initState() {
@@ -58,26 +56,17 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     if (!mounted) return;
     final notice = widget.controller.notice;
     if (notice != null) {
-      final isError =
-          widget.controller.noticeIsError ||
+      final isError = widget.controller.noticeIsError ||
           notice.toLowerCase().contains('fail') ||
           notice.toLowerCase().contains('error');
-      // Defer clearing: clearNotice() notifies listeners synchronously,
-      // which would re-enter this listener mid-notification.
+      widget.controller.clearNotice();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        // Offline PoD enqueues surface as an info toast from the handover
-        // sheet; suppress a duplicate error toast for that notice.
-        if (notice == 'Saved offline · Ready to sync') {
-          widget.controller.clearNotice();
-          return;
-        }
         showAppToast(
           context,
           notice,
           tone: isError ? AppToastTone.error : AppToastTone.success,
         );
-        widget.controller.clearNotice();
       });
     }
     setState(() {});
@@ -115,9 +104,8 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
 
   bool _hasCallablePhone(String phone) {
     final digits = phone.replaceAll(RegExp(r'\D'), '');
-    final local = digits.length > 10
-        ? digits.substring(digits.length - 10)
-        : digits;
+    final local =
+        digits.length > 10 ? digits.substring(digits.length - 10) : digits;
     return RegExp(r'^[6-9]\d{9}$').hasMatch(local);
   }
 
@@ -132,8 +120,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
       stopId: widget.stopId,
       currentRiderId: currentRiderId,
       tracking: widget.tracking,
-      onAssign: (riderId) =>
-          c.assignRider(stopId: widget.stopId, riderId: riderId),
+      onAssign: (riderId) => c.assignRider(
+        stopId: widget.stopId,
+        riderId: riderId,
+      ),
     );
     if (assigned) {
       widget.onCompleted?.call();
@@ -165,7 +155,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
             const Icon(
               Icons.two_wheeler_rounded,
               size: 20,
-              color: ShodashaTheme.blueDark,
+              color: ShodashaTheme.emeraldDark,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -178,13 +168,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                         child: Text(
                           hasRider
                               ? (riderName.isNotEmpty
-                                    ? riderName
-                                    : (liveRider?.riderName ??
-                                          'Assigned Rider'))
-                              : vtr(
-                                  'कोई राइडर असाइन नहीं',
-                                  'No rider assigned',
-                                ),
+                                  ? riderName
+                                  : (liveRider?.riderName ?? 'Assigned Rider'))
+                              : vtr('कोई राइडर असाइन नहीं', 'No rider assigned'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -205,8 +191,8 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     liveRider != null
                         ? '${liveRider.ageLabel}${liveRider.speedMps != null ? ' · ${(liveRider.speedMps! * 3.6).toStringAsFixed(0)} km/h' : ''}'
                         : hasRider
-                        ? 'Assigned to this delivery'
-                        : 'Assign one of your riders to track live delivery progress',
+                            ? 'Assigned to this delivery'
+                            : 'Assign one of your riders to track live delivery progress',
                     style: const TextStyle(
                       fontSize: 12,
                       color: ShodashaTheme.muted,
@@ -232,10 +218,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                 onPressed: c.submitting
                     ? null
                     : () => _openAssignRider(
-                        context,
-                        c,
-                        riderId.isNotEmpty ? riderId : liveRider?.riderId,
-                      ),
+                          context,
+                          c,
+                          riderId.isNotEmpty ? riderId : liveRider?.riderId,
+                        ),
                 child: Text(hasRider ? 'Change' : 'Assign'),
               ),
           ],
@@ -295,116 +281,111 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
 
     final confirmed = await showAppSheet<bool>(
       context: context,
-      builder: (ctx) => AppSheetDisposeScope(
-        onDispose: noteCtrl.dispose,
-        child: StatefulBuilder(
-          builder: (ctx, setSheetState) => AppSheet(
-            title: vtr('डिलीवरी समस्या (RTO)', 'Delivery issue (RTO)'),
-            onClose: () => Navigator.of(ctx).pop(false),
-            footer: AppButton(
-              label: vtr('RTO दर्ज करें', 'Mark RTO'),
-              kind: AppButtonKind.danger,
-              onPressed: () => Navigator.of(ctx).pop(true),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Select why this delivery could not be completed:',
-                  style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                for (final r in reasons)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Material(
-                      color: selectedReason == r.$1
-                          ? ShodashaTheme.dangerTint
-                          : ShodashaTheme.bg,
-                      shape: RoundedRectangleBorder(
-                        side: BorderSide(
-                          color: selectedReason == r.$1
-                              ? ShodashaTheme.danger.withValues(alpha: 0.45)
-                              : ShodashaTheme.border,
-                        ),
-                        borderRadius: BorderRadius.circular(
-                          ShodashaTheme.radiusSm,
-                        ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => AppSheet(
+          title: vtr('डिलीवरी समस्या (RTO)', 'Delivery issue (RTO)'),
+          onClose: () => Navigator.of(ctx).pop(false),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Select why this delivery could not be completed:',
+                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              for (final r in reasons)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: selectedReason == r.$1
+                        ? ShodashaTheme.dangerTint
+                        : ShodashaTheme.bg,
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(
+                        color: selectedReason == r.$1
+                            ? ShodashaTheme.danger.withValues(alpha: 0.45)
+                            : ShodashaTheme.border,
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => setSheetState(() => selectedReason = r.$1),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  r.$2,
-                                  style: TextStyle(
-                                    fontWeight: selectedReason == r.$1
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: selectedReason == r.$1
-                                        ? ShodashaTheme.danger
-                                        : ShodashaTheme.ink,
-                                  ),
+                      borderRadius:
+                          BorderRadius.circular(ShodashaTheme.radiusSm),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () =>
+                          setSheetState(() => selectedReason = r.$1),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                r.$2,
+                                style: TextStyle(
+                                  fontWeight: selectedReason == r.$1
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: selectedReason == r.$1
+                                      ? ShodashaTheme.danger
+                                      : ShodashaTheme.ink,
                                 ),
                               ),
-                              if (selectedReason == r.$1)
-                                const Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 18,
-                                  color: ShodashaTheme.danger,
-                                ),
-                            ],
-                          ),
+                            ),
+                            if (selectedReason == r.$1)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 18,
+                                color: ShodashaTheme.danger,
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                const SizedBox(height: AppSpacing.xs),
-                TextField(
-                  controller: noteCtrl,
-                  maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
-                    hintText: 'e.g. Called 3 times, gate locked',
-                  ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('Cancel'),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: noteCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Note (optional)',
+                  hintText: 'e.g. Called 3 times, gate locked',
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              AppButton(
+                label: vtr('RTO दर्ज करें', 'Mark RTO'),
+                kind: AppButtonKind.danger,
+                onPressed: () => Navigator.of(ctx).pop(true),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Cancel'),
+              ),
+            ],
           ),
         ),
       ),
     );
 
     if (confirmed == true && context.mounted) {
-      // Capture before the dispose scope runs at route unmount.
-      final note = noteCtrl.text.trim();
       final ok = await c.failStop(
         stopId: widget.stopId,
         reasonCode: selectedReason,
-        note: note,
+        note: noteCtrl.text.trim(),
       );
       if (ok && context.mounted) {
         await c.load(widget.stopId);
       }
     }
+    noteCtrl.dispose();
   }
 
   Future<void> _issueCancelOtp(BuildContext context, StopsController c) async {
-    if (_issuingCancelOtp) return;
-    setState(() => _issuingCancelOtp = true);
     try {
       final res = await c.issueCancelOtp(widget.stopId);
       final otp = res['cancel_otp']?.toString() ?? '';
@@ -437,10 +418,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     vertical: 14,
                   ),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.blueTint,
+                    color: ShodashaTheme.emeraldTint,
                     borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                     border: Border.all(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.35),
+                      color: ShodashaTheme.emerald.withValues(alpha: 0.35),
                     ),
                   ),
                   child: SelectableText(
@@ -450,7 +431,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       fontWeight: FontWeight.w700,
                       letterSpacing: 8,
                       fontFeatures: [FontFeature.tabularFigures()],
-                      color: ShodashaTheme.blueDark,
+                      color: ShodashaTheme.emeraldDark,
                     ),
                   ),
                 ),
@@ -477,10 +458,14 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
       );
     } catch (e) {
       if (context.mounted) {
-        showAppToast(context, friendlyErrorText(e), tone: AppToastTone.error);
+        showAppToast(
+          context,
+          e is ApiException
+              ? e.message
+              : e.toString().replaceFirst('Exception: ', ''),
+          tone: AppToastTone.error,
+        );
       }
-    } finally {
-      if (mounted) setState(() => _issuingCancelOtp = false);
     }
   }
 
@@ -497,7 +482,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                VendorPageHeader(title: widget.stopLabel, showBack: true),
+                VendorPageHeader(
+                  title: widget.stopLabel,
+                  showBack: true,
+                ),
                 Expanded(child: _body(c)),
               ],
             ),
@@ -560,26 +548,26 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final address = (s['address_text'] ?? s['address'] ?? '') as String;
     final fullsExp = (s['fulls_exp'] as num?)?.toInt() ?? 0;
     final emptiesExp = (s['empties_exp'] as num?)?.toInt() ?? 0;
-    final totalPaise =
-        (s['total'] as num?)?.toInt() ?? (s['cash_due'] as num?)?.toInt() ?? 0;
+    final totalPaise = (s['total'] as num?)?.toInt() ??
+        (s['cash_due'] as num?)?.toInt() ??
+        0;
     final paymentMode = (s['payment_mode'] ?? 'cod') as String;
     final paymentStatus = (s['payment_status'] ?? 'unpaid') as String;
     final isSubscription = (s['is_subscription'] as bool?) ?? false;
     final isAdvancePaid = (s['is_advance_paid'] as bool?) ?? false;
-    final isPaid = paymentStatus == 'paid_upi' || paymentStatus == 'paid_cash';
+    final isPaid =
+        paymentStatus == 'paid_upi' || paymentStatus == 'paid_cash';
     final isPartial = paymentStatus == 'partial_dues';
     final isLinkSent = paymentStatus == 'link_sent';
     final paidSum = (s['paid_sum'] as num?)?.toInt() ?? 0;
     final tripleMap = s['triple'] is Map ? (s['triple'] as Map) : const {};
-    final podMap = tripleMap['pod'] is Map
-        ? (tripleMap['pod'] as Map)
-        : const {};
+    final podMap =
+        tripleMap['pod'] is Map ? (tripleMap['pod'] as Map) : const {};
     final cashCollectedPaise =
         ((podMap['cash'] ?? tripleMap['cash'] ?? s['cash_collected']) as num?)
-            ?.toInt() ??
-        0;
-    final unpaidToday =
-        s['unpaid_today'] == true ||
+                ?.toInt() ??
+            0;
+    final unpaidToday = s['unpaid_today'] == true ||
         tripleMap['unpaid_today'] == true ||
         paymentStatus == 'unpaid_udhaar';
     final serverAmountDue = (s['amount_due'] as num?)?.toInt();
@@ -587,8 +575,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final pastDues = (s['past_dues'] as num?)?.toInt() ?? 0;
     final stopDone = (s['status'] ?? '') == 'done';
     final stopFailed = (s['status'] ?? '') == 'failed';
-    final isCancelled =
-        (s['order_state'] ?? '') == 'cancelled' ||
+    final isCancelled = (s['order_state'] ?? '') == 'cancelled' ||
         (s['status'] ?? '') == 'cancelled';
     int remaining() {
       if (stopDone ||
@@ -623,10 +610,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final instructions = (s['instructions'] ?? '') as String;
     final items = (s['items'] is List)
         ? (s['items'] as List)
-              .whereType<Map<String, dynamic>>()
-              .map((e) => '${e['qty'] ?? 0} ${e['sku'] ?? ''}'.trim())
-              .where((e) => e.isNotEmpty && e != '0')
-              .join(' • ')
+            .whereType<Map<String, dynamic>>()
+            .map((e) => '${e['qty'] ?? 0} ${e['sku'] ?? ''}'.trim())
+            .where((e) => e.isNotEmpty && e != '0')
+            .join(' • ')
         : '';
 
     return PrimaryScrollController(
@@ -663,30 +650,30 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     stopDone && unpaidToday
                         ? 'Customer did not pay today (Udhaar)'
                         : stopDone && cashCollectedPaise > 0
-                        ? (riderName.isNotEmpty
-                              ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
-                              : 'Cash collected ${rupees(cashCollectedPaise)}')
+                            ? (riderName.isNotEmpty
+                                ? 'Rider ($riderName) collected ${rupees(cashCollectedPaise)}'
+                                : 'Cash collected ${rupees(cashCollectedPaise)}')
                         : isPaid
-                        ? (totalPaise > 0
-                              ? '${paymentMode.toUpperCase()} · Paid ${rupees(totalPaise)}'
-                              : '${paymentMode.toUpperCase()} · Paid')
-                        : isAdvancePaid
-                        ? 'Advance paid · ₹0 cash at door'
-                        : isSubscription
-                        ? 'Monthly plan · Billed at month-end'
-                        : isLinkSent
-                        ? '${paymentMode.toUpperCase()} · UPI link sent, verify'
-                        : remainingPaise > 0
-                        ? (pastDues > 0 && (orderAmountDue ?? 0) > 0
-                              ? '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)} (${rupees(orderAmountDue!)} + ${rupees(pastDues)} dues)'
-                              : '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)}')
-                        : '${paymentMode.toUpperCase()} · ₹0 due',
+                            ? (totalPaise > 0
+                                ? '${paymentMode.toUpperCase()} · Paid ${rupees(totalPaise)}'
+                                : '${paymentMode.toUpperCase()} · Paid')
+                            : isAdvancePaid
+                                ? 'Advance paid · ₹0 cash at door'
+                                : isSubscription
+                                    ? 'Monthly plan · Billed at month-end'
+                                    : isLinkSent
+                                        ? '${paymentMode.toUpperCase()} · UPI link sent, verify'
+                                        : remainingPaise > 0
+                                            ? (pastDues > 0 && (orderAmountDue ?? 0) > 0
+                                                ? '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)} (${rupees(orderAmountDue!)} + ${rupees(pastDues)} dues)'
+                                                : '${paymentMode.toUpperCase()} · Collect ${rupees(remainingPaise)}')
+                                            : '${paymentMode.toUpperCase()} · ₹0 due',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: (stopDone && cashCollectedPaise > 0)
                           ? ShodashaTheme.success
-                          : ShodashaTheme.blueDark,
+                          : ShodashaTheme.emeraldDark,
                       fontWeight: FontWeight.w700,
                       fontSize: 13.5,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -756,9 +743,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   ],
                   if (_hasCallablePhone(phone) || address.isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.xs,
+                    Row(
                       children: [
                         if (_hasCallablePhone(phone))
                           TextButton.icon(
@@ -808,7 +793,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   const Icon(
                     Icons.receipt_long_outlined,
                     size: 18,
-                    color: ShodashaTheme.blueDark,
+                    color: ShodashaTheme.emeraldDark,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -832,7 +817,13 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(
-                              'Ledger: ${[if (held != null && held > 0) '$held held', if (deposit != null && deposit > 0) '${rupees(deposit)} deposit', if (dues != null && dues > 0) '${rupees(dues)} due'].join(' · ')}',
+                              'Ledger: ${[
+                                if (held != null && held > 0) '$held held',
+                                if (deposit != null && deposit > 0)
+                                  '${rupees(deposit)} deposit',
+                                if (dues != null && dues > 0)
+                                  '${rupees(dues)} due',
+                              ].join(' · ')}',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -997,10 +988,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   padding: EdgeInsets.only(top: 6),
                   child: Text(
                     'Bottles recorded — enter customer OTP to complete delivery.',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: ShodashaTheme.muted,
-                    ),
+                    style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
                   ),
                 ),
             ],
@@ -1040,19 +1028,16 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                 ),
                 kind: AppButtonKind.secondary,
                 icon: Icons.vpn_key_outlined,
-                busy: _issuingCancelOtp,
-                onPressed: (c.submitting || _issuingCancelOtp)
-                    ? null
-                    : () => _issueCancelOtp(context, c),
+                onPressed:
+                    c.submitting ? null : () => _issueCancelOtp(context, c),
               ),
               const SizedBox(height: AppSpacing.sm),
               AppButton(
                 label: vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
                 kind: AppButtonKind.danger,
                 icon: Icons.report_problem_outlined,
-                onPressed: c.submitting
-                    ? null
-                    : () => _showFailSheet(context, c),
+                onPressed:
+                    c.submitting ? null : () => _showFailSheet(context, c),
               ),
             ],
           ],

@@ -5,10 +5,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
-
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-
+import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../returns/return_sheet.dart' show ReturnAddressPicker, ReturnSheet;
@@ -123,179 +122,173 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: SkyWaterScaffoldBody(
-        child: Column(
-          children: [
-            SkyWaterPageHeader(
-              title: 'Wallet',
-              trailing: ListenableBuilder(
-                listenable: _controller,
-                builder: (context, _) => WaterBubbleIconButton(
-                  icon: AppIcons.sync,
-                  tooltip: 'Refresh wallet',
-                  onPressed: _controller.isRefreshing ? null : _load,
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'Wallet',
+                  trailing: ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) => WaterBubbleIconButton(
+                      icon: Icons.refresh_rounded,
+                      tooltip: 'Refresh wallet',
+                      onPressed: _controller.isRefreshing ? null : _load,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            Expanded(
-              child: !widget.api.hasToken
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: AppStateView.empty(
-                        icon: Icons.account_balance_wallet_outlined,
-                        title: 'Sign in to view your wallet',
-                        message: 'Your held jars, deposits, and payment receipts live here.',
-                        actionLabel: widget.onSignIn != null ? 'Sign in' : null,
-                        onAction: widget.onSignIn,
-                      ),
-                    )
-                  : ListenableBuilder(
-                      listenable: _controller,
-                      builder: (context, _) {
-                        final c = _controller;
-                        final ledger = c.ledger;
-                        if (c.status == WalletStatus.loading &&
-                            ledger == null) {
-                          return ListView(
-                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                            children: [
-                              AppStateView.loading(
-                                lines: 4,
-                                message: 'Loading your jar ledger',
-                              ),
-                            ],
-                          );
-                        }
-                        if (c.status == WalletStatus.error && ledger == null) {
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 24),
-                            child: AppStateView.error(
-                              isNetwork: c.isOffline,
-                              title: c.isOffline
-                                  ? null
-                                  : 'Could not load your wallet',
-                              message: c.errorMessage,
-                              onRetry: _load,
+                Expanded(
+                  child: !widget.api.hasToken
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.empty(
+                            icon: Icons.account_balance_wallet_outlined,
+                            title: 'Sign in to view your wallet',
+                            message:
+                                'Your held jars, deposits, and payment receipts live here.',
+                            actionLabel: widget.onSignIn != null ? 'Sign in' : null,
+                            onAction: widget.onSignIn,
+                          ),
+                        )
+                      : ListenableBuilder(
+                    listenable: _controller,
+                    builder: (context, _) {
+                      final c = _controller;
+                      final ledger = c.ledger;
+                      if (c.status == WalletStatus.loading && ledger == null) {
+                        return ListView(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          children: [
+                            AppStateView.loading(
+                              lines: 4,
+                              message: 'Loading your jar ledger',
                             ),
-                          );
-                        }
-                        return RefreshIndicator(
-                          color: ShodashaTheme.blue,
-                          onRefresh: _load,
-                          child: Scrollbar(
-                            child: ListView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: EdgeInsets.fromLTRB(
-                                24,
-                                0,
-                                24,
-                                MediaQuery.viewPaddingOf(context).bottom + 92,
-                              ),
-                              children: [
-                                if (c.isOffline)
-                                  AppBanner.offline(
-                                    message: 'Showing the ledger from your last successful refresh.',
-                                    onRetry: _load,
-                                  )
-                                else if (c.isStale)
-                                  AppBanner.stale(
-                                    message: c.isServerError
-                                        ? 'Server problem — showing your last ledger.'
-                                        : 'Could not refresh — showing your last ledger.',
-                                    onRetry: _load,
-                                  ),
-                                if (ledger != null) ...[
-                                  if (c.isOffline || c.isStale)
-                                    const SizedBox(height: AppSpacing.sm),
-                                  if (ledger.duesPaise > 0) ...[
-                                    _duesCard(ledger),
-                                    const SizedBox(height: AppSpacing.md),
-                                  ],
-                                  if (ledger.recentReceipt != null) ...[
-                                    _recentCashReceiptCard(
-                                      ledger.recentReceipt!,
-                                    ),
-                                    const SizedBox(height: AppSpacing.md),
-                                  ],
-                                  _ledgerBody(ledger),
-                                  const SizedBox(height: AppSpacing.md),
-                                  if (ledger.heldJars > 0) ...[
-                                    _actionTile(
-                                      icon: AppIcons.recycle,
-                                      color: InkHues.green,
-                                      title: 'Request empty jar pickup',
-                                      subtitle:
-                                          'Schedule a rider to collect ${ledger.heldJars} empty ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
-                                      onTap: () async {
-                                        final req = await showAppSheet<Object?>(
-                                          context: context,
-                                          builder: (_) => ReturnSheet(
-                                            api: widget.api,
-                                            pickAddress: widget.pickAddress,
-                                            heldJars: ledger.heldJars,
-                                            onSignIn: widget.onSignIn,
-                                          ),
-                                        );
-                                        if (!context.mounted) return;
-                                        if (req != null) {
-                                          showAppToast(
-                                            context,
-                                            'Pickup requested',
-                                            tone: AppToastTone.success,
-                                          );
-                                        }
-                                        _load();
-                                      },
-                                    ),
-                                    const SizedBox(height: AppSpacing.sm),
-                                  ],
-                                  _actionTile(
-                                    icon: AppIcons.orders,
-                                    color: InkHues.blue,
-                                    title: 'Payments & deposits',
-                                    subtitle:
-                                        'Cash receipts & jar deposit records',
-                                    onTap: _openPayments,
-                                  ),
-                                  SectionHeader(
-                                    title: 'Recent receipts',
-                                    trailing: _payments.isEmpty
-                                        ? null
-                                        : TextButton(
-                                            onPressed: _openPayments,
-                                            child: const Text('See all'),
-                                          ),
-                                  ),
-                                  if (_paymentsLoading && _payments.isEmpty)
-                                    AppStateView.loading(
-                                      lines: 2,
-                                      message: 'Loading receipts',
-                                    )
-                                  else if (_paymentsError != null)
-                                    AppBanner.stale(
-                                      message: _paymentsError!,
-                                      onRetry: _loadPayments,
-                                    )
-                                  else if (_payments.isEmpty)
-                                    AppStateView.empty(
-                                      icon: Icons.receipt_outlined,
-                                      title: 'No receipts yet',
-                                      message:
-                                          'Receipts appear after your first delivery.',
-                                    )
-                                  else
-                                    ..._payments.map(_paymentTile),
-                                ],
-                              ],
-                            ),
+                          ],
+                        );
+                      }
+                      if (c.status == WalletStatus.error && ledger == null) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.error(
+                            isNetwork: c.isOffline,
+                            title: c.isOffline
+                                ? null
+                                : 'Could not load your wallet',
+                            message: c.errorMessage,
+                            onRetry: _load,
                           ),
                         );
+                      }
+                      return RefreshIndicator(
+                        color: ShodashaTheme.blue,
+                        onRefresh: _load,
+                        child: Scrollbar(
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              24,
+                              0,
+                              24,
+                              MediaQuery.viewPaddingOf(context).bottom + 92,
+                            ),
+              children: [
+                if (c.isOffline)
+                  AppBanner.offline(
+                    message:
+                        'Showing the ledger from your last successful refresh.',
+                    onRetry: _load,
+                  )
+                else if (c.isStale)
+                  AppBanner.stale(
+                    message: c.isServerError
+                        ? 'Server problem — showing your last ledger.'
+                        : 'Could not refresh — showing your last ledger.',
+                    onRetry: _load,
+                  ),
+                if (ledger != null) ...[
+                  if (c.isOffline || c.isStale)
+                    const SizedBox(height: AppSpacing.sm),
+                  if (ledger.duesPaise > 0) ...[
+                    _duesCard(ledger),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  if (ledger.recentReceipt != null) ...[
+                    _recentCashReceiptCard(ledger.recentReceipt!),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  _ledgerBody(ledger),
+                  const SizedBox(height: AppSpacing.md),
+                  if (ledger.heldJars > 0) ...[
+                    _actionTile(
+                      icon: Icons.recycling_outlined,
+                      color: ShodashaTheme.blue,
+                      title: 'Request empty jar pickup',
+                      subtitle:
+                          'Schedule a rider to collect ${ledger.heldJars} empty ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
+                      onTap: () async {
+                        await showAppSheet<void>(
+                          context: context,
+                          builder: (_) => ReturnSheet(
+                            api: widget.api,
+                            pickAddress: widget.pickAddress,
+                            heldJars: ledger.heldJars,
+                            onSignIn: widget.onSignIn,
+                          ),
+                        );
+                        if (mounted) _load();
                       },
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
+                  _actionTile(
+                    icon: Icons.receipt_long_outlined,
+                    color: ShodashaTheme.blue,
+                    title: 'Payments & deposits',
+                    subtitle: 'Cash receipts & jar deposit records',
+                    onTap: _openPayments,
+                  ),
+                  SectionHeader(
+                    title: 'Recent receipts',
+                    trailing: _payments.isEmpty
+                        ? null
+                        : TextButton(
+                            onPressed: _openPayments,
+                            child: const Text('See all'),
+                          ),
+                  ),
+                  if (_paymentsLoading && _payments.isEmpty)
+                    AppStateView.loading(lines: 2, message: 'Loading receipts')
+                  else if (_paymentsError != null)
+                    AppBanner.stale(
+                      message: _paymentsError!,
+                      onRetry: _loadPayments,
+                    )
+                  else if (_payments.isEmpty)
+                    AppStateView.empty(
+                      icon: Icons.receipt_outlined,
+                      title: 'No receipts yet',
+                      message:
+                          'Payments and deposit refunds will appear here after '
+                          'your first delivery.',
+                    )
+                  else
+                    ..._payments.map(_paymentTile),
+                ],
+              ],
+              ),
             ),
-          ],
-        ),
+          );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -306,11 +299,11 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
         icon: Icons.water_drop_outlined,
         title: 'No jars with you yet',
         message:
-            'Deposit and dues appear here after your first delivery.',
+            'When your first 20L jar is delivered, its refundable deposit and '
+            'any dues will appear here.',
       );
     }
-    final hasDeposit =
-        ledger.depositPaidPaise > 0 || ledger.depositHeldPaise > 0;
+    final hasDeposit = ledger.depositPaidPaise > 0 || ledger.depositHeldPaise > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -404,8 +397,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                if (hasDeposit)
-                  _row('Deposit paid', formatInr(ledger.depositPaidPaise)),
+                if (hasDeposit) _row('Deposit paid', formatInr(ledger.depositPaidPaise)),
                 if (ledger.depositRefundedPaise > 0)
                   _row(
                     'Deposit refunded',
@@ -430,192 +422,212 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
     final duesPaise = ledger.duesPaise;
     final req = ledger.activeRequest;
     final busy = _controller.isRequestingPickup;
-    return InkSurface(
-      borderRadius: BorderRadius.circular(20),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const LiquidGlassIcon(
-                icon: AppIcons.rupee,
-                size: 38,
-                iconSize: 19,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Row(
-                  children: [
-                    DewFlow(
-                      value: duesPaise,
-                      format: (v) => formatInr(v.toInt()),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFE0F2FE),
+            Color(0xFFFFFFFF),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: const Color(0xFFBAE6FD),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: ShodashaTheme.blue.withValues(alpha: 0.10),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const LiquidGlassIcon(
+                  icon: Icons.payments_outlined,
+                  size: 38,
+                  iconSize: 19,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    '${formatInr(duesPaise)} pending cash dues',
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.ink,
                     ),
-                    const Text(
-                      ' pending cash dues',
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                      ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (req != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDF4),
+                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.check_circle_outline,
+                          size: 18,
+                          color: Color(0xFF15803D),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Rider notified for ${formatInr(req.requestedAmountPaise)} cash pickup',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Share this 4-digit code with your rider when paying cash:',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border.all(color: const Color(0xFF86EFAC)),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            req.verificationCode.split('').join(' '),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 2,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (req != null) ...[
-            InkSurface(
-              padding: const EdgeInsets.all(12),
-              borderRadius: BorderRadius.circular(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const DewBeadSurface(
-                        tone: AppGlassTone.green,
-                        shape: BoxShape.circle,
-                        padding: EdgeInsets.all(5),
-                        shadowEnabled: false,
-                        child: AppIcon(
-                          AppIcons.check,
-                          size: 13,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Rider notified for ${formatInr(req.requestedAmountPaise)} cash pickup',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                      ),
-                    ],
+              const SizedBox(height: AppSpacing.sm),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: busy
+                      ? null
+                      : () async {
+                          final ok = await _controller.cancelDuesPickup(req.id);
+                          if (mounted && !ok && _controller.pickupError != null) {
+                            showAppToast(
+                              context,
+                              _controller.pickupError!,
+                              tone: AppToastTone.error,
+                            );
+                          }
+                        },
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 48),
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Share this 4-digit code with your rider when paying cash:',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: ShodashaTheme.muted,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      InkSurface(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Text(
-                          req.verificationCode.split('').join(' '),
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 2,
-                            color: ShodashaTheme.ink,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppButton(
-              label: 'Cancel pickup request',
-              kind: AppButtonKind.secondary,
-              onPressed: busy
-                  ? null
-                  : () async {
-                      final ok = await _controller.cancelDuesPickup(req.id);
-                      if (mounted && !ok && _controller.pickupError != null) {
-                        showAppToast(
-                          context,
-                          _controller.pickupError!,
-                          tone: AppToastTone.error,
-                        );
-                      }
-                    },
-            ),
-          ] else ...[
-            const Text(
-              'Your rider collects dues in cash. Share the 4-digit code after requesting.',
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.45,
-                color: ShodashaTheme.muted,
-              ),
-            ),
-            if (_controller.pickupError != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _controller.pickupError!,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  color: ShodashaTheme.danger,
-                  fontWeight: FontWeight.w600,
+                  child: const Text('Cancel pickup request'),
                 ),
               ),
+            ] else ...[
+              const Text(
+                'Notify your delivery rider to collect cash dues at your doorstep. '
+                'You will get a 4-digit settlement code to confirm cash payment.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: ShodashaTheme.muted,
+                ),
+              ),
+              if (_controller.pickupError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _controller.pickupError!,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: ShodashaTheme.danger,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              AppGradientButton(
+                label: busy
+                    ? 'Notifying rider…'
+                    : 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
+                pill: false,
+                onTap: busy
+                    ? null
+                    : () async {
+                        final ok = await _controller.requestDuesPickup();
+                        if (!mounted) return;
+                        if (ok) {
+                          showAppToast(
+                            context,
+                            'Rider notified for cash dues pickup',
+                            tone: AppToastTone.success,
+                          );
+                        } else if (_controller.pickupError != null) {
+                          showAppToast(
+                            context,
+                            _controller.pickupError!,
+                            tone: AppToastTone.error,
+                          );
+                        }
+                      },
+              ),
             ],
-            const SizedBox(height: AppSpacing.md),
-            AppGradientButton(
-              label: busy
-                  ? 'Notifying rider…'
-                  : 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
-              pill: false,
-              onTap: busy
-                  ? null
-                  : () async {
-                      final ok = await _controller.requestDuesPickup();
-                      if (!mounted) return;
-                      if (ok) {
-                        showAppToast(
-                          context,
-                          'Rider notified',
-                          tone: AppToastTone.success,
-                        );
-                      }
-                      // Failure stays inline (pickupError under the button).
-                    },
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
 
   Widget _recentCashReceiptCard(DuesCashReceipt rec) {
-    return InkSurface(
+    return Container(
       padding: const EdgeInsets.all(14),
-      borderRadius: BorderRadius.circular(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FDF4),
+        border: Border.all(color: const Color(0xFFBBF7D0)),
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Row(
         children: [
-          const DewBeadSurface(
-            tone: AppGlassTone.green,
-            shape: BoxShape.circle,
-            padding: EdgeInsets.all(7),
-            shadowEnabled: false,
-            child: AppIcon(AppIcons.check, color: Colors.white, size: 15),
-          ),
+          const Icon(Icons.verified_outlined, color: Color(0xFF15803D), size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -626,14 +638,14 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   style: const TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: Color(0xFF166534),
                   ),
                 ),
                 Text(
                   'Collected by ${rec.collectorName}${rec.verifiedWithCode ? ' · Code verified' : ''}',
                   style: const TextStyle(
                     fontSize: 12,
-                    color: ShodashaTheme.muted,
+                    color: Color(0xFF166534),
                   ),
                 ),
               ],

@@ -55,7 +55,7 @@ void main() {
 
     expect(find.text('Driver is 2 stops away'), findsOneWidget);
     expect(
-      find.text('Keep your empty jar ready'),
+      find.text('Estimated arrival in ~20–30 mins · Keep empty jar ready'),
       findsOneWidget,
     );
   });

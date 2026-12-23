@@ -67,7 +67,7 @@ void main() {
       expect(find.text('20L Refill (₹)'), findsNothing);
       expect(find.text('20L Water Container rate (₹)'), findsOneWidget);
 
-      final toggle = find.byType(AppSwitch);
+      final toggle = find.text('Start monthly COD plan');
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
       await tester.pumpAndSettle();

@@ -67,8 +67,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: SkyWaterScaffoldBody(
+      backgroundColor: const Color(0xFFF5F7FA),
+      body: SafeArea(
+        bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -79,13 +80,11 @@ class _EarningsScreenState extends State<EarningsScreen> {
                   BubbleIconAction(
                     icon: Icons.table_chart_outlined,
                     tooltip: 'Daily Sheet',
-                    color: InkHues.cyan,
                     onPressed: () => _openDailySheet(c),
                   ),
                   BubbleIconAction(
                     icon: Icons.refresh_rounded,
                     tooltip: vtr('रिफ्रेश करें', 'Refresh'),
-                    color: InkHues.violet,
                     onPressed: () => c.load(),
                   ),
                 ],
@@ -128,8 +127,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  c.error ??
-                      vtr('कमाई लोड नहीं हुई', 'Could not load earnings'),
+                  c.error ?? vtr('कमाई लोड नहीं हुई', 'Could not load earnings'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 15,
@@ -216,8 +214,6 @@ class _EarningsScreenState extends State<EarningsScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 rupees(c.earnedPayout),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w500,
@@ -240,51 +236,38 @@ class _EarningsScreenState extends State<EarningsScreen> {
                           ),
                         ),
                         if (a != null)
-                          Flexible(
-                            child: Column(
+                          Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
                                 '${a.windowDays}d collected',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.end,
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   color: ShodashaTheme.muted,
                                 ),
                               ),
                               const SizedBox(height: 4),
-                                DewFlow(
-                                  value: a.totalCollectedPaise,
-                                  format: (v) => rupees(v.toInt()),
+                              Text(
+                                rupees(a.totalCollectedPaise),
                                 style: const TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w500,
                                   color: ShodashaTheme.blueDark,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 '${a.collectedDeltaPct >= 0 ? "+" : ""}${a.collectedDeltaPct.toStringAsFixed(0)}% vs prev ${a.windowDays}d',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.end,
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: a.collectedDeltaPct >= 0
                                       ? ShodashaTheme.successDark
                                       : ShodashaTheme.danger,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                  fontFeatures: const [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ],
-                          ),
                           ),
                       ],
                     ),
@@ -293,25 +276,19 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       const Divider(height: 1, color: ShodashaTheme.border),
                       const SizedBox(height: 12),
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Expanded(
-                            child: _MiniMetric(
+                          _MiniMetric(
                             label: 'Jars (${a.windowDays}d)',
                             value: '${a.totalJars}',
                           ),
-                          ),
-                          Expanded(
-                            child: _MiniMetric(
+                          _MiniMetric(
                             label: 'Guest / Extra',
                             value: '${a.guestJars + a.extraJars}',
                           ),
-                          ),
-                          Expanded(
-                            child: _MiniMetric(
+                          _MiniMetric(
                             label: 'Total Dues',
                             value: rupees(a.outstandingDuesPaise),
-                          ),
                           ),
                         ],
                       ),
@@ -329,19 +306,15 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     children: [
                       Row(
                         children: [
-                          Expanded(
-                            child: Text(
+                          Text(
                             'Daily money collected (${a.windowDays}d)',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w500,
                               color: ShodashaTheme.ink,
                             ),
                           ),
-                          ),
-                          const SizedBox(width: 8),
+                          const Spacer(),
                           const _ChartLegend(
                             color: ShodashaTheme.blue,
                             label: 'Cash',
@@ -370,31 +343,22 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     children: [
                       Row(
                         children: [
-                          const Expanded(
-                            child: Text(
+                          const Text(
                             'Customers & origin split',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w500,
                               color: ShodashaTheme.ink,
                             ),
                           ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
+                          const Spacer(),
+                          Text(
                             '+${a.newInWindow} new (${a.windowDays}d)',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.end,
                             style: const TextStyle(
                               fontSize: 12,
                               color: ShodashaTheme.successDark,
                               fontFeatures: [FontFeature.tabularFigures()],
                             ),
-                          ),
                           ),
                         ],
                       ),
@@ -610,10 +574,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 const SizedBox(height: 12),
                 Text(
                   c.note!,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: ShodashaTheme.muted,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
                 ),
               ],
             ],
@@ -656,17 +617,54 @@ class _WindowChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 192,
-      child: InkSegmentedBar<int>(
-        selected: selectedDays,
-        onSelected: busy ? (_) {} : onSelect,
-        options: const [
-          InkSegmentOption(value: 7, label: '7D'),
-          InkSegmentOption(value: 14, label: '14D'),
-          InkSegmentOption(value: 30, label: '30D'),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final d in const [7, 14, 30])
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: InkWell(
+              onTap: busy ? null : () => onSelect(d),
+              borderRadius: BorderRadius.circular(8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: 44,
+                  minHeight: ShodashaTheme.minTarget,
+                ),
+                child: Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selectedDays == d
+                          ? ShodashaTheme.blueTint
+                          : ShodashaTheme.surface,
+                      border: Border.all(
+                        color: selectedDays == d
+                            ? ShodashaTheme.blue
+                            : ShodashaTheme.border,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${d}D',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: selectedDays == d
+                            ? ShodashaTheme.blueDark
+                            : ShodashaTheme.muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
-      ),
     );
   }
 }
@@ -684,15 +682,11 @@ class _MiniMetric extends StatelessWidget {
       children: [
         Text(
           label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 11.5, color: ShodashaTheme.muted),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.w500,
@@ -824,9 +818,8 @@ class _CollectionBarChart extends StatelessWidget {
         ),
       );
     }
-    final displayPoints = points.length > 14
-        ? points.sublist(points.length - 14)
-        : points;
+    final displayPoints =
+        points.length > 14 ? points.sublist(points.length - 14) : points;
     var maxPaise = 10000;
     for (final p in displayPoints) {
       if (p.totalCollectedPaise > maxPaise) {
@@ -837,7 +830,10 @@ class _CollectionBarChart extends StatelessWidget {
       children: [
         Expanded(
           child: CustomPaint(
-            painter: _BarPainter(points: displayPoints, maxPaise: maxPaise),
+            painter: _BarPainter(
+              points: displayPoints,
+              maxPaise: maxPaise,
+            ),
             child: const SizedBox.expand(),
           ),
         ),

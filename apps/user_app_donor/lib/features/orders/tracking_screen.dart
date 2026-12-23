@@ -23,14 +23,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
-
+import '../../shared/ui/status_pill.dart';
 import 'package:shodasha_core/shodasha_core.dart';
-
 import 'bill_screen.dart';
 import 'orders_controller.dart';
 import 'rating_sheet.dart';
@@ -68,6 +67,7 @@ class TrackingScreen extends StatefulWidget {
 class _TrackingScreenState extends State<TrackingScreen>
     with WidgetsBindingObserver {
   CancelReason _cancelReason = CancelReason.changedMind;
+  bool _ratingShown = false;
   bool _detailLoading = false;
   DateTime _now = DateTime.now();
   Timer? _codeTimer;
@@ -88,12 +88,14 @@ class _TrackingScreenState extends State<TrackingScreen>
         setState(() => _detailLoading = false);
       }
       widget.controller.startTracking(widget.orderId);
+      _maybeAutoRate();
       _syncCodeTimer();
     });
     widget.controller.addListener(_onControllerChanged);
   }
 
   void _onControllerChanged() {
+    _maybeAutoRate();
     _syncCodeTimer();
   }
 
@@ -150,10 +152,30 @@ class _TrackingScreenState extends State<TrackingScreen>
     final result = await widget.controller.reissueDeliveryCode(widget.orderId);
     if (!mounted) return;
     if (result.ok) {
-      showAppToast(context, 'New code ready', tone: AppToastTone.success);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('New code ready.')));
       return;
     }
     setState(() => _reissueError = result.message);
+  }
+
+  void _maybeAutoRate() {
+    if (_ratingShown || !mounted) return;
+    final order = widget.controller.findById(widget.orderId);
+    if (order == null) return;
+    if (!widget.controller.shouldAutoPrompt(order)) return;
+    _ratingShown = true;
+    widget.controller.markRatingPrompted(order.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showRatingSheet(
+        context,
+        widget.controller,
+        order,
+        onSupport: widget.onSupport,
+      );
+    });
   }
 
   @override
@@ -188,8 +210,8 @@ class _TrackingScreenState extends State<TrackingScreen>
       Navigator.of(context).pop(true);
       return;
     }
-    final errorMsg =
-        widget.controller.cancelErrorMessage ?? ordersStrings['cancelFailed']!;
+    final errorMsg = widget.controller.cancelErrorMessage ??
+        ordersStrings['cancelFailed']!;
     showAppToast(context, errorMsg, tone: AppToastTone.error);
   }
 
@@ -201,9 +223,8 @@ class _TrackingScreenState extends State<TrackingScreen>
       builder: (ctx) {
         var selectedDay = days.first;
         final initialSlots = serviceSlotsForDay(selectedDay);
-        RescheduleSlot? selected = initialSlots.isNotEmpty
-            ? initialSlots.first
-            : null;
+        RescheduleSlot? selected =
+            initialSlots.isNotEmpty ? initialSlots.first : null;
         return StatefulBuilder(
           builder: (ctx, setSheet) {
             final slots = serviceSlotsForDay(selectedDay);
@@ -269,10 +290,7 @@ class _TrackingScreenState extends State<TrackingScreen>
                   if (slots.isEmpty)
                     const Text(
                       'No delivery windows left for this day — pick another day.',
-                      style: TextStyle(
-                        color: ShodashaTheme.muted,
-                        fontSize: 13,
-                      ),
+                      style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
                     )
                   else
                     Wrap(
@@ -313,23 +331,23 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (picked == null || !mounted) return;
     final done = await widget.controller.reschedule(order.id, picked);
     if (!mounted) return;
-    showAppToast(
-      context,
-      done
-          ? ordersStringsHi['rescheduled']!
-          : ordersStringsHi['rescheduleFailed']!,
-      tone: done ? AppToastTone.success : AppToastTone.error,
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          done
+              ? ordersStringsHi['rescheduled']!
+              : ordersStringsHi['rescheduleFailed']!,
+        ),
+      ),
     );
   }
 
   Future<void> _openWhatsApp(Order order) async {
     final opened = await widget.controller.openWhatsApp('order ${order.id}');
     if (!opened && mounted) {
-      showAppToast(
+      ScaffoldMessenger.of(
         context,
-        ordersStringsHi['whatsappFail']!,
-        tone: AppToastTone.info,
-      );
+      ).showSnackBar(SnackBar(content: Text(ordersStringsHi['whatsappFail']!)));
     }
   }
 
@@ -350,168 +368,162 @@ class _TrackingScreenState extends State<TrackingScreen>
     if (phone == null || phone.isEmpty) return;
     final opened = await widget.controller.openDialer(phone);
     if (!opened && mounted) {
-      showAppToast(
+      ScaffoldMessenger.of(
         context,
-        ordersStringsHi['callFail']!,
-        tone: AppToastTone.info,
-      );
+      ).showSnackBar(SnackBar(content: Text(ordersStringsHi['callFail']!)));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: SkyWaterScaffoldBody(
-        child: Column(
-          children: [
-            SkyWaterPageHeader(
-              title: 'Track order',
-              subtitle: '#$_shortOrderRef',
-              showBack: true,
-            ),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: widget.controller,
-                builder: (context, _) {
-                  final order = widget.controller.findById(widget.orderId);
-                  if (order == null) {
-                    if (_detailLoading ||
-                        widget.controller.status == OrdersListStatus.loading) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 24),
-                        child: _TrackingSkeleton(),
-                      );
-                    }
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: AppStateView.error(
-                        isNetwork: widget.controller.detailOffline,
-                        title: widget.controller.detailOffline
-                            ? null
-                            : 'Could not load this order',
-                        message: widget.controller.detailServerError
-                            ? 'Server problem — try again in a moment.'
-                            : null,
-                        onRetry: _retryDetail,
-                      ),
-                    );
-                  }
-                  return Scrollbar(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        24,
-                        0,
-                        24,
-                        MediaQuery.viewPaddingOf(context).bottom + 24,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _HeaderCard(order: order),
-                          if (widget.controller.detailFailed) ...[
-                            const SizedBox(height: AppSpacing.sm),
-                            _StaleBanner(
-                              offline: widget.controller.detailOffline,
-                              server: widget.controller.detailServerError,
-                              busy: _detailLoading,
-                              onRetry: _retryDetail,
-                            ),
-                          ],
-                          ..._deliveryCodeSection(order),
-                          const SizedBox(height: AppSpacing.md),
-                          if (order.state == OrderState.cancelled)
-                            _FlatBanner(
-                              text: ordersStringsHi['cancelledBanner']!,
-                            )
-                          else if (order.state == OrderState.failed)
-                            _FlatBanner(
-                              text:
-                                  (order.failureReason != null &&
-                                      order.failureReason!.isNotEmpty)
-                                  ? 'Delivery could not be completed: ${formatFailureReason(order.failureReason)}'
-                                  : ordersStringsHi['failedBanner']!,
-                              isError: true,
-                            )
-                          else if (order.state == OrderState.rejected)
-                            _FlatBanner(
-                              text: ordersStringsHi['rejectedBanner']!,
-                            )
-                          else if (trackerStep(order.state) >= 0)
-                            RepaintBoundary(
-                              child: _FourStepTracker(
-                                step: trackerStep(order.state),
-                              ),
-                            )
-                          else
-                            _FlatBanner(
-                              text: ordersStringsHi['deliveredBanner']!,
-                            ),
-                          const SizedBox(height: AppSpacing.md),
-                          _WindowCard(order: order),
-                          if (order.stopsAhead != null &&
-                              (order.state == OrderState.dispatched ||
-                                  order.state == OrderState.assigned)) ...[
-                            const SizedBox(height: AppSpacing.sm),
-                            _LiveStopsAheadBanner(
-                              stopsAhead: order.stopsAhead!,
-                              order: order,
-                            ),
-                          ],
-                          if (order.riderName != null &&
-                              order.state != OrderState.failed &&
-                              order.state != OrderState.cancelled &&
-                              order.state != OrderState.rejected) ...[
-                            const SizedBox(height: AppSpacing.sm),
-                            RepaintBoundary(
-                              child: _RiderCard(
-                                order: order,
-                                liveFreshness: widget.controller.liveFreshness,
-                                liveAgeSeconds:
-                                    widget.controller.liveAgeSeconds,
-                                onCall: () => _callRider(order),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: AppSpacing.sm),
-                          _BillRow(
-                            order: order,
-                            onOpen: () => _openBill(order),
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 250),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'Track order',
+                  subtitle: '#$_shortOrderRef',
+                  showBack: true,
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.controller,
+                    builder: (context, _) {
+                      final order = widget.controller.findById(widget.orderId);
+                      if (order == null) {
+                        if (_detailLoading ||
+                            widget.controller.status ==
+                                OrdersListStatus.loading) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 24),
+                            child: _TrackingSkeleton(),
+                          );
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.error(
+                            isNetwork: widget.controller.detailOffline,
+                            title: widget.controller.detailOffline
+                                ? null
+                                : 'Could not load this order',
+                            message: widget.controller.detailServerError
+                                ? 'Server problem — try again in a moment.'
+                                : null,
+                            onRetry: _retryDetail,
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                          _ActionsFor(
-                            order: order,
-                            busy: widget.controller.actionBusy,
-                            onCancel: () => _confirmCancel(order),
-                            onReschedule: () => _confirmReschedule(order),
-                            onWhatsApp: () => _openWhatsApp(order),
-                            onRate: () => showRatingSheet(
-                              context,
-                              widget.controller,
-                              order,
-                              onSupport: widget.onSupport,
-                            ),
-                            onCall: () => _callRider(order),
-                            onSupport: widget.onSupport,
+                        );
+                      }
+                      return Scrollbar(
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            0,
+                            24,
+                            MediaQuery.viewPaddingOf(context).bottom + 24,
                           ),
-                          const SizedBox(height: AppSpacing.md),
-                          const Text(
-                            'Status updates automatically',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: ShodashaTheme.muted,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _HeaderCard(order: order),
+                  if (widget.controller.detailFailed) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    _StaleBanner(
+                      offline: widget.controller.detailOffline,
+                      server: widget.controller.detailServerError,
+                      busy: _detailLoading,
+                      onRetry: _retryDetail,
+                    ),
+                  ],
+                  ..._deliveryCodeSection(order),
+                  const SizedBox(height: AppSpacing.md),
+                  if (order.state == OrderState.cancelled)
+                    _FlatBanner(text: ordersStringsHi['cancelledBanner']!)
+                  else if (order.state == OrderState.failed)
+                    _FlatBanner(
+                      text: (order.failureReason != null &&
+                              order.failureReason!.isNotEmpty)
+                          ? 'Delivery could not be completed: ${formatFailureReason(order.failureReason)}'
+                          : ordersStringsHi['failedBanner']!,
+                      isError: true,
+                    )
+                  else if (order.state == OrderState.rejected)
+                    _FlatBanner(text: ordersStringsHi['rejectedBanner']!)
+                  else if (trackerStep(order.state) >= 0)
+                    RepaintBoundary(
+                      child: _FourStepTracker(step: trackerStep(order.state)),
+                    )
+                  else
+                    _FlatBanner(text: ordersStringsHi['deliveredBanner']!),
+                  const SizedBox(height: AppSpacing.md),
+                  _WindowCard(order: order),
+                  if (order.stopsAhead != null &&
+                      (order.state == OrderState.dispatched ||
+                          order.state == OrderState.assigned)) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    _LiveStopsAheadBanner(
+                      stopsAhead: order.stopsAhead!,
+                      order: order,
+                    ),
+                  ],
+                  if (order.riderName != null &&
+                      order.state != OrderState.failed &&
+                      order.state != OrderState.cancelled &&
+                      order.state != OrderState.rejected) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    RepaintBoundary(
+                      child: _RiderCard(
+                        order: order,
+                        liveFreshness: widget.controller.liveFreshness,
+                        liveAgeSeconds: widget.controller.liveAgeSeconds,
+                        onCall: () => _callRider(order),
                       ),
                     ),
-                  );
-                },
+                  ],
+                  const SizedBox(height: AppSpacing.sm),
+                  _BillRow(order: order, onOpen: () => _openBill(order)),
+                  const SizedBox(height: AppSpacing.md),
+                  _ActionsFor(
+                    order: order,
+                    busy: widget.controller.actionBusy,
+                    onCancel: () => _confirmCancel(order),
+                    onReschedule: () => _confirmReschedule(order),
+                    onWhatsApp: () => _openWhatsApp(order),
+                    onRate: () => showRatingSheet(
+                      context,
+                      widget.controller,
+                      order,
+                      onSupport: widget.onSupport,
+                    ),
+                    onCall: () => _callRider(order),
+                    onSupport: widget.onSupport,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    widget.controller.liveStreamConnected
+                        ? 'Live delivery stream connected · Backup sync every ${widget.controller.pollSeconds}s'
+                        : 'Status updates automatically every ${widget.controller.pollSeconds}s',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: ShodashaTheme.muted,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -556,18 +568,71 @@ class _TrackingScreenState extends State<TrackingScreen>
   }
 }
 
-class _BlueGradientButton extends StatelessWidget {
+class _BlueGradientButton extends StatefulWidget {
   const _BlueGradientButton({required this.label, required this.onPressed});
 
   final String label;
   final VoidCallback? onPressed;
 
   @override
+  State<_BlueGradientButton> createState() => _BlueGradientButtonState();
+}
+
+class _BlueGradientButtonState extends State<_BlueGradientButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
-    return AppButton(
-      label: label,
-      kind: AppButtonKind.primary,
-      onPressed: onPressed,
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final enabled = widget.onPressed != null;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
+      onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
+      onTap: enabled
+          ? () {
+              HapticFeedback.lightImpact();
+              widget.onPressed!();
+            }
+          : null,
+      child: AnimatedScale(
+        scale: _pressed && !reduceMotion ? 0.97 : 1.0,
+        duration: Duration(milliseconds: _pressed ? 100 : 160),
+        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+        child: Container(
+          width: double.infinity,
+          height: 50,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: enabled
+                ? const LinearGradient(
+                    colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
+                  )
+                : null,
+            color: enabled ? null : ShodashaTheme.border,
+            boxShadow: enabled
+                ? [
+                    BoxShadow(
+                      color: ShodashaTheme.blue.withValues(alpha: 0.25),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ]
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: enabled ? Colors.white : ShodashaTheme.muted,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -598,121 +663,231 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final mq = MediaQuery.sizeOf(context);
+    final viewBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomPad = viewBottom > 20 ? viewBottom : 20.0;
     final hasRider =
         widget.order.state == OrderState.assigned ||
         widget.order.state == OrderState.dispatched;
 
-    return AppSheet(
-      title: ordersStringsHi['cancelTitle']!,
-      onClose: () => Navigator.of(context).pop(false),
-      footer: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppButton(
-            label: ordersStringsHi['cancelConfirm']!,
-            kind: AppButtonKind.danger,
-            onPressed: () {
-              HapticFeedback.mediumImpact();
-              Navigator.of(context).pop(true);
-            },
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: mq.height * 0.88),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x260F172A),
+                blurRadius: 24,
+                offset: Offset(0, -6),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          AppButton(
-            label: ordersStringsHi['cancelKeep']!,
-            kind: AppButtonKind.secondary,
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkSurface(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                AppIcon(
-                  hasRider ? AppIcons.truck : AppIcons.info,
-                  size: 17,
-                  color: hasRider ? InkHues.amber : InkHues.red,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    hasRider
-                        ? 'A delivery partner is assigned. Cancelling alerts the rider and vendor immediately.'
-                        : 'Select a reason below. Cancelling updates the vendor immediately.',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.35,
-                      color: ShodashaTheme.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final r in CancelReason.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _selected = r);
-                  widget.onReasonChanged(r);
-                },
-                child: AnimatedContainer(
-                  duration: AppMotion.responsive(context, AppMotion.fast),
-                  curve: AppMotion.spring,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: InkColors.paper,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: _selected == r
-                          ? ShodashaTheme.danger
-                          : InkColors.ring,
-                      width: _selected == r ? 1.4 : 1.0,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      AppIcon(
-                        _selected == r
-                            ? AppIcons.checkCircle
-                            : AppIcons.closeCircle,
-                        size: 18,
-                        color: _selected == r
-                            ? InkHues.red
-                            : ShodashaTheme.muted,
+          child: Scrollbar(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPad),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFCBD5E1),
+                        borderRadius: BorderRadius.circular(999),
                       ),
-                      const SizedBox(width: 10),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
                       Expanded(
                         child: Text(
-                          r.label,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: _selected == r
-                                ? FontWeight.w700
-                                : FontWeight.w500,
+                          ordersStringsHi['cancelTitle']!,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
                             color: ShodashaTheme.ink,
                           ),
                         ),
                       ),
+                      IconButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        tooltip: 'Close',
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          size: 20,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
                     ],
+                  ),
+            const SizedBox(height: 6),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: hasRider
+                    ? const Color(0xFFFFFBEB)
+                    : const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: hasRider
+                      ? const Color(0xFFFDE68A)
+                      : const Color(0xFFFECACA),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    hasRider
+                        ? Icons.local_shipping_outlined
+                        : Icons.info_outline_rounded,
+                    size: 17,
+                    color: hasRider
+                        ? const Color(0xFFB45309)
+                        : const Color(0xFFDC2626),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hasRider
+                          ? 'A delivery partner is assigned. Cancelling alerts the rider and vendor immediately.'
+                          : 'Select a reason below. Cancelling updates the vendor immediately.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                        color: hasRider
+                            ? const Color(0xFF92400E)
+                            : const Color(0xFF991B1B),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            for (final r in CancelReason.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _selected = r);
+                    widget.onReasonChanged(r);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _selected == r
+                          ? const Color(0xFFFEF2F2)
+                          : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _selected == r
+                            ? const Color(0xFFEF4444)
+                            : const Color(0xFFE2E8F0),
+                        width: _selected == r ? 1.4 : 1.0,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _selected == r
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          size: 18,
+                          color: _selected == r
+                              ? const Color(0xFFDC2626)
+                              : const Color(0xFF94A3B8),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            r.label,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: _selected == r
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: FilledButton(
+                onPressed: () {
+                  HapticFeedback.mediumImpact();
+                  Navigator.of(context).pop(true);
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFDC2626),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                child: Text(
+                  ordersStringsHi['cancelConfirm']!,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ),
-        ],
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              height: ShodashaTheme.minTarget,
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF475569),
+                ),
+                child: Text(
+                  ordersStringsHi['cancelKeep']!,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
+    ),
+    ),
+    ),
     );
   }
 }
+

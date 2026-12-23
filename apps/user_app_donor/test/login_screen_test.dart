@@ -22,10 +22,9 @@ void main() {
 
       expect(find.text('Shodasha'), findsOneWidget);
       expect(find.textContaining('Bhopal'), findsNothing);
-      // 046 friction pass: welcome promise rows removed.
-      expect(find.text('Morning doorstep delivery'), findsNothing);
-      expect(find.text('RO + UV purified'), findsNothing);
-      expect(find.text('Cash on delivery'), findsNothing);
+      expect(find.text('Morning doorstep delivery'), findsOneWidget);
+      expect(find.text('RO + UV purified'), findsOneWidget);
+      expect(find.text('Cash on delivery'), findsOneWidget);
       expect(
         find.text('Pure 20L water, delivered to your doorstep'),
         findsOneWidget,
@@ -232,7 +231,7 @@ void main() {
       find.text('Pure 20L water, delivered to your doorstep'),
       findsOneWidget,
     );
-    expect(find.text('Morning doorstep delivery'), findsNothing);
+    expect(find.text('Morning doorstep delivery'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
   });
 }

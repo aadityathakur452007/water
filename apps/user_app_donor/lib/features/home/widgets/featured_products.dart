@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../../shared/ui/app_state_view.dart';
+import '../../../shared/ui/status_pill.dart';
 import '../../booking/booking_controller.dart';
 
 class FeaturedProductsShowcase extends StatefulWidget {
@@ -70,6 +71,11 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
                   color: ShodashaTheme.ink,
                 ),
               ),
+            ),
+            StatusPill(
+              label: 'RO + UV',
+              tone: StatusPillTone.info,
+              icon: Icons.verified_outlined,
             ),
           ],
         ),
@@ -219,18 +225,26 @@ class _JarColumnCardState extends State<_JarColumnCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Calm neutral Paper well jar frame
-                Container(
+                // Clean centered sky-tinted jar image frame with subtle press ripple
+                AnimatedContainer(
+                  duration: duration,
+                  curve: curve,
                   height: 124,
                   width: double.infinity,
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.well,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: _pressed
+                          ? const [Color(0xFFE0F2FE), Color(0xFFBAE6FD)]
+                          : const [Color(0xFFF0F9FF), Color(0xFFE0F2FE)],
+                    ),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   padding: const EdgeInsets.all(12),
                   child: Center(
                     child: AnimatedScale(
-                      scale: _pressed && !reduceMotion ? 1.05 : 1.0,
+                      scale: _pressed && !reduceMotion ? 1.06 : 1.0,
                       duration: duration,
                       curve: curve,
                       child: ClipRRect(
@@ -238,9 +252,9 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                         child: Image.asset(
                           'assets/20l.jpg',
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const AppIcon(
-                            AppIcons.droplet,
-                            color: InkHues.blue,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.water_drop_rounded,
+                            color: ShodashaTheme.blue,
                             size: 40,
                           ),
                         ),
@@ -297,14 +311,31 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                       scale: _pressed && !reduceMotion ? 0.94 : 1.0,
                       duration: duration,
                       curve: curve,
-                      child: DewBeadSurface(
-                        tone: AppGlassTone.blue,
-                        borderRadius: BorderRadius.circular(999),
-                        pressed: _pressed,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 9,
+                      child: AnimatedContainer(
+                        duration: duration,
+                        curve: curve,
+                        height: 36,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: _pressed
+                                ? const [Color(0xFF0369A1), Color(0xFF075985)]
+                                : const [Color(0xFF0EA5E9), Color(0xFF0284C7)],
+                          ),
+                          borderRadius: BorderRadius.circular(999),
+                          boxShadow: [
+                            BoxShadow(
+                              color: ShodashaTheme.blue.withValues(
+                                alpha: _pressed ? 0.14 : 0.28,
+                              ),
+                              blurRadius: _pressed ? 4 : 10,
+                              offset: Offset(0, _pressed ? 1 : 3),
+                            ),
+                          ],
                         ),
+                        alignment: Alignment.center,
                         child: const Text(
                           'Order',
                           style: TextStyle(
@@ -331,6 +362,13 @@ class _ProductsSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const ShimmerSkeleton(height: 224, borderRadius: 22);
+    return Container(
+      height: 224,
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: ShodashaTheme.border),
+      ),
+    );
   }
 }

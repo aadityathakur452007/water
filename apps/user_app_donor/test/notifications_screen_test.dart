@@ -21,6 +21,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.byType(SkyWaterBackdrop), findsOneWidget);
       expect(find.byType(SkyWaterPageHeader), findsOneWidget);
 
       final title = tester.widget<Text>(find.text('Notifications'));
@@ -29,7 +30,7 @@ void main() {
       expect(find.text('No updates yet'), findsOneWidget);
       expect(
         find.text('Order and subscription updates will appear here.'),
-        findsNothing,
+        findsOneWidget,
       );
     },
   );

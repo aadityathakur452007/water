@@ -140,6 +140,15 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const Text(
+              'Keep your contact details up to date for delivery updates.',
+              style: TextStyle(
+                fontSize: 14,
+                color: ShodashaTheme.muted,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
             TextField(
               key: const Key('profile-name'),
               controller: _nameCtrl,
@@ -160,6 +169,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
               decoration: const InputDecoration(
                 labelText: 'Your name',
+                helperText: 'Name for delivery orders',
                 counterText: '',
                 prefixIcon: Icon(Icons.person_outline),
               ),
@@ -172,6 +182,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               style: const TextStyle(fontSize: 16, color: ShodashaTheme.muted),
               decoration: const InputDecoration(
                 labelText: 'Mobile number',
+                helperText: 'Account phone number is locked',
                 prefixIcon: Icon(Icons.phone_outlined),
                 suffixIcon: Icon(Icons.lock_outline, size: 18, color: ShodashaTheme.muted),
               ),
@@ -195,6 +206,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               decoration: InputDecoration(
                 labelText: 'Email (optional)',
                 hintText: 'you@example.com',
+                helperText: 'Optional — used for receipts and updates.',
                 prefixIcon: const Icon(Icons.email_outlined),
                 errorText: _emailError,
               ),

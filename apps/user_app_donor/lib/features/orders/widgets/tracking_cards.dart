@@ -5,13 +5,18 @@ class _HeaderCard extends StatelessWidget {
   final Order order;
 
   (StatusPillTone, IconData) get _tone => switch (order.state) {
-    OrderState.delivered => (StatusPillTone.success, AppIcons.checkCircle),
-    OrderState.cancelled => (StatusPillTone.neutral, AppIcons.ban),
+    OrderState.delivered => (
+      StatusPillTone.success,
+      Icons.check_circle_outline,
+    ),
+    OrderState.cancelled => (StatusPillTone.neutral, Icons.block_outlined),
     OrderState.rejected ||
-    OrderState.failed => (StatusPillTone.danger, AppIcons.error),
-    OrderState.dispatched ||
-    OrderState.assigned => (StatusPillTone.warning, AppIcons.truck),
-    _ => (StatusPillTone.info, AppIcons.clock),
+    OrderState.failed => (StatusPillTone.danger, Icons.error_outline),
+    OrderState.dispatched || OrderState.assigned => (
+      StatusPillTone.warning,
+      Icons.local_shipping_outlined,
+    ),
+    _ => (StatusPillTone.info, Icons.schedule_outlined),
   };
 
   @override
@@ -206,22 +211,40 @@ class _TrackingSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ShimmerSkeleton(height: 72, borderRadius: 18),
-          SizedBox(height: 14),
-          ShimmerSkeleton(height: 132, borderRadius: 18),
-          SizedBox(height: 14),
-          ShimmerSkeleton(height: 88, borderRadius: 18),
-          SizedBox(height: 14),
-          ShimmerSkeleton(height: 80, borderRadius: 18),
-        ],
-      ),
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final boxes = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _skelBox(72),
+        const SizedBox(height: 14),
+        _skelBox(132),
+        const SizedBox(height: 14),
+        _skelBox(88),
+        const SizedBox(height: 14),
+        _skelBox(80),
+      ],
+    );
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      child: reduceMotion
+          ? boxes
+          : boxes
+                .animate(onPlay: (c) => c.repeat())
+                .shimmer(
+                  duration: const Duration(milliseconds: 1200),
+                  color: const Color(0x88FFFFFF),
+                ),
     );
   }
+
+  static Widget _skelBox(double height) => Container(
+    height: height,
+    decoration: BoxDecoration(
+      color: const Color(0xFFE0F2FE).withValues(alpha: 0.75),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+    ),
+  );
 }
 
 class _WindowCard extends StatelessWidget {
@@ -232,9 +255,7 @@ class _WindowCard extends StatelessWidget {
   Widget build(BuildContext context) {
     String two(int n) => n.toString().padLeft(2, '0');
     final s = order.windowStart.toLocal();
-    final e =
-        (order.windowEnd ?? order.windowStart.add(const Duration(minutes: 30)))
-            .toLocal();
+    final e = (order.windowEnd ?? order.windowStart.add(const Duration(minutes: 30))).toLocal();
     return Container(
       // Donor schedule row — brand tint card, teal accent on the cue,
       // 900-weight time as the value line.
@@ -345,7 +366,7 @@ class _LiveStopsAheadBanner extends StatelessWidget {
                 Text(
                   isNext
                       ? 'Arriving now · Please keep your empty jar ready'
-                      : 'Keep your empty jar ready',
+                      : 'Estimated arrival in ~${stopsAhead * 10}–${stopsAhead * 15} mins · Keep empty jar ready',
                   style: const TextStyle(
                     fontSize: 13,
                     color: ShodashaTheme.ink,
@@ -450,12 +471,19 @@ class _RiderCard extends StatelessWidget {
             ),
           ),
           if (order.riderPhone != null)
-            AppButton(
-              label: ordersStringsHi['callRider']!,
-              kind: AppButtonKind.secondary,
-              expand: false,
+            SizedBox(
               height: ShodashaTheme.minTarget,
-              onPressed: onCall,
+              child: OutlinedButton(
+                onPressed: onCall,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: ShodashaTheme.blue,
+                  side: const BorderSide(color: ShodashaTheme.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                  ),
+                ),
+                child: Text(ordersStringsHi['callRider']!),
+              ),
             ),
         ],
       ),
@@ -617,13 +645,33 @@ class _DeliveryCodeCard extends StatelessWidget {
           ],
           if (showReissue) ...[
             const SizedBox(height: 12),
-            AppButton(
-              label: busy ? 'Getting a new code…' : 'Get new code',
-              kind: AppButtonKind.secondary,
-              icon: Icons.refresh,
-              busy: busy,
+            SizedBox(
+              width: double.infinity,
               height: ShodashaTheme.minTarget,
-              onPressed: busy ? null : onReissue,
+              child: OutlinedButton.icon(
+                onPressed: busy ? null : onReissue,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: ShodashaTheme.blue,
+                  side: const BorderSide(color: ShodashaTheme.border),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                  ),
+                ),
+                icon: busy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: ShodashaTheme.blue,
+                        ),
+                      )
+                    : const Icon(Icons.refresh, size: 18),
+                label: Text(
+                  busy ? 'Getting a new code…' : 'Get new code',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
             ),
           ],
           if (error != null) ...[

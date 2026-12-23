@@ -5,7 +5,6 @@ import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
-import 'dew_bead.dart';
 import 'glass_host.dart';
 
 /// Destination descriptor for [LiquidGlassNavBar].
@@ -16,20 +15,18 @@ class LiquidNavItem {
     required this.selectedIcon,
     required this.label,
     this.badgeCount = 0,
-    this.badgeTone = AppGlassTone.red,
   });
 
   final IconData icon;
   final IconData selectedIcon;
   final String label;
   final int badgeCount;
-  final AppGlassTone badgeTone;
 }
 
 /// Full-width docked `g1455` GPU Liquid Glass bottom navigation bar with
-/// **0% tint opacity** ([kPureClearLiquidFinish]), calm Ink label stability
-/// (no weight mutation or icon bounce), horizontal finger scrub, and
-/// [AppBadge] rolling counts.
+/// **0% tint opacity** ([kPureClearLiquidFinish]), no inner selection pill,
+/// viscous liquid touch-wave ripple ([kShodashaWaterRipple]), horizontal finger
+/// scrub, and pure spring-eased icon/label water-fill motion.
 class LiquidGlassNavBar extends StatefulWidget {
   const LiquidGlassNavBar({
     super.key,
@@ -230,42 +227,49 @@ class _NavSlotContent extends StatelessWidget {
           : item.label,
       onTap: onSemanticsTap,
       child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _NavBadge(
-              count: item.badgeCount,
-              tone: item.badgeTone,
-              child: _AnimatedWaterFillIcon(
-                outlineIcon: item.icon,
-                filledIcon: item.selectedIcon,
-                active: highlighted,
-                duration: duration,
+        child: AnimatedSlide(
+          offset: highlighted && !reduceMotion
+              ? const Offset(0, -0.05)
+              : Offset.zero,
+          duration: duration,
+          curve: AppMotion.spring,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _NavBadge(
+                count: item.badgeCount,
+                child: AnimatedScale(
+                  scale: highlighted && !reduceMotion ? 1.12 : 1.0,
+                  duration: duration,
+                  curve: AppMotion.spring,
+                  child: _AnimatedWaterFillIcon(
+                    outlineIcon: item.icon,
+                    filledIcon: item.selectedIcon,
+                    active: highlighted,
+                    duration: duration,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.15,
-              child: AnimatedDefaultTextStyle(
+              const SizedBox(height: 3),
+              AnimatedDefaultTextStyle(
                 duration: duration,
                 curve: AppMotion.spring,
                 style: TextStyle(
                   fontSize: 11.5,
-                  height: 1.15,
-                  fontWeight: FontWeight.w600,
+                  height: 1.1,
+                  fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
+                  letterSpacing: -0.1,
                   color: labelColor,
                 ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                  ),
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -273,14 +277,9 @@ class _NavSlotContent extends StatelessWidget {
 }
 
 class _NavBadge extends StatelessWidget {
-  const _NavBadge({
-    required this.count,
-    required this.tone,
-    required this.child,
-  });
+  const _NavBadge({required this.count, required this.child});
 
   final int count;
-  final AppGlassTone tone;
   final Widget child;
 
   @override
@@ -292,9 +291,27 @@ class _NavBadge extends StatelessWidget {
         child,
         Positioned(
           top: -4,
-          right: -10,
+          right: -9,
           child: IgnorePointer(
-            child: AppBadge(count: count, tone: tone),
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+              decoration: BoxDecoration(
+                color: ShodashaTheme.danger,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.white, width: 1.2),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                count > 99 ? '99+' : '$count',
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  height: 1.05,
+                ),
+              ),
+            ),
           ),
         ),
       ],
@@ -334,7 +351,7 @@ class _AnimatedWaterFillIcon extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Icon(outlineIcon, size: 22, color: iconColor),
+              Icon(outlineIcon, size: 24, color: iconColor),
               if (progress > 0.02)
                 ClipRect(
                   child: Align(
@@ -342,7 +359,7 @@ class _AnimatedWaterFillIcon extends StatelessWidget {
                     heightFactor: progress,
                     child: Icon(
                       filledIcon,
-                      size: 22,
+                      size: 24,
                       color: ShodashaTheme.blue.withValues(alpha: progress),
                     ),
                   ),

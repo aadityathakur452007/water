@@ -147,18 +147,28 @@ class _AuthSplash extends StatelessWidget {
       child: Image.asset(
         'assets/logo.png',
         cacheWidth: 192,
-        errorBuilder: (_, _, _) => const AppIcon(
-          AppIcons.droplet,
+        errorBuilder: (_, _, _) => const Icon(
+          Icons.water_drop_rounded,
           size: 52,
-          color: InkHues.blue,
+          color: ShodashaTheme.blue,
         ),
       ),
     );
 
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: ColoredBox(
-        color: ShodashaTheme.bg,
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFBAE6FD),
+              Color(0xFFE0F2FE),
+              Color(0xFFFFFFFF),
+            ],
+            stops: [0.0, 0.45, 1.0],
+          ),
+        ),
         child: Center(
           child: reduceMotion
               ? logo

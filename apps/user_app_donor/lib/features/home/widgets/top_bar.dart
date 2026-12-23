@@ -47,9 +47,12 @@ class DonorTopBar extends StatelessWidget {
     )) {
       (true, _, false, _) => ('Loading delivery address…', null),
       (_, true, false, _) => ("Couldn't load address", 'Tap to retry'),
-      (_, _, true, _) => ('', addressDetail),
-      (_, _, _, true) => ('Add a delivery address', ''),
-      _ => ('Add a delivery address', ''),
+      (_, _, true, _) => ('Delivering to', addressDetail),
+      (_, _, _, true) => (
+        'Add a delivery address',
+        'Tap to set delivery location',
+      ),
+      _ => ('Add a delivery address', 'Tap to set delivery location'),
     };
 
     return Padding(
@@ -189,21 +192,40 @@ class _AddressGlassCapsule extends StatelessWidget {
             ),
             child: Row(
               children: [
-                InkSurface(
-                  padding: const EdgeInsets.all(8),
-                  borderRadius: BorderRadius.circular(999),
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: addressError
+                          ? [
+                              ShodashaTheme.danger.withValues(alpha: 0.14),
+                              ShodashaTheme.danger.withValues(alpha: 0.08),
+                            ]
+                          : [
+                              const Color(0xFFE0F2FE),
+                              ShodashaTheme.blue.withValues(alpha: 0.18),
+                            ],
+                    ),
+                  ),
                   child: addressLoading
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
+                      ? const Padding(
+                          padding: EdgeInsets.all(9),
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: ShodashaTheme.blue,
                           ),
                         )
-                      : AppIcon(
-                          addressError ? AppIcons.ban : AppIcons.mapPin,
-                          color: addressError ? InkHues.red : InkHues.blue,
+                      : Icon(
+                          addressError
+                              ? Icons.location_off_rounded
+                              : Icons.location_on_rounded,
+                          color: addressError
+                              ? ShodashaTheme.danger
+                              : ShodashaTheme.blue,
                           size: 18,
                         ),
                 ),

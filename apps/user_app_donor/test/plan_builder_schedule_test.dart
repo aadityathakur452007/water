@@ -91,9 +91,11 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text('I agree to pay ₹650 if the jar is damaged or lost.'));
       await tester.tap(find.text('I agree to pay ₹650 if the jar is damaged or lost.'));
       await tester.pumpAndSettle();
 
+      await tester.ensureVisible(find.text(subStrings['startPlan']!));
       await tester.tap(find.text(subStrings['startPlan']!));
       await tester.pumpAndSettle();
 

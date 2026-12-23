@@ -5,7 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
-
+import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_state_view.dart';
 import 'bill_screen.dart';
 import 'order_card.dart';
@@ -53,8 +53,9 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
     if (_pushing) return;
     _pushing = true;
     try {
-      await Navigator.of(context)
-          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
+      await Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
     } finally {
       _pushing = false;
     }
@@ -74,10 +75,8 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
         ),
       );
       if (cancelled == true && mounted) {
-        showAppToast(
-          context,
-          ordersStrings['cancelledBanner']!,
-          tone: AppToastTone.info,
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(ordersStrings['cancelledBanner']!)),
         );
         widget.controller.load();
       }
@@ -111,179 +110,190 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: SkyWaterScaffoldBody(
-        child: Column(
-          children: [
-            SkyWaterPageHeader(
-              title: 'My orders',
-              trailing: WaterBubbleIconButton(
-                icon: AppIcons.sync,
-                tooltip: 'Refresh orders',
-                onPressed: widget.controller.load,
-              ),
-            ),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: widget.controller,
-                builder: (context, _) {
-                  final c = widget.controller;
-                  if (c.status == OrdersListStatus.loading &&
-                      c.totalCount == 0) {
-                    return ListView(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                      children: [
-                        AppStateView.loading(
-                          lines: 4,
-                          message: 'Loading your orders',
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'My orders',
+                  trailing: WaterBubbleIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: 'Refresh orders',
+                    onPressed: widget.controller.load,
+                  ),
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.controller,
+                    builder: (context, _) {
+                      final c = widget.controller;
+                      if (c.status == OrdersListStatus.loading &&
+                          c.totalCount == 0) {
+                        return ListView(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          children: [
+                            AppStateView.loading(
+                              lines: 4,
+                              message: 'Loading your orders',
+                            ),
+                          ],
+                        );
+                      }
+                      if (c.status == OrdersListStatus.error &&
+                          c.totalCount == 0) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: AppStateView.error(
+                            isNetwork: c.isOffline,
+                            title: c.isOffline
+                                ? null
+                                : 'Could not load orders',
+                            message: c.errorMessage,
+                            onRetry: c.load,
+                          ),
+                        );
+                      }
+                      final all = c.filteredOrders;
+                      final active = all.where(_isActive).toList();
+                      final closed = all.where((o) => !_isActive(o)).toList();
+                      final stats = _resolveStats(c);
+
+                      return RefreshIndicator(
+                        color: ShodashaTheme.blue,
+                        onRefresh: c.refresh,
+                        child: Scrollbar(
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: EdgeInsets.fromLTRB(
+                              24,
+                              0,
+                              24,
+                              MediaQuery.viewPaddingOf(context).bottom + 92,
+                            ),
+                            children: [
+                              _DeliveredSummaryCard(stats: stats),
+                              if (c.totalCount > 0) ...[
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _searchCtrl,
+                                  autocorrect: false,
+                                  onChanged: c.setQuery,
+                                  decoration: InputDecoration(
+                                    hintText: 'Search by order ID, address, or jar…',
+                                    prefixIcon: const Icon(
+                                      Icons.search_rounded,
+                                      size: 20,
+                                    ),
+                                    suffixIcon: c.query.isNotEmpty
+                                        ? IconButton(
+                                            tooltip: 'Clear search',
+                                            constraints: const BoxConstraints(
+                                              minWidth: ShodashaTheme.minTarget,
+                                              minHeight: ShodashaTheme.minTarget,
+                                            ),
+                                            onPressed: () {
+                                              _searchCtrl.clear();
+                                              c.setQuery('');
+                                            },
+                                            icon: const Icon(
+                                              Icons.close_rounded,
+                                              size: 18,
+                                            ),
+                                          )
+                                        : null,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 16),
+                      if (c.isOffline)
+                        AppBanner.offline(
+                          message:
+                              'New orders may not appear until you reconnect.',
+                          onRetry: c.refresh,
+                        )
+                      else if (c.errorMessage != null)
+                        AppBanner.stale(
+                          message: c.isServerError
+                              ? 'Connection issue · Showing saved orders'
+                              : 'Could not refresh · Showing saved orders',
+                          onRetry: c.load,
+                        ),
+                      if (all.isEmpty && c.totalCount > 0) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        AppStateView.empty(
+                          icon: Icons.search_off_rounded,
+                          title: 'No matching orders',
+                          message:
+                              'Try a different order ID, delivery address, or jar keyword.',
+                          actionLabel: 'Clear search',
+                          onAction: () {
+                            _searchCtrl.clear();
+                            c.setQuery('');
+                          },
+                        ),
+                      ] else if (all.isEmpty) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        AppStateView.empty(
+                          icon: Icons.receipt_long_outlined,
+                          title: 'No orders yet',
+                          message:
+                              'Your first 20L jar is a few taps away. Every '
+                              'delivery shows up here with live status.',
+                          actionLabel: widget.onStartOrder == null
+                              ? null
+                              : 'Book water',
+                          onAction: widget.onStartOrder,
+                        ),
+                      ] else ...[
+                        if (active.isNotEmpty) ...[
+                          const SectionHeader(
+                            title: 'Active',
+                            padding: EdgeInsets.only(
+                              top: AppSpacing.xs,
+                              bottom: AppSpacing.sm,
+                            ),
+                          ),
+                          ...active.map(_card),
+                        ],
+                        if (closed.isNotEmpty) ...[
+                          const SectionHeader(title: 'Past orders'),
+                          ...closed.map(_card),
+                        ],
+                      ],
+                      if (c.hasMore) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        AppButton(
+                          label: 'Load older orders',
+                          kind: AppButtonKind.secondary,
+                          busy: c.loadingMore,
+                          onPressed: c.loadingMore ? null : c.loadMore,
                         ),
                       ],
-                    );
-                  }
-                  if (c.status == OrdersListStatus.error && c.totalCount == 0) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: AppStateView.error(
-                        isNetwork: c.isOffline,
-                        title: c.isOffline ? null : 'Could not load orders',
-                        message: c.errorMessage,
-                        onRetry: c.load,
-                      ),
-                    );
-                  }
-                  final all = c.filteredOrders;
-                  final active = all.where(_isActive).toList();
-                  final closed = all.where((o) => !_isActive(o)).toList();
-                  final stats = _resolveStats(c);
-
-                  return RefreshIndicator(
-                    color: ShodashaTheme.blue,
-                    onRefresh: c.refresh,
-                    child: Scrollbar(
-                      child: ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          0,
-                          24,
-                          MediaQuery.viewPaddingOf(context).bottom + 92,
+                      if (c.loadMoreFailed) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        AppBanner.stale(
+                          message:
+                              c.loadMoreError ?? 'Could not load more orders.',
+                          onRetry: c.retryLoadMore,
                         ),
-                        children: [
-                          _DeliveredSummaryCard(stats: stats),
-                          if (c.totalCount > 0) ...[
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _searchCtrl,
-                              autocorrect: false,
-                              onChanged: c.setQuery,
-                              decoration: InputDecoration(
-                                hintText:
-                                    'Search by order ID, address, or jar…',
-                                prefixIcon: const Icon(
-                                  Icons.search_rounded,
-                                  size: 20,
-                                ),
-                                suffixIcon: c.query.isNotEmpty
-                                    ? IconButton(
-                                        tooltip: 'Clear search',
-                                        constraints: const BoxConstraints(
-                                          minWidth: ShodashaTheme.minTarget,
-                                          minHeight: ShodashaTheme.minTarget,
-                                        ),
-                                        onPressed: () {
-                                          _searchCtrl.clear();
-                                          c.setQuery('');
-                                        },
-                                        icon: const Icon(
-                                          Icons.close_rounded,
-                                          size: 18,
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          if (c.isOffline)
-                            AppBanner.offline(
-                              message: 'New orders may not appear until you reconnect.',
-                              onRetry: c.refresh,
-                            )
-                          else if (c.errorMessage != null)
-                            AppBanner.stale(
-                              message: c.isServerError
-                                  ? 'Connection issue · Showing saved orders'
-                                  : 'Could not refresh · Showing saved orders',
-                              onRetry: c.load,
-                            ),
-                          if (all.isEmpty && c.totalCount > 0) ...[
-                            const SizedBox(height: AppSpacing.lg),
-                            AppStateView.empty(
-                              icon: Icons.search_off_rounded,
-                              title: 'No matching orders',
-                              message: 'Try a different order ID, delivery address, or jar keyword.',
-                              actionLabel: 'Clear search',
-                              onAction: () {
-                                _searchCtrl.clear();
-                                c.setQuery('');
-                              },
-                            ),
-                          ] else if (all.isEmpty) ...[
-                            const SizedBox(height: AppSpacing.lg),
-                            AppStateView.empty(
-                              icon: Icons.receipt_long_outlined,
-                              title: 'No orders yet',
-                              message: 'Your deliveries will appear here.',
-                              actionLabel: widget.onStartOrder == null
-                                  ? null
-                                  : 'Book water',
-                              onAction: widget.onStartOrder,
-                            ),
-                          ] else ...[
-                            if (active.isNotEmpty) ...[
-                              const SectionHeader(
-                                title: 'Active',
-                                padding: EdgeInsets.only(
-                                  top: AppSpacing.xs,
-                                  bottom: AppSpacing.sm,
-                                ),
-                              ),
-                              ...active.map(_card),
-                            ],
-                            if (closed.isNotEmpty) ...[
-                              const SectionHeader(title: 'Past orders'),
-                              ...closed.map(_card),
-                            ],
-                          ],
-                          if (c.hasMore) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            AppButton(
-                              label: 'Load older orders',
-                              kind: AppButtonKind.secondary,
-                              busy: c.loadingMore,
-                              onPressed: c.loadingMore ? null : c.loadMore,
-                            ),
-                          ],
-                          if (c.loadMoreFailed) ...[
-                            const SizedBox(height: AppSpacing.sm),
-                            AppBanner.stale(
-                              message:
-                                  c.loadMoreError ??
-                                  'Could not load more orders.',
-                              onRetry: c.retryLoadMore,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -317,7 +327,7 @@ class _DeliveredSummaryCard extends StatelessWidget {
       child: Row(
         children: [
           const LiquidGlassIcon(
-            icon: AppIcons.droplet,
+            icon: Icons.water_drop_rounded,
             size: 48,
             iconSize: 22,
             color: ShodashaTheme.blue,
