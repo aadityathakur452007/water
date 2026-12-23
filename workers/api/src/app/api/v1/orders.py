@@ -125,6 +125,16 @@ async def get_order_stats(
     return await OrderRepo(conn).delivered_stats(_uid(user))
 
 
+@router.get("/orders/summary")
+async def get_order_summary(
+    days: int = Query(default=30, ge=7, le=30),
+    conn=Depends(get_db_conn),
+    user=Depends(get_current_user),
+):
+    """Period consumption/spend summary (7D / 30D / All) + daily chart series."""
+    return await OrderRepo(conn).customer_analytics(_uid(user), days=days)
+
+
 @router.get("/orders/{order_id}", response_model=OrderDetailOut)
 async def get_order(order_id: str, conn=Depends(get_db_conn), user=Depends(get_current_user)):
     return await _service(conn).detail(_uid(user), order_id)

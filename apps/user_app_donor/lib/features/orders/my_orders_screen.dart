@@ -2,8 +2,10 @@
 // Features sky-water gradient top wash, glassmorphic lifetime delivered jars
 // counter, compact progressive-disclosure order cards, and Scrollbar.
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_state_view.dart';
@@ -11,6 +13,8 @@ import 'bill_screen.dart';
 import 'order_card.dart';
 import 'orders_controller.dart';
 import 'tracking_screen.dart';
+
+enum _SummaryRange { days7, days30, allTime }
 
 class DonorOrdersScreen extends StatefulWidget {
   const DonorOrdersScreen({
@@ -30,6 +34,9 @@ class DonorOrdersScreen extends StatefulWidget {
 
 class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final Set<String> _expandedMonths = {};
+  final Set<String> _expandedOrderIds = {};
+  _SummaryRange _range = _SummaryRange.days30;
   bool _pushing = false;
 
   @override
@@ -87,24 +94,72 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
 
   void _bill(Order order) => _push(BillScreen(order: order));
 
-  OrderDeliveryStats _resolveStats(OrdersController c) {
-    if (c.deliveryStats != null) return c.deliveryStats!;
-    var ordersCount = 0;
-    var refills = 0;
-    var newJars = 0;
-    for (final o in c.allOrders) {
-      if (o.state == OrderState.delivered) {
-        ordersCount++;
-        refills += o.refillQty;
-        newJars += o.containerQty;
-      }
-    }
-    return OrderDeliveryStats(
-      totalDeliveredOrders: ordersCount,
-      totalRefillJars: refills,
-      totalNewJars: newJars,
-      totalDeliveredJars: refills + newJars,
+  CustomerOrderSummary _resolveSummary(OrdersController c) {
+    final s = c.summary ?? buildSummaryFromOrders(c.allOrders);
+    final st = c.deliveryStats;
+    if (st == null) return s;
+    final allOrders = st.totalDeliveredOrders > s.allTime.orders
+        ? st.totalDeliveredOrders
+        : s.allTime.orders;
+    final allJars = st.totalDeliveredJars > s.allTime.containers
+        ? st.totalDeliveredJars
+        : s.allTime.containers;
+    return CustomerOrderSummary(
+      days7: s.days7,
+      days30: s.days30,
+      allTime: OrderSummaryBucket(
+        orders: allOrders,
+        containers: allJars,
+        spentPaise: s.allTime.spentPaise,
+        cashPaise: s.allTime.cashPaise,
+        upiPaise: s.allTime.upiPaise,
+        duesPaise: s.allTime.duesPaise,
+        cancelled: s.allTime.cancelled,
+      ),
+      dailySeries: s.dailySeries,
     );
+  }
+
+  String _monthKey(Order o) {
+    final d = (o.windowStart.year > 2000
+            ? o.windowStart
+            : (o.createdAt ?? DateTime.now()))
+        .toLocal();
+    return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
+  }
+
+  String _monthLabel(String key) {
+    final parts = key.split('-');
+    if (parts.length != 2) return key;
+    final y = int.tryParse(parts[0]) ?? 2026;
+    final m = (int.tryParse(parts[1]) ?? 1).clamp(1, 12);
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return '${months[m - 1]} $y';
+  }
+
+  List<_MonthGroup> _groupByMonth(List<Order> orders) {
+    final map = <String, List<Order>>{};
+    for (final o in orders) {
+      map.putIfAbsent(_monthKey(o), () => []).add(o);
+    }
+    final keys = map.keys.toList()..sort((a, b) => b.compareTo(a));
+    return [
+      for (final k in keys)
+        _MonthGroup(key: k, label: _monthLabel(k), orders: map[k]!),
+    ];
   }
 
   @override
@@ -160,7 +215,8 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                       final all = c.filteredOrders;
                       final active = all.where(_isActive).toList();
                       final closed = all.where((o) => !_isActive(o)).toList();
-                      final stats = _resolveStats(c);
+                      final summary = _resolveSummary(c);
+                      final groups = _groupByMonth(closed);
 
                       return RefreshIndicator(
                         color: ShodashaTheme.blue,
@@ -177,7 +233,11 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
-                              _DeliveredSummaryCard(stats: stats),
+                              _OrderPosSummaryCard(
+                                summary: summary,
+                                range: _range,
+                                onRangeChanged: (r) => setState(() => _range = r),
+                              ),
                               if (c.totalCount > 0) ...[
                                 const SizedBox(height: 12),
                                 TextField(
@@ -261,9 +321,46 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                           ),
                           ...active.map(_card),
                         ],
-                        if (closed.isNotEmpty) ...[
+                        if (groups.isNotEmpty) ...[
                           const SectionHeader(title: 'Past orders'),
-                          ...closed.map(_card),
+                          for (var i = 0; i < groups.length; i++)
+                            _MonthAccordion(
+                              group: groups[i],
+                              expanded:
+                                  c.query.trim().isNotEmpty ||
+                                  (i == 0 &&
+                                      !_expandedMonths.contains(
+                                        'collapsed:${groups[i].key}',
+                                      )) ||
+                                  _expandedMonths.contains(groups[i].key),
+                              onToggle: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  final k = groups[i].key;
+                                  if (i == 0) {
+                                    final ck = 'collapsed:$k';
+                                    if (!_expandedMonths.remove(ck)) {
+                                      _expandedMonths.add(ck);
+                                    }
+                                  } else {
+                                    if (!_expandedMonths.remove(k)) {
+                                      _expandedMonths.add(k);
+                                    }
+                                  }
+                                });
+                              },
+                              expandedOrderIds: _expandedOrderIds,
+                              onToggleOrder: (id) {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  if (!_expandedOrderIds.remove(id)) {
+                                    _expandedOrderIds.add(id);
+                                  }
+                                });
+                              },
+                              onBill: _bill,
+                              onSupport: widget.onSupport,
+                            ),
                         ],
                       ],
                       if (c.hasMore) ...[
@@ -313,84 +410,480 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   }.contains(o.state);
 }
 
-class _DeliveredSummaryCard extends StatelessWidget {
-  const _DeliveredSummaryCard({required this.stats});
+class _MonthGroup {
+  const _MonthGroup({
+    required this.key,
+    required this.label,
+    required this.orders,
+  });
+  final String key;
+  final String label;
+  final List<Order> orders;
+}
 
-  final OrderDeliveryStats stats;
+class _OrderPosSummaryCard extends StatelessWidget {
+  const _OrderPosSummaryCard({
+    required this.summary,
+    required this.range,
+    required this.onRangeChanged,
+  });
+
+  final CustomerOrderSummary summary;
+  final _SummaryRange range;
+  final ValueChanged<_SummaryRange> onRangeChanged;
+
+  OrderSummaryBucket get _bucket => switch (range) {
+    _SummaryRange.days7 => summary.days7,
+    _SummaryRange.days30 => summary.days30,
+    _SummaryRange.allTime => summary.allTime,
+  };
 
   @override
   Widget build(BuildContext context) {
+    final b = _bucket;
     return LiquidGlassCard(
       tinted: true,
       outerRadius: 20,
       padding: const EdgeInsets.all(16),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const LiquidGlassIcon(
-            icon: Icons.water_drop_rounded,
-            size: 48,
-            iconSize: 22,
-            color: ShodashaTheme.blue,
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'TOTAL JARS DELIVERED',
+          Row(
+            children: [
+              const LiquidGlassIcon(
+                icon: Icons.water_drop_rounded,
+                size: 36,
+                iconSize: 18,
+                color: ShodashaTheme.blue,
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Water summary',
                   style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                    color: Color(0xFF0369A1),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
+              ),
+              _RangeSegmentedPill(range: range, onChanged: onRangeChanged),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    DewFlow(
-                      value: stats.totalDeliveredJars,
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.6,
-                        color: ShodashaTheme.ink,
+                    const Text(
+                      'Containers',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: ShodashaTheme.muted,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'across ${stats.totalDeliveredOrders} ${stats.totalDeliveredOrders == 1 ? 'delivery' : 'deliveries'}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF475569),
-                        ),
+                    const SizedBox(height: 2),
+                    DewFlow(
+                      value: b.containers,
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.6,
+                        color: ShodashaTheme.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
                 ),
-                if (stats.totalDeliveredJars > 0) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Total spent',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    DewFlow(
+                      value: b.spentPaise,
+                      format: (v) => formatInr(v.toInt()),
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.6,
+                        color: ShodashaTheme.blue,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              _MiniStatChip(
+                label: '${b.orders} ${b.orders == 1 ? 'delivery' : 'deliveries'}',
+              ),
+              if (b.cashPaise > 0)
+                _MiniStatChip(label: 'Cash ${formatInr(b.cashPaise)}'),
+              if (b.upiPaise > 0)
+                _MiniStatChip(label: 'UPI ${formatInr(b.upiPaise)}'),
+              if (b.cancelled > 0)
+                _MiniStatChip(label: '${b.cancelled} cancelled'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RangeSegmentedPill extends StatelessWidget {
+  const _RangeSegmentedPill({required this.range, required this.onChanged});
+
+  final _SummaryRange range;
+  final ValueChanged<_SummaryRange> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(_SummaryRange value, String label) {
+      final active = range == value;
+      return GestureDetector(
+        onTap: () {
+          if (!active) {
+            HapticFeedback.selectionClick();
+            onChanged(value);
+          }
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+          constraints: const BoxConstraints(minWidth: 38, minHeight: 32),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: active ? ShodashaTheme.blue : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: active ? Colors.white : ShodashaTheme.muted,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ShodashaTheme.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          chip(_SummaryRange.days7, '7D'),
+          chip(_SummaryRange.days30, '30D'),
+          chip(_SummaryRange.allTime, 'All'),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonthAccordion extends StatelessWidget {
+  const _MonthAccordion({
+    required this.group,
+    required this.expanded,
+    required this.onToggle,
+    required this.expandedOrderIds,
+    required this.onToggleOrder,
+    required this.onBill,
+    this.onSupport,
+  });
+
+  final _MonthGroup group;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final Set<String> expandedOrderIds;
+  final ValueChanged<String> onToggleOrder;
+  final ValueChanged<Order> onBill;
+  final VoidCallback? onSupport;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    var jars = 0;
+    var spent = 0;
+    var delivered = 0;
+    for (final o in group.orders) {
+      if (o.state == OrderState.delivered) {
+        delivered++;
+        final q = o.containerQty + o.refillQty;
+        jars += q > 0 ? q : 1;
+        spent += o.totalPaise;
+      }
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: ShodashaTheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: ShodashaTheme.border),
+        ),
+        child: Column(
+          children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onToggle,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            group.label,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$delivered ${delivered == 1 ? 'delivery' : 'deliveries'} · '
+                            '$jars ${jars == 1 ? 'container' : 'containers'}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: ShodashaTheme.muted,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      formatInr(spent),
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0.0,
+                      duration: Duration(milliseconds: reduceMotion ? 0 : 180),
+                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                      child: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: Duration(milliseconds: reduceMotion ? 0 : 200),
+              curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+              alignment: Alignment.topCenter,
+              child: expanded
+                  ? Column(
+                      children: [
+                        const Divider(height: 1, color: ShodashaTheme.border),
+                        for (var i = 0; i < group.orders.length; i++) ...[
+                          if (i > 0)
+                            const Divider(
+                              height: 1,
+                              indent: 16,
+                              endIndent: 16,
+                              color: ShodashaTheme.border,
+                            ),
+                          _CompactPastOrderRow(
+                            order: group.orders[i],
+                            expanded: expandedOrderIds.contains(
+                              group.orders[i].id,
+                            ),
+                            onTap: () => onToggleOrder(group.orders[i].id),
+                            onBill: () => onBill(group.orders[i]),
+                            onSupport: onSupport,
+                          ),
+                        ],
+                      ],
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactPastOrderRow extends StatelessWidget {
+  const _CompactPastOrderRow({
+    required this.order,
+    required this.expanded,
+    required this.onTap,
+    required this.onBill,
+    this.onSupport,
+  });
+
+  final Order order;
+  final bool expanded;
+  final VoidCallback onTap;
+  final VoidCallback onBill;
+  final VoidCallback? onSupport;
+
+  String get _title {
+    final total = order.refillQty + order.containerQty;
+    if (total > 0) return '$total × 20L Water Container';
+    final s = order.itemSummary.trim();
+    return s.isEmpty ? '20L Water Container' : s;
+  }
+
+  String get _shortDate {
+    final d = (order.windowStart.year > 2000
+            ? order.windowStart
+            : (order.createdAt ?? DateTime.now()))
+        .toLocal();
+    return '${d.day} ${kShortMonths[d.month - 1]}';
+  }
+
+  Color get _dotColor => switch (order.state) {
+    OrderState.delivered => ShodashaTheme.greenDark,
+    OrderState.cancelled => ShodashaTheme.muted,
+    _ => ShodashaTheme.danger,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final isDelivered = order.state == OrderState.delivered;
+    final ref = order.id.length > 8
+        ? order.id.substring(0, 8).toUpperCase()
+        : order.id;
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: _dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _MiniStatChip(
-                        label: '${stats.totalDeliveredJars} containers delivered',
+                      Text(
+                        _title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$_shortDate · ${orderStateLabel(order.state)}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: ShodashaTheme.muted,
+                        ),
                       ),
                     ],
                   ),
-                ],
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  formatInr(order.totalPaise),
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDelivered
+                        ? ShodashaTheme.ink
+                        : ShodashaTheme.muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
               ],
             ),
-          ),
-        ],
+            if (expanded) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '#$ref · ${order.paymentLabel}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onBill,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(64, 36),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    child: Text(ordersStrings['viewBill']!),
+                  ),
+                  if (!isDelivered && onSupport != null)
+                    TextButton(
+                      onPressed: onSupport,
+                      style: TextButton.styleFrom(
+                        foregroundColor: ShodashaTheme.danger,
+                        minimumSize: const Size(64, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: const Text('Help'),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

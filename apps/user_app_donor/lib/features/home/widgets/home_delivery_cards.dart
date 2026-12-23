@@ -701,13 +701,26 @@ class _StaleDeliveryReconciliationCardState
               color: ShodashaTheme.ink,
             ),
           ),
-          const SizedBox(height: 2),
-          const Text(
-            'Your delivery was scheduled for yesterday. Please confirm if the delivery partner handed over the jar.',
-            style: TextStyle(
+          const SizedBox(height: 4),
+          Text(
+            () {
+              final qty = (widget.order.containerQty + widget.order.refillQty)
+                  .clamp(1, 99);
+              final amt = widget.order.totalPaise > 0
+                  ? ' · ${formatRupees(widget.order.totalPaise)}'
+                  : '';
+              final pay = widget.order.isPaid
+                  ? ' · Already paid'
+                  : widget.order.paymentMode.toLowerCase() == 'cod'
+                  ? ' · Cash on delivery'
+                  : '';
+              return '$qty × 20L Container$amt$pay — scheduled for a prior day. '
+                  'Confirm if the delivery partner handed it over.';
+            }(),
+            style: const TextStyle(
               fontSize: 12,
               color: ShodashaTheme.muted,
-              height: 1.3,
+              height: 1.35,
             ),
           ),
           const SizedBox(height: AppSpacing.md),

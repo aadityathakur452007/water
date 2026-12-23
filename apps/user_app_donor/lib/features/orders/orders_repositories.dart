@@ -27,6 +27,10 @@ class StubOrdersRepository implements OrdersRepository {
   }
 
   @override
+  Future<CustomerOrderSummary?> fetchSummary({int days = 30}) async =>
+      buildSummaryFromOrders(_orders, days: days);
+
+  @override
   Future<OrdersPage> fetchOrders({String? cursor}) async {
     const pageSize = 20;
     var start = 0;
@@ -307,6 +311,12 @@ class ApiBackedOrdersRepository implements OrdersRepository {
   }
 
   @override
+  Future<CustomerOrderSummary?> fetchSummary({int days = 30}) async {
+    final res = await _api.orderSummary(days: days);
+    return CustomerOrderSummary.fromApi(res);
+  }
+
+  @override
   Future<OrdersPage> fetchOrders({String? cursor}) async {
     final res = await _api.listOrders(cursor: cursor);
     final data = res['data'] is List ? res['data'] as List : const [];
@@ -383,5 +393,152 @@ class ApiBackedOrdersRepository implements OrdersRepository {
       wsOrigin: res['ws_origin']?.toString(),
     );
   }
+}
+
+/// Derives period summaries and daily spend series client-side from loaded orders
+/// as a clean fallback when `/orders/summary` is absent (stubs or older servers).
+CustomerOrderSummary buildSummaryFromOrders(
+  List<Order> orders, {
+  int days = 30,
+  DateTime? anchor,
+}) {
+  final now = (anchor ?? DateTime.now()).toLocal();
+  final today = DateTime(now.year, now.month, now.day);
+  final cut7 = today.subtract(const Duration(days: 6));
+  final cut30 = today.subtract(const Duration(days: 29));
+  final startSeries = today.subtract(Duration(days: days - 1));
+
+  var o7 = 0, j7 = 0, s7 = 0, c7 = 0, u7 = 0, d7 = 0, x7 = 0;
+  var o30 = 0, j30 = 0, s30 = 0, c30 = 0, u30 = 0, d30 = 0, x30 = 0;
+  var oa = 0, ja = 0, sa = 0, ca = 0, ua = 0, da = 0, xa = 0;
+
+  final byDay = <String, _DayAgg>{};
+  String isoDay(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  for (var i = 0; i < days; i++) {
+    final d = startSeries.add(Duration(days: i));
+    final key = isoDay(d);
+    byDay[key] = _DayAgg(
+      date: key,
+      label: '${d.day} ${kShortMonths[d.month - 1]}',
+    );
+  }
+
+  for (final o in orders) {
+    final local = o.windowStart.year > 2000
+        ? o.windowStart.toLocal()
+        : (o.createdAt ?? now).toLocal();
+    final day = DateTime(local.year, local.month, local.day);
+    final in7 = !day.isBefore(cut7) && !day.isAfter(today);
+    final in30 = !day.isBefore(cut30) && !day.isAfter(today);
+
+    if (o.state == OrderState.cancelled ||
+        o.state == OrderState.rejected ||
+        o.state == OrderState.failed) {
+      xa++;
+      if (in30) x30++;
+      if (in7) x7++;
+      continue;
+    }
+    if (o.state != OrderState.delivered) continue;
+
+    final rawQty = o.containerQty + o.refillQty;
+    final jars = rawQty > 0 ? rawQty : 1;
+    final tot = o.totalPaise;
+    final ps = o.paymentStatus.toLowerCase();
+    final pm = o.paymentMode.toLowerCase();
+    final upi = (ps == 'paid_upi' || (pm == 'upi' && ps == 'paid')) ? tot : 0;
+    final dues = ps == 'unpaid' ? tot : 0;
+    final cash = (upi == 0 && dues == 0) ? tot : 0;
+
+    oa++;
+    ja += jars;
+    sa += tot;
+    ca += cash;
+    ua += upi;
+    da += dues;
+    if (in30) {
+      o30++;
+      j30 += jars;
+      s30 += tot;
+      c30 += cash;
+      u30 += upi;
+      d30 += dues;
+    }
+    if (in7) {
+      o7++;
+      j7 += jars;
+      s7 += tot;
+      c7 += cash;
+      u7 += upi;
+      d7 += dues;
+    }
+    final pt = byDay[isoDay(day)];
+    if (pt != null) {
+      pt.cashPaise += cash;
+      pt.upiPaise += upi;
+      pt.duesPaise += dues;
+      pt.totalPaise += cash + upi;
+      pt.jars += jars;
+      pt.orders += 1;
+    }
+  }
+
+  return CustomerOrderSummary(
+    days7: OrderSummaryBucket(
+      orders: o7,
+      containers: j7,
+      spentPaise: s7,
+      cashPaise: c7,
+      upiPaise: u7,
+      duesPaise: d7,
+      cancelled: x7,
+    ),
+    days30: OrderSummaryBucket(
+      orders: o30,
+      containers: j30,
+      spentPaise: s30,
+      cashPaise: c30,
+      upiPaise: u30,
+      duesPaise: d30,
+      cancelled: x30,
+    ),
+    allTime: OrderSummaryBucket(
+      orders: oa,
+      containers: ja,
+      spentPaise: sa,
+      cashPaise: ca,
+      upiPaise: ua,
+      duesPaise: da,
+      cancelled: xa,
+    ),
+    dailySeries: byDay.values
+        .map(
+          (e) => DailySpendPoint(
+            date: e.date,
+            label: e.label,
+            cashPaise: e.cashPaise,
+            upiPaise: e.upiPaise,
+            duesPaise: e.duesPaise,
+            totalPaise: e.totalPaise,
+            jars: e.jars,
+            orders: e.orders,
+          ),
+        )
+        .toList(growable: false),
+  );
+}
+
+class _DayAgg {
+  _DayAgg({required this.date, required this.label});
+  final String date;
+  final String label;
+  int cashPaise = 0;
+  int upiPaise = 0;
+  int duesPaise = 0;
+  int totalPaise = 0;
+  int jars = 0;
+  int orders = 0;
 }
 

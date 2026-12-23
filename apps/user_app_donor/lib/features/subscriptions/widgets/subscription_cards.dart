@@ -192,8 +192,8 @@ class _DuesStrip extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   hasRequest
-                      ? 'Share settlement code ${activeRequestCode!.split('').join(' ')} when paying your rider.'
-                      : 'Request cash pickup and share your code with the rider.',
+                      ? 'Settlement code ${activeRequestCode!.split('').join(' ')} ready in Wallet.'
+                      : 'Settle past delivered dues in Wallet with your rider.',
                   style: const TextStyle(
                     fontSize: 12,
                     color: ShodashaTheme.muted,
@@ -203,41 +203,36 @@ class _DuesStrip extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (!hasRequest)
-                FilledButton(
-                  onPressed: busy ? null : onPay,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: ShodashaTheme.blue,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(88, 48),
-                  ),
-                  child: const Text('Pay dues'),
-                )
-              else if (onCancelRequest != null)
-                OutlinedButton(
-                  onPressed: busy ? null : onCancelRequest,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(88, 44),
-                  ),
-                  child: const Text('Cancel'),
-                ),
-              if (onOpenWallet != null) ...[
-                const SizedBox(height: 4),
-                TextButton(
-                  onPressed: busy ? null : onOpenWallet,
-                  style: TextButton.styleFrom(
-                    foregroundColor: ShodashaTheme.blue,
-                    minimumSize: const Size(64, 44),
-                  ),
-                  child: Text(subStrings['wallet']!),
-                ),
-              ],
-            ],
-          ),
+          if (onOpenWallet != null)
+            FilledButton(
+              onPressed: busy ? null : onOpenWallet,
+              style: FilledButton.styleFrom(
+                backgroundColor: hasRequest
+                    ? const Color(0xFF15803D)
+                    : ShodashaTheme.blue,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(112, 48),
+              ),
+              child: Text(hasRequest ? 'View code' : 'Pay in Wallet'),
+            )
+          else if (!hasRequest)
+            FilledButton(
+              onPressed: busy ? null : onPay,
+              style: FilledButton.styleFrom(
+                backgroundColor: ShodashaTheme.blue,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(88, 48),
+              ),
+              child: const Text('Pay dues'),
+            )
+          else if (onCancelRequest != null)
+            OutlinedButton(
+              onPressed: busy ? null : onCancelRequest,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(88, 44),
+              ),
+              child: const Text('Cancel'),
+            ),
         ],
       ),
     );

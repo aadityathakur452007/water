@@ -130,6 +130,7 @@ class OrdersController extends ChangeNotifier {
   OrdersListStatus _status = OrdersListStatus.initial;
   final List<Order> _all = [];
   OrderDeliveryStats? _stats;
+  CustomerOrderSummary? _summary;
   String _query = '';
   String? _errorMessage;
   bool _isOffline = false;
@@ -171,6 +172,7 @@ class OrdersController extends ChangeNotifier {
 
   OrdersListStatus get status => _status;
   OrderDeliveryStats? get deliveryStats => _stats;
+  CustomerOrderSummary? get summary => _summary;
   String? get errorMessage => _errorMessage;
   bool get isOffline => _isOffline;
   bool get isServerError => _isServerError;
@@ -239,6 +241,8 @@ class OrdersController extends ChangeNotifier {
     _liveAgeSeconds = null;
     _pollSeconds = pollBaseSeconds;
     _all.clear();
+    _stats = null;
+    _summary = null;
     _query = '';
     _errorMessage = null;
     _isOffline = false;
@@ -271,14 +275,17 @@ class OrdersController extends ChangeNotifier {
       final results = await Future.wait([
         _repo.fetchOrders(),
         _repo.fetchStats().catchError((_) => null),
+        _repo.fetchSummary().catchError((_) => null),
       ]);
       final page = results[0] as OrdersPage;
       final stats = results[1] as OrderDeliveryStats?;
+      final summary = results[2] as CustomerOrderSummary?;
       if (gen != _generation) return; // reset mid-flight (logout/user switch)
       _all
         ..clear()
         ..addAll(page.orders);
       if (stats != null) _stats = stats;
+      _summary = summary ?? buildSummaryFromOrders(_all);
       _cursor = page.nextCursor;
       _hasMore = page.nextCursor != null;
       _status = OrdersListStatus.loaded;

@@ -746,10 +746,19 @@ class ApiClient {
   Future<Map<String, dynamic>> orderStats() async =>
       (await send('GET', '/orders/stats')) as Map<String, dynamic>;
 
+  /// GET /orders/summary?days= → {days_7, days_30, all_time, daily_series}.
+  Future<Map<String, dynamic>> orderSummary({int days = 30}) async =>
+      (await send(
+            'GET',
+            '/orders/summary',
+            query: {'days': '$days'},
+          ))
+          as Map<String, dynamic>;
+
   /// GET /orders?limit=&cursor= → {data:[OrderOut], next_cursor}.
   Future<Map<String, dynamic>> listOrders({
     String? cursor,
-    int limit = 8,
+    int limit = 25,
   }) async =>
       (await send(
             'GET',

@@ -421,10 +421,114 @@ class OrderDeliveryStats {
   final int totalDeliveredJars;
 }
 
+@immutable
+class OrderSummaryBucket {
+  const OrderSummaryBucket({
+    this.orders = 0,
+    this.containers = 0,
+    this.spentPaise = 0,
+    this.cashPaise = 0,
+    this.upiPaise = 0,
+    this.duesPaise = 0,
+    this.cancelled = 0,
+  });
+
+  final int orders;
+  final int containers;
+  final int spentPaise;
+  final int cashPaise;
+  final int upiPaise;
+  final int duesPaise;
+  final int cancelled;
+
+  static OrderSummaryBucket fromApi(Map<String, dynamic>? m) {
+    if (m == null) return const OrderSummaryBucket();
+    int readInt(String k) => (m[k] as num?)?.toInt() ?? 0;
+    return OrderSummaryBucket(
+      orders: readInt('orders'),
+      containers: readInt('containers'),
+      spentPaise: readInt('spent_paise'),
+      cashPaise: readInt('cash_paise'),
+      upiPaise: readInt('upi_paise'),
+      duesPaise: readInt('dues_paise'),
+      cancelled: readInt('cancelled'),
+    );
+  }
+}
+
+@immutable
+class DailySpendPoint {
+  const DailySpendPoint({
+    required this.date,
+    required this.label,
+    required this.cashPaise,
+    required this.upiPaise,
+    required this.duesPaise,
+    required this.totalPaise,
+    required this.jars,
+    required this.orders,
+  });
+
+  final String date;
+  final String label;
+  final int cashPaise;
+  final int upiPaise;
+  final int duesPaise;
+  final int totalPaise;
+  final int jars;
+  final int orders;
+
+  static DailySpendPoint fromApi(Map<String, dynamic> m) {
+    int readInt(String k) => (m[k] as num?)?.toInt() ?? 0;
+    return DailySpendPoint(
+      date: (m['date'] ?? '').toString(),
+      label: (m['label'] ?? '').toString(),
+      cashPaise: readInt('cash_paise'),
+      upiPaise: readInt('upi_paise'),
+      duesPaise: readInt('dues_paise'),
+      totalPaise: readInt('total_paise'),
+      jars: readInt('jars'),
+      orders: readInt('orders'),
+    );
+  }
+}
+
+@immutable
+class CustomerOrderSummary {
+  const CustomerOrderSummary({
+    required this.days7,
+    required this.days30,
+    required this.allTime,
+    required this.dailySeries,
+  });
+
+  final OrderSummaryBucket days7;
+  final OrderSummaryBucket days30;
+  final OrderSummaryBucket allTime;
+  final List<DailySpendPoint> dailySeries;
+
+  static CustomerOrderSummary fromApi(Map<String, dynamic> m) {
+    Map<String, dynamic>? asMap(Object? v) =>
+        v is Map ? Map<String, dynamic>.from(v) : null;
+    final rawSeries = m['daily_series'] is List ? m['daily_series'] as List : const [];
+    return CustomerOrderSummary(
+      days7: OrderSummaryBucket.fromApi(asMap(m['days_7'])),
+      days30: OrderSummaryBucket.fromApi(asMap(m['days_30'])),
+      allTime: OrderSummaryBucket.fromApi(asMap(m['all_time'])),
+      dailySeries: [
+        for (final item in rawSeries)
+          if (item is Map)
+            DailySpendPoint.fromApi(Map<String, dynamic>.from(item)),
+      ],
+    );
+  }
+}
+
 /// Backend seam. [ApiBackedOrdersRepository] is the live implementation over
 /// the ported [ApiClient]; the stub below exists only for tests.
 abstract class OrdersRepository {
   Future<OrderDeliveryStats?> fetchStats() async => null;
+  Future<CustomerOrderSummary?> fetchSummary({int days = 30}) async => null;
   Future<OrdersPage> fetchOrders({String? cursor});
   Future<Order> fetchOrder(String id);
   Future<Order> cancelOrder(String id, String reasonCode);

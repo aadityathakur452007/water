@@ -697,9 +697,15 @@ class OrderService:
         raw_items = order.get("items")
         try:
             items = json.loads(raw_items) if isinstance(raw_items, str) else (raw_items or [])
-            refill_qty = sum(int(it.get("qty", 1)) for it in items if "container" not in str(it.get("sku", ""))) if items else 1
+            delivered_qty = (
+                sum(max(0, int(it.get("qty", 1))) for it in items if isinstance(it, dict))
+                if isinstance(items, list) and items
+                else max(1, int(order.get("n") or 1))
+            )
         except Exception:
-            refill_qty = 1
+            delivered_qty = max(1, int(order.get("n") or 1))
+        if delivered_qty <= 0:
+            delivered_qty = max(1, int(order.get("n") or 1))
         total_amount = int(order.get("total") or 0)
         now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
 
@@ -714,10 +720,10 @@ class OrderService:
                 "UPDATE stops SET status = 'done', synced_at = ? WHERE order_id = ? AND status != 'done'",
                 (now_iso, order_id),
             )
-            # 3. Update customer jar custody (+refill_qty)
+            # 3. Update customer jar custody (+delivered_qty)
             await LedgerRepo(self.orders._conn).apply_event(
                 customer_id=user_id,
-                d_held=refill_qty,
+                d_held=delivered_qty,
                 ref=f"order:{order_id}",
                 actor=user_id,
                 reason="customer self-confirmed delivery (+jar custody)",

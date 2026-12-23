@@ -679,8 +679,20 @@ class SubscriptionController extends ChangeNotifier {
     final before = _duesPaise;
     try {
       final dues = await _api.billingDues();
-      final value = (dues['dues'] as num?)?.toInt();
-      _duesPaise = value != null && value > 0 ? value : null;
+      int? payable;
+      if (dues.containsKey('payable_dues')) {
+        payable = (dues['payable_dues'] as num?)?.toInt();
+      } else {
+        // Backward-compat when live Worker predates `payable_dues`: ledgerMe()
+        // holds the exact ledger.dues truth checked by POST /billing/dues/request.
+        try {
+          final ledger = await _api.ledgerMe();
+          payable = (ledger['dues'] as num?)?.toInt();
+        } catch (_) {
+          payable = (dues['dues'] as num?)?.toInt();
+        }
+      }
+      _duesPaise = payable != null && payable > 0 ? payable : null;
       final req = dues['active_request'];
       if (req is Map) {
         _activeDuesRequestId = (req['id'] ?? '').toString();

@@ -401,6 +401,155 @@ class OrderRepo:
             "total_delivered_jars": refills + new_jars,
         }
 
+    async def customer_analytics(self, user_id: str, days: int = 30) -> dict:
+        """Period consumption & spend summary (7D / 30D / All) + daily cash/UPI series."""
+        from app.core.time_utils import ist_today_iso, parse_utc_dt  # noqa: PLC0415
+
+        win = days if days in (7, 14, 30) else 30
+        today_iso = ist_today_iso()
+        today_d = _dt.date.fromisoformat(today_iso)
+        cutoff_7d = (today_d - _dt.timedelta(days=6)).isoformat()
+        cutoff_30d = (today_d - _dt.timedelta(days=29)).isoformat()
+        series_start = (today_d - _dt.timedelta(days=win - 1)).isoformat()
+
+        def _blank_bucket() -> dict:
+            return {
+                "orders": 0,
+                "containers": 0,
+                "spent_paise": 0,
+                "cash_paise": 0,
+                "upi_paise": 0,
+                "dues_paise": 0,
+                "cancelled": 0,
+            }
+
+        b7, b30, ball = _blank_bucket(), _blank_bucket(), _blank_bucket()
+        series_map: dict[str, dict] = {}
+        for off in range(win):
+            d_obj = today_d - _dt.timedelta(days=win - 1 - off)
+            d_iso = d_obj.isoformat()
+            series_map[d_iso] = {
+                "date": d_iso,
+                "label": d_obj.strftime("%d %b"),
+                "cash_paise": 0,
+                "upi_paise": 0,
+                "dues_paise": 0,
+                "total_paise": 0,
+                "jars": 0,
+                "orders": 0,
+            }
+
+        def _day_for(window_start: object, created_at: object) -> str:
+            ws = str(window_start or "").strip()
+            if len(ws) >= 10 and ws[4:5] == "-" and ws[7:8] == "-":
+                return ws[:10]
+            parsed = parse_utc_dt(created_at)
+            if parsed is not None:
+                return (parsed + _dt.timedelta(hours=5, minutes=30)).date().isoformat()
+            ca = str(created_at or "").strip()
+            return ca[:10] if len(ca) >= 10 else today_iso
+
+        orows = (
+            await self._conn.execute(
+                "SELECT n, items, total, payment_mode, payment_status, state, window_start, created_at"
+                " FROM orders WHERE user_id = ? AND state IN ('delivered', 'cancelled', 'rejected', 'failed')",
+                (user_id,),
+            )
+        ).fetchall()
+
+        for r in orows:
+            st = str(r["state"] or "").lower()
+            day = _day_for(r["window_start"], r["created_at"])
+            targets = [ball]
+            if cutoff_30d <= day <= today_iso:
+                targets.append(b30)
+            if cutoff_7d <= day <= today_iso:
+                targets.append(b7)
+
+            if st != "delivered":
+                for b in targets:
+                    b["cancelled"] += 1
+                continue
+
+            qty = max(0, int(r["n"] or 0))
+            if qty == 0 and r["items"]:
+                try:
+                    parsed = json.loads(r["items"]) if isinstance(r["items"], str) else r["items"]
+                    if isinstance(parsed, list):
+                        qty = sum(max(0, int(it.get("qty") or 0)) for it in parsed if isinstance(it, dict))
+                except (TypeError, ValueError):
+                    qty = 0
+            tot = max(0, int(r["total"] or 0))
+            pm = str(r["payment_mode"] or "").lower()
+            ps = str(r["payment_status"] or "").lower()
+            upi_p = tot if (ps == "paid_upi" or (pm == "upi" and ps == "paid")) else 0
+            dues_p = tot if ps == "unpaid" else 0
+            cash_p = tot if (upi_p == 0 and dues_p == 0) else 0
+
+            for b in targets:
+                b["orders"] += 1
+                b["containers"] += qty
+                b["spent_paise"] += tot
+                b["cash_paise"] += cash_p
+                b["upi_paise"] += upi_p
+                b["dues_paise"] += dues_p
+            if series_start <= day <= today_iso and day in series_map:
+                pt = series_map[day]
+                pt["cash_paise"] += cash_p
+                pt["upi_paise"] += upi_p
+                pt["dues_paise"] += dues_p
+                pt["total_paise"] += cash_p + upi_p
+                pt["jars"] += qty
+                pt["orders"] += 1
+
+        try:
+            vrows = (
+                await self._conn.execute(
+                    "SELECT sale_date, qty, total_paise, cash_paise, upi_paise, udhaar_paise"
+                    " FROM vendor_counter_sales WHERE customer_id = ?",
+                    (user_id,),
+                )
+            ).fetchall()
+            for vr in vrows:
+                day = str(vr["sale_date"] or "")[:10]
+                if not day:
+                    continue
+                qty = max(0, int(vr["qty"] or 0))
+                tot = max(0, int(vr["total_paise"] or 0))
+                cp = max(0, int(vr["cash_paise"] or 0))
+                up = max(0, int(vr["upi_paise"] or 0))
+                dp = max(0, int(vr["udhaar_paise"] or 0))
+                targets = [ball]
+                if cutoff_30d <= day <= today_iso:
+                    targets.append(b30)
+                if cutoff_7d <= day <= today_iso:
+                    targets.append(b7)
+                for b in targets:
+                    b["orders"] += 1
+                    b["containers"] += qty
+                    b["spent_paise"] += tot
+                    b["cash_paise"] += cp
+                    b["upi_paise"] += up
+                    b["dues_paise"] += dp
+                if series_start <= day <= today_iso and day in series_map:
+                    pt = series_map[day]
+                    pt["cash_paise"] += cp
+                    pt["upi_paise"] += up
+                    pt["dues_paise"] += dp
+                    pt["total_paise"] += cp + up
+                    pt["jars"] += qty
+                    pt["orders"] += 1
+        except Exception:
+            pass
+
+        return {
+            "window_days": win,
+            "days_7": b7,
+            "days_30": b30,
+            "all_time": ball,
+            "daily_series": list(series_map.values()),
+        }
+
     async def events(self, order_id: str) -> list[dict]:
         rows = (
             await self._conn.execute(

@@ -272,8 +272,15 @@ class PaymentService:
         provider = "razorpay" if provider == "razorpay" else "fake"
         pay_link = (f"upi://pay?pa={vpa}&pn=Shodasha&am={dues / 100:.2f}&cu=INR"
                     if dues > 0 else None)
-        return {"dues": dues, "lines": lines, "pay_link": pay_link,
-                "provider": provider, "razorpay_ready": provider == "razorpay"}
+        return {
+            "dues": dues,
+            "payable_dues": max(0, int(led["dues"])),
+            "upcoming_order_due": max(0, int(order_due)),
+            "lines": lines,
+            "pay_link": pay_link,
+            "provider": provider,
+            "razorpay_ready": provider == "razorpay",
+        }
 
     async def get_invoice(self, user_id: str, order_id: str) -> dict:
         order = await self.orders.find_owned(order_id, user_id)

@@ -10,9 +10,11 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../orders/orders_controller.dart';
 import '../returns/return_sheet.dart' show ReturnAddressPicker, ReturnSheet;
 import 'payment_history_screen.dart';
 import 'wallet_controller.dart';
+import 'widgets/wallet_spend_chart.dart';
 
 class DonorWalletScreen extends StatefulWidget {
   const DonorWalletScreen({
@@ -37,6 +39,8 @@ class DonorWalletScreen extends StatefulWidget {
 class _DonorWalletScreenState extends State<DonorWalletScreen> {
   late final WalletController _controller = WalletController(api: widget.api);
   List<PaymentRecord> _payments = const [];
+  List<DailySpendPoint> _chartSeries = const [];
+  String? _selectedChartDate;
   bool _paymentsLoading = true;
   String? _paymentsError;
   bool _pushing = false;
@@ -67,7 +71,29 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
 
   Future<void> _load() async {
     if (!widget.api.hasToken) return;
-    await Future.wait([_controller.load(), _loadPayments()]);
+    await Future.wait([_controller.load(), _loadPayments(), _loadSummary()]);
+  }
+
+  Future<void> _loadSummary() async {
+    try {
+      final res = await widget.api.orderSummary(days: 30);
+      final parsed = CustomerOrderSummary.fromApi(res);
+      if (!mounted) return;
+      setState(() => _chartSeries = parsed.dailySeries);
+    } catch (_) {
+      // Fallback for older Workers or test stubs: build series from delivered orders.
+      try {
+        final page = await widget.api.listOrders(limit: 50);
+        final raw = page['data'] is List ? page['data'] as List : const [];
+        final orders = [
+          for (final item in raw)
+            if (item is Map) orderFromApi(Map<String, dynamic>.from(item)),
+        ];
+        final built = buildSummaryFromOrders(orders, days: 30);
+        if (!mounted) return;
+        setState(() => _chartSeries = built.dailySeries);
+      } catch (_) {}
+    }
   }
 
   Future<void> _loadPayments() async {
@@ -77,7 +103,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
       _paymentsError = null;
     });
     try {
-      final rows = await widget.api.listUserPayments(limit: 3);
+      final rows = await widget.api.listUserPayments(limit: 20);
       if (!mounted) return;
       setState(() {
         _payments = [
@@ -221,6 +247,15 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     const SizedBox(height: AppSpacing.md),
                   ],
                   _ledgerBody(ledger),
+                  if (_chartSeries.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    WalletSpendChart(
+                      series: _chartSeries,
+                      selectedDate: _selectedChartDate,
+                      onSelectDate: (d) =>
+                          setState(() => _selectedChartDate = d),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.md),
                   if (ledger.heldJars > 0) ...[
                     _actionTile(
@@ -251,32 +286,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     subtitle: 'Cash receipts & jar deposit records',
                     onTap: _openPayments,
                   ),
-                  SectionHeader(
-                    title: 'Recent receipts',
-                    trailing: _payments.isEmpty
-                        ? null
-                        : TextButton(
-                            onPressed: _openPayments,
-                            child: const Text('See all'),
-                          ),
-                  ),
-                  if (_paymentsLoading && _payments.isEmpty)
-                    AppStateView.loading(lines: 2, message: 'Loading receipts')
-                  else if (_paymentsError != null)
-                    AppBanner.stale(
-                      message: _paymentsError!,
-                      onRetry: _loadPayments,
-                    )
-                  else if (_payments.isEmpty)
-                    AppStateView.empty(
-                      icon: Icons.receipt_outlined,
-                      title: 'No receipts yet',
-                      message:
-                          'Payments and deposit refunds will appear here after '
-                          'your first delivery.',
-                    )
-                  else
-                    ..._payments.map(_paymentTile),
+                  ..._buildRecentReceiptsSection(),
                 ],
               ],
               ),
@@ -742,6 +752,55 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
         ],
       ),
     );
+  }
+
+  List<Widget> _buildRecentReceiptsSection() {
+    final filterDate = _selectedChartDate;
+    final filtered = filterDate == null
+        ? _payments.take(4).toList()
+        : _payments
+              .where((p) => _isoDay(p.dateIso) == filterDate)
+              .toList();
+
+    return [
+      SectionHeader(
+        title: filterDate == null ? 'Recent receipts' : 'Receipts · $filterDate',
+        trailing: filterDate != null
+            ? TextButton(
+                onPressed: () => setState(() => _selectedChartDate = null),
+                child: const Text('Show all'),
+              )
+            : (_payments.isEmpty
+                  ? null
+                  : TextButton(
+                      onPressed: _openPayments,
+                      child: const Text('See all'),
+                    )),
+      ),
+      if (_paymentsLoading && _payments.isEmpty)
+        AppStateView.loading(lines: 2, message: 'Loading receipts')
+      else if (_paymentsError != null)
+        AppBanner.stale(message: _paymentsError!, onRetry: _loadPayments)
+      else if (filtered.isEmpty)
+        AppStateView.empty(
+          icon: Icons.receipt_outlined,
+          title: filterDate == null
+              ? 'No receipts yet'
+              : 'No separate receipt on $filterDate',
+          message: filterDate == null
+              ? 'Payments and deposit refunds will appear here after your first delivery.'
+              : 'Cash-on-delivery orders paid at doorstep are tracked in the chart above.',
+        )
+      else
+        ...filtered.map(_paymentTile),
+    ];
+  }
+
+  static String? _isoDay(String? iso) {
+    final d = iso == null ? null : DateTime.tryParse(iso);
+    if (d == null) return null;
+    final local = d.toLocal();
+    return '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
   }
 
   Widget _paymentTile(PaymentRecord p) {

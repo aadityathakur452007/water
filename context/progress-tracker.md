@@ -4,6 +4,18 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**CUSTOMER ORDERS POS SUMMARY, INTERACTIVE WALLET CHART & DUES/DELIVERY CONSISTENCY (`main`, `2026-12-23`, ADR-308):**
+- **Spec:** `Feature_docs/donor-ux-dues-orders-wallet-chart/spec.md` (Design-First approved).
+- **Bug Fixes (`workers/api`, `apps/user_app_donor`, remote D1):**
+  - Fixed `order_service.confirm_delivery()` container custody calculation (`if "container" not in sku` returned `0` jars after ADR-305; now sums all delivered SKU quantities into `ledger.held`).
+  - Separated payable cash dues from upcoming/unconfirmed COD orders in `PaymentService.get_dues()` (`payable_dues: ledger.dues`, `upcoming_order_due: order_due`, keeping `dues` backward-compatible) and updated `SubscriptionController._loadDues()` (with `ledgerMe()` fallback for pre-deploy live Workers) so Plans never triggers `422 "No pending dues to clear."`.
+  - Updated `_StaleDeliveryReconciliationCard` in `home_delivery_cards.dart` to show `qty × 20L Container · ₹amount · payment status` upfront before tapping `"Yes, received"`, and removed the 4 stale pre-ADR-305 (`₹50`/`₹30` assigned) cron orders for `qa-user-1` in remote D1 while backfilling QA historical payment receipts.
+- **UI/UX Upgrades (`apps/user_app_donor`, `workers/api`):**
+  - Added `OrderRepo.customer_analytics()` + `GET /v1/orders/summary?days=30` (with client fallback `buildSummaryFromOrders`) powering `DonorOrdersScreen`'s new `7D | 30D | All` POS summary card and collapsible month accordions with compact progressive-disclosure rows (eliminates endless identical scrolling cards; `listOrders` default limit `8 -> 25`).
+  - Simplified Plans `_DuesStrip` (`subscription_cards.dart`) to a single `"Pay in Wallet"` action when `onOpenWallet != null` (removing stacked `Pay dues` + `Wallet` buttons).
+  - Built zero-bloat `WalletSpendChart` (`apps/user_app_donor/lib/features/wallet/widgets/wallet_spend_chart.dart`) using `CustomPaint` + `ValueNotifier<int?>` for 60fps mobile horizontal drag-scrub & tap with haptic feedback, `7D | 30D` toggle, stacked Cash/UPI bars, non-clipping header callout (`Date · containers · ₹`), and tap-to-filter recent receipts in `DonorWalletScreen`.
+- **Verification (`2026-12-23`):** `workers/api` `uv run pytest -q` **629 passed, 1 skipped** (+3 new tests in `test_confirm_delivery_and_summary.py`); `flutter analyze` **0 issues** across all 5 Dart packages; `apps/user_app_donor` `flutter test` **146 passed, 0 failed** (+4 new widget tests in `donor_ux_dues_orders_wallet_test.dart`).
+
 **RESTORE `v1.0.117` UI WITH ALL POST-`117` FEATURES PORTED (`restore/ui-v1.0.117`, `2026-12-23`, ADR-307):**
 - **Goal & Strategy:** Restored the `v1.0.117` (`f09038a`) visual UI layer byte-for-byte on `packages/shodasha_ui` (removed the 7 `ADR-298/300/306` widget files, `lucide_icons_flutter`, and `url_launcher` UI bloat) and restored the `v1.0.117` UI screens/widgets across `user_app_donor`, `vendor_app`, and `rider_app` on branch `restore/ui-v1.0.117` off `origin/main` (`0dc33ee`), while keeping `workers/api/**`, `apps/admin_app/**`, `packages/shodasha_core/**`, `build.gradle.kts`, and all `api_client` / controller / service files at `origin/main` untouched.
 - **Post-`v1.0.117` Features Ported & Enabled on Restored UI:**
