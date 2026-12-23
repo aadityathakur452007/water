@@ -75,15 +75,19 @@ void main() {
       ),
     );
 
-    // Welcome mode shows Partner branding, Login, and Contact Admin CTAs.
+    // Welcome mode shows Partner logo, branding, Login, and Contact Admin CTAs.
+    expect(find.byType(Image), findsOneWidget);
     expect(find.text('Shodasha Partner'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
     expect(find.text('Need help? Contact Admin'), findsOneWidget);
 
-    // Tapping Login transitions to Sign-In form with phone, code, and AppButton.
+    // Tapping Login persists the hero logo onto the Sign-In form.
+    await tester.ensureVisible(find.text('Login'));
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
 
+    final logoSize = tester.getSize(find.byType(Image));
+    expect(logoSize.height, greaterThanOrEqualTo(200));
     expect(find.text('Sign in to Partner'), findsOneWidget);
     expect(find.text('Mobile number'), findsOneWidget);
     expect(find.text('Access code'), findsOneWidget);

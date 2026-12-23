@@ -269,9 +269,40 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _buildWelcomeView({required double minHeight}) {
-    final heroHeight = (minHeight * 0.36).clamp(200.0, 290.0);
+  Widget _buildHeroBanner({
+    required double minHeight,
+    required bool showBackButton,
+  }) {
+    final heroHeight = (minHeight * 0.38).clamp(200.0, 320.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showBackButton)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SkyBubbleIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Back',
+              color: ShodashaTheme.ink,
+              onPressed: () => _switchMode(RiderAuthMode.welcome),
+            ),
+          )
+        else
+          const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          height: heroHeight,
+          child: Image.asset(
+            'assets/logo.png',
+            width: double.infinity,
+            fit: BoxFit.contain,
+          ),
+        ),
+      ],
+    );
+  }
 
+  Widget _buildWelcomeView({required double minHeight}) {
     return ConstrainedBox(
       key: const ValueKey('rider_welcome'),
       constraints: BoxConstraints(minHeight: minHeight),
@@ -281,14 +312,7 @@ class _LoginScreenState extends State<LoginScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              width: double.infinity,
-              height: heroHeight,
-              child: Image.asset(
-                'assets/logo.png',
-                fit: BoxFit.contain,
-              ),
-            ),
+            _buildHeroBanner(minHeight: minHeight, showBackButton: false),
             const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -375,18 +399,34 @@ class _LoginScreenState extends State<LoginScreen> {
     return ConstrainedBox(
       key: const ValueKey('rider_form'),
       constraints: BoxConstraints(minHeight: minHeight),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          RiderPageHeader(
-            title: 'Sign in to Rider',
-            subtitle: 'Enter your name, mobile number, and vendor code',
-            showBack: true,
-            onBack: () => _switchMode(RiderAuthMode.welcome),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-            child: Form(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeroBanner(minHeight: minHeight, showBackButton: true),
+            const SizedBox(height: 16),
+            const Text(
+              'Sign in to Rider',
+              style: TextStyle(
+                fontSize: 26,
+                height: 1.2,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Enter your name, mobile number, and vendor code',
+              style: TextStyle(
+                fontSize: 14.5,
+                height: 1.4,
+                color: ShodashaTheme.muted,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Form(
               key: _formKey,
               autovalidateMode: _attemptedSubmit
                   ? AutovalidateMode.onUserInteraction
@@ -545,8 +585,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

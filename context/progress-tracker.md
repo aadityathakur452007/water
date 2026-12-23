@@ -4,6 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**PERSISTENT HALF-SCREEN AUTH HERO LOGO ACROSS VENDOR & RIDER LOGIN (`main`, `2026-12-23`, ADR-311):**
+- **Spec:** `Feature_docs/auth-hero-logo-persistence/spec.md`.
+- **Change (`apps/vendor_app/lib/features/auth/vendor_code_screen.dart`, `apps/rider_app/lib/features/auth/login_screen.dart`):** Extracted `_buildHeroBanner({required double minHeight, required bool showBackButton})` (`heroHeight = (minHeight * 0.38).clamp(200.0, 320.0)` with full-width `assets/logo.png`) and rendered it identically at the top of both `_buildWelcomeView` and `_buildFormView`, matching User App (`user_app_donor`) so the large hero logo persists smoothly when tapping Login/Sign-In.
+- **Verification:** `flutter analyze` **0 issues** on both apps; `vendor_app` `flutter test` **108/108**, `rider_app` `flutter test` **18/18** passed.
+
 **RIDER APP LOCATION PERMISSIONS, UI DECLUTTER, CASH/JAR BOUNDS & CUSTOMER EXTRA-JAR OTP (`main`, `2026-12-23`, ADR-310):**
 - **Spec:** `Feature_docs/rider-ux-permissions-otp-declutter/spec.md` (Design-First approved).
 - **Android 11+ Sign-In Location Permission (`MainActivity.kt`, `tracking_service.dart`, `permission_primer_sheet.dart`, `rider_shell.dart`):**

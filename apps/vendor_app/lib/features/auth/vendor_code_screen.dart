@@ -208,6 +208,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                                 )
                               : _buildFormView(
                                   key: const ValueKey('form'),
+                                  minHeight: constraints.maxHeight,
                                   state: state,
                                 ),
                         ),
@@ -223,8 +224,40 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
     );
   }
 
+  Widget _buildHeroBanner({
+    required double minHeight,
+    required bool showBackButton,
+  }) {
+    final heroHeight = (minHeight * 0.38).clamp(200.0, 320.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showBackButton)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: EmeraldBubbleIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Back',
+              color: ShodashaTheme.ink,
+              onPressed: () => _switchMode(VendorAuthMode.welcome),
+            ),
+          )
+        else
+          const SizedBox(height: 8),
+        SizedBox(
+          height: heroHeight,
+          width: double.infinity,
+          child: Image.asset(
+            'assets/logo.png',
+            width: double.infinity,
+            fit: BoxFit.contain,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildWelcomeView({Key? key, required double minHeight}) {
-    final heroHeight = (minHeight * 0.36).clamp(200.0, 290.0);
     return ConstrainedBox(
       key: key,
       constraints: BoxConstraints(minHeight: minHeight),
@@ -234,15 +267,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SizedBox(
-              height: heroHeight,
-              width: double.infinity,
-              child: Image.asset(
-                'assets/logo.png',
-                width: double.infinity,
-                fit: BoxFit.contain,
-              ),
-            ),
+            _buildHeroBanner(minHeight: minHeight, showBackButton: false),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Column(
@@ -314,7 +339,11 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
     );
   }
 
-  Widget _buildFormView({Key? key, required _AuthViewState state}) {
+  Widget _buildFormView({
+    Key? key,
+    required double minHeight,
+    required _AuthViewState state,
+  }) {
     final c = widget.controller;
     final busy = state == _AuthViewState.submitting;
     final wait = c.rateLimitSecondsRemaining;
@@ -322,7 +351,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
 
     return Padding(
       key: key,
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
       child: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -331,13 +360,8 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              EmeraldBubbleIconButton(
-                icon: Icons.arrow_back_rounded,
-                tooltip: 'Back',
-                color: ShodashaTheme.ink,
-                onPressed: () => _switchMode(VendorAuthMode.welcome),
-              ),
-              const SizedBox(height: 20),
+              _buildHeroBanner(minHeight: minHeight, showBackButton: true),
+              const SizedBox(height: 16),
               Text(
                 vendorStringsHi['loginTitle']!,
                 style: const TextStyle(

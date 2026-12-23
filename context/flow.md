@@ -12,6 +12,9 @@
 
 ## Overview
 
+- Persistent Half-Screen Auth Hero Logo Across Vendor & Rider Login (`main`, `2026-12-23`, ADR-311):
+  - **Shared Auth Hero (`vendor_code_screen.dart:_buildHeroBanner`, `rider_app/lib/features/auth/login_screen.dart:_buildHeroBanner`)**: Renders `heroHeight = (minHeight * 0.38).clamp(200.0, 320.0)` with `assets/logo.png` in both Welcome (`showBackButton: false`) and Sign-In form (`showBackButton: true`), eliminating the disappearing logo transition.
+
 - Rider App Location Permissions, UI Declutter, Cash/Jar Bounds & Customer Extra-Jar OTP (`main`, `2026-12-23`, ADR-310):
   1. **Sign-In Location Flow (`rider_shell.dart:_promptStartupLocationPermissionIfNeeded`, `tracking_service.dart:requestAlwaysLocationPermission`, `MainActivity.kt`)**: Once the first route loads on hardware, prompts via `showLocationPrimerSheet`; Step 1 requests `While using the app` (`Geolocator`), and Step 2 invokes `MethodChannel('shodasha/rider_location_settings')` -> `ActivityCompat.requestPermissions([ACCESS_BACKGROUND_LOCATION])` so Android 11+ opens the direct **Location permission** page (`Allow all the time`) instead of App Info Settings.
   2. **Decluttered Rider Surfaces (`delivery_screen.dart`, `pod_sheet.dart`, `rider_customers_screen.dart`, `rider_money_screen.dart`)**: Drops `#seq`, raw phone text, and `Lift / No Lift` badges across Route & PoD; drops raw phone & `Empties returned` from Customers Quick Deliver; replaces Money POS KPI cards with compact 3-metric `_PosSummaryStrip` + clean 2-line `_CustomerMoneyRow` rows.

@@ -102,14 +102,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
     expect(find.text('Shodasha Rider'), findsOneWidget);
     expect(find.text('Login'), findsOneWidget);
     expect(find.text('Need your sign-in code?'), findsOneWidget);
 
-    // Tapping Login transitions to the sign-in form.
+    // Tapping Login persists the hero logo onto the Sign-In form.
+    await tester.ensureVisible(find.text('Login'));
     await tester.tap(find.text('Login'));
     await tester.pumpAndSettle();
 
+    final logoSize = tester.getSize(find.byType(Image));
+    expect(logoSize.height, greaterThanOrEqualTo(200));
     expect(find.text('Sign in to Rider'), findsOneWidget);
     expect(find.text('Your Name'), findsOneWidget);
     expect(find.text('Mobile Number'), findsOneWidget);
