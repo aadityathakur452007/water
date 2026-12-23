@@ -13,11 +13,10 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
 import '../customers/customers_controller.dart';
 import '../customers/customers_screen.dart';
-import '../daily_sheet/daily_sheet_controller.dart';
-import '../daily_sheet/daily_sheet_screen.dart';
 import '../earnings/earnings_controller.dart';
 import '../tracking/fleet_map_sheet.dart';
 import '../tracking/tracking_controller.dart';
+import 'guest_sale_sheet.dart';
 import 'route_controller.dart';
 
 part 'placed_sheet.dart';
@@ -136,21 +135,20 @@ class _RouteScreenState extends State<RouteScreen> {
     }
   }
 
-  void _openDailySheet() {
+  Future<void> _openGuestSale() async {
     final api = widget.api;
     if (api == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => DailySheetScreen(
-          controller: DailySheetController(api: api),
-          onCommitted: () {
-            widget.controller.load(silent: true);
-            widget.earnings?.load();
-            widget.customers?.load();
-          },
-        ),
-      ),
-    );
+    final saved = await showGuestSaleSheet(context, api: api);
+    if (saved == true && mounted) {
+      showAppToast(
+        context,
+        'Guest sale saved',
+        tone: AppToastTone.success,
+      );
+      widget.controller.load(silent: true);
+      widget.earnings?.load();
+      widget.customers?.load();
+    }
   }
 
   @override
@@ -173,9 +171,9 @@ class _RouteScreenState extends State<RouteScreen> {
                           actions: [
                             if (widget.api != null)
                               BubbleIconAction(
-                                icon: Icons.table_chart_outlined,
-                                tooltip: 'Daily Sheet',
-                                onPressed: _openDailySheet,
+                                icon: Icons.point_of_sale_outlined,
+                                tooltip: 'Add guest sale',
+                                onPressed: _openGuestSale,
                               ),
                             if (widget.customers != null)
                               BubbleIconAction(
@@ -781,9 +779,7 @@ class _RouteScreenState extends State<RouteScreen> {
     final pastDues = s.pastDuesPaise ?? 0;
 
     String moneyLine;
-    if (s.returnId.isNotEmpty) {
-      moneyLine = 'Empty jar pickup · ${s.emptiesExpected} jars';
-    } else if (s.isDone && s.unpaidToday) {
+    if (s.isDone && s.unpaidToday) {
       moneyLine = '${s.fullsExpected} jars · Unpaid today (Udhaar)';
     } else if (s.isDone && s.cashCollectedPaise > 0) {
       moneyLine = s.riderName.isNotEmpty

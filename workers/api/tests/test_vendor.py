@@ -535,32 +535,16 @@ def _return(c, rid="ret1", qty=2, status="requested"):
     c.commit()
 
 
-def test_return_pickup_ledger_and_isolation():
+def test_return_pickup_retired():
     c = _conn()
     _session(c, "v1", "vendor", "tok-vendor")
-    _session(c, "v2", "vendor", "tok-v2")
     _return(c)
-    c.execute(
-        "INSERT INTO stops(id, route_id, return_id, customer_id, seq, fulls_exp,"
-        " empties_exp, version, status) VALUES ('sp1', 'r1', 'ret1', 'u1', 9, 0, 2, 1, 'pending')")
-    c.commit()
     client = _client(c)
     h1 = {"Authorization": "Bearer tok-vendor"}
-    # Held first so the pickup decrement is meaningful (raw seed, no loop).
-    c.execute("INSERT INTO ledger(customer_id, held) VALUES ('u1', 2)")
-    c.commit()
     r = client.post("/v1/returns/ret1/pickup",
                     json={"empties_collected": 2, "caps_missing": 1}, headers=h1)
-    assert r.status_code == 200, r.text
-    assert r.json()["status"] == "picked" and r.json()["cap_charge"] == 300
-    assert c.execute("SELECT held, dues FROM ledger WHERE customer_id = 'u1'").fetchone()["held"] == 0
-    assert c.execute("SELECT status FROM returns WHERE id = 'ret1'").fetchone()["status"] == "picked"
-    # Settled → 409; other vendor (no stop link) → 404 with no write.
-    assert client.post("/v1/returns/ret1/pickup", json={"empties_collected": 1},
-                       headers=h1).status_code == 409
-    _return(c, rid="ret2")
-    assert client.post("/v1/returns/ret2/pickup", json={"empties_collected": 1},
-                       headers={"Authorization": "Bearer tok-v2"}).status_code == 404
+    assert r.status_code == 410, r.text
+    assert r.json()["error"]["code"] == "RETURNS_RETIRED"
 
 
 # -- router -------------------------------------------------------------------------

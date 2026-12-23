@@ -77,4 +77,45 @@ void main() {
     // Verify Cancel option is in the popup menu
     expect(find.text(subStrings['cancel']!), findsOneWidget);
   });
+
+  testWidgets('canceled plan still shows branded AppGradientButton for Build a plan', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SubscriptionScreen(api: _CanceledSubsApi()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(subStrings['canceled']!), findsOneWidget);
+    expect(
+      find.widgetWithText(AppGradientButton, subStrings['buildPlan']!),
+      findsOneWidget,
+    );
+    expect(find.byType(OutlinedButton), findsNothing);
+  });
+}
+
+class _CanceledSubsApi extends ApiClient {
+  _CanceledSubsApi() : super(accessToken: 'test-token');
+
+  @override
+  Future<List<dynamic>> listAddresses() async => [];
+
+  @override
+  Future<List<dynamic>> listSubscriptions() async => [
+    {
+      'id': 'sub-canceled-1',
+      'address_id': 'addr-1',
+      'qty': 2,
+      'sku_mix': 'container',
+      'schedule_type': 'alternate',
+      'status': 'paused',
+      'canceled_at': '2026-12-23T08:00:00Z',
+      'billing_mode': 'monthly_postpaid',
+      'payment_method': 'cod',
+    },
+  ];
+
+  @override
+  Future<Map<String, dynamic>> billingDues() async => {'dues': 0};
 }

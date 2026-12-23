@@ -651,12 +651,8 @@ async def generate_routes(conn: Conn, date: str, zone_id: str, actor: object = "
                 " WHERE s.status = 'active' AND s.next_run <= ?", (date,)
             )).fetchall()
             due = [dict(r) for r in subs if await _addr_in_zone(conn, r["address_id"], pins)]
-            rets = (await conn.execute(
-                "SELECT r.id, r.qty, r.address_id, r.user_id FROM returns r"
-                " WHERE r.status = 'requested'"
-            )).fetchall()
-            due_rets = [dict(r) for r in rets if await _addr_in_zone(conn, r["address_id"], pins)]
-            take = sum(int(s["qty"] or 0) for s in due) + sum(int(r["qty"] or 0) for r in due_rets)
+            due_rets: list[dict] = []  # Standalone empty-jar pickup stops retired; empties collect at deliveries.
+            take = sum(int(s["qty"] or 0) for s in due)
             expect = sum(int(s["qty"] or 0) for s in due)  # empties expected back
             vendors = (await conn.execute(
                 "SELECT vendor_id FROM vendor_zones WHERE zone_id = ?", (zone_id,)

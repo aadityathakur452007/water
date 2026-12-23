@@ -51,7 +51,7 @@ const Map<String, String> subStrings = {
   'windowLabel': 'Window',
   'monthlyEstimate': 'Monthly estimate',
   'dueToday': 'Due today',
-  'canceledNote': 'Canceled. Bottle pickup is scheduled by the server.',
+  'canceledNote': 'Canceled. Future deliveries are stopped.',
   'duesTitle': 'Outstanding dues',
   'payDues': 'Pay dues',
   'wallet': 'Wallet',

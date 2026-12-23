@@ -1,11 +1,11 @@
-// Mobile-first interactive Cash/UPI & Jars chart for DonorWalletScreen.
+// Mobile-first interactive Spending & Jars chart for DonorWalletScreen.
 //
-// UX & animation craft:
+// UX & animation craft (unslop + emil-design-eng + flutter-ui-essentials):
 // - CustomPainter + ValueNotifier<int?> so finger-scrub updates only the chart
 //   canvas and header callout at 60fps without rebuilding the scroll list.
 // - Horizontal drag scrub & tap with haptic selection tick.
-// - Non-clipping callout header (date, ₹ spent, Cash vs UPI, containers)
-//   plus direct-manipulation filter callback for receipts below.
+// - Stacked bars distinguish Cash (blue), UPI (green), and Pending Due (amber)
+//   so total billed value always matches containers * customer DB rate.
 
 import 'dart:math' as math;
 
@@ -17,6 +17,8 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../orders/orders_controller.dart';
 
 enum WalletChartRange { days7, days30 }
+
+const Color _kDueBarColor = ShodashaTheme.warning;
 
 class WalletSpendChart extends StatefulWidget {
   const WalletSpendChart({
@@ -45,7 +47,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
     super.initState();
     _enterCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 260),
     )..forward();
     _syncSelectedFromProp();
   }
@@ -117,22 +119,31 @@ class _WalletSpendChartState extends State<WalletSpendChart>
     widget.onSelectDate?.call(null);
   }
 
+  static int _billedOf(DailySpendPoint p) {
+    final sum = p.cashPaise + p.upiPaise + p.duesPaise;
+    return p.totalPaise > sum ? p.totalPaise : sum;
+  }
+
   @override
   Widget build(BuildContext context) {
     final pts = _visiblePoints;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     var totalCash = 0;
     var totalUpi = 0;
+    var totalDues = 0;
     var totalJars = 0;
+    var periodBilled = 0;
     var maxPaise = 6000;
     for (final p in pts) {
       totalCash += p.cashPaise;
       totalUpi += p.upiPaise;
+      totalDues += p.duesPaise;
       totalJars += p.jars;
-      final sum = p.cashPaise + p.upiPaise;
-      if (sum > maxPaise) maxPaise = sum;
+      final dayBilled = _billedOf(p);
+      periodBilled += dayBilled;
+      if (dayBilled > maxPaise) maxPaise = dayBilled;
     }
-    final periodTotal = totalCash + totalUpi;
+    final paidTotal = totalCash + totalUpi;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -176,7 +187,12 @@ class _WalletSpendChartState extends State<WalletSpendChart>
               final DailySpendPoint? sel =
                   (idx != null && idx >= 0 && idx < pts.length) ? pts[idx] : null;
               if (sel != null) {
-                final dayTot = sel.cashPaise + sel.upiPaise;
+                final dayBilled = _billedOf(sel);
+                final parts = <String>[
+                  if (sel.cashPaise > 0) 'Cash ${formatInr(sel.cashPaise)}',
+                  if (sel.upiPaise > 0) 'UPI ${formatInr(sel.upiPaise)}',
+                  if (sel.duesPaise > 0) 'Due ${formatInr(sel.duesPaise)}',
+                ];
                 return Row(
                   children: [
                     Expanded(
@@ -194,13 +210,12 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            dayTot == 0
-                                ? 'No payment recorded'
-                                : '${formatInr(dayTot)}'
-                                    '${sel.cashPaise > 0 ? ' · Cash ${formatInr(sel.cashPaise)}' : ''}'
-                                    '${sel.upiPaise > 0 ? ' · UPI ${formatInr(sel.upiPaise)}' : ''}',
+                            dayBilled == 0
+                                ? 'No deliveries recorded'
+                                : '${formatInr(dayBilled)} billed'
+                                    '${parts.isNotEmpty ? ' · ${parts.join(' · ')}' : ''}',
                             style: const TextStyle(
-                              fontSize: 15.5,
+                              fontSize: 15,
                               fontWeight: FontWeight.w700,
                               color: ShodashaTheme.ink,
                               fontFeatures: [FontFeature.tabularFigures()],
@@ -234,7 +249,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                     textBaseline: TextBaseline.alphabetic,
                     children: [
                       DewFlow(
-                        value: periodTotal,
+                        value: periodBilled,
                         format: (v) => formatInr(v.toInt()),
                         style: const TextStyle(
                           fontSize: 22,
@@ -260,7 +275,26 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  if (totalDues > 0) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        _StatusPill(
+                          label: 'Paid ${formatInr(paidTotal)}',
+                          bg: ShodashaTheme.greenTint,
+                          fg: ShodashaTheme.greenDark,
+                        ),
+                        _StatusPill(
+                          label: 'Due ${formatInr(totalDues)}',
+                          bg: ShodashaTheme.amberTint,
+                          fg: ShodashaTheme.warningDark,
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       const _LegendDot(
@@ -272,6 +306,13 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                         color: ShodashaTheme.greenDark,
                         label: 'UPI',
                       ),
+                      if (totalDues > 0) ...[
+                        const SizedBox(width: 12),
+                        const _LegendDot(
+                          color: _kDueBarColor,
+                          label: 'Due',
+                        ),
+                      ],
                       const Spacer(),
                       if (pts.isNotEmpty)
                         const Text(
@@ -288,7 +329,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
             },
           ),
           const SizedBox(height: 14),
-          if (pts.isEmpty || periodTotal == 0)
+          if (pts.isEmpty || periodBilled == 0)
             Container(
               height: 104,
               alignment: Alignment.center,
@@ -297,7 +338,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Text(
-                'No water payments in this period yet',
+                'No water deliveries in this period yet',
                 style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
               ),
             )
@@ -342,7 +383,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                 },
               ),
             ),
-          if (pts.isNotEmpty && periodTotal > 0) ...[
+          if (pts.isNotEmpty && periodBilled > 0) ...[
             const SizedBox(height: 6),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -380,6 +421,38 @@ class _WalletSpendChartState extends State<WalletSpendChart>
   }
 }
 
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.label,
+    required this.bg,
+    required this.fg,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: fg,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+}
+
 class _RangeToggle extends StatelessWidget {
   const _RangeToggle({required this.range, required this.onChanged});
 
@@ -391,6 +464,7 @@ class _RangeToggle extends StatelessWidget {
     Widget item(WalletChartRange v, String text) {
       final active = range == v;
       return GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => onChanged(v),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
@@ -507,50 +581,36 @@ class _WalletBarPainter extends CustomPainter {
       final dimmed = selectedIndex != null && !isSelected;
       final alpha = dimmed ? 0.34 : 1.0;
 
-      final cashPaint = Paint()
-        ..color = ShodashaTheme.blue.withValues(alpha: alpha);
-      final upiPaint = Paint()
-        ..color = ShodashaTheme.greenDark.withValues(alpha: alpha);
+      final segments = <(double, Color)>[
+        if (p.cashPaise > 0)
+          ((p.cashPaise / maxPaise) * usableH * progress, ShodashaTheme.blue),
+        if (p.upiPaise > 0)
+          ((p.upiPaise / maxPaise) * usableH * progress, ShodashaTheme.greenDark),
+        if (p.duesPaise > 0)
+          ((p.duesPaise / maxPaise) * usableH * progress, _kDueBarColor),
+      ];
 
       final x = i * slotW + (slotW - barW) / 2;
-      final cashH = (p.cashPaise / maxPaise) * usableH * progress;
-      final upiH = (p.upiPaise / maxPaise) * usableH * progress;
-
-      if (cashH > 0 && upiH > 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(x, size.height - cashH, barW, cashH),
-          cashPaint,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTWH(x, size.height - cashH - upiH, barW, upiH),
-            topLeft: radius,
-            topRight: radius,
-          ),
-          upiPaint,
-        );
-      } else if (cashH > 0) {
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTWH(x, size.height - cashH, barW, cashH),
-            topLeft: radius,
-            topRight: radius,
-          ),
-          cashPaint,
-        );
-      } else if (upiH > 0) {
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Rect.fromLTWH(x, size.height - upiH, barW, upiH),
-            topLeft: radius,
-            topRight: radius,
-          ),
-          upiPaint,
-        );
+      var cursorY = size.height;
+      for (var s = 0; s < segments.length; s++) {
+        final (h, color) = segments[s];
+        if (h <= 0) continue;
+        final paint = Paint()..color = color.withValues(alpha: alpha);
+        final isTop = s == segments.length - 1;
+        final rect = Rect.fromLTWH(x, cursorY - h, barW, h);
+        if (isTop) {
+          canvas.drawRRect(
+            RRect.fromRectAndCorners(rect, topLeft: radius, topRight: radius),
+            paint,
+          );
+        } else {
+          canvas.drawRect(rect, paint);
+        }
+        cursorY -= h;
       }
 
       if (isSelected) {
-        final topY = (size.height - cashH - upiH - 4).clamp(4.0, size.height - 4);
+        final topY = (cursorY - 4).clamp(4.0, size.height - 4);
         canvas.drawCircle(
           Offset(x + barW / 2, topY),
           3.5,

@@ -9,8 +9,7 @@ import '../../core/cascade.dart';
 import 'package:shodasha_core/shodasha_core.dart' hide ApiException;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
-import '../daily_sheet/daily_sheet_controller.dart';
-import '../daily_sheet/daily_sheet_screen.dart';
+import '../../shared/ui/labeled_jar_stepper.dart';
 import 'customers_controller.dart';
 
 part 'add_customer_sheet.dart';
@@ -73,17 +72,6 @@ class _CustomersScreenState extends State<CustomersScreen> {
     }
   }
 
-  void _openDailySheet() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => DailySheetScreen(
-          controller: DailySheetController(api: widget.controller.api),
-          onCommitted: () => widget.controller.load(),
-        ),
-      ),
-    );
-  }
-
   void _openDetail(VendorCustomer c) {
     showAppSheet<void>(
       context: context,
@@ -110,19 +98,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 VendorPageHeader(
                   title: vtr('ग्राहक', 'Customers'),
                   showBack: false,
-                  trailing: BubbleIconGroup(
-                    actions: [
-                      BubbleIconAction(
-                        icon: Icons.table_chart_outlined,
-                        tooltip: 'Daily Sheet',
-                        onPressed: _openDailySheet,
-                      ),
-                      BubbleIconAction(
-                        icon: Icons.person_add_alt_1_outlined,
-                        tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
-                        onPressed: _openAddCustomer,
-                      ),
-                    ],
+                  trailing: EmeraldBubbleIconButton(
+                    icon: Icons.person_add_alt_1_outlined,
+                    tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
+                    onPressed: _openAddCustomer,
                   ),
                 ),
                 Padding(
@@ -890,7 +869,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 const SizedBox(width: AppSpacing.sm),
                 AppButton(
                   label: c.subscriptionStatus == null ? 'Set plan' : 'Edit plan',
-                  kind: AppButtonKind.secondary,
+                  kind: AppButtonKind.primary,
+                  icon: Icons.calendar_month_outlined,
                   expand: false,
                   onPressed: () => _openSubscriptionSheet(context, c),
                 ),
@@ -923,7 +903,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               Expanded(
                 child: AppButton(
                   label: "Mark Today's Jar",
-                  kind: AppButtonKind.secondary,
+                  kind: AppButtonKind.primary,
+                  icon: Icons.local_shipping_outlined,
                   onPressed: () => _openMarkDailySheet(context, c),
                 ),
               ),
@@ -931,7 +912,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               Expanded(
                 child: AppButton(
                   label: 'Record cash',
-                  kind: AppButtonKind.secondary,
+                  kind: AppButtonKind.money,
+                  icon: Icons.payments_outlined,
                   onPressed: () => _openRecordCashSheet(context, c),
                 ),
               ),
@@ -1018,60 +1000,29 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 }),
               ),
               if (delivered) ...[
-                Row(
-                  children: [
-                    const Expanded(child: Text('Full jars delivered', style: TextStyle(fontWeight: FontWeight.w600))),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
-                      onPressed: fulls > 1
-                          ? () => setS(() {
-                                fulls--;
-                                cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
-                                sheetError = null;
-                              })
-                          : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    Text('$fulls', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
-                      onPressed: () => setS(() {
-                        fulls++;
-                        cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
-                        sheetError = null;
-                      }),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
+                LabeledJarStepper(
+                  label: 'Full jars delivered',
+                  value: fulls,
+                  minValue: 1,
+                  onDec: () => setS(() {
+                    fulls--;
+                    cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
+                    sheetError = null;
+                  }),
+                  onInc: () => setS(() {
+                    fulls++;
+                    cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
+                    sheetError = null;
+                  }),
                 ),
-                Row(
-                  children: [
-                    const Expanded(child: Text('Empty jars returned', style: TextStyle(fontWeight: FontWeight.w600))),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
-                      onPressed: empties > 0 ? () => setS(() => empties--) : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    Text('$empties', style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
-                    IconButton(
-                      constraints: const BoxConstraints(
-                        minWidth: ShodashaTheme.minTarget,
-                        minHeight: ShodashaTheme.minTarget,
-                      ),
-                      onPressed: () => setS(() => empties++),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
+                const SizedBox(height: AppSpacing.sm),
+                LabeledJarStepper(
+                  label: 'Empty jars returned',
+                  value: empties,
+                  onDec: () => setS(() => empties--),
+                  onInc: () => setS(() => empties++),
                 ),
+                const SizedBox(height: AppSpacing.xs),
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   value: paidToday,

@@ -143,10 +143,11 @@ void main() {
 
     final cashFinder = find.widgetWithText(AppButton, 'Collect cash (Rs 160)');
     expect(cashFinder, findsOneWidget);
-    expect(tester.widget<AppButton>(cashFinder).kind, AppButtonKind.secondary);
+    expect(tester.widget<AppButton>(cashFinder).kind, AppButtonKind.money);
 
     final moreFinder = find.widgetWithText(AppButton, 'More actions');
     expect(moreFinder, findsOneWidget);
+    expect(tester.widget<AppButton>(moreFinder).kind, AppButtonKind.primary);
     await tester.tap(moreFinder);
     await tester.pumpAndSettle();
 

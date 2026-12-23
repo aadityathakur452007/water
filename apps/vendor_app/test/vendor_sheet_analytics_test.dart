@@ -8,10 +8,9 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:vendor_app/core/api_client.dart';
 import 'package:vendor_app/features/customers/customers_controller.dart';
 import 'package:vendor_app/features/customers/customers_screen.dart';
-import 'package:vendor_app/features/daily_sheet/daily_sheet_controller.dart';
-import 'package:vendor_app/features/daily_sheet/daily_sheet_screen.dart';
 import 'package:vendor_app/features/earnings/earnings_controller.dart';
 import 'package:vendor_app/features/earnings/earnings_screen.dart';
+import 'package:vendor_app/features/route/guest_sale_sheet.dart';
 
 void main() {
   testWidgets('EarningsScreen renders real D1 analytics chart and origin mix', (tester) async {
@@ -156,96 +155,44 @@ void main() {
     controller.dispose();
   });
 
-  testWidgets('DailySheetScreen edits jars and commits guest order atomically', (tester) async {
+  testWidgets('GuestSaleSheet commits walk-in sale via daily-sheet commit API', (tester) async {
     Map<String, dynamic>? committedBody;
     final mock = MockClient((req) async {
       if (req.url.path.contains('/vendor/daily-sheet/commit')) {
         committedBody = jsonDecode(req.body) as Map<String, dynamic>;
-        return http.Response(
-          jsonEncode({
-            'date': '2026-12-16',
-            'rows': [],
-            'counter_sales': [
-              {
-                'id': 'cs-1',
-                'sale_kind': 'guest_order',
-                'customer_label': 'Walk-in Tent',
-                'sku': 'refill_20l',
-                'qty': 2,
-                'total_paise': 5600,
-                'payment_mode': 'cash',
-                'recorded_by_role': 'vendor',
-              }
-            ],
-            'totals': {
-              'total_jars': 3,
-              'cash_paise': 8600,
-              'upi_paise': 0,
-              'udhaar_paise': 0,
-            },
-          }),
-          200,
-        );
-      }
-      if (req.url.path.contains('/vendor/daily-sheet')) {
-        return http.Response(
-          jsonEncode({
-            'date': '2026-12-16',
-            'rows': [
-              {
-                'customer_id': 'c1',
-                'name': 'Ramesh Register',
-                'phone': '9826000011',
-                'created_via': 'vendor',
-                'is_vendor_created': true,
-                'is_offline_customer': true,
-                'subscription_status': 'active',
-                'refill_paise': 3000,
-                'container_paise': 3500,
-                'held': 1,
-                'dues_paise': 0,
-              }
-            ],
-            'counter_sales': [],
-            'totals': {
-              'total_jars': 0,
-              'cash_paise': 0,
-              'upi_paise': 0,
-              'udhaar_paise': 0,
-            },
-          }),
-          200,
-        );
+        return http.Response(jsonEncode({'date': '2026-12-23', 'rows': [], 'counter_sales': []}), 200);
       }
       return http.Response('{}', 404);
     });
 
     final api = ApiClient(client: mock, deviceId: 'dev-1');
-    final controller = DailySheetController(api: api);
 
     await tester.pumpWidget(
       MaterialApp(
         theme: buildShodashaTheme(),
         builder: (_, child) => ShodashaGlassHost(child: child!),
-        home: DailySheetScreen(controller: controller),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showGuestSaleSheet(ctx, api: api),
+                child: const Text('Open guest sale'),
+              ),
+            ),
+          ),
+        ),
       ),
     );
+
+    await tester.tap(find.text('Open guest sale'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Daily Jar Sheet'), findsOneWidget);
-    expect(find.text('Ramesh Register'), findsOneWidget);
-
-    // Increment Regular jar stepper on row 1 and commit
-    await tester.tap(find.byIcon(Icons.add_rounded).at(1));
-    await tester.pump();
-    expect(find.text('Save 1 entries'), findsOneWidget);
-
-    await tester.tap(find.text('Save 1 entries'));
+    expect(find.text('Add guest or extra sale'), findsOneWidget);
+    await tester.tap(find.text('Save sale · ₹30'));
     await tester.pumpAndSettle();
+
     expect(committedBody, isNotNull);
-    expect((committedBody!['customer_entries'] as List).length, 1);
-
-    controller.dispose();
+    expect((committedBody!['guest_entries'] as List).length, 1);
   });
 
   testWidgets('CustomersScreen lets vendor set monthly plan on existing customer', (tester) async {

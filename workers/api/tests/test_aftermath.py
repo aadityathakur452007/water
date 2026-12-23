@@ -224,20 +224,15 @@ def test_router_sub_estimate_and_schedule_allowlist():
 
 # -- returns --------------------------------------------------------------
 
-def test_return_sla_text_and_history():
+def test_return_endpoints_retired():
     from app.api.v1 import returns as ret_mod
     c = _conn()
     _addr(c)
     client = _client(ret_mod, c)
     r = client.post("/v1/returns", json={"qty": 3, "address_id": "a1"})
-    assert r.status_code == 201, r.text
-    body = r.json()
-    assert body["status"] == "requested" and body["id"]
-    assert "10 working days" in body["message"] and body["sla_due"] in body["message"]
-    assert body["sla_due"] > "2026-09-29"
-    hist = client.get("/v1/returns").json()["data"]
-    assert [x["id"] for x in hist] == [body["id"]]
-    assert _client(ret_mod, c, user="u2").get("/v1/returns").json() == {"data": []}
+    assert r.status_code == 410, r.text
+    assert r.json()["error"]["code"] == "RETURNS_RETIRED"
+    assert client.get("/v1/returns").status_code == 410
 
 
 # -- complaints -----------------------------------------------------------

@@ -147,8 +147,24 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 out["first_cycle_estimate"] = await self.estimate_first_cycle(
                     user_id, qty, payload.get("sku_mix"), schedule)
                 return out
+        sub_cols = {
+            r["name"]
+            for r in (
+                await self._conn.execute("SELECT name FROM pragma_table_info('subscriptions')")
+            ).fetchall()
+        }
+        cancel_filter = (
+            " AND canceled_at IS NULL"
+            if "canceled_at" in sub_cols
+            else ""
+        )
+        billing_filter = (
+            " AND COALESCE(billing_status, 'active') != 'canceled'"
+            if "billing_status" in sub_cols
+            else ""
+        )
         active_row = (await self._conn.execute(
-            "SELECT COUNT(*) AS n FROM subscriptions WHERE user_id=? AND status != 'canceled'",
+            f"SELECT COUNT(*) AS n FROM subscriptions WHERE user_id=? AND status != 'canceled'{cancel_filter}{billing_filter}",  # noqa: S608
             (user_id,),
         )).fetchone()
         if active_row is not None and int(active_row["n"] or 0) >= 1:

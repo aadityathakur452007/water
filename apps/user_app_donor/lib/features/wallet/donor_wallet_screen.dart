@@ -11,7 +11,6 @@ import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
 import '../orders/orders_controller.dart';
-import '../returns/return_sheet.dart' show ReturnAddressPicker, ReturnSheet;
 import 'payment_history_screen.dart';
 import 'wallet_controller.dart';
 import 'widgets/wallet_spend_chart.dart';
@@ -22,14 +21,12 @@ class DonorWalletScreen extends StatefulWidget {
     required this.api,
     required this.onOpenSubscriptions,
     this.onSignIn,
-    this.pickAddress,
     this.refreshTick = 0,
   });
 
   final ApiClient api;
   final VoidCallback onOpenSubscriptions;
   final VoidCallback? onSignIn;
-  final ReturnAddressPicker? pickAddress;
   final int refreshTick;
 
   @override
@@ -257,35 +254,6 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.md),
-                  if (ledger.heldJars > 0) ...[
-                    _actionTile(
-                      icon: Icons.recycling_outlined,
-                      color: ShodashaTheme.blue,
-                      title: 'Request empty jar pickup',
-                      subtitle:
-                          'Schedule a rider to collect ${ledger.heldJars} empty ${ledger.heldJars == 1 ? 'jar' : 'jars'}',
-                      onTap: () async {
-                        await showAppSheet<void>(
-                          context: context,
-                          builder: (_) => ReturnSheet(
-                            api: widget.api,
-                            pickAddress: widget.pickAddress,
-                            heldJars: ledger.heldJars,
-                            onSignIn: widget.onSignIn,
-                          ),
-                        );
-                        if (mounted) _load();
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                  ],
-                  _actionTile(
-                    icon: Icons.receipt_long_outlined,
-                    color: ShodashaTheme.blue,
-                    title: 'Payments & deposits',
-                    subtitle: 'Cash receipts & jar deposit records',
-                    onTap: _openPayments,
-                  ),
                   ..._buildRecentReceiptsSection(),
                 ],
               ],
@@ -685,70 +653,6 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               color: emphasis ? ShodashaTheme.danger : ShodashaTheme.ink,
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _actionTile({
-    required IconData icon,
-    required Color color,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    bool disabled = false,
-  }) {
-    return AppCard(
-      onTap: disabled ? null : onTap,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.md,
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: disabled ? 0.05 : 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 21),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: disabled ? ShodashaTheme.muted : ShodashaTheme.ink,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: ShodashaTheme.muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (!disabled) ...[
-            const SizedBox(width: AppSpacing.sm),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: ShodashaTheme.muted,
-              size: 20,
-            ),
-          ],
         ],
       ),
     );

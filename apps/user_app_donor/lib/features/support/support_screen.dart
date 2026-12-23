@@ -54,19 +54,19 @@ const List<({String question, String answer})> _faqs = [
   (
     question: 'How do jar returns work?',
     answer:
-        'Request a pickup from your profile and add the UPI ID for the refund. '
-        'The refund is processed after the jars are collected.',
+        'Hand over your empty 20L jars to your delivery partner during any '
+        'water delivery. No separate pickup request is needed.',
   ),
   (
     question: 'Which payment methods can I use?',
     answer:
-        'Pay by UPI, or choose cash on delivery when your order is eligible.',
+        'Deliveries are settled via Cash on Delivery or UPI at your doorstep.',
   ),
   (
     question: 'Where can I see my payments?',
     answer:
-        'Open Payments & deposits from your profile to see server-verified '
-        'receipts.',
+        'Open the Wallet tab to view your jar ledger, spending chart, and '
+        'recent payment receipts.',
   ),
 ];
 

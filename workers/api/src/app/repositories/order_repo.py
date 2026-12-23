@@ -452,11 +452,41 @@ class OrderRepo:
 
         orows = (
             await self._conn.execute(
-                "SELECT n, items, total, payment_mode, payment_status, state, window_start, created_at"
+                "SELECT id, n, items, total, payment_mode, payment_status, state, window_start, created_at"
                 " FROM orders WHERE user_id = ? AND state IN ('delivered', 'cancelled', 'rejected', 'failed')",
                 (user_id,),
             )
         ).fetchall()
+
+        partial_ids = [
+            str(r["id"]) for r in orows
+            if str(r["state"] or "").lower() == "delivered"
+            and str(r["payment_status"] or "").lower() == "partial_dues"
+            and r["id"]
+        ]
+        partial_payments: dict[str, tuple[int, int]] = {}
+        if partial_ids:
+            try:
+                ph = ",".join("?" for _ in partial_ids)
+                prows = (
+                    await self._conn.execute(
+                        f"SELECT order_id, LOWER(COALESCE(method, 'cod')) AS method, COALESCE(SUM(amount), 0) AS amt"  # noqa: S608
+                        f" FROM payments WHERE order_id IN ({ph}) AND status IN ('paid', 'partial')"
+                        " GROUP BY order_id, LOWER(COALESCE(method, 'cod'))",
+                        tuple(partial_ids),
+                    )
+                ).fetchall()
+                for pr in prows:
+                    oid_k = str(pr["order_id"])
+                    c_cur, u_cur = partial_payments.get(oid_k, (0, 0))
+                    amt_v = max(0, int(pr["amt"] or 0))
+                    if str(pr["method"]) == "upi":
+                        u_cur += amt_v
+                    else:
+                        c_cur += amt_v
+                    partial_payments[oid_k] = (c_cur, u_cur)
+            except Exception:
+                pass
 
         for r in orows:
             st = str(r["state"] or "").lower()
@@ -483,9 +513,18 @@ class OrderRepo:
             tot = max(0, int(r["total"] or 0))
             pm = str(r["payment_mode"] or "").lower()
             ps = str(r["payment_status"] or "").lower()
-            upi_p = tot if (ps == "paid_upi" or (pm == "upi" and ps == "paid")) else 0
-            dues_p = tot if ps == "unpaid" else 0
-            cash_p = tot if (upi_p == 0 and dues_p == 0) else 0
+            if ps == "paid_upi" or (pm == "upi" and ps == "paid"):
+                cash_p, upi_p, dues_p = 0, tot, 0
+            elif ps in ("unpaid", "unpaid_udhaar"):
+                cash_p, upi_p, dues_p = 0, 0, tot
+            elif ps == "partial_dues":
+                paid_c, paid_u = partial_payments.get(str(r["id"]), (0, 0))
+                paid_sum = min(tot, paid_c + paid_u)
+                cash_p = min(tot, paid_c)
+                upi_p = min(max(0, tot - cash_p), paid_u)
+                dues_p = max(0, tot - paid_sum)
+            else:
+                cash_p, upi_p, dues_p = tot, 0, 0
 
             for b in targets:
                 b["orders"] += 1
@@ -499,9 +538,60 @@ class OrderRepo:
                 pt["cash_paise"] += cash_p
                 pt["upi_paise"] += upi_p
                 pt["dues_paise"] += dues_p
-                pt["total_paise"] += cash_p + upi_p
+                pt["total_paise"] += cash_p + upi_p + dues_p
                 pt["jars"] += qty
                 pt["orders"] += 1
+
+        try:
+            from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
+            from app.services import pricing  # noqa: PLC0415
+
+            resolved_rate = await resolve_customer_pricing(
+                self._conn, user_id, pricing.CONTAINER_PAISE,
+            )
+            sell_paise = max(0, int(resolved_rate["sell_paise"]))
+            vs_rows = (
+                await self._conn.execute(
+                    "SELECT s.fulls_exp, s.triple, s.synced_at, r.date"
+                    " FROM stops s JOIN routes r ON r.id = s.route_id"
+                    " WHERE s.customer_id = ? AND s.order_id IS NULL AND s.status = 'done'",
+                    (user_id,),
+                )
+            ).fetchall()
+            for sr in vs_rows:
+                day = _day_for(sr["date"], sr["synced_at"])
+                try:
+                    t = json.loads(sr["triple"] or "{}") if isinstance(sr["triple"], str) else (sr["triple"] or {})
+                except (TypeError, ValueError):
+                    t = {}
+                pod = t.get("pod") if isinstance(t.get("pod"), dict) else {}
+                qty = max(0, int(t.get("fulls_given") if t.get("fulls_given") is not None else (sr["fulls_exp"] or 0)))
+                cp = max(0, int(pod.get("cash") or t.get("cash") or 0))
+                up = max(0, int(pod.get("upi") or t.get("upi") or 0))
+                billed = max(cp + up, qty * sell_paise)
+                dp = max(0, billed - cp - up)
+                targets = [ball]
+                if cutoff_30d <= day <= today_iso:
+                    targets.append(b30)
+                if cutoff_7d <= day <= today_iso:
+                    targets.append(b7)
+                for b in targets:
+                    b["orders"] += 1
+                    b["containers"] += qty
+                    b["spent_paise"] += billed
+                    b["cash_paise"] += cp
+                    b["upi_paise"] += up
+                    b["dues_paise"] += dp
+                if series_start <= day <= today_iso and day in series_map:
+                    pt = series_map[day]
+                    pt["cash_paise"] += cp
+                    pt["upi_paise"] += up
+                    pt["dues_paise"] += dp
+                    pt["total_paise"] += billed
+                    pt["jars"] += qty
+                    pt["orders"] += 1
+        except Exception:
+            pass
 
         try:
             vrows = (
@@ -537,7 +627,7 @@ class OrderRepo:
                     pt["cash_paise"] += cp
                     pt["upi_paise"] += up
                     pt["dues_paise"] += dp
-                    pt["total_paise"] += cp + up
+                    pt["total_paise"] += cp + up + dp
                     pt["jars"] += qty
                     pt["orders"] += 1
         except Exception:

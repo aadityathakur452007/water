@@ -3,7 +3,6 @@ import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/orders/orders_controller.dart';
 import 'package:shodasha_donor/features/profile/profile_controller.dart';
-import 'package:shodasha_donor/features/returns/returns_controller.dart';
 import 'package:shodasha_donor/features/wallet/wallet_controller.dart';
 
 void main() {
@@ -193,51 +192,6 @@ void main() {
       expect(controller.errorMessage, 'Server problem. Try again in a minute.');
     });
   });
-
-  group('returns', () {
-    test('success keeps the server id, SLA and refund', () async {
-      final controller = ReturnsController(
-        api: _ReturnApi(
-          result: {
-            'id': 'ret_1',
-            'status': 'requested',
-            'qty': 2,
-            'sla_due': '2026-11-06',
-            'message': 'Return requested.',
-            'refund_paise': 30000,
-          },
-        ),
-      );
-      addTearDown(controller.dispose);
-
-      final ok = await controller.submit(qty: 2, addressId: 'addr_1');
-
-      expect(ok, isTrue);
-      expect(controller.lastRequest?.id, 'ret_1');
-      expect(controller.lastRequest?.slaDue, '2026-11-06');
-      expect(controller.lastRequest?.refundPaise, 30000);
-      expect(controller.isAuthError, isFalse);
-    });
-
-    test('401 exposes the sign-in action state', () async {
-      final controller = ReturnsController(
-        api: _ReturnApi(
-          error: ApiException(
-            code: 'UNAUTH',
-            message: 'expired',
-            statusCode: 401,
-          ),
-        ),
-      );
-      addTearDown(controller.dispose);
-
-      final ok = await controller.submit(qty: 1, addressId: 'addr_1');
-
-      expect(ok, isFalse);
-      expect(controller.isAuthError, isTrue);
-      expect(controller.error, contains('Log in again'));
-    });
-  });
 }
 
 class _DetailErrorRepo extends StubOrdersRepository {
@@ -258,22 +212,5 @@ class _WalletApi extends ApiClient {
   Future<Map<String, dynamic>> ledgerMe() async {
     if (error != null) throw error!;
     return const {};
-  }
-}
-
-class _ReturnApi extends ApiClient {
-  _ReturnApi({this.result, this.error}) : super(baseUrl: 'http://127.0.0.1/v1');
-
-  final Map<String, dynamic>? result;
-  final Object? error;
-
-  @override
-  Future<Map<String, dynamic>> createReturn({
-    required int qty,
-    required String addressId,
-    String? upiId,
-  }) async {
-    if (error != null) throw error!;
-    return result ?? const {};
   }
 }

@@ -70,9 +70,11 @@ void main() {
     // Verify empty custody title is rendered
     expect(find.text('No jars with you yet'), findsOneWidget);
 
-    // Verify standalone "Return empty jars" tile is removed (riders collect empties on delivery)
+    // Verify standalone empty pickup and duplicate "Payments & deposits" tile are removed
     expect(find.text('Return empty jars'), findsNothing);
-    expect(find.text('Payments & deposits'), findsOneWidget);
+    expect(find.text('Request empty jar pickup'), findsNothing);
+    expect(find.text('Payments & deposits'), findsNothing);
+    expect(find.text('Recent receipts'), findsOneWidget);
   });
 
   testWidgets('active custody deduplicates jars count and lets customer request cash dues pickup with 4-digit code', (tester) async {

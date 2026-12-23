@@ -24,7 +24,6 @@ import '../orders/my_orders_screen.dart';
 import '../orders/tracking_screen.dart';
 import '../profile/donor_profile_screen.dart';
 import '../profile/profile_controller.dart';
-import '../returns/return_sheet.dart';
 import '../subscriptions/subscription_screen.dart';
 import '../support/support_screen.dart';
 import '../wallet/donor_wallet_screen.dart';
@@ -399,56 +398,6 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     }
   }
 
-  Future<ReturnAddress?> _pickReturnAddress(BuildContext sheetContext) async {
-    if (widget.addresses.items.isEmpty) {
-      await Navigator.of(sheetContext).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => AddressScreen(controller: widget.addresses),
-        ),
-      );
-      if (!sheetContext.mounted || widget.addresses.items.isEmpty) return null;
-    }
-    final chosen = await showAppSheet<AddressEntry>(
-      context: sheetContext,
-      expandable: false,
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
-                AppSpacing.sm,
-              ),
-              child: Text(
-                'Pickup address',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-            for (final a in widget.addresses.items)
-              ListTile(
-                leading: const Icon(
-                  Icons.location_on_outlined,
-                  color: ShodashaTheme.blue,
-                ),
-                title: Text(a.label),
-                subtitle: Text(a.addressLine),
-                onTap: () => Navigator.of(ctx).pop(a),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (chosen == null) return null;
-    return ReturnAddress(
-      id: chosen.id,
-      label: '${chosen.label} · ${chosen.addressLine}',
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -603,7 +552,6 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       api: widget.api,
       onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
       onSignIn: () => unawaited(widget.auth.forceLogout()),
-      pickAddress: _pickReturnAddress,
       refreshTick: _walletTick,
     ),
     DonorTab.profile => ListenableBuilder(

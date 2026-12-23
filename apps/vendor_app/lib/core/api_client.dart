@@ -451,24 +451,6 @@ class ApiClient {
   Future<Map<String, dynamic>> invoiceApi(String orderId) async =>
       (await send('GET', '/invoices/$orderId')) as Map<String, dynamic>;
 
-  /// F8: empty-jar pickup for a return (vendor's own route only).
-  Future<Map<String, dynamic>> pickupReturn({
-    required String returnId,
-    required int emptiesCollected,
-    required int capsMissing,
-  }) async {
-    final raw = await send(
-      'POST',
-      '/returns/$returnId/pickup',
-      body: {
-        'empties_collected': emptiesCollected,
-        'caps_missing': capsMissing,
-      },
-      retryPost: true,
-    );
-    return (raw as Map<String, dynamic>);
-  }
-
   Future<Map<String, dynamic>> syncBatch(
     List<Map<String, dynamic>> items,
   ) async {

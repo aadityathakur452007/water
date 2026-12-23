@@ -429,10 +429,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     const SizedBox(height: AppSpacing.md),
                   ],
                   if (!c.items.any((s) => !s.canceled))
-                    OutlinedButton.icon(
-                      onPressed: c.busy ? null : _openBuilder,
-                      icon: const Icon(Icons.add),
-                      label: Text(subStrings['buildPlan']!),
+                    AppGradientButton(
+                      label: subStrings['buildPlan']!,
+                      icon: Icons.add_rounded,
+                      enabled: !c.busy,
+                      onTap: _openBuilder,
                     )
                   else
                     const Padding(

@@ -11,8 +11,6 @@ import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/vendor_locale.dart';
-import '../daily_sheet/daily_sheet_controller.dart';
-import '../daily_sheet/daily_sheet_screen.dart';
 import 'earnings_controller.dart';
 
 class EarningsScreen extends StatefulWidget {
@@ -53,17 +51,6 @@ class _EarningsScreenState extends State<EarningsScreen> {
     super.dispose();
   }
 
-  void _openDailySheet(EarningsController c) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => DailySheetScreen(
-          controller: DailySheetController(api: c.api),
-          onCommitted: () => c.load(),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -76,19 +63,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
           children: [
             VendorPageHeader(
               title: vtr('कमाई', 'Earnings'),
-              trailing: BubbleIconGroup(
-                actions: [
-                  BubbleIconAction(
-                    icon: Icons.table_chart_outlined,
-                    tooltip: 'Daily Sheet',
-                    onPressed: () => _openDailySheet(c),
-                  ),
-                  BubbleIconAction(
-                    icon: Icons.refresh_rounded,
-                    tooltip: vtr('रिफ्रेश करें', 'Refresh'),
-                    onPressed: () => c.load(),
-                  ),
-                ],
+              trailing: EmeraldBubbleIconButton(
+                icon: Icons.refresh_rounded,
+                tooltip: vtr('रिफ्रेश करें', 'Refresh'),
+                onPressed: () => c.load(),
               ),
             ),
             Expanded(child: _body(c)),
@@ -443,26 +421,14 @@ class _EarningsScreenState extends State<EarningsScreen> {
 
               const SizedBox(height: 20),
               // ── Custody Section (preserves existing contract + test tokens) ──
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Custody',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w500,
-                        color: ShodashaTheme.ink,
-                      ),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _openDailySheet(c),
-                    icon: const Icon(Icons.table_chart_outlined, size: 16),
-                    label: const Text('Daily Sheet'),
-                  ),
-                ],
+              const Text(
+                'Custody',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                  color: ShodashaTheme.ink,
+                ),
               ),
               const SizedBox(height: 8),
               _LedgerCard(

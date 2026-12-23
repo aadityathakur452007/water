@@ -407,6 +407,8 @@ class VendorFleetMixin:
                 dues_by_cid[lcid] = max(0, int(lr["dues"] or 0))
                 adv_by_cid[lcid] = max(0, int(lr["advance_paise"] or 0))
             for sr in res2[1].fetchall():
+                if sr["canceled_at"] is not None:
+                    continue
                 uid = str(sr["user_id"])
                 if uid not in sub_by_cid or sr["status"] == "active":
                     sub_by_cid[uid] = dict(sr)

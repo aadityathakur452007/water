@@ -16,8 +16,6 @@ import '../tracking/tracking_models.dart';
 import 'handover_sheet.dart';
 import 'stops_controller.dart';
 
-part 'pickup_card.dart';
-
 class StopDetailScreen extends StatefulWidget {
   const StopDetailScreen({
     super.key,
@@ -262,44 +260,65 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ListTile(
-              leading: const Icon(
-                Icons.vpn_key_outlined,
-                color: ShodashaTheme.blueDark,
-              ),
-              title: Text(
-                vtr(
-                  'राइडर कैंसिलेशन OTP जारी करें',
-                  'Issue Rider Cancellation OTP',
-                ),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: const Text('4-digit code if rider needs to cancel at door'),
+            Material(
+              color: ShodashaTheme.blueTint,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: ShodashaTheme.border),
+                side: BorderSide(
+                  color: ShodashaTheme.blue.withValues(alpha: 0.35),
+                ),
               ),
-              onTap: () => Navigator.of(sCtx).pop('cancel_otp'),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(
+                  Icons.vpn_key_outlined,
+                  color: ShodashaTheme.blueDark,
+                ),
+                title: Text(
+                  vtr(
+                    'राइडर कैंसिलेशन OTP जारी करें',
+                    'Issue Rider Cancellation OTP',
+                  ),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.blueDark,
+                  ),
+                ),
+                subtitle: const Text(
+                  '4-digit code if rider needs to cancel at door',
+                  style: TextStyle(color: ShodashaTheme.inkSecondary),
+                ),
+                onTap: () => Navigator.of(sCtx).pop('cancel_otp'),
+              ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            ListTile(
-              leading: const Icon(
-                Icons.report_problem_outlined,
-                color: ShodashaTheme.danger,
-              ),
-              title: Text(
-                vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.danger,
-                ),
-              ),
-              subtitle: const Text('Door locked, unreachable, or refused delivery'),
+            Material(
+              color: ShodashaTheme.dangerTint,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: ShodashaTheme.border),
+                side: BorderSide(
+                  color: ShodashaTheme.danger.withValues(alpha: 0.35),
+                ),
               ),
-              onTap: () => Navigator.of(sCtx).pop('rto'),
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                leading: const Icon(
+                  Icons.report_problem_outlined,
+                  color: ShodashaTheme.danger,
+                ),
+                title: Text(
+                  vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.danger,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Door locked, unreachable, or refused delivery',
+                  style: TextStyle(color: ShodashaTheme.inkSecondary),
+                ),
+                onTap: () => Navigator.of(sCtx).pop('rto'),
+              ),
             ),
           ],
         ),
@@ -670,7 +689,6 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
     final deposit = (s['deposit_balance'] as num?)?.toInt();
     final dues = (s['dues'] as num?)?.toInt();
     final holdBlocked = (s['hold_blocked'] as bool?) ?? false;
-    final returnId = (s['return_id'] ?? '') as String;
     final windowStart = (s['window_start'] ?? '') as String;
     final instructions = (s['instructions'] ?? '') as String;
     final items = (s['items'] is List)
@@ -977,17 +995,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   ],
                 ),
               ),
-            if (!stopDone && !stopFailed && !isCancelled && returnId.isNotEmpty)
-              _PickupCard(
-                controller: c,
-                stopId: widget.stopId,
-                returnId: returnId,
-                emptiesExp: emptiesExp,
-              ),
-            if (!stopDone &&
-                !stopFailed &&
-                !isCancelled &&
-                returnId.isEmpty) ...[
+            if (!stopDone && !stopFailed && !isCancelled) ...[
               AppGradientButton(
                 label: tripleDone
                     ? vtr('OTP दर्ज करें (PoD)', 'Enter Customer OTP')
@@ -1039,8 +1047,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
               const SizedBox(height: AppSpacing.md),
               Row(
                 children: [
-                  if (returnId.isEmpty &&
-                      !isSubscription &&
+                  if (!isSubscription &&
                       !isAdvancePaid &&
                       paymentMode != 'upi' &&
                       !isLinkSent &&
@@ -1048,7 +1055,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     Expanded(
                       child: AppButton(
                         label: 'Collect cash (${rupees(cashDue)})',
-                        kind: AppButtonKind.secondary,
+                        kind: AppButtonKind.money,
                         icon: Icons.payments_outlined,
                         onPressed: c.submitting
                             ? null
@@ -1060,8 +1067,8 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   Expanded(
                     child: AppButton(
                       label: 'More actions',
-                      kind: AppButtonKind.secondary,
-                      icon: Icons.more_horiz_rounded,
+                      kind: AppButtonKind.primary,
+                      icon: Icons.tune_rounded,
                       onPressed: c.submitting
                           ? null
                           : () => _openMoreActionsSheet(context, c),

@@ -22,17 +22,6 @@ import type { ComplaintRow, Page, QualityRow, StrikeRow } from "@/lib/admin-type
 import { dateTime } from "@/lib/money";
 import { adminPostServer } from "@/server/admin-api";
 
-/** FR-29 wire shape of GET /v1/admin/returns (10-working-day pickup SLA). */
-type ReturnRow = {
-  id: string;
-  user_id: string;
-  qty: number;
-  address_id: string | null;
-  status: string;
-  sla_due: string | null;
-  created_at: string;
-};
-
 export function Trust() {
   const {
     data: quality,
@@ -43,7 +32,6 @@ export function Trust() {
   } = useAdminQuery<Page<QualityRow>>("/v1/admin/quality");
   const { data: strikes } = useAdminQuery<Page<StrikeRow>>("/v1/admin/strikes");
   const { data: complaints } = useAdminQuery<Page<ComplaintRow>>("/v1/admin/complaints");
-  const { data: returns } = useAdminQuery<Page<ReturnRow>>("/v1/admin/returns");
   const invalidate = useInvalidateAdmin();
 
   const [busyId, setBusyId] = React.useState<string | null>(null);
@@ -66,9 +54,6 @@ export function Trust() {
   const openStrikes = strikes?.counts?.open ?? 0;
   const openComplaints = Object.entries(complaints?.counts ?? {})
     .filter(([status]) => status !== "resolved")
-    .reduce((a, [, n]) => a + (n as number), 0);
-  const openReturns = Object.entries(returns?.counts ?? {})
-    .filter(([status]) => status !== "refunded")
     .reduce((a, [, n]) => a + (n as number), 0);
 
   async function act(rowId: string, path: string, description: string, body: Record<string, unknown> = {}) {
@@ -130,7 +115,6 @@ export function Trust() {
               <TabsTrigger value="quality">{`Quality (${openQuality})`}</TabsTrigger>
               <TabsTrigger value="strikes">{`Strikes (${openStrikes})`}</TabsTrigger>
               <TabsTrigger value="complaints">{`Complaints (${openComplaints})`}</TabsTrigger>
-              <TabsTrigger value="returns">{`Returns (${openReturns})`}</TabsTrigger>
             </TabsList>
           </div>
           <TabsContent value="quality">
@@ -215,36 +199,6 @@ export function Trust() {
                             setResolveNote("");
                             setResolveTarget(c);
                           },
-                        },
-                      ]
-                    : [],
-              }))}
-            />
-          </TabsContent>
-          <TabsContent value="returns">
-            <TrustTable
-              busyId={busyId}
-              rows={(returns?.data ?? []).map((r) => ({
-                id: r.id,
-                line1: `${r.user_id} — ${r.qty} jar${r.qty === 1 ? "" : "s"} return (FR-29, 10-day SLA)`,
-                line2: r.sla_due ? `Pickup due by ${dateTime(r.sla_due)}` : "No SLA date set",
-                badge: r.status,
-                at: dateTime(r.created_at),
-                actions:
-                  r.status === "picked"
-                    ? [
-                        {
-                          label: "Mark refunded",
-                          fn: () =>
-                            setConfirmAct({
-                              title: "Mark return refunded?",
-                              description: `Record deposit refund for user ${r.user_id} (${r.qty} jar${r.qty === 1 ? "" : "s"}).`,
-                              confirmLabel: "Mark refunded",
-                              destructive: true,
-                              rowId: r.id,
-                              path: `/v1/admin/returns/${r.id}/refund`,
-                              toastLabel: "Return marked refunded",
-                            }),
                         },
                       ]
                     : [],

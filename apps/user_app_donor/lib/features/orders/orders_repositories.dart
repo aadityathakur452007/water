@@ -449,9 +449,24 @@ CustomerOrderSummary buildSummaryFromOrders(
     final tot = o.totalPaise;
     final ps = o.paymentStatus.toLowerCase();
     final pm = o.paymentMode.toLowerCase();
-    final upi = (ps == 'paid_upi' || (pm == 'upi' && ps == 'paid')) ? tot : 0;
-    final dues = ps == 'unpaid' ? tot : 0;
-    final cash = (upi == 0 && dues == 0) ? tot : 0;
+    int upi = 0;
+    int dues = 0;
+    int cash = 0;
+    if (ps == 'paid_upi' || (pm == 'upi' && ps == 'paid')) {
+      upi = tot;
+    } else if (ps == 'unpaid' || ps == 'unpaid_udhaar') {
+      dues = tot;
+    } else if (ps == 'partial_dues') {
+      final paid = o.paymentsPaise.clamp(0, tot);
+      if (pm == 'upi') {
+        upi = paid;
+      } else {
+        cash = paid;
+      }
+      dues = (tot - paid).clamp(0, tot);
+    } else {
+      cash = tot;
+    }
 
     oa++;
     ja += jars;
@@ -480,7 +495,7 @@ CustomerOrderSummary buildSummaryFromOrders(
       pt.cashPaise += cash;
       pt.upiPaise += upi;
       pt.duesPaise += dues;
-      pt.totalPaise += cash + upi;
+      pt.totalPaise += cash + upi + dues;
       pt.jars += jars;
       pt.orders += 1;
     }

@@ -348,51 +348,6 @@ class StopsController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// F8: empty-jar pickup for a return stop. Reloads the stop so the card
-  /// flips to done; 409 (already picked) counts as settled truth.
-  Future<bool> completePickup({
-    required String returnId,
-    required String stopId,
-    required int emptiesCollected,
-    required int capsMissing,
-  }) async {
-    _submitting = true;
-    _notice = null;
-    notifyListeners();
-    try {
-      await _api.pickupReturn(
-        returnId: returnId,
-        emptiesCollected: emptiesCollected,
-        capsMissing: capsMissing,
-      );
-      await load(stopId);
-      _notice = vtr('खाली जार दर्ज हो गए', 'Empties recorded');
-      _noticeIsError = false;
-      notifyListeners();
-      return true;
-    } on ApiException catch (e) {
-      if (e.code == 'STATE_CONFLICT' || e.statusCode == 409) {
-        await load(stopId);
-        _notice = 'Pickup already recorded';
-        _noticeIsError = false;
-        notifyListeners();
-        return true;
-      }
-      _noticeIsError = true;
-      _notice = e.isNetwork
-          ? vtr(
-              'नेटवर्क नहीं — दोबारा प्रयास करें',
-              'Network unavailable — please try again',
-            )
-          : friendlyErrorText(e);
-      notifyListeners();
-      return false;
-    } finally {
-      _submitting = false;
-      notifyListeners();
-    }
-  }
-
   /// Live remainder for the one-tap cash button: the server 422s anything
   /// above it as OVERPAY, so the button posts this (falls back to the card
   /// total when unreadable — the server still guards).

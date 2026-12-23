@@ -153,6 +153,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Water summary'), findsOneWidget);
+      expect(find.text('Search by order ID, address, or jar…'), findsNothing);
       expect(find.text('7D'), findsOneWidget);
       expect(find.text('30D'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
@@ -237,6 +238,59 @@ void main() {
       expect(find.text('18 Dec · 2 containers'), findsOneWidget);
       expect(find.text('Receipts · 2026-12-18'), findsOneWidget);
       expect(find.text('Show all'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'WalletSpendChart shows total billed (paid + due) matching container rate',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          home: Scaffold(
+            body: WalletSpendChart(
+              series: const [
+                DailySpendPoint(
+                  date: '2026-12-17',
+                  label: '17 Dec',
+                  cashPaise: 6000,
+                  upiPaise: 0,
+                  duesPaise: 0,
+                  totalPaise: 6000,
+                  jars: 2,
+                  orders: 1,
+                ),
+                DailySpendPoint(
+                  date: '2026-12-19',
+                  label: '19 Dec',
+                  cashPaise: 6000,
+                  upiPaise: 0,
+                  duesPaise: 0,
+                  totalPaise: 6000,
+                  jars: 2,
+                  orders: 1,
+                ),
+                DailySpendPoint(
+                  date: '2026-12-21',
+                  label: '21 Dec',
+                  cashPaise: 0,
+                  upiPaise: 0,
+                  duesPaise: 6000,
+                  totalPaise: 6000,
+                  jars: 2,
+                  orders: 1,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('₹180'), findsOneWidget);
+      expect(find.text('6 jars · 7 days'), findsOneWidget);
+      expect(find.text('Paid ₹120'), findsOneWidget);
+      expect(find.text('Due ₹60'), findsOneWidget);
     },
   );
 }

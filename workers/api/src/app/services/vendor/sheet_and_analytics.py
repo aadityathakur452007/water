@@ -101,9 +101,11 @@ class VendorSheetAnalyticsMixin:
         now = utc_now_iso()
         sub_cols = await subscription_columns(self._conn)
 
+        ca_filter = " AND canceled_at IS NULL" if "canceled_at" in sub_cols else ""
+        bs_filter = " AND COALESCE(billing_status, 'active') != 'canceled'" if "billing_status" in sub_cols else ""
         existing = (await self._conn.execute(
             "SELECT id, address_id, paid_through_date, paid_days_count"
-            " FROM subscriptions WHERE user_id = ? ORDER BY rowid DESC LIMIT 1",
+            f" FROM subscriptions WHERE user_id = ?{ca_filter}{bs_filter} ORDER BY rowid DESC LIMIT 1",  # noqa: S608
             (customer_id,),
         )).fetchone()
         if existing is None and is_cancel:
@@ -704,7 +706,9 @@ class VendorSheetAnalyticsMixin:
                 ),
                 (
                     f"SELECT user_id, {pt_sel} FROM subscriptions"
-                    f" WHERE user_id IN ({ph}) AND status = 'active' ORDER BY rowid DESC",  # noqa: S608
+                    f" WHERE user_id IN ({ph}) AND status = 'active'"
+                    + (" AND canceled_at IS NULL" if "canceled_at" in sub_cols_pt else "")
+                    + " ORDER BY rowid DESC",  # noqa: S608
                     tuple(uniq_cids),
                 ),
             ])
