@@ -3,7 +3,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import '../../core/vendor_locale.dart';
 import 'sync_controller.dart';
 
@@ -89,7 +88,7 @@ class _SyncScreenState extends State<SyncScreen> {
         ],
       );
     }
-    if (c.queue.isEmpty && c.rejected.isEmpty && c.result == null) {
+    if (c.queue.isEmpty && c.rejected.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xl),
@@ -142,14 +141,16 @@ class _SyncScreenState extends State<SyncScreen> {
                         SyncResultTone.networkError => Icons.cloud_off_outlined,
                         SyncResultTone.serverError => Icons.error_outline,
                         SyncResultTone.success ||
-                        SyncResultTone.none => Icons.check_circle_outline,
+                        SyncResultTone.none =>
+                          Icons.check_circle_outline,
                       },
                       size: 20,
                       color: switch (c.tone) {
                         SyncResultTone.networkError => ShodashaTheme.muted,
                         SyncResultTone.serverError => ShodashaTheme.danger,
                         SyncResultTone.success ||
-                        SyncResultTone.none => ShodashaTheme.blueDark,
+                        SyncResultTone.none =>
+                          ShodashaTheme.emeraldDark,
                       },
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -171,7 +172,9 @@ class _SyncScreenState extends State<SyncScreen> {
               const SizedBox(height: AppSpacing.md),
             ],
             AppGradientButton(
-              label: c.syncing ? 'Syncing…' : 'Sync now (${c.queue.length})',
+              label: c.syncing
+                  ? 'Syncing…'
+                  : 'Sync now (${c.queue.length})',
               icon: Icons.sync_rounded,
               busy: c.syncing,
               enabled: !c.syncing && c.queue.isNotEmpty,
@@ -192,7 +195,7 @@ class _SyncScreenState extends State<SyncScreen> {
                     minTileHeight: ShodashaTheme.minTarget,
                     leading: const Icon(
                       Icons.pending_outlined,
-                      color: ShodashaTheme.blueDark,
+                      color: ShodashaTheme.emeraldDark,
                     ),
                     title: Text(
                       'Stop ${q.stopId}',

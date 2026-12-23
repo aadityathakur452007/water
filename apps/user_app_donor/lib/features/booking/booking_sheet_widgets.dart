@@ -8,11 +8,16 @@ class _InfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkSurface(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
       child: Row(
         children: [
-          AppIcon(icon, size: 18, color: InkHues.blue),
+          Icon(icon, size: 18, color: ShodashaTheme.blue),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -26,6 +31,79 @@ class _InfoCard extends StatelessWidget {
   }
 }
 
+class _StepHeader extends StatelessWidget {
+  const _StepHeader({required this.step, required this.titles});
+
+  final int step;
+  final List<String> titles;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 0; i < titles.length; i++) ...[
+          _Dot(index: i, current: step),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              titles[i],
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: i == step ? FontWeight.w800 : FontWeight.w600,
+                color: i <= step ? ShodashaTheme.ink : ShodashaTheme.muted,
+                fontSize: i == step ? 14 : 13,
+              ),
+            ),
+          ),
+          if (i < titles.length - 1) ...[
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Divider(color: ShodashaTheme.border, thickness: 2),
+            ),
+            const SizedBox(width: 6),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.index, required this.current});
+
+  final int index;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = index < current;
+    final active = index == current;
+    return Container(
+      width: 24,
+      height: 24,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: active || done ? ShodashaTheme.blue : ShodashaTheme.bg,
+        border: Border.all(
+          color: active || done ? ShodashaTheme.blue : ShodashaTheme.border,
+        ),
+        shape: BoxShape.circle,
+      ),
+      child: done
+          ? const Icon(Icons.check, size: 14, color: ShodashaTheme.surface)
+          : Text(
+              '${index + 1}',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: active ? ShodashaTheme.surface : ShodashaTheme.muted,
+              ),
+            ),
+    );
+  }
+}
+
 class _AddressRow extends StatelessWidget {
   const _AddressRow({required this.address, required this.onChange});
 
@@ -35,16 +113,27 @@ class _AddressRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = address;
-    return InkSurface(
+    return Container(
       padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: ShodashaTheme.border),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
       child: Row(
         children: [
-          const DewBeadSurface(
-            tone: AppGlassTone.blue,
-            shape: BoxShape.circle,
-            padding: EdgeInsets.all(9),
-            shadowEnabled: false,
-            child: AppIcon(AppIcons.mapPin, color: Colors.white, size: 18),
+          Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Color(0xFFEFF6FF),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.location_on,
+              color: ShodashaTheme.blue,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -55,7 +144,7 @@ class _AddressRow extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '${a.label} · ${a.pincode}',
+                        '${a.label} • ${a.pincode}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w800),
@@ -72,16 +161,9 @@ class _AddressRow extends StatelessWidget {
                     ],
                   ),
           ),
-          const SizedBox(width: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(
-              minWidth: ShodashaTheme.minTarget,
-              minHeight: ShodashaTheme.minTarget,
-            ),
-            child: TextButton(
-              onPressed: onChange,
-              child: Text(a == null ? 'Add address' : 'Change'),
-            ),
+          TextButton(
+            onPressed: onChange,
+            child: Text(a == null ? 'Add address' : 'Change'),
           ),
         ],
       ),

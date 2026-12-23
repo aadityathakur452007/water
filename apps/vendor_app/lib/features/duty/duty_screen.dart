@@ -3,15 +3,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
-
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import '../../core/vendor_locale.dart';
 import 'duty_controller.dart';
 
 class DutyScreen extends StatefulWidget {
-  const DutyScreen({super.key, required this.controller, this.api});
+  const DutyScreen({
+    super.key,
+    required this.controller,
+    this.api,
+  });
 
   final DutyController controller;
   final ApiClient? api;
@@ -47,57 +49,53 @@ class _DutyScreenState extends State<DutyScreen> {
     final reasonCtrl = TextEditingController();
     final ok = await showAppSheet<bool>(
       context: context,
-      builder: (ctx) => AppSheetDisposeScope(
-        onDispose: reasonCtrl.dispose,
-        child: AppSheet(
-          title: 'Report Stockout (SOS)',
-          onClose: () => Navigator.of(ctx).pop(false),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'If your vehicle has run out of water stock, remaining pending stops will be repooled so another partner can deliver them.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.45,
-                  color: ShodashaTheme.inkSecondary,
-                ),
+      builder: (ctx) => AppSheet(
+        title: 'Report Stockout (SOS)',
+        onClose: () => Navigator.of(ctx).pop(false),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'If your vehicle has run out of water stock, remaining pending stops will be repooled so another partner can deliver them.',
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.45,
+                color: ShodashaTheme.inkSecondary,
               ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: reasonCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Reason',
-                  hintText: 'e.g. Stock finished, vehicle breakdown',
-                ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: reasonCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Reason',
+                hintText: 'e.g. Stock finished, vehicle breakdown',
               ),
-              const SizedBox(height: AppSpacing.lg),
-              AppButton(
-                label: 'Report Stockout',
-                kind: AppButtonKind.danger,
-                onPressed: () => Navigator.of(ctx).pop(true),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancel'),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            AppButton(
+              label: 'Report Stockout',
+              kind: AppButtonKind.danger,
+              onPressed: () => Navigator.of(ctx).pop(true),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+          ],
         ),
       ),
     );
 
     if (ok == true && mounted) {
       try {
-        final reason = reasonCtrl.text.trim();
-        final res = await api.reportStockout(reason: reason);
+        final res = await api.reportStockout(reason: reasonCtrl.text.trim());
         final repooled = res['repooled_stops'] ?? 0;
         if (mounted) {
           showAppToast(
             context,
-            'Stockout reported · $repooled stops repooled',
+            'Stockout reported. $repooled stops repooled.',
             tone: AppToastTone.info,
           );
           widget.controller.load();
@@ -106,15 +104,13 @@ class _DutyScreenState extends State<DutyScreen> {
         if (mounted) {
           showAppToast(
             context,
-            friendlyErrorText(
-              e,
-              fallback: 'Could not report stockout. Try again.',
-            ),
+            'Report failed: $e',
             tone: AppToastTone.error,
           );
         }
       }
     }
+    reasonCtrl.dispose();
   }
 
   @override
@@ -130,7 +126,10 @@ class _DutyScreenState extends State<DutyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                VendorPageHeader(title: vtr('ड्यूटी', 'Duty'), showBack: true),
+                VendorPageHeader(
+                  title: vtr('ड्यूटी', 'Duty'),
+                  showBack: true,
+                ),
                 Expanded(child: _body(c)),
               ],
             ),
@@ -236,7 +235,8 @@ class _DutyScreenState extends State<DutyScreen> {
                                   final ok = await showConfirmSheet(
                                     context: context,
                                     title: 'Turn off duty?',
-                                    message: 'Remaining pending stops for today will be paused and repooled. Are you sure?',
+                                    message:
+                                        'Remaining pending stops for today will be paused and repooled. Are you sure?',
                                     confirmLabel: 'Yes, turn off',
                                     cancelLabel: 'Keep on duty',
                                     destructive: true,
@@ -249,12 +249,6 @@ class _DutyScreenState extends State<DutyScreen> {
                                     context,
                                     c.error!,
                                     tone: AppToastTone.error,
-                                  );
-                                } else if (changed && v && mounted) {
-                                  showAppToast(
-                                    context,
-                                    'On duty',
-                                    tone: AppToastTone.success,
                                   );
                                 }
                               },
@@ -301,7 +295,7 @@ class _DutyScreenState extends State<DutyScreen> {
                           ? 0
                           : (c.stopsToday / c.maxStops).clamp(0.0, 1.0),
                       backgroundColor: ShodashaTheme.border,
-                      color: ShodashaTheme.blue,
+                      color: ShodashaTheme.emerald,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -314,7 +308,7 @@ class _DutyScreenState extends State<DutyScreen> {
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       fontFeatures: [FontFeature.tabularFigures()],
-                      color: ShodashaTheme.blueDark,
+                      color: ShodashaTheme.emeraldDark,
                     ),
                   ),
                 ],

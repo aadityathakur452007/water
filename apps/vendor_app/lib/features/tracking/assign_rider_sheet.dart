@@ -105,32 +105,19 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppStepContainer(
-            stepKey: _loading
-                ? 'loading'
-                : _error != null
-                ? 'error'
-                : _riders.isEmpty
-                ? 'empty'
-                : 'list',
-            child: _loading
-                ? const Padding(
+          if (_loading)
+            const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
               child: Center(
-                      child: CircularProgressIndicator(
-                        color: ShodashaTheme.blue,
-                      ),
+                child: CircularProgressIndicator(color: ShodashaTheme.emerald),
               ),
             )
-                : _error != null
-                ? Padding(
+          else if (_error != null)
+            Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Column(
                 children: [
-                        Text(
-                          _error!,
-                          style: const TextStyle(color: ShodashaTheme.danger),
-                        ),
+                  Text(_error!, style: const TextStyle(color: ShodashaTheme.danger)),
                   const SizedBox(height: 8),
                   AppButton(
                     label: 'Retry',
@@ -140,29 +127,21 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                 ],
               ),
             )
-                : _riders.isEmpty
-                ? const Padding(
+          else if (_riders.isEmpty)
+            const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 'No riders added yet. Add a rider from More → Riders first.',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: ShodashaTheme.muted,
-                      ),
+                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
               ),
             )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+          else ...[
             for (final r in _riders) ...[
               Builder(
                 builder: (context) {
-                            final id = (r['id'] ?? r['rider_id'] ?? '')
-                                .toString();
+                  final id = (r['id'] ?? r['rider_id'] ?? '').toString();
                   final name = (r['name'] ?? 'Rider').toString();
-                            final duty = (r['duty_status'] ?? 'off_duty')
-                                .toString();
+                  final duty = (r['duty_status'] ?? 'off_duty').toString();
                   final selected = id == widget.currentRiderId;
                   final live = widget.tracking?.riderById(id);
 
@@ -170,12 +149,12 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Material(
                       color: selected
-                                    ? ShodashaTheme.blueTint
+                          ? ShodashaTheme.emeraldTint
                           : ShodashaTheme.bg,
                       shape: RoundedRectangleBorder(
                         side: BorderSide(
                           color: selected
-                                        ? ShodashaTheme.blue
+                              ? ShodashaTheme.emerald
                               : ShodashaTheme.border,
                         ),
                         borderRadius: BorderRadius.circular(12),
@@ -192,8 +171,7 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                             children: [
                               Expanded(
                                 child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
                                       name,
@@ -205,9 +183,7 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                                duty == 'on_duty'
-                                                    ? 'On duty'
-                                                    : 'Off duty',
+                                      duty == 'on_duty' ? 'On duty' : 'Off duty',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: ShodashaTheme.muted,
@@ -217,15 +193,13 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                                 ),
                               ),
                               if (live != null) ...[
-                                          RiderFreshnessBadge(
-                                            freshness: live.freshness,
-                                          ),
+                                RiderFreshnessBadge(freshness: live.freshness),
                                 const SizedBox(width: 8),
                               ],
                               if (selected)
                                 const Icon(
                                   Icons.check_circle_rounded,
-                                            color: ShodashaTheme.blueDark,
+                                  color: ShodashaTheme.emeraldDark,
                                   size: 20,
                                 ),
                             ],
@@ -247,8 +221,6 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
               ),
             ],
           ],
-                  ),
-          ),
         ],
       ),
     );

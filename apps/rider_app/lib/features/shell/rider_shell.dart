@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -129,9 +128,8 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       final stopsRaw = data['stops'] as List<dynamic>? ?? [];
       final summaryRaw = data['summary'] as Map<String, dynamic>? ?? {};
       final dutyStatus = (data['duty_status'] as String?) ?? 'on_duty';
-      final stops = stopsRaw
-          .map((s) => Map<String, dynamic>.from(s as Map))
-          .toList();
+      final stops =
+          stopsRaw.map((s) => Map<String, dynamic>.from(s as Map)).toList();
 
       if (mounted) {
         setState(() {
@@ -141,9 +139,8 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             _dutyStatus = dutyStatus;
           }
           _errorMessage = null;
-          _loadState = stops.isEmpty
-              ? RouteLoadState.empty
-              : RouteLoadState.ready;
+          _loadState =
+              stops.isEmpty ? RouteLoadState.empty : RouteLoadState.ready;
         });
         if (startEpoch == _dutyEpoch) {
           unawaited(_tracking.syncFromRoutePayload(data));
@@ -186,7 +183,9 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         });
         showAppToast(
           context,
-          updated == 'on_duty' ? 'On duty' : 'Off duty',
+          updated == 'on_duty'
+              ? 'Shift active · Location sharing follows active stops'
+              : 'You are now off duty · Location sharing stopped',
           tone: AppToastTone.info,
         );
         if (updated == 'on_duty') {

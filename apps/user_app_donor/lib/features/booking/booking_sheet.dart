@@ -20,22 +20,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
-
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
-
 import '../../shared/audio/confirm_sound.dart';
 import '../addresses/address_screen.dart';
 import 'booking_controller.dart';
 import 'checkout_service.dart';
-import 'quote_confirm.dart';
 
 part 'booking_sheet_widgets.dart';
 
-/// Opens checkout. [address] may be null -> step 1 asks for one.
+/// Opens checkout. [address] may be null → step 1 asks for one.
 ///
-/// [onDone] is called with the server-confirmed result so callers can refresh
-/// orders and ledger while the confirmation receipt or toast is presented.
+/// [onDone] is called with the server-confirmed result while the sheet is
+/// still open; the caller closes the sheet and shows its confirmation.
 Future<void> showCheckoutSheet(
   BuildContext context, {
   required BookingController controller,
@@ -44,8 +41,6 @@ Future<void> showCheckoutSheet(
   required AddressEntry? address,
   required VoidCallback onChangeAddress,
   required ValueChanged<CheckoutResult> onDone,
-  VoidCallback? onTrackOrder,
-  VoidCallback? onOpenSubscriptions,
   VoidCallback? onSignIn,
 }) {
   controller.refreshIdempotencyKey();
@@ -62,8 +57,6 @@ Future<void> showCheckoutSheet(
       address: address,
       onChangeAddress: onChangeAddress,
       onDone: onDone,
-      onTrackOrder: onTrackOrder,
-      onOpenSubscriptions: onOpenSubscriptions,
       onSignIn: onSignIn,
     ),
   );
@@ -96,15 +89,9 @@ const Map<DeliveryType, String> _deliveryLabels = {
 };
 
 const Map<DeliveryType, IconData> _deliveryIcons = {
-  DeliveryType.once: AppIcons.zap,
-  DeliveryType.daily: AppIcons.sync,
-  DeliveryType.alternate: AppIcons.calendar,
-};
-
-const Map<DeliveryType, Color> _deliveryHues = {
-  DeliveryType.once: InkHues.amber,
-  DeliveryType.daily: InkHues.blue,
-  DeliveryType.alternate: InkHues.cyan,
+  DeliveryType.once: Icons.bolt_outlined,
+  DeliveryType.daily: Icons.repeat,
+  DeliveryType.alternate: Icons.event_repeat_outlined,
 };
 
 class _CheckoutSheet extends StatefulWidget {
@@ -115,8 +102,6 @@ class _CheckoutSheet extends StatefulWidget {
     required this.address,
     required this.onChangeAddress,
     required this.onDone,
-    this.onTrackOrder,
-    this.onOpenSubscriptions,
     this.onSignIn,
   });
 
@@ -126,8 +111,6 @@ class _CheckoutSheet extends StatefulWidget {
   final AddressEntry? address;
   final VoidCallback onChangeAddress;
   final ValueChanged<CheckoutResult> onDone;
-  final VoidCallback? onTrackOrder;
-  final VoidCallback? onOpenSubscriptions;
   final VoidCallback? onSignIn;
 
   @override
@@ -166,8 +149,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   /// The created order/subscription. Set as soon as the server confirms it;
   /// the recovery flow never re-posts create while this is non-null.
   CheckoutResult? _placed;
-  CheckoutResult? _confirmedResult;
-  int _stepDirection = 1;
   _Recovery _recovery = _Recovery.none;
 
   /// Payment is in flight: back/barrier must confirm before leaving.
@@ -182,6 +163,9 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   bool get _paying => _phase == _Phase.paying;
 
   int get _payStepIdx => _isOnce ? 1 : 2;
+  List<String> get _titles => _isOnce
+      ? const ['Address', 'Payment']
+      : const ['Address', 'Schedule', 'Payment'];
 
   @override
   void initState() {
@@ -348,43 +332,21 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         _quoteLoading = false;
         _quoteError = checkoutErrorFor(e);
       });
-    } on ServerDataException catch (_) {
+    } on ServerDataException catch (e) {
       if (!mounted) return;
       setState(() {
         _quote = null;
         _quoteLoading = false;
-        _quoteError = 'Could not load the price. Please retry.';
+        _quoteError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _quote = null;
         _quoteLoading = false;
-        _quoteError = 'Could not load the price. Please retry.';
+        _quoteError = 'Could not fetch the live price. Please retry.';
       });
     }
-  }
-
-  void _completeCheckout(CheckoutResult result) {
-    widget.onDone(result);
-    if (!mounted) return;
-    // Standard subscription without OTP pops immediately so the caller can show
-    // a compact Dew toast; orders / OTP / attention keep an inline 2-chip receipt.
-    final needsInlineReceipt =
-        !result.isSubscription ||
-        result.deliveryOtp.isNotEmpty ||
-        result.attention;
-    if (!needsInlineReceipt) {
-      _allowPop = true;
-      Navigator.of(context).pop();
-      return;
-    }
-    setState(() {
-      _phase = _Phase.form;
-      _allowPop = true;
-      _stepDirection = 1;
-      _confirmedResult = result;
-    });
   }
 
   void _next() {
@@ -393,10 +355,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     if (_step == 0 && _isOnce && !_loadingSlots && _slotsFailed) {
       _loadSlots();
     }
-    setState(() {
-      _stepDirection = 1;
-      _step++;
-    });
+    setState(() => _step++);
     if (_step == _payStepIdx) {
       if (_isOnce) {
         if (_quote == null) _loadQuote();
@@ -411,12 +370,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   void _back() {
-    if (_step > 0) {
-      setState(() {
-        _stepDirection = -1;
-        _step--;
-      });
-    }
+    if (_step > 0) setState(() => _step--);
   }
 
   bool _canPay(bool busy) {
@@ -495,7 +449,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       if (result.isSubscription || c.paymentMode == PaymentMode.cod) {
         unawaited(ConfirmSound.play());
         c.resetBookingSession();
-        _completeCheckout(result);
+        widget.onDone(result);
         return;
       }
       if (result.providerRef.isEmpty && result.upiLink.isEmpty) {
@@ -530,12 +484,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         _recovery = _Recovery.checkOnly;
         _error = e.message;
       });
-    } on ServerDataException catch (_) {
+    } on ServerDataException catch (e) {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.error;
         _recovery = _Recovery.retry;
-        _error = 'Could not load the price. Please retry.';
+        _error = e.message;
       });
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -675,7 +629,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       _allowPop = true;
       unawaited(ConfirmSound.play());
       c.resetBookingSession();
-      _completeCheckout(cod);
+      widget.onDone(cod);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -746,8 +700,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   void _checkOrders() {
     final placed = _placed;
     if (placed == null) return;
-    // Inline receipt displays "Order placed · Awaiting payment", never confirmed.
-    _completeCheckout(placed.isSubscription ? placed : placed.asPending());
+    // Shell's onDone pops this sheet and shows the confirmation/pending view.
+    // If we got here from a payment error, the sheet must say pending, never
+    // "Order confirmed".
+    widget.onDone(placed.isSubscription ? placed : placed.asPending());
   }
 
   Future<void> _verifyOrPollPayment(CheckoutResult pending) async {
@@ -762,7 +718,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         if (status == 'paid_upi') {
           unawaited(ConfirmSound.play());
           c.resetBookingSession();
-          _completeCheckout(pending);
+          widget.onDone(pending);
           return;
         }
       } catch (_) {
@@ -793,9 +749,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     setState(() {
       _phase = _Phase.error;
       _recovery = _Recovery.created;
-      _error =
-          'Payment failed. Your order is placed. Pay cash at delivery or '
-          'check Orders.';
+      _error = resp.message?.isNotEmpty == true
+          ? resp.message!
+          : 'Your order is placed. Payment failed — retry payment, use '
+                'Cash on Delivery, or check Orders.';
     });
   }
 
@@ -844,91 +801,103 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     );
   }
 
-  List<DewStage> get _pipelineStages => _isOnce
-      ? const [
-          DewStage(id: 'address', label: 'Address', icon: AppIcons.mapPin),
-          DewStage(id: 'payment', label: 'Payment', icon: AppIcons.rupee),
-        ]
-      : const [
-          DewStage(id: 'address', label: 'Address', icon: AppIcons.mapPin),
-          DewStage(id: 'schedule', label: 'Schedule', icon: AppIcons.calendar),
-          DewStage(id: 'payment', label: 'Payment', icon: AppIcons.rupee),
-        ];
-
   Widget _buildSheet(bool busy) {
-    final confirmed = _confirmedResult;
-    final Widget footer = confirmed != null
-        ? OrderReceiptActions(
-            result: confirmed,
-            onPrimary: () {
-              Navigator.of(context).pop();
-              if (confirmed.isSubscription) {
-                widget.onOpenSubscriptions?.call();
-              } else {
-                widget.onTrackOrder?.call();
-              }
-            },
-            onDone: () => Navigator.of(context).pop(),
-          )
-        : Row(
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (_step > 0)
-                Expanded(
-                  child: AppButton(
-                    label: 'Back',
-                    kind: AppButtonKind.secondary,
-                    onPressed: busy ? null : _back,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _StepHeader(step: _step, titles: _titles),
+                    ),
+                    AppIconButton(
+                      icon: Icons.close_rounded,
+                      tooltip: 'Close checkout',
+                      color: ShodashaTheme.muted,
+                      onPressed: busy
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_step == 0)
+                        _AddressRow(
+                          address: widget.address,
+                          onChange: widget.onChangeAddress,
+                        )
+                      else if (_step == _payStepIdx)
+                        _payStep(busy)
+                      else
+                        _scheduleStep(),
+                    ],
                   ),
                 ),
-              if (_step > 0) const SizedBox(width: 12),
-              Expanded(
-                flex: 2,
-                child: _step < _payStepIdx
-                    ? AppButton(
-                        label: 'Next',
-                        onPressed: (_stepValid && !busy && !_advancing)
-                            ? _next
-                            : null,
-                      )
-                    : AppButton(
-                        label: _payLabel,
-                        kind: AppButtonKind.primary,
-                        busy: busy,
-                        onPressed: _canPay(busy) ? _pay : null,
+              ),
+              Container(
+                decoration: const BoxDecoration(
+                  color: ShodashaTheme.surface,
+                  border: Border(top: BorderSide(color: ShodashaTheme.border)),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                child: Row(
+                  children: [
+                    if (_step > 0)
+                      Expanded(
+                        child: AppButton(
+                          label: 'Back',
+                          kind: AppButtonKind.secondary,
+                          skyBlue: true,
+                          onPressed: busy ? null : _back,
+                        ),
                       ),
+                    if (_step > 0) const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: _step < _payStepIdx
+                          ? AppButton(
+                              label: 'Next',
+                              skyBlue: true,
+                              onPressed: (_stepValid && !busy && !_advancing)
+                                  ? _next
+                                  : null,
+                            )
+                          : AppButton(
+                              label: _payLabel,
+                              kind: AppButtonKind.primary,
+                              skyBlue: true,
+                              busy: busy,
+                              onPressed: _canPay(busy) ? _pay : null,
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ],
-          );
-
-    return AppSheet(
-      title: confirmed != null ? null : 'Checkout',
-      showHandle: true,
-      initialLarge: true,
-      onClose: busy ? null : () => Navigator.of(context).pop(),
-      footer: footer,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (confirmed == null) ...[
-            DewPipeline(stages: _pipelineStages, at: _step + 1, working: busy),
-            const SizedBox(height: 14),
-          ],
-          AppStepContainer(
-            stepKey: confirmed != null ? 'confirmed' : 'step-$_step',
-            direction: _stepDirection,
-            child: confirmed != null
-                ? OrderConfirmedReceipt(result: confirmed)
-                : _step == 0
-                ? _AddressRow(
-                    address: widget.address,
-                    onChange: widget.onChangeAddress,
-                  )
-                : _step == _payStepIdx
-                ? _payStep(busy)
-                : _scheduleStep(),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -936,9 +905,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   String get _payLabel {
     if (_isOnce) {
       final total = c.serverTotalPaise;
-      return total == null
-          ? 'Place COD Order'
-          : 'Place Order · ${rupeesLabel(total)}';
+      return total == null ? 'Place COD Order' : 'Place Order · ${rupeesLabel(total)}';
     }
     // No online subscription payment is collected in this flow. Never imply
     // the first cycle was charged.
@@ -946,32 +913,68 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Widget _scheduleStep() {
-    return _scheduleChips();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _scheduleChips(),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEFF6FF),
+            borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+          ),
+          child: const Text(
+            'A subscription will be created. Pause or skip any time.',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _scheduleChips() {
-    return InkSegmentedBar<DeliveryType>(
-      options: DeliveryType.values
-          .where(_deliveryLabels.containsKey)
-          .map(
-            (t) => InkSegmentOption<DeliveryType>(
-              value: t,
-              label: _deliveryLabels[t] ?? '',
-              icon: _deliveryIcons[t],
-              iconColor: _deliveryHues[t] ?? InkHues.blue,
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: DeliveryType.values.where(_deliveryLabels.containsKey).map((t) {
+        final selected = t == c.deliveryType;
+        return ChoiceChip(
+          avatar: Icon(
+            _deliveryIcons[t],
+            size: 18,
+            color: selected ? ShodashaTheme.surface : ShodashaTheme.muted,
+          ),
+          label: Text(_deliveryLabels[t] ?? ''),
+          selected: selected,
+          onSelected: (_) {
+            setState(() => c.deliveryType = t);
+            if (t == DeliveryType.once) {
+              if (_slots.isEmpty && !_loadingSlots) _loadSlots();
+              if (_quote == null) _loadQuote();
+            } else if (_subTotal == null) {
+              _fetchEstimate();
+            }
+          },
+          backgroundColor: ShodashaTheme.surface,
+          selectedColor: ShodashaTheme.blue,
+          labelStyle: TextStyle(
+            color: selected ? ShodashaTheme.surface : ShodashaTheme.ink,
+            fontWeight: FontWeight.w700,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+            side: BorderSide(
+              color: selected ? ShodashaTheme.blue : ShodashaTheme.border,
             ),
-          )
-          .toList(),
-      selected: c.deliveryType,
-      onSelected: (t) {
-        setState(() => c.deliveryType = t);
-        if (t == DeliveryType.once) {
-          if (_slots.isEmpty && !_loadingSlots) _loadSlots();
-          if (_quote == null) _loadQuote();
-        } else if (_subTotal == null) {
-          _fetchEstimate();
-        }
-      },
+          ),
+        );
+      }).toList(),
     );
   }
 
@@ -989,143 +992,170 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           const SizedBox(height: 12),
         ],
         if (_isOnce) ...[
-          AppReveal(
-            visible: !codOk,
-            child: Padding(
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              border: Border.all(color: const Color(0xFFBBF7D0)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.payments_outlined, size: 18, color: Color(0xFF15803D)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Cash on Delivery only — pay cash when your delivery partner arrives.',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF166534),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (!codOk)
+            Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 4),
               child: Text(
                 c.duesPaise > kCodCapPaise
-                    ? 'Pending dues over \u20b92,000. Pay dues in Wallet first.'
-                    : 'Over \u20b92,000 limit. Reduce jars to continue.',
-                style: const TextStyle(
-                  color: ShodashaTheme.danger,
-                  fontSize: 13,
-                ),
+                    ? 'Pending dues exceed Rs 2,000. Open Wallet and tap Pay dues so your rider can collect cash first.'
+                    : 'Cash on delivery orders are capped at Rs 2,000 per order. Reduce jars to continue.',
+                style: const TextStyle(color: ShodashaTheme.danger, fontSize: 13),
               ),
+            ),
+        ] else
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline, size: 18, color: ShodashaTheme.blue),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'No advance charge today · Pay upon delivery',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        _damageAgreementCard(busy),
+        if (_phase == _Phase.error) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.danger.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.error_outline,
+                    size: 18,
+                    color: ShodashaTheme.danger,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _error,
+                        style: const TextStyle(
+                          color: ShodashaTheme.danger,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          if (_needsSignIn) ...[
+                            AppButton(
+                              label: 'Sign in again',
+                              kind: AppButtonKind.secondary,
+                              expand: false,
+                              height: 40,
+                              onPressed: busy ? null : _signIn,
+                            ),
+                          ] else if (_recovery == _Recovery.retry) ...[
+                            AppButton(
+                              label: 'Retry',
+                              kind: AppButtonKind.secondary,
+                              expand: false,
+                              height: 40,
+                              onPressed: busy ? null : _pay,
+                            ),
+                          ] else if (_recovery == _Recovery.created) ...[
+                            AppButton(
+                              label: 'Retry payment',
+                              kind: AppButtonKind.secondary,
+                              expand: false,
+                              height: 40,
+                              onPressed: busy ? null : _recoverPayment,
+                            ),
+                            if (_isOnce && codOk)
+                              AppButton(
+                                label: 'Use Cash on Delivery',
+                                kind: AppButtonKind.primary,
+                                expand: false,
+                                height: 40,
+                                onPressed: busy ? null : _switchToCod,
+                              ),
+                            AppButton(
+                              label: 'Check Orders',
+                              kind: AppButtonKind.secondary,
+                              expand: false,
+                              height: 40,
+                              onPressed: busy ? null : _checkOrders,
+                            ),
+                          ] else if (_recovery == _Recovery.unconfirmed) ...[
+                            AppButton(
+                              label: 'Check payment again',
+                              kind: AppButtonKind.secondary,
+                              expand: false,
+                              height: 40,
+                              onPressed: busy ? null : _checkPaymentAgain,
+                            ),
+                            AppButton(
+                              label: 'Check Orders',
+                              kind: AppButtonKind.primary,
+                              expand: false,
+                              height: 40,
+                              onPressed: busy ? null : _checkOrders,
+                            ),
+                          ] else if (_recovery == _Recovery.checkOnly)
+                            AppButton(
+                              label: 'Close',
+                              kind: AppButtonKind.secondary,
+                              expand: false,
+                              height: 40,
+                              onPressed: busy
+                                  ? null
+                                  : () => Navigator.of(context).pop(),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
-        _damageAgreementCard(busy),
-        AppReveal(
-          visible: _phase == _Phase.error,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: ShodashaTheme.danger.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 2),
-                    child: AppIcon(
-                      AppIcons.error,
-                      size: 18,
-                      color: ShodashaTheme.danger,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _error,
-                          style: const TextStyle(
-                            color: ShodashaTheme.danger,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            if (_needsSignIn) ...[
-                              AppButton(
-                                label: 'Sign in again',
-                                kind: AppButtonKind.secondary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy ? null : _signIn,
-                              ),
-                            ] else if (_recovery == _Recovery.retry) ...[
-                              AppButton(
-                                label: 'Retry',
-                                kind: AppButtonKind.secondary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy ? null : _pay,
-                              ),
-                            ] else if (_recovery == _Recovery.created) ...[
-                              AppButton(
-                                label: 'Retry payment',
-                                kind: AppButtonKind.secondary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy ? null : _recoverPayment,
-                              ),
-                              if (_isOnce && codOk)
-                                AppButton(
-                                  label: 'Use Cash on Delivery',
-                                  kind: AppButtonKind.primary,
-                                  expand: false,
-                                  height: 40,
-                                  onPressed: busy ? null : _switchToCod,
-                                ),
-                              AppButton(
-                                label: 'Check Orders',
-                                kind: AppButtonKind.secondary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy ? null : _checkOrders,
-                              ),
-                            ] else if (_recovery == _Recovery.unconfirmed) ...[
-                              AppButton(
-                                label: 'Check payment again',
-                                kind: AppButtonKind.secondary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy ? null : _checkPaymentAgain,
-                              ),
-                              AppButton(
-                                label: 'Check Orders',
-                                kind: AppButtonKind.primary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy ? null : _checkOrders,
-                              ),
-                            ] else if (_recovery == _Recovery.checkOnly) ...[
-                              AppButton(
-                                label: 'Check Orders',
-                                kind: AppButtonKind.primary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy ? null : _checkOrders,
-                              ),
-                              AppButton(
-                                label: 'Close',
-                                kind: AppButtonKind.secondary,
-                                expand: false,
-                                height: 40,
-                                onPressed: busy
-                                    ? null
-                                    : () => Navigator.of(context).pop(),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -1133,16 +1163,23 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   Widget _scheduleRecap() {
     final d = DateTime.tryParse(_slotDate);
     final now = DateTime.now();
-    final isTomorrow =
-        d != null &&
+    final isToday =
+        d != null && d.year == now.year && d.month == now.month && d.day == now.day;
+    final isTomorrow = d != null &&
         (() {
           final t = now.add(const Duration(days: 1));
           return d.year == t.year && d.month == t.month && d.day == t.day;
         })();
 
-    final helperText = (isTomorrow && isAfterTodayCutoff())
-        ? "Today's cutoff is closed. Order arrives tomorrow morning."
-        : '';
+    final String helperText;
+    if (isToday) {
+      helperText = "Delivered during today's morning route (7 AM – 12 PM)";
+    } else if (isTomorrow && isAfterTodayCutoff()) {
+      helperText =
+          "Today's delivery cutoff is closed. Your order will arrive tomorrow morning.";
+    } else {
+      helperText = "Delivered during morning route (7 AM – 12 PM)";
+    }
 
     final when = _loadingSlots
         ? 'Loading delivery windows…'
@@ -1153,19 +1190,31 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         : _slots.isEmpty
         ? 'No delivery windows for this day'
         : '${_slotDateLabel(_slotDate)} • Morning (7 AM – 12 PM)';
-    return InkSurface(
+    return Container(
       padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        border: Border.all(color: ShodashaTheme.border),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const DewBeadSurface(
-                tone: AppGlassTone.blue,
-                shape: BoxShape.circle,
-                padding: EdgeInsets.all(8),
-                shadowEnabled: false,
-                child: AppIcon(AppIcons.sun, color: Colors.white, size: 18),
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFEFF6FF),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.wb_sunny_outlined,
+                  color: ShodashaTheme.blue,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1180,8 +1229,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                         color: ShodashaTheme.ink,
                       ),
                     ),
-                    if (helperText.isNotEmpty &&
-                        !_loadingSlots &&
+                    if (!_loadingSlots &&
                         !_unserviceable &&
                         !_slotsFailed &&
                         _slots.isNotEmpty) ...[
@@ -1205,8 +1253,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               padding: EdgeInsets.only(top: 8),
               child: Row(
                 children: [
-                  AppIcon(
-                    AppIcons.error,
+                  Icon(
+                    Icons.error_outline,
                     size: 16,
                     color: ShodashaTheme.danger,
                   ),
@@ -1238,8 +1286,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         ),
         child: Row(
           children: [
-            const AppIcon(
-              AppIcons.error,
+            const Icon(
+              Icons.error_outline,
               size: 16,
               color: ShodashaTheme.danger,
             ),
@@ -1264,7 +1312,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     final displayTotal = c.serverTotalPaise;
     if (_quoteLoading && displayTotal == null) {
       return const _InfoCard(
-        icon: AppIcons.clock,
+        icon: Icons.hourglass_empty,
         text: 'Fetching the live price…',
       );
     }
@@ -1278,8 +1326,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppIcon(
-              AppIcons.error,
+            const Icon(
+              Icons.error_outline,
               size: 18,
               color: ShodashaTheme.danger,
             ),
@@ -1297,7 +1345,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     }
     if (displayTotal == null) {
       return const _InfoCard(
-        icon: AppIcons.clock,
+        icon: Icons.hourglass_empty,
         text: 'Waiting for the server price…',
       );
     }
@@ -1316,8 +1364,21 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       });
     }
 
-    return InkSurface(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        border: Border.all(color: const Color(0xFFBAE6FD)),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: ShodashaTheme.blue.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1331,18 +1392,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       Text(
                         'Water ${rupeesLabel(waterDisplay)} + Deposit '
                         '${rupeesLabel(c.serverDepositPaise ?? 0)}',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: ShodashaTheme.muted,
-                        ),
+                        style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
                       )
                     else
                       Text(
-                        'Water ${rupeesLabel(waterDisplay)}',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: Color(0xFF475569),
-                        ),
+                        'Water ${rupeesLabel(waterDisplay)} · Pay cash on delivery',
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
                       ),
                     const SizedBox(height: 3),
                     Row(
@@ -1357,15 +1412,32 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                             color: ShodashaTheme.ink,
                           ),
                         ),
-                        DewFlow(
-                          value: displayTotal,
-                          format: (v) => rupeesLabel(v.toInt()),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 20,
-                            letterSpacing: -0.3,
-                            color: ShodashaTheme.ink,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                        ClipRect(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                            switchOutCurve: Curves.easeOut,
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.45),
+                                  end: Offset.zero,
+                                ).animate(anim),
+                                child: child,
+                              ),
+                            ),
+                            child: Text(
+                              rupeesLabel(displayTotal),
+                              key: ValueKey('total-$displayTotal'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 20,
+                                letterSpacing: -0.3,
+                                color: ShodashaTheme.ink,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -1373,13 +1445,71 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                   ],
                 ),
               ),
-              AppStepper(
-                value: activeQty,
-                min: 1,
-                max: kStepperMax,
-                onChanged: canStep
-                    ? (next) => stepActive(next - activeQty)
-                    : null,
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEFF6FF),
+                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Remove jar',
+                      onPressed: canStep && activeQty > 1
+                          ? () => stepActive(-1)
+                          : null,
+                      icon: const Icon(Icons.remove, size: 18, color: ShodashaTheme.blue),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: ClipRect(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 160),
+                          switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                          switchOutCurve: Curves.easeOut,
+                          transitionBuilder: (child, anim) => FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.45),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          ),
+                          child: Text(
+                            '$activeQty',
+                            key: ValueKey('qty-$activeQty'),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Add jar',
+                      onPressed: canStep && activeQty < kStepperMax
+                          ? () => stepActive(1)
+                          : null,
+                      icon: const Icon(Icons.add, size: 18, color: ShodashaTheme.blue),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -1398,7 +1528,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   Widget _estimateCard() {
     if (_estimateLoading) {
       return const _InfoCard(
-        icon: AppIcons.clock,
+        icon: Icons.hourglass_empty,
         text: 'Fetching the first-cycle amount…',
       );
     }
@@ -1412,8 +1542,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const AppIcon(
-              AppIcons.error,
+            const Icon(
+              Icons.error_outline,
               size: 18,
               color: ShodashaTheme.danger,
             ),
@@ -1432,18 +1562,29 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     final total = _subTotal;
     if (total == null) {
       return const _InfoCard(
-        icon: AppIcons.clock,
+        icon: Icons.hourglass_empty,
         text: 'Waiting for the server amount…',
       );
     }
-    return InkSurface(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.surface,
+        border: Border.all(color: ShodashaTheme.border),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'First delivery ${rupeesLabel(total)}',
             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Billed as usual — nothing is charged now.',
+            style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
           ),
         ],
       ),
@@ -1477,9 +1618,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _agreedToDamage ? Color(0xFFEFF6FF) : ShodashaTheme.surface,
+        color: _agreedToDamage
+            ? Color(0xFFEFF6FF)
+            : ShodashaTheme.surface,
         border: Border.all(
-          color: _agreedToDamage ? ShodashaTheme.blue : ShodashaTheme.border,
+          color: _agreedToDamage
+              ? ShodashaTheme.blue
+              : ShodashaTheme.border,
           width: _agreedToDamage ? 1.5 : 1.0,
         ),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
@@ -1517,6 +1662,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       height: 1.3,
                     ),
                   ),
+                  SizedBox(height: 4),
+                  Text(
+                    '20L water jars are reusable assets delivered without advance deposit. You agree to return jars in good condition.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: ShodashaTheme.muted,
+                      height: 1.35,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -1534,8 +1688,7 @@ String _slotDateLabel(String isoDate) {
   final isToday =
       d.year == now.year && d.month == now.month && d.day == now.day;
   final tomorrow = now.add(const Duration(days: 1));
-  final isTomorrow =
-      d.year == tomorrow.year &&
+  final isTomorrow = d.year == tomorrow.year &&
       d.month == tomorrow.month &&
       d.day == tomorrow.day;
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1550,3 +1703,4 @@ String _slotDateLabel(String isoDate) {
 /// Date-only equality (no collection helpers).
 bool Function(DateTime) isSameDayCompat(DateTime a) =>
     (DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+

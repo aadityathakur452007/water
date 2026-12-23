@@ -11,13 +11,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
-
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../booking/booking_controller.dart';
 import '../booking/booking_sheet.dart';
+import '../booking/quote_confirm.dart';
 import '../home/customer_home_screen.dart';
 import '../home/notifications_screen.dart';
 import '../orders/orders_controller.dart';
@@ -197,8 +196,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     if (_routeBusy || !mounted) return;
     _routeBusy = true;
     try {
-      await Navigator.of(context)
-          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
+      await Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
     } finally {
       _routeBusy = false;
     }
@@ -301,15 +301,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(
-                        ShodashaTheme.radiusSm,
-                      ),
+                      borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                     ),
-                    child: const Icon(
-                      Icons.water_drop_rounded,
-                      color: ShodashaTheme.blue,
-                      size: 24,
-                    ),
+                    child: const Icon(Icons.water_drop_rounded, color: ShodashaTheme.blue, size: 24),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   const Expanded(
@@ -378,33 +372,28 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
       unawaited(_refreshLedger());
       await showCheckoutSheet(
-        context,
-        controller: c,
-        api: widget.api,
-        razorpayKeyId: widget.razorpayKeyId,
-        address: widget.addresses.resolve(),
-        onChangeAddress: () {
-          Navigator.of(context).pop();
-          _openAddresses();
-        },
-        onDone: (result) {
-          widget.orders.load();
-          _refreshLedger();
-          if (result.isSubscription &&
-              result.deliveryOtp.isEmpty &&
-              !result.attention &&
-              mounted) {
-            showAppToast(
-              context,
-              'Plan created',
-              tone: AppToastTone.success,
-            );
-          }
-        },
-        onTrackOrder: () => _selectTab(DonorTab.orders),
-        onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
-        onSignIn: () => unawaited(widget.auth.forceLogout()),
-      );
+      context,
+      controller: c,
+      api: widget.api,
+      razorpayKeyId: widget.razorpayKeyId,
+      address: widget.addresses.resolve(),
+      onChangeAddress: () {
+        Navigator.of(context).pop();
+        _openAddresses();
+      },
+      onDone: (result) {
+        Navigator.of(context).pop();
+        widget.orders.load();
+        showOrderConfirm(
+          context,
+          result: result,
+          onTrackOrder: () => _selectTab(DonorTab.orders),
+          onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
+        );
+        _refreshLedger();
+      },
+      onSignIn: () => unawaited(widget.auth.forceLogout()),
+    );
     } finally {
       _openingCheckout = false;
     }
@@ -422,16 +411,29 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     final chosen = await showAppSheet<AddressEntry>(
       context: sheetContext,
       expandable: false,
-      builder: (ctx) => AppSheet(
-        title: 'Pickup address',
-        onClose: () => Navigator.of(ctx).pop(),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: ListView(
+          shrinkWrap: true,
           children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
+              child: Text(
+                'Pickup address',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
             for (final a in widget.addresses.items)
               ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const AppIcon(AppIcons.mapPin, color: InkHues.blue),
+                leading: const Icon(
+                  Icons.location_on_outlined,
+                  color: ShodashaTheme.blue,
+                ),
                 title: Text(a.label),
                 subtitle: Text(a.addressLine),
                 onTap: () => Navigator.of(ctx).pop(a),
@@ -478,30 +480,26 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       child: Scaffold(
         backgroundColor: ShodashaTheme.bg,
         extendBody: true,
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: _maxWidth),
-            child: Column(
-              children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: widget.api.offline,
-                  builder: (_, offline, _) => offline
-                      ? SafeArea(
-                          bottom: false,
-                          child: _OfflineStrip(
+        body: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _maxWidth),
+              child: Column(
+                children: [
+                  ValueListenableBuilder<bool>(
+                    valueListenable: widget.api.offline,
+                    builder: (_, offline, _) => offline
+                        ? _OfflineStrip(
                             retrying: _retrying,
                             onRetry: _retryOffline,
-                          ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                if (_showRestored)
-                  const SafeArea(
-                    bottom: false,
-                    child: _RestoredStrip(),
+                          )
+                        : const SizedBox.shrink(),
                   ),
-                Expanded(child: _tabs()),
-              ],
+                  if (_showRestored) const _RestoredStrip(),
+                  Expanded(child: _tabs()),
+                ],
+              ),
             ),
           ),
         ),
@@ -510,28 +508,28 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
           onDestinationSelected: (i) => _selectTab(DonorTab.values[i]),
           items: const [
             LiquidNavItem(
-              icon: AppIcons.home,
-              selectedIcon: AppIcons.home,
+              icon: Icons.home_outlined,
+              selectedIcon: Icons.home_rounded,
               label: 'Home',
             ),
             LiquidNavItem(
-              icon: AppIcons.orders,
-              selectedIcon: AppIcons.orders,
+              icon: Icons.receipt_long_outlined,
+              selectedIcon: Icons.receipt_long_rounded,
               label: 'Orders',
             ),
             LiquidNavItem(
-              icon: AppIcons.plans,
-              selectedIcon: AppIcons.plans,
+              icon: Icons.calendar_month_outlined,
+              selectedIcon: Icons.calendar_month_rounded,
               label: 'Plans',
             ),
             LiquidNavItem(
-              icon: AppIcons.wallet,
-              selectedIcon: AppIcons.wallet,
+              icon: Icons.account_balance_wallet_outlined,
+              selectedIcon: Icons.account_balance_wallet_rounded,
               label: 'Wallet',
             ),
             LiquidNavItem(
-              icon: AppIcons.profile,
-              selectedIcon: AppIcons.profile,
+              icon: Icons.person_outline_rounded,
+              selectedIcon: Icons.person_rounded,
               label: 'Profile',
             ),
           ],
@@ -690,8 +688,9 @@ class _RestoredStrip extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
-        color: InkColors.paper,
-        border: Border(bottom: BorderSide(color: InkColors.ring)),
+        gradient: LinearGradient(
+          colors: [Color(0xFFE0F2FE), Color(0xFFEFF6FF)],
+        ),
       ),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
@@ -699,14 +698,18 @@ class _RestoredStrip extends StatelessWidget {
       ),
       child: const Row(
         children: [
-          AppIcon(AppIcons.checkCircle, size: 17, color: InkHues.green),
+          Icon(
+            Icons.check_circle_outline,
+            size: 18,
+            color: ShodashaTheme.blue,
+          ),
           SizedBox(width: AppSpacing.sm),
           Text(
             'Back online',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.blue,
             ),
           ),
         ],

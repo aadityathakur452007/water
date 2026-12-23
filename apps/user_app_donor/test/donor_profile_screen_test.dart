@@ -103,7 +103,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Verify unified SkyWaterPageHeader on calm Paper ground
+    // 1. Verify unified SkyWaterPageHeader over SkyWaterBackdrop
+    expect(find.byType(SkyWaterBackdrop), findsOneWidget);
     final header = tester.widget<SkyWaterPageHeader>(
       find.byType(SkyWaterPageHeader),
     );
@@ -175,7 +176,7 @@ void main() {
     // Verify modal title and sanitized copy
     expect(find.text('Water quality'), findsWidgets);
     expect(
-      find.textContaining('RO + UV purified. Batch tested daily.'),
+      find.textContaining('Every Shodasha 20L can undergoes automated 9-stage purification'),
       findsOneWidget,
     );
     expect(find.textContaining('live plant telemetry'), findsNothing);

@@ -17,9 +17,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
-
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import 'selected_address_store.dart';
 
 part 'address_controller.dart';
@@ -31,7 +29,7 @@ const Map<String, String> addressStrings = {
   'addTitle': 'Add delivery address',
   'editTitle': 'Edit delivery address',
   'emptyTitle': 'No addresses saved',
-  'emptyHint': 'Add your delivery address.',
+  'emptyHint': 'Add your delivery location — pure 20L water will reach your doorstep.',
   'addFirst': 'Add delivery address',
   'labelField': 'Address label (e.g. Home, Work)',
   'typeHome': 'Home',
@@ -46,7 +44,7 @@ const Map<String, String> addressStrings = {
   'area': 'Locality / Area',
   'landmark': 'Landmark (optional)',
   'lift': 'Lift available in building',
-  'liftHelper': 'For 20L jar delivery',
+  'liftHelper': 'Helps delivery partners carry heavy 20L jars smoothly',
   'save': 'Save delivery address',
   'update': 'Update address',
   'saving': 'Saving…',
@@ -72,12 +70,13 @@ const Map<String, String> addressStrings = {
   'loadFailed': 'Could not load addresses.',
   'offline': 'No internet — check your connection and retry.',
   'server': 'Server problem — retry in a moment.',
-  'saved': 'Address saved',
+  'saved': 'Address saved successfully',
   'deleted': 'Address deleted',
   'retry': 'Retry',
   'savedHeader': 'Saved delivery addresses',
   'savedCount': 'of 3 saved',
-  'maxReached': 'You can save up to 3 delivery addresses (Home, Work, Other). Edit or delete an address to change.',
+  'maxReached':
+      'You can save up to 3 delivery addresses (Home, Work, Other). Edit or delete an address to change.',
   'serviceNo': "We don't deliver to this pincode yet. You can still save it.",
   'serviceYes': "✓ Delivery available at this pincode.",
   'serviceChecking': "Checking delivery availability…",
@@ -126,10 +125,10 @@ class _AddressScreenState extends State<AddressScreen> {
   }
 
   void _notifyMaxReached() {
-    showAppToast(
-      context,
-      addressStrings['maxReached']!,
-      tone: AppToastTone.info,
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(addressStrings['maxReached']!),
+      ),
     );
   }
 
@@ -141,8 +140,10 @@ class _AddressScreenState extends State<AddressScreen> {
 
     final saved = await showAppSheet<bool>(
       context: context,
-      builder: (_) =>
-          _AddressFormSheet(controller: widget.controller, existing: existing),
+      builder: (_) => _AddressFormSheet(
+        controller: widget.controller,
+        existing: existing,
+      ),
     );
     if (saved == true && mounted) {
       _showToast(
@@ -185,340 +186,333 @@ class _AddressScreenState extends State<AddressScreen> {
   IconData _iconForTag(String label, AddrType type) {
     final l = label.toLowerCase();
     if (l.contains('home') || type == AddrType.home) {
-      return AppIcons.home;
+      return Icons.home_rounded;
     }
     if (l.contains('work') || l.contains('office') || type == AddrType.office) {
-      return AppIcons.work;
+      return Icons.apartment_rounded;
     }
-    return AppIcons.mapPin;
-  }
-
-  Color _hueForTag(String label, AddrType type) {
-    final l = label.toLowerCase();
-    if (l.contains('home') || type == AddrType.home) {
-      return InkHues.blue;
-    }
-    if (l.contains('work') || l.contains('office') || type == AddrType.office) {
-      return InkHues.violet;
-    }
-    return InkHues.cyan;
+    return Icons.place_rounded;
   }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: SkyWaterScaffoldBody(
-        child: Column(
-          children: [
-            SkyWaterPageHeader(title: addressStrings['title']!, showBack: true),
-            Expanded(
-              child: ListenableBuilder(
-                listenable: c,
-                builder: (context, _) {
-                  if (c.status == AddrStatus.loading && c.items.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (c.status == AddrStatus.error && c.items.isEmpty) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xl),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const AppIcon(
-                              AppIcons.error,
-                              size: 36,
-                              color: ShodashaTheme.danger,
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Text(
-                              c.errorMessage ?? addressStrings['loadFailed']!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 14),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            AppButton(
-                              label: addressStrings['retry']!,
-                              kind: AppButtonKind.secondary,
-                              expand: false,
-                              onPressed: c.load,
-                            ),
-                          ],
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: addressStrings['title']!,
+                  showBack: true,
+                ),
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: c,
+                    builder: (context, _) {
+                      if (c.status == AddrStatus.loading && c.items.isEmpty) {
+                        return const Center(
+                          child: CircularProgressIndicator(),
+                        );
+                      }
+                      if (c.status == AddrStatus.error && c.items.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      size: 36,
+                      color: ShodashaTheme.danger,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      c.errorMessage ?? addressStrings['loadFailed']!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    OutlinedButton(
+                      onPressed: c.load,
+                      child: Text(addressStrings['retry']!),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          if (c.items.isEmpty) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFE0F2FE),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.location_on_rounded,
+                        size: 40,
+                        color: ShodashaTheme.blue,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      addressStrings['emptyTitle']!,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      addressStrings['emptyHint']!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: ShodashaTheme.muted,
+                        fontSize: 14,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    AppButton(
+                      label: addressStrings['addFirst']!,
+                      kind: AppButtonKind.primary,
+                      skyBlue: true,
+                      icon: Icons.add_rounded,
+                      onPressed: () => _openForm(),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return RefreshIndicator(
+            onRefresh: c.load,
+            child: Scrollbar(
+              child: ListView.separated(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  MediaQuery.viewPaddingOf(context).bottom + 24,
+                ),
+                itemCount: c.items.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+                itemBuilder: (context, i) {
+                  if (i == 0) {
+                    return SectionHeader(
+                      title: addressStrings['savedHeader']!,
+                      padding: const EdgeInsets.only(top: 4, bottom: 4),
+                      trailing: Text(
+                        '${c.items.length} ${addressStrings['savedCount']!}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: ShodashaTheme.blue,
                         ),
                       ),
                     );
                   }
-                  if (c.items.isEmpty) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xl),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const DewBeadSurface(
-                              tone: AppGlassTone.blue,
-                              shape: BoxShape.circle,
-                              padding: EdgeInsets.all(AppSpacing.lg),
-                              child: AppIcon(
-                                AppIcons.mapPin,
-                                size: 36,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Text(
-                              addressStrings['emptyTitle']!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 18,
-                                color: ShodashaTheme.ink,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              addressStrings['emptyHint']!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: ShodashaTheme.muted,
-                                fontSize: 14,
-                                height: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xl),
-                            AppButton(
-                              label: addressStrings['addFirst']!,
-                              kind: AppButtonKind.primary,
-                              icon: AppIcons.plus,
-                              onPressed: () => _openForm(),
-                            ),
-                          ],
-                        ),
+                final a = c.items[i - 1];
+                final selected = c.selectedId == a.id ||
+                    (c.selectedId == null && c.resolve()?.id == a.id);
+                return InkWell(
+                  onTap: () => c.select(a.id),
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? const Color(0xFFEFF6FF)
+                          : ShodashaTheme.surface,
+                      border: Border.all(
+                        color: selected
+                            ? ShodashaTheme.blue
+                            : ShodashaTheme.border,
+                        width: selected ? 1.5 : 1,
                       ),
-                    );
-                  }
-                  return RefreshIndicator(
-                    onRefresh: c.load,
-                    child: Scrollbar(
-                      child: ListView.separated(
-                        padding: EdgeInsets.fromLTRB(
-                          24,
-                          0,
-                          24,
-                          MediaQuery.viewPaddingOf(context).bottom + 24,
-                        ),
-                        itemCount: c.items.length + 1,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.md),
-                        itemBuilder: (context, i) {
-                          if (i == 0) {
-                            return SectionHeader(
-                              title: addressStrings['savedHeader']!,
-                              padding: const EdgeInsets.only(top: 4, bottom: 4),
-                              trailing: Text(
-                                '${c.items.length} ${addressStrings['savedCount']!}',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.blue,
-                                ),
-                              ),
-                            );
-                          }
-                          final a = c.items[i - 1];
-                          final selected =
-                              c.selectedId == a.id ||
-                              (c.selectedId == null && c.resolve()?.id == a.id);
-                          final tagHue = _hueForTag(a.label, a.type);
-                          return InkWell(
-                            onTap: () => c.select(a.id),
-                            borderRadius: BorderRadius.circular(14),
-                            child: AnimatedContainer(
-                              duration: AppMotion.responsive(
-                                context,
-                                AppMotion.normal,
-                              ),
-                              curve: AppMotion.spring,
-                              padding: const EdgeInsets.all(AppSpacing.md),
+                      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                      boxShadow: ShodashaTheme.subtleCardShadow,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
                               decoration: BoxDecoration(
-                                color: InkColors.paper,
-                                border: Border.all(
-                                  color: selected
-                                      ? ShodashaTheme.blue
-                                      : InkColors.ring,
-                                  width: selected ? 1.5 : 1,
-                                ),
-                                borderRadius: BorderRadius.circular(14),
-                                boxShadow: ShodashaTheme.subtleCardShadow,
+                                color: selected
+                                    ? ShodashaTheme.blue.withValues(alpha: 0.14)
+                                    : const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(
+                                    ShodashaTheme.radiusSm),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      InkSurface(
-                                        padding: const EdgeInsets.all(7),
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: AppIcon(
-                                          _iconForTag(a.label, a.type),
-                                          size: 18,
-                                          color: tagHue,
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppSpacing.sm),
-                                      Expanded(
-                                        child: Text(
-                                          a.label,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 14,
-                                            color: Color(0xFF475569),
-                                          ),
-                                        ),
-                                      ),
-                                      if (selected)
-                                        const DewBeadSurface(
-                                          tone: AppGlassTone.blue,
-                                          shape: BoxShape.circle,
-                                          padding: EdgeInsets.all(4),
-                                          shadowEnabled: false,
-                                          child: AppIcon(
-                                            AppIcons.check,
-                                            size: 13,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      if (a.isDefault)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 6,
-                                          ),
-                                          child: DewPillBadge(
-                                            label:
-                                                addressStrings['defaultTick']!,
-                                            tone: AppGlassTone.white,
-                                            compact: true,
-                                          ),
-                                        ),
-                                    ],
+                              child: Icon(
+                                _iconForTag(a.label, a.type),
+                                size: 18,
+                                color: ShodashaTheme.blue,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                a.label,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                            ),
+                            if (selected)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 20,
+                                color: ShodashaTheme.blue,
+                              ),
+                            if (a.isDefault)
+                              Container(
+                                margin: const EdgeInsets.only(left: 6),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFE0F2FE),
+                                  borderRadius: BorderRadius.circular(
+                                    ShodashaTheme.radiusSm,
                                   ),
-                                  const SizedBox(height: AppSpacing.sm),
-                                  Text(
-                                    addressDetailLine(a),
-                                    style: const TextStyle(
-                                      color: ShodashaTheme.ink,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
-                                      height: 1.32,
-                                    ),
+                                ),
+                                child: Text(
+                                  addressStrings['defaultTick']!,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: ShodashaTheme.blue,
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Pincode: ${a.pincode}',
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          addressDetailLine(a),
+                          style: const TextStyle(
+                            color: ShodashaTheme.ink,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            height: 1.32,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Pincode: ${a.pincode}',
+                          style: const TextStyle(
+                            color: ShodashaTheme.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (a.landmark != null && a.landmark!.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.near_me_outlined,
+                                  size: 13,
+                                  color: ShodashaTheme.muted,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    'Landmark: ${a.landmark!}',
                                     style: const TextStyle(
                                       color: ShodashaTheme.muted,
                                       fontSize: 12,
                                     ),
                                   ),
-                                  if (a.landmark != null &&
-                                      a.landmark!.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Row(
-                                        children: [
-                                          const AppIcon(
-                                            AppIcons.navigate,
-                                            size: 13,
-                                            color: InkHues.amber,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              'Landmark: ${a.landmark!}',
-                                              style: const TextStyle(
-                                                color: ShodashaTheme.muted,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  if (a.lift)
-                                    const Padding(
-                                      padding: EdgeInsets.only(top: 4),
-                                      child: Row(
-                                        children: [
-                                          AppIcon(
-                                            AppIcons.building,
-                                            size: 14,
-                                            color: InkHues.cyan,
-                                          ),
-                                          SizedBox(width: 4),
-                                          Text(
-                                            'Lift available in building',
-                                            style: TextStyle(
-                                              color: ShodashaTheme.blue,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  const Divider(height: 16),
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      TextButton.icon(
-                                        onPressed: () => _openForm(existing: a),
-                                        icon: const AppIcon(
-                                          AppIcons.edit,
-                                          size: 16,
-                                          color: InkHues.blue,
-                                        ),
-                                        label: const Text('Edit'),
-                                        style: TextButton.styleFrom(
-                                          minimumSize: const Size(
-                                            48,
-                                            ShodashaTheme.minTarget,
-                                          ),
-                                          foregroundColor: ShodashaTheme.ink,
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppSpacing.sm),
-                                      TextButton.icon(
-                                        onPressed: () => _confirmDelete(a),
-                                        icon: const AppIcon(
-                                          AppIcons.trash,
-                                          size: 16,
-                                          color: InkHues.red,
-                                        ),
-                                        label: Text(addressStrings['delete']!),
-                                        style: TextButton.styleFrom(
-                                          minimumSize: const Size(
-                                            48,
-                                            ShodashaTheme.minTarget,
-                                          ),
-                                          foregroundColor: ShodashaTheme.danger,
-                                        ),
-                                      ),
-                                    ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (a.lift)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.elevator_outlined,
+                                  size: 14,
+                                  color: ShodashaTheme.blue,
+                                ),
+                                const SizedBox(width: 4),
+                                const Text(
+                                  'Lift available in building',
+                                  style: TextStyle(
+                                    color: ShodashaTheme.blue,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
                                   ),
-                                ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        const Divider(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton.icon(
+                              onPressed: () => _openForm(existing: a),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: const Text('Edit'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, ShodashaTheme.minTarget),
+                                foregroundColor: ShodashaTheme.ink,
                               ),
                             ),
-                          );
-                        },
-                      ),
+                            const SizedBox(width: AppSpacing.sm),
+                            TextButton.icon(
+                              onPressed: () => _confirmDelete(a),
+                              icon: const Icon(Icons.delete_outline_rounded,
+                                  size: 16),
+                              label: Text(addressStrings['delete']!),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, ShodashaTheme.minTarget),
+                                foregroundColor: ShodashaTheme.danger,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  );
-                },
+                  ),
+                );
+              },
               ),
             ),
-          ],
-        ),
+          );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: ListenableBuilder(
         listenable: c,
@@ -537,12 +531,14 @@ class _AddressScreenState extends State<AddressScreen> {
                   ? AppButton(
                       label: addressStrings['addFirst']!,
                       kind: AppButtonKind.primary,
-                      icon: AppIcons.plus,
+                      skyBlue: true,
+                      icon: Icons.add_rounded,
                       onPressed: () => _openForm(),
                     )
                   : AppButton(
                       label: 'All 3 address slots used (Home, Work, Other)',
                       kind: AppButtonKind.secondary,
+                      skyBlue: true,
                       onPressed: _notifyMaxReached,
                     ),
             ),

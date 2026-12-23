@@ -78,8 +78,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
     final c = widget.controller;
     final riders = c.riders;
     final located = riders.where((r) => r.hasCoordinates).toList();
-    final selected =
-        c.riderById(_selectedRiderId) ??
+    final selected = c.riderById(_selectedRiderId) ??
         (located.isNotEmpty ? located.first : null);
 
     return Scaffold(
@@ -122,7 +121,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                       : Icons.sync_rounded,
                   size: 16,
                   color: c.state == VendorStreamState.live
-                      ? ShodashaTheme.blueDark
+                      ? ShodashaTheme.emeraldDark
                       : ShodashaTheme.warning,
                 ),
                 const SizedBox(width: 8),
@@ -151,10 +150,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
             Material(
               color: ShodashaTheme.warning.withValues(alpha: 0.14),
               child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: [
                     const Icon(
@@ -182,20 +178,15 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                 ? riders.isEmpty
                     ? Center(
                         child: Text(
-                            vtr(
-                              'कोई सक्रिय राइडर नहीं',
-                              'No riders on duty yet',
-                            ),
+                          vtr('कोई सक्रिय राइडर नहीं', 'No riders on duty yet'),
                           style: const TextStyle(color: ShodashaTheme.muted),
                         ),
                       )
                     : ListView.separated(
                         padding: const EdgeInsets.all(16),
                         itemCount: riders.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (_, i) =>
-                              RiderLiveCard(rider: riders[i]),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (_, i) => RiderLiveCard(rider: riders[i]),
                       )
                 : Stack(
                     children: [
@@ -205,8 +196,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                         options: MapOptions(
                           initialCenter: _initialCenter(riders),
                           initialZoom: located.isNotEmpty ? 13.5 : 5,
-                            onTap: (_, _) =>
-                                setState(() => _selectedRiderId = null),
+                          onTap: (_, _) => setState(() => _selectedRiderId = null),
                         ),
                         children: [
                           TileLayer(
@@ -219,24 +209,16 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                             },
                           ),
                           MarkerLayer(
-                              markers: located
-                                  .map((r) {
-                                    final isSel =
-                                        r.riderId == selected?.riderId;
+                            markers: located.map((r) {
+                              final isSel = r.riderId == selected?.riderId;
                               final col = freshnessColor(r.freshness);
                               return Marker(
                                 point: LatLng(r.lat!, r.lng!),
-                                      width: ShodashaTheme.minTarget,
-                                      height: ShodashaTheme.minTarget,
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () => setState(
-                                          () => _selectedRiderId = r.riderId,
-                                        ),
-                                        child: Center(
-                                          child: SizedBox(
                                 width: isSel ? 46 : 38,
                                 height: isSel ? 46 : 38,
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      setState(() => _selectedRiderId = r.riderId),
                                   child: Container(
                                     decoration: BoxDecoration(
                                       color: col,
@@ -260,11 +242,8 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                                     ),
                                   ),
                                 ),
-                                        ),
-                                      ),
                               );
-                                  })
-                                  .toList(growable: false),
+                            }).toList(growable: false),
                           ),
                         ],
                       ),

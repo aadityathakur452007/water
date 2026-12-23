@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -66,7 +67,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       );
     } else if (address.isNotEmpty) {
       final query = Uri.encodeComponent(address);
-      uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
+      uri = Uri.parse(
+        'https://www.google.com/maps/search/?api=1&query=$query',
+      );
     } else {
       return;
     }
@@ -77,13 +80,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
 
   void _openPodSheet(Map<String, dynamic> stop) {
     if (widget.dutyStatus != 'on_duty') {
-      // One tap to Shift instead of a dead-end toast.
       if (widget.onOpenShift != null) {
         widget.onOpenShift!();
       } else {
         showAppToast(
           context,
-          'Off duty. Turn on duty in Shift.',
+          'You are off duty. Switch on duty in Shift to deliver stops.',
           tone: AppToastTone.info,
         );
       }
@@ -94,12 +96,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       builder: (_) => PodSheet(
         stop: stop,
         api: widget.api,
-        onSuccessDetail: (cashPaise, empties) {
+        onSuccessDetail: (cashPaise, emptiesCollected) {
           showAppToast(
             context,
             cashPaise > 0
-                ? 'Delivered · ₹${cashPaise ~/ 100} cash · $empties empties'
-                : 'Delivered · $empties empties',
+                ? 'Delivered · ₹${cashPaise ~/ 100} cash · $emptiesCollected empties'
+                : 'Delivered · $emptiesCollected empties',
             tone: AppToastTone.success,
           );
         },
@@ -107,7 +109,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           widget.onRefresh(silent: false);
         },
         onCancelled: () {
-          showAppToast(context, 'Stop cancelled', tone: AppToastTone.info);
+          showAppToast(
+            context,
+            'Stop cancelled',
+            tone: AppToastTone.info,
+          );
           widget.onRefresh(silent: false);
         },
       ),
@@ -120,9 +126,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     final total = widget.summary['total'] as int? ?? 0;
     final delivered = widget.summary['delivered'] as int? ?? 0;
     final pending = widget.summary['pending'] as int? ?? 0;
-    final closedCount = widget.stops
-        .where((s) => s['status'] != 'pending')
-        .length;
+    final closedCount =
+        widget.stops.where((s) => s['status'] != 'pending').length;
     final isOnDuty = widget.dutyStatus == 'on_duty';
 
     final visibleStops = widget.stops.where((s) {
@@ -256,76 +261,66 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: double.infinity,
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 4,
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            DewFlow(
-                              value: delivered,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: ShodashaTheme.ink,
-                              ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DewFlow(
+                            value: delivered,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
                             ),
-                            Text(
-                              ' of $total delivered',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: ShodashaTheme.ink,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
+                          ),
+                          Text(
+                            ' of $total delivered',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
                             ),
-                          ],
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            DewFlow(
-                              value: pending,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: ShodashaTheme.blueDark,
-                              ),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          DewFlow(
+                            value: pending,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.blueDark,
                             ),
-                            const Text(
-                              ' remaining',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: ShodashaTheme.blueDark,
-                              ),
+                          ),
+                          const Text(
+                            ' remaining',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.blueDark,
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(999),
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween<double>(
-                        end: total > 0 ? (delivered / total) : 0,
-                      ),
-                      duration: AppMotion.responsive(context, AppMotion.flow),
-                      curve: AppMotion.spring,
-                      builder: (context, value, _) => LinearProgressIndicator(
-                        value: value,
-                        minHeight: 7,
-                        backgroundColor: Colors.white.withValues(alpha: 0.8),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          ShodashaTheme.blue,
-                        ),
+                    child: LinearProgressIndicator(
+                      value: total > 0 ? (delivered / total) : 0,
+                      minHeight: 7,
+                      backgroundColor: Colors.white.withValues(alpha: 0.8),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        ShodashaTheme.blue,
                       ),
                     ),
                   ),
@@ -335,25 +330,26 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             const SizedBox(height: AppSpacing.lg),
 
             // Segmented Pill Filter
-            InkSegmentedBar<_DeliveryFilter>(
-              options: [
-                InkSegmentOption(
-                  value: _DeliveryFilter.pending,
-                  label: 'Pending',
-                  icon: AppIcons.clock,
-                  iconColor: InkHues.amber,
-                  count: pending,
+            Row(
+              children: [
+                Expanded(
+                  child: _FilterTab(
+                    label: 'Pending ($pending)',
+                    active: _filter == _DeliveryFilter.pending,
+                    onTap: () =>
+                        setState(() => _filter = _DeliveryFilter.pending),
+                  ),
                 ),
-                InkSegmentOption(
-                  value: _DeliveryFilter.completed,
-                  label: 'Completed',
-                  icon: AppIcons.checkCircle,
-                  iconColor: InkHues.green,
-                  count: closedCount,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _FilterTab(
+                    label: 'Completed ($closedCount)',
+                    active: _filter == _DeliveryFilter.completed,
+                    onTap: () =>
+                        setState(() => _filter = _DeliveryFilter.completed),
+                  ),
                 ),
               ],
-              selected: _filter,
-              onSelected: (v) => setState(() => _filter = v),
             ),
             const SizedBox(height: AppSpacing.lg),
 
@@ -368,8 +364,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         icon: widget.stops.isEmpty
                             ? Icons.local_shipping_outlined
                             : _filter == _DeliveryFilter.pending
-                            ? Icons.check_circle_outline_rounded
-                            : Icons.inbox_outlined,
+                                ? Icons.check_circle_outline_rounded
+                                : Icons.inbox_outlined,
                         size: 48,
                         iconSize: 24,
                       ),
@@ -378,8 +374,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         widget.stops.isEmpty
                             ? 'No stops assigned yet'
                             : _filter == _DeliveryFilter.pending
-                            ? 'All deliveries completed for today'
-                            : 'No completed deliveries yet',
+                                ? 'All deliveries completed for today'
+                                : 'No completed deliveries yet',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 16,
@@ -528,7 +524,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             const SizedBox(height: 2),
             Text(
               'Landmark: $landmark',
-              style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: const TextStyle(
+                fontSize: 12,
+                color: ShodashaTheme.muted,
+              ),
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -567,61 +566,61 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               switch (resolveHandoverMode(stop)) {
                 HandoverMode.dailySubscription => _Badge(
-                  label: stop['is_advance_paid'] == true
-                      ? 'Advance Paid (₹0 Cash)'
-                      : 'Monthly Plan (₹0 Cash)',
-                  bg: ShodashaTheme.blueTint,
-                  fg: ShodashaTheme.blueDark,
-                  icon: Icons.calendar_month_rounded,
-                ),
+                    label: stop['is_advance_paid'] == true
+                        ? 'Advance Paid (₹0 Cash)'
+                        : 'Monthly Plan (₹0 Cash)',
+                    bg: ShodashaTheme.blueTint,
+                    fg: ShodashaTheme.blueDark,
+                    icon: Icons.calendar_month_rounded,
+                  ),
                 HandoverMode.monthEndDues => () {
-                  final orderDue =
-                      (stop['order_amount_due'] as num?)?.toInt() ?? 0;
-                  final pastDues =
-                      (stop['past_dues'] as num?)?.toInt() ?? amountDue;
-                  final lbl = orderDue > 0 && pastDues > 0
-                      ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
-                      : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
-                  return _Badge(
-                    label: lbl,
+                    final orderDue =
+                        (stop['order_amount_due'] as num?)?.toInt() ?? 0;
+                    final pastDues =
+                        (stop['past_dues'] as num?)?.toInt() ?? amountDue;
+                    final lbl = orderDue > 0 && pastDues > 0
+                        ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
+                        : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
+                    return _Badge(
+                      label: lbl,
+                      bg: ShodashaTheme.warningTint,
+                      fg: ShodashaTheme.warningDark,
+                      icon: Icons.payments_rounded,
+                    );
+                  }(),
+                HandoverMode.standardCod => _Badge(
+                    label:
+                        'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
                     bg: ShodashaTheme.warningTint,
                     fg: ShodashaTheme.warningDark,
                     icon: Icons.payments_rounded,
-                  );
-                }(),
-                HandoverMode.standardCod => _Badge(
-                  label:
-                      'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
-                  icon: Icons.payments_rounded,
-                ),
+                  ),
                 HandoverMode.unpaidUdhaar => const _Badge(
-                  label: 'Unpaid today (Udhaar)',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
-                  icon: Icons.receipt_long_rounded,
-                ),
+                    label: 'Unpaid today (Udhaar)',
+                    bg: ShodashaTheme.warningTint,
+                    fg: ShodashaTheme.warningDark,
+                    icon: Icons.receipt_long_rounded,
+                  ),
                 HandoverMode.paidCash => () {
-                  final cashAmt =
-                      (stop['cash_collected'] as num?)?.toInt() ??
-                      (stop['order_amount'] as num?)?.toInt() ??
-                      0;
-                  return _Badge(
-                    label: cashAmt > 0
-                        ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
-                        : 'Paid in Cash',
+                    final cashAmt =
+                        (stop['cash_collected'] as num?)?.toInt() ??
+                            (stop['order_amount'] as num?)?.toInt() ??
+                            0;
+                    return _Badge(
+                      label: cashAmt > 0
+                          ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
+                          : 'Paid in Cash',
+                      bg: ShodashaTheme.successTint,
+                      fg: ShodashaTheme.successDark,
+                      icon: Icons.payments_rounded,
+                    );
+                  }(),
+                HandoverMode.prepaid => const _Badge(
+                    label: 'Paid Online (₹0 Cash)',
                     bg: ShodashaTheme.successTint,
                     fg: ShodashaTheme.successDark,
-                    icon: Icons.payments_rounded,
-                  );
-                }(),
-                HandoverMode.prepaid => const _Badge(
-                  label: 'Paid Online (₹0 Cash)',
-                  bg: ShodashaTheme.successTint,
-                  fg: ShodashaTheme.successDark,
-                  icon: Icons.check_circle_outline_rounded,
-                ),
+                    icon: Icons.check_circle_outline_rounded,
+                  ),
               },
             ],
           ),
@@ -638,7 +637,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
                 SizedBox(width: 6),
                 Text(
-                  'Delivered',
+                  'Delivered successfully',
                   style: TextStyle(
                     color: ShodashaTheme.successDark,
                     fontWeight: FontWeight.w700,
@@ -669,7 +668,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
-                      'Cancelled · Return jar to vehicle',
+                      'Order cancelled — do not deliver. Return jar to vehicle stock.',
                       style: TextStyle(
                         color: ShodashaTheme.dangerDark,
                         fontWeight: FontWeight.w600,
@@ -711,7 +710,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             )
           else
             AppGradientButton(
-              label: 'Mark Delivered',
+              label: isOffline ? 'Mark Delivered (No OTP)' : 'Mark Delivered',
               icon: isOffline ? Icons.verified_outlined : Icons.key_rounded,
               onTap: () => _openPodSheet(stop),
             ),

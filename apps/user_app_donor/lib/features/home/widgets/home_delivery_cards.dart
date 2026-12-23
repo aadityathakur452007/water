@@ -34,18 +34,37 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
         scale: _pressed && !reduceMotion ? 0.975 : 1.0,
         duration: Duration(milliseconds: _pressed ? 100 : 160),
         curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-        child: InkSurface(
+        child: Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          borderRadius: BorderRadius.circular(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFEFF6FF), Color(0xFFFFFFFF)],
+            ),
+            border: Border.all(color: const Color(0xFFBAE6FD)),
+            boxShadow: [
+              BoxShadow(
+                color: ShodashaTheme.blue.withValues(alpha: 0.08),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
           child: Row(
             children: [
-              InkSurface(
-                padding: const EdgeInsets.all(9),
-                borderRadius: BorderRadius.circular(11),
-                child: const AppIcon(
-                  AppIcons.sync,
-                  color: InkHues.blue,
-                  size: 18,
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(
+                  Icons.replay_rounded,
+                  color: ShodashaTheme.blue,
+                  size: 20,
                 ),
               ),
               const SizedBox(width: 10),
@@ -78,8 +97,9 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
               AppButton(
                 label: 'Reorder',
                 kind: AppButtonKind.primary,
+                skyBlue: true,
                 expand: false,
-                height: 48,
+                height: 40,
                 onPressed: widget.onReorder,
               ),
             ],
@@ -89,6 +109,7 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
     );
   }
 }
+
 
 String _arrivalSummary(Order order) {
   if (order.state == OrderState.placed) {
@@ -108,7 +129,10 @@ String _arrivalSummary(Order order) {
 }
 
 class _ActiveDeliveryCard extends StatelessWidget {
-  const _ActiveDeliveryCard({required this.order, this.onTap});
+  const _ActiveDeliveryCard({
+    required this.order,
+    this.onTap,
+  });
 
   final Order order;
   final VoidCallback? onTap;
@@ -121,8 +145,8 @@ class _ActiveDeliveryCard extends StatelessWidget {
     final headline = isPlaced
         ? 'Waiting for vendor'
         : isDispatched
-        ? 'Out for delivery'
-        : orderStateLabel(order.state);
+            ? 'Out for delivery'
+            : orderStateLabel(order.state);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -131,131 +155,182 @@ class _ActiveDeliveryCard extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.md,
       ),
-      child: InkSurface(
-        padding: const EdgeInsets.all(16),
-        borderRadius: BorderRadius.circular(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                isDispatched
-                    ? const DewBeadSurface(
-                        tone: AppGlassTone.blue,
-                        shape: BoxShape.circle,
-                        padding: EdgeInsets.all(8),
-                        shadowEnabled: false,
-                        child: AppIcon(
-                          AppIcons.truck,
-                          color: Colors.white,
-                          size: 18,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFE0F2FE),
+              Color(0xFFFFFFFF),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: isDispatched
+                ? ShodashaTheme.blue.withValues(alpha: 0.45)
+                : const Color(0xFFBAE6FD),
+            width: isDispatched ? 1.4 : 1.1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: ShodashaTheme.blue.withValues(alpha: 0.10),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: isDispatched
+                          ? ShodashaTheme.blue
+                          : Colors.white.withValues(alpha: 0.90),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isPlaced
+                          ? Icons.schedule_rounded
+                          : Icons.local_shipping_rounded,
+                      color: isDispatched ? Colors.white : ShodashaTheme.blue,
+                      size: 18,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          headline,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.2,
+                            color: ShodashaTheme.ink,
+                          ),
                         ),
-                      )
-                    : InkSurface(
-                        padding: const EdgeInsets.all(8),
-                        borderRadius: BorderRadius.circular(999),
-                        child: AppIcon(
-                          isPlaced ? AppIcons.clock : AppIcons.truck,
-                          color: isPlaced ? InkHues.amber : InkHues.blue,
-                          size: 18,
+                        const SizedBox(height: 1),
+                        Text(
+                          _arrivalSummary(order),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: Color(0xFF475569),
+                            height: 1.3,
+                          ),
                         ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      order.itemSummary.isEmpty ? '20L Can' : order.itemSummary,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.blue,
                       ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    ),
+                  ),
+                ],
+              ),
+              if (hasOtp) ...[
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.92),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: ShodashaTheme.blue.withValues(alpha: 0.18),
+                    ),
+                  ),
+                  child: Row(
                     children: [
-                      Text(
-                        headline,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.2,
-                          color: ShodashaTheme.ink,
+                      const Icon(
+                        Icons.pin_rounded,
+                        color: ShodashaTheme.blue,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Delivery OTP',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: ShodashaTheme.muted,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 1),
                       Text(
-                        _arrivalSummary(order),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        order.deliveryOtp!,
                         style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFF475569),
-                          height: 1.3,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: ShodashaTheme.blue,
+                          letterSpacing: 4,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    order.itemSummary.isEmpty ? '20L Can' : order.itemSummary,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.blue,
+              ],
+              if (onTap != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton.icon(
+                    onPressed: onTap,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: ShodashaTheme.blue,
+                      backgroundColor: Colors.white.withValues(alpha: 0.85),
+                      side: BorderSide(
+                        color: ShodashaTheme.blue.withValues(alpha: 0.35),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    icon: const Icon(Icons.near_me_outlined, size: 18),
+                    label: const Text(
+                      'Track delivery',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
               ],
-            ),
-            if (hasOtp) ...[
-              const SizedBox(height: 12),
-              InkSurface(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
-                child: Row(
-                  children: [
-                    const AppIcon(AppIcons.lock, color: InkHues.blue, size: 18),
-                    const SizedBox(width: 10),
-                    const Expanded(
-                      child: Text(
-                        'Delivery OTP',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.muted,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      order.deliveryOtp!,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: ShodashaTheme.blue,
-                        letterSpacing: 4,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ],
-            if (onTap != null) ...[
-              const SizedBox(height: 12),
-              AppButton(
-                label: 'Track delivery',
-                kind: AppButtonKind.secondary,
-                icon: AppIcons.navigate,
-                height: ShodashaTheme.minTarget,
-                onPressed: onTap,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );
@@ -263,7 +338,10 @@ class _ActiveDeliveryCard extends StatelessWidget {
 }
 
 class _FailedDeliveryNoticeCard extends StatelessWidget {
-  const _FailedDeliveryNoticeCard({required this.order, this.onTap});
+  const _FailedDeliveryNoticeCard({
+    required this.order,
+    this.onTap,
+  });
 
   final Order order;
   final VoidCallback? onTap;
@@ -272,8 +350,8 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final reasonText =
         (order.failureReason != null && order.failureReason!.isNotEmpty)
-        ? formatFailureReason(order.failureReason)
-        : 'Delivery could not be completed';
+            ? formatFailureReason(order.failureReason)
+            : 'Delivery could not be completed';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -337,6 +415,15 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: AppSpacing.xs),
+            const Text(
+              'Our delivery partner was unable to complete the delivery. Tap to view details or contact support.',
+              style: TextStyle(
+                fontSize: 12,
+                color: ShodashaTheme.muted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
             if (onTap != null) ...[
               const SizedBox(height: AppSpacing.sm),
               AppButton(
@@ -384,19 +471,23 @@ class _StaleDeliveryReconciliationCardState
         builder: (ctx) {
           bool paid = true;
           return StatefulBuilder(
-            builder: (ctx, setS) => AppSheet(
-              title: 'Doorstep Payment (COD)',
-              onClose: () => Navigator.of(ctx).pop(),
-              footer: AppButton(
-                label: 'Confirm & Complete',
-                onPressed: () => Navigator.of(ctx).pop(paid),
-              ),
+            builder: (ctx, setS) => Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  const Text(
+                    'Doorstep Payment (COD)',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
                   Text(
-                    'Total amount: ${formatRupees(widget.order.totalPaise)}',
+                    'Total amount: ₹${(widget.order.totalPaise / 100).toStringAsFixed(0)}',
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -421,6 +512,14 @@ class _StaleDeliveryReconciliationCardState
                     onChanged: (v) => setS(() => paid = v ?? false),
                     title: const Text('No, add to my next water bill'),
                   ),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    width: double.infinity,
+                    child: AppButton(
+                      label: 'Confirm & Complete',
+                      onPressed: () => Navigator.of(ctx).pop(paid),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -440,7 +539,11 @@ class _StaleDeliveryReconciliationCardState
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
-      showAppToast(context, 'Delivery confirmed', tone: AppToastTone.success);
+      showAppToast(
+        context,
+        'Delivery confirmed! 20L jar added to your account.',
+        tone: AppToastTone.success,
+      );
       widget.onCompleted();
     } else {
       showAppToast(
@@ -455,50 +558,46 @@ class _StaleDeliveryReconciliationCardState
     final action = await showAppSheet<String>(
       context: context,
       expandable: false,
-      builder: (ctx) => AppSheet(
-        title: 'Water Jar Not Delivered',
-        onClose: () => Navigator.of(ctx).pop(),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'How would you like us to proceed?',
+              'Water Jar Not Delivered',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            const Text(
+              'We apologize for the delay. How would you like us to proceed?',
               style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
             ),
-            const SizedBox(height: AppSpacing.md),
-            InkSurface(
-              child: ListTile(
-                leading: const AppIcon(AppIcons.sun, color: InkHues.blue),
-                title: const Text(
-                  'Deliver Today Morning',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text(
-                  'Reschedule to today morning route (7 AM - 12 PM)',
-                ),
-                onTap: () => Navigator.of(ctx).pop('reschedule'),
+            const SizedBox(height: AppSpacing.lg),
+            ListTile(
+              leading: const Icon(Icons.wb_sunny_outlined, color: ShodashaTheme.blue),
+              title: const Text('Deliver Today Morning', style: TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text('Reschedule to today morning route (7 AM - 12 PM)'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                side: const BorderSide(color: ShodashaTheme.border),
               ),
+              onTap: () => Navigator.of(ctx).pop('reschedule'),
             ),
             const SizedBox(height: AppSpacing.sm),
-            InkSurface(
-              child: ListTile(
-                leading: const AppIcon(
-                  AppIcons.closeCircle,
-                  color: InkHues.red,
-                ),
-                title: const Text(
-                  'Cancel Order',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.danger,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Cancel this order with no cancellation fees',
-                ),
-                onTap: () => Navigator.of(ctx).pop('cancel'),
+            ListTile(
+              leading: const Icon(Icons.cancel_outlined, color: ShodashaTheme.danger),
+              title: const Text('Cancel Order', style: TextStyle(fontWeight: FontWeight.w700, color: ShodashaTheme.danger)),
+              subtitle: const Text('Cancel this order with no cancellation fees'),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                side: const BorderSide(color: ShodashaTheme.border),
               ),
+              onTap: () => Navigator.of(ctx).pop('cancel'),
             ),
           ],
         ),
@@ -510,8 +609,7 @@ class _StaleDeliveryReconciliationCardState
       final confirmCancel = await showConfirmSheet(
         context: context,
         title: 'Cancel this order?',
-        message:
-            'This cancels the unconfirmed delivery with no cancellation fee.',
+        message: 'This cancels the unconfirmed delivery with no cancellation fee.',
         confirmLabel: 'Yes, cancel order',
         cancelLabel: 'Keep order',
         destructive: true,
@@ -530,8 +628,8 @@ class _StaleDeliveryReconciliationCardState
       showAppToast(
         context,
         action == 'reschedule'
-            ? 'Order rescheduled for today morning route'
-            : 'Order cancelled',
+            ? 'Order rescheduled for today morning route!'
+            : 'Order cancelled successfully.',
         tone: AppToastTone.success,
       );
       widget.onCompleted();
@@ -547,12 +645,7 @@ class _StaleDeliveryReconciliationCardState
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.lg,
-        AppSpacing.md,
-      ),
+      margin: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: ShodashaTheme.surface,
@@ -574,11 +667,7 @@ class _StaleDeliveryReconciliationCardState
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.help_outline_rounded,
-                      size: 14,
-                      color: ShodashaTheme.warning,
-                    ),
+                    Icon(Icons.help_outline_rounded, size: 14, color: ShodashaTheme.warning),
                     SizedBox(width: 4),
                     Text(
                       'DELIVERY CHECK',
@@ -612,14 +701,18 @@ class _StaleDeliveryReconciliationCardState
               color: ShodashaTheme.ink,
             ),
           ),
+          const SizedBox(height: 2),
+          const Text(
+            'Your delivery was scheduled for yesterday. Please confirm if the delivery partner handed over the jar.',
+            style: TextStyle(
+              fontSize: 12,
+              color: ShodashaTheme.muted,
+              height: 1.3,
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           if (_busy)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(8),
-                child: CircularProgressIndicator(),
-              ),
-            )
+            const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
           else
             Row(
               children: [

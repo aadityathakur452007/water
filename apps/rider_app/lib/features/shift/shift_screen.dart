@@ -34,8 +34,7 @@ class ShiftScreen extends StatelessWidget {
       final ok = await showConfirmSheet(
         context: context,
         title: 'Go off duty?',
-        message:
-            'You will pause delivery actions until you switch back on duty.',
+        message: 'You will pause delivery actions until you switch back on duty.',
         confirmLabel: 'Go Off Duty',
         cancelLabel: 'Stay On Duty',
       );
@@ -108,8 +107,7 @@ class ShiftScreen extends StatelessWidget {
                                       LiquidGlassIcon(
                                         icon: isOnDuty
                                             ? Icons.two_wheeler_rounded
-                                            : Icons
-                                                  .pause_circle_outline_rounded,
+                                            : Icons.pause_circle_outline_rounded,
                                         color: isOnDuty
                                             ? ShodashaTheme.blue
                                             : ShodashaTheme.warning,
@@ -121,7 +119,9 @@ class ShiftScreen extends StatelessWidget {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              isOnDuty ? 'On duty' : 'Off duty',
+                                              isOnDuty
+                                                  ? 'On duty'
+                                                  : 'Off duty',
                                               style: const TextStyle(
                                                 fontSize: 17,
                                                 fontWeight: FontWeight.w700,
@@ -179,20 +179,20 @@ class ShiftScreen extends StatelessWidget {
                                       Expanded(
                                         child: _StatCell(
                                           label: 'Total stops',
-                                          value: total,
+                                          value: '$total',
                                         ),
                                       ),
                                       Expanded(
                                         child: _StatCell(
                                           label: 'Delivered',
-                                          value: delivered,
+                                          value: '$delivered',
                                           accent: ShodashaTheme.blueDark,
                                         ),
                                       ),
                                       Expanded(
                                         child: _StatCell(
                                           label: 'Pending',
-                                          value: pending,
+                                          value: '$pending',
                                         ),
                                       ),
                                     ],
@@ -212,8 +212,7 @@ class ShiftScreen extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 8),
                                       DewFlow(
-                                        value: (cashCollectedPaise / 100)
-                                            .round(),
+                                        value: (cashCollectedPaise / 100).round(),
                                         format: (v) => '₹$v',
                                         style: const TextStyle(
                                           fontSize: 18,
@@ -274,16 +273,14 @@ class ShiftScreen extends StatelessWidget {
                                   ),
                                   const SizedBox(height: AppSpacing.lg),
                                   AppButton(
-                                    label: 'Privacy & account deletion',
+                                    label: 'Privacy & Account Deletion',
                                     kind: AppButtonKind.secondary,
-                                    icon: Icons.shield_outlined,
+                                    icon: Icons.privacy_tip_outlined,
                                     onPressed: () => PrivacyPolicyScreen.open(
                                       context,
-                                      onRequestDeletion: api.requestAccountDeletion,
-                                      onDeleted: () async {
-                                        await api.logout();
-                                        onLogout();
-                                      },
+                                      onRequestDeletion:
+                                          api.requestAccountDeletion,
+                                      onDeleted: onLogout,
                                     ),
                                   ),
                                   const SizedBox(height: AppSpacing.sm),
@@ -312,10 +309,14 @@ class ShiftScreen extends StatelessWidget {
 }
 
 class _StatCell extends StatelessWidget {
-  const _StatCell({required this.label, required this.value, this.accent});
+  const _StatCell({
+    required this.label,
+    required this.value,
+    this.accent,
+  });
 
   final String label;
-  final int value;
+  final String value;
   final Color? accent;
 
   @override
@@ -323,12 +324,13 @@ class _StatCell extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DewFlow(
-          value: value,
+        Text(
+          value,
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w700,
             color: accent ?? ShodashaTheme.ink,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         const SizedBox(height: 2),

@@ -8,10 +8,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show ApiClient;
 import '../../core/cascade.dart';
-
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import '../../core/vendor_locale.dart';
 import '../customers/customers_controller.dart';
 import '../customers/customers_screen.dart';
@@ -174,20 +172,17 @@ class _RouteScreenState extends State<RouteScreen> {
                               BubbleIconAction(
                                 icon: Icons.table_chart_outlined,
                                 tooltip: 'Daily Sheet',
-                                color: InkHues.cyan,
                                 onPressed: _openDailySheet,
                               ),
                             if (widget.customers != null)
                               BubbleIconAction(
                                 icon: Icons.person_add_alt_1_outlined,
                                 tooltip: vtr('ग्राहक जोड़ें', 'Add customer'),
-                                color: InkHues.green,
                                 onPressed: _openAddCustomer,
                               ),
                             BubbleIconAction(
                               icon: Icons.refresh_rounded,
                               tooltip: vtr('रिफ्रेश करें', 'Refresh'),
-                              color: InkHues.violet,
                               onPressed: () => c.load(),
                             ),
                           ],
@@ -316,16 +311,14 @@ class _RouteScreenState extends State<RouteScreen> {
         break;
     }
 
-    final pendingStops = c.stops
-        .where((s) => !s.isDone && !s.isFailed && !s.isCancelled)
-        .toList();
+    final pendingStops =
+        c.stops.where((s) => !s.isDone && !s.isFailed && !s.isCancelled).toList();
     final deliveredStops = c.stops.where((s) => s.isDone).toList();
-    final closedOtherStops = c.stops
-        .where((s) => s.isFailed || s.isCancelled)
-        .toList();
+    final closedOtherStops =
+        c.stops.where((s) => s.isFailed || s.isCancelled).toList();
 
     return RefreshIndicator(
-      color: ShodashaTheme.blue,
+      color: ShodashaTheme.emerald,
       onRefresh: () => c.load(silent: true),
       child: PrimaryScrollController(
         controller: _scrollCtrl,
@@ -499,13 +492,13 @@ class _RouteScreenState extends State<RouteScreen> {
                 children: [
                   CircleAvatar(
                     radius: 17,
-                    backgroundColor: ShodashaTheme.blue.withValues(alpha: 0.14),
+                    backgroundColor: ShodashaTheme.emerald.withValues(alpha: 0.14),
                     child: Icon(
                       isStreaming
                           ? Icons.wifi_tethering_rounded
                           : Icons.map_outlined,
                       size: 18,
-                      color: ShodashaTheme.blueDark,
+                      color: ShodashaTheme.emeraldDark,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -537,14 +530,14 @@ class _RouteScreenState extends State<RouteScreen> {
                     style: const TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.blueDark,
+                      color: ShodashaTheme.emeraldDark,
                     ),
                   ),
                   const SizedBox(width: 4),
                   const Icon(
                     Icons.chevron_right_rounded,
                     size: 18,
-                    color: ShodashaTheme.blueDark,
+                    color: ShodashaTheme.emeraldDark,
                   ),
                 ],
               ),
@@ -582,12 +575,10 @@ class _RouteScreenState extends State<RouteScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
+              Text(
                 vtr('आज का हिसाब', "Today's summary"),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 16,
@@ -595,25 +586,20 @@ class _RouteScreenState extends State<RouteScreen> {
                   color: ShodashaTheme.ink,
                 ),
               ),
-              ),
-              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.85),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: ShodashaTheme.blue.withValues(alpha: 0.2),
+                    color: ShodashaTheme.emerald.withValues(alpha: 0.2),
                   ),
                 ),
-                child: DewFlow(
-                  value: s.done,
-                  format: (v) => '${v.toInt()}/${s.total} stops',
+                child: Text(
+                  '${s.done}/${s.total} stops',
                   style: const TextStyle(
-                    color: ShodashaTheme.blueDark,
+                    color: ShodashaTheme.emeraldDark,
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
                     fontFeatures: [FontFeature.tabularFigures()],
@@ -671,8 +657,7 @@ class _RouteScreenState extends State<RouteScreen> {
         onTap: widget.onOpenSync,
       );
     }
-    final pending =
-        c.stops
+    final pending = c.stops
         .where((s) => !s.isDone && !s.isFailed && !s.isCancelled)
         .toList()
       ..sort((a, b) => a.seq.compareTo(b.seq));
@@ -714,7 +699,7 @@ class _RouteScreenState extends State<RouteScreen> {
       shape: RoundedRectangleBorder(
         side: BorderSide(
           color: hasNew
-              ? ShodashaTheme.blue.withValues(alpha: 0.4)
+              ? ShodashaTheme.emerald.withValues(alpha: 0.4)
               : ShodashaTheme.border,
         ),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
@@ -729,7 +714,7 @@ class _RouteScreenState extends State<RouteScreen> {
               Icon(
                 Icons.inbox_outlined,
                 size: 20,
-                color: hasNew ? ShodashaTheme.blue : ShodashaTheme.muted,
+                color: hasNew ? ShodashaTheme.emerald : ShodashaTheme.muted,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -743,7 +728,7 @@ class _RouteScreenState extends State<RouteScreen> {
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
-                    color: hasNew ? ShodashaTheme.blueDark : ShodashaTheme.ink,
+                    color: hasNew ? ShodashaTheme.emeraldDark : ShodashaTheme.ink,
                   ),
                 ),
               ),
@@ -762,9 +747,11 @@ class _RouteScreenState extends State<RouteScreen> {
   Widget _extraRequestsBanner(RouteController c) {
     final count = c.extraRequests.length;
     return Material(
-      color: ShodashaTheme.blueTint,
+      color: ShodashaTheme.emeraldTint,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: ShodashaTheme.blue.withValues(alpha: 0.3)),
+        side: BorderSide(
+          color: ShodashaTheme.emerald.withValues(alpha: 0.3),
+        ),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
       ),
       clipBehavior: Clip.antiAlias,
@@ -777,7 +764,7 @@ class _RouteScreenState extends State<RouteScreen> {
               const Icon(
                 Icons.water_drop_outlined,
                 size: 20,
-                color: ShodashaTheme.blueDark,
+                color: ShodashaTheme.emeraldDark,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -789,7 +776,7 @@ class _RouteScreenState extends State<RouteScreen> {
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
                     fontFeatures: [FontFeature.tabularFigures()],
-                    color: ShodashaTheme.blueDeep,
+                    color: ShodashaTheme.emeraldDeep,
                   ),
                 ),
               ),
@@ -798,14 +785,14 @@ class _RouteScreenState extends State<RouteScreen> {
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: 13,
-                  color: ShodashaTheme.blueDark,
+                  color: ShodashaTheme.emeraldDark,
                 ),
               ),
               const SizedBox(width: 2),
               const Icon(
                 Icons.chevron_right_rounded,
                 size: 18,
-                color: ShodashaTheme.blueDark,
+                color: ShodashaTheme.emeraldDark,
               ),
             ],
           ),
@@ -843,8 +830,7 @@ class _RouteScreenState extends State<RouteScreen> {
         moneyLine =
             '${s.fullsExpected} jars · Collect ${rupees(collectDue)} (${rupees(orderDue)} + ${rupees(pastDues)} dues)';
       } else if (pastDues > 0) {
-        moneyLine =
-            '${s.fullsExpected} jars · Collect ${rupees(collectDue)} dues';
+        moneyLine = '${s.fullsExpected} jars · Collect ${rupees(collectDue)} dues';
       } else if (s.isPartial) {
         moneyLine =
             '${s.paymentMode.toUpperCase()} · Collect ${rupees(collectDue)}';
@@ -875,7 +861,7 @@ class _RouteScreenState extends State<RouteScreen> {
                       ? ShodashaTheme.danger
                       : s.isDone
                           ? ShodashaTheme.success
-                    : ShodashaTheme.blue,
+                          : ShodashaTheme.emerald,
                   foregroundColor: Colors.white,
                   child: cancelled
                       ? const Icon(Icons.close, size: 18)
@@ -921,7 +907,7 @@ class _RouteScreenState extends State<RouteScreen> {
                               ? ShodashaTheme.danger
                               : (s.isDone
                                   ? ShodashaTheme.success
-                                  : ShodashaTheme.blueDark),
+                                  : ShodashaTheme.emeraldDark),
                         ),
                       ),
                       if (s.address.isNotEmpty) ...[
@@ -943,7 +929,7 @@ class _RouteScreenState extends State<RouteScreen> {
                   IconButton(
                     icon: const Icon(
                       Icons.navigation_outlined,
-                    color: ShodashaTheme.blueDark,
+                      color: ShodashaTheme.emeraldDark,
                       size: 20,
                     ),
                     tooltip: 'Navigate',
@@ -951,8 +937,11 @@ class _RouteScreenState extends State<RouteScreen> {
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                  onPressed: () =>
-                      _navigate(address: s.address, lat: s.lat, lng: s.lng),
+                    onPressed: () => _navigate(
+                      address: s.address,
+                      lat: s.lat,
+                      lng: s.lng,
+                    ),
                   ),
               ],
             ),
@@ -961,3 +950,4 @@ class _RouteScreenState extends State<RouteScreen> {
       );
   }
 }
+

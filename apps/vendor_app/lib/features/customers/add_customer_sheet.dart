@@ -21,7 +21,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
 
   bool _startSub = false;
   String _schedule = 'daily';
-  final String _billingCycle = 'monthly';
   int _subQty = 1;
   bool _saving = false;
   String? _error;
@@ -67,8 +66,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         startSubscription: _startSub,
         scheduleType: _schedule,
         subQty: _subQty,
-        billingCycle: _billingCycle,
-        initialPaidDays: 0.clamp(0, 365),
       );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -92,14 +89,6 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
     return AppSheet(
       title: vtr('पुराना ग्राहक जोड़ें', 'Add customer'),
       onClose: () => Navigator.of(context).pop(false),
-      footer: AppGradientButton(
-        label: vtr('ग्राहक सेव करें', 'Save customer'),
-        icon: Icons.check_rounded,
-        tone: AppGlassTone.green,
-        busy: _saving,
-        enabled: !_saving,
-        onTap: _submit,
-      ),
       child: Form(
         key: _formKey,
         child: Column(
@@ -183,7 +172,10 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
             ),
             const SizedBox(height: AppSpacing.xl),
             Text(
-              vtr('कस्टम जार रेट (₹20 – ₹100)', 'Custom jar rate (₹20 – ₹100)'),
+              vtr(
+                'कस्टम जार रेट (₹20 – ₹100)',
+                'Custom jar rate (₹20 – ₹100)',
+              ),
               style: const TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
@@ -248,43 +240,22 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               ],
             ),
             const SizedBox(height: AppSpacing.md),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        vtr(
-                          'मंथली COD प्लान शुरू करें',
-                          'Start monthly COD plan',
-                        ),
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const Text(
-                        'Auto-schedules morning orders with daily OTP',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: ShodashaTheme.muted,
-                        ),
-                      ),
-                    ],
-                  ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: _startSub,
+              activeTrackColor: ShodashaTheme.blue,
+              title: Text(
+                vtr('मंथली COD प्लान शुरू करें', 'Start monthly COD plan'),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
                 ),
-                AppSwitch(
-                  value: _startSub,
-                  tone: AppGlassTone.blue,
-                  semanticLabel: vtr(
-                    'मंथली COD प्लान शुरू करें',
-                    'Start monthly COD plan',
-                  ),
-                  onChanged: (v) => setState(() => _startSub = v),
-                ),
-              ],
+              ),
+              subtitle: const Text(
+                'Auto-schedules morning orders with daily OTP',
+                style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+              ),
+              onChanged: (v) => setState(() => _startSub = v),
             ),
             AnimatedSize(
               duration: MediaQuery.disableAnimationsOf(context)
@@ -295,49 +266,44 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               child: _startSub
                   ? Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.sm),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SegmentedButton<String>(
-                                  segments: const [
-                                    ButtonSegment(
-                                      value: 'daily',
-                                      label: Text('Daily'),
-                                    ),
-                                    ButtonSegment(
-                                      value: 'alternate',
-                                      label: Text('Alternate'),
-                                    ),
-                                  ],
-                                  selected: {_schedule},
-                                  onSelectionChanged: (v) =>
-                                      setState(() => _schedule = v.first),
+                          Expanded(
+                            child: SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: 'daily',
+                                  label: Text('Daily'),
                                 ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              IconButton(
-                                onPressed: _subQty > 1
-                                    ? () => setState(() => _subQty--)
-                                    : null,
-                                icon: const Icon(Icons.remove_circle_outline),
-                              ),
-                              Text(
-                                '$_subQty',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ButtonSegment(
+                                  value: 'alternate',
+                                  label: Text('Alternate'),
                                 ),
-                              ),
-                              IconButton(
-                                onPressed: _subQty < 10
-                                    ? () => setState(() => _subQty++)
-                                    : null,
-                                icon: const Icon(Icons.add_circle_outline),
-                              ),
-                            ],
+                              ],
+                              selected: {_schedule},
+                              onSelectionChanged: (v) =>
+                                  setState(() => _schedule = v.first),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          IconButton(
+                            onPressed: _subQty > 1
+                                ? () => setState(() => _subQty--)
+                                : null,
+                            icon: const Icon(Icons.remove_circle_outline),
+                          ),
+                          Text(
+                            '$_subQty',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: _subQty < 10
+                                ? () => setState(() => _subQty++)
+                                : null,
+                            icon: const Icon(Icons.add_circle_outline),
                           ),
                         ],
                       ),
@@ -365,6 +331,14 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                 ),
               ),
             ],
+            const SizedBox(height: AppSpacing.xl),
+            AppGradientButton(
+              label: vtr('ग्राहक सेव करें', 'Save customer'),
+              icon: Icons.check_rounded,
+              busy: _saving,
+              enabled: !_saving,
+              onTap: _submit,
+            ),
           ],
         ),
       ),

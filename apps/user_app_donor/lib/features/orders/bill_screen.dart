@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart' show kSupportPhone;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../shared/ui/app_card.dart';
+import '../../shared/ui/status_pill.dart';
 import 'orders_controller.dart';
 
 class BillScreen extends StatelessWidget {
@@ -28,11 +29,9 @@ class BillScreen extends StatelessWidget {
       ok = false;
     }
     if (!ok && context.mounted) {
-      showAppToast(
+      ScaffoldMessenger.of(
         context,
-        ordersStringsHi['whatsappFail']!,
-        tone: AppToastTone.info,
-      );
+      ).showSnackBar(SnackBar(content: Text(ordersStringsHi['whatsappFail']!)));
     }
   }
 
@@ -45,15 +44,19 @@ class BillScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final o = order;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
-      body: SkyWaterScaffoldBody(
-        child: Column(
-          children: [
-            SkyWaterPageHeader(
-              title: 'Bill',
-              subtitle: '#$_orderRef',
-              showBack: true,
-            ),
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: Stack(
+        children: [
+          const SkyWaterBackdrop(height: 240),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                SkyWaterPageHeader(
+                  title: 'Bill',
+                  subtitle: '#$_orderRef',
+                  showBack: true,
+                ),
                 Expanded(
                   child: Scrollbar(
                     child: SingleChildScrollView(
@@ -200,7 +203,7 @@ class BillScreen extends StatelessWidget {
               AppButton(
                 label: ordersStringsHi['whatsappHelp']!,
                 kind: AppButtonKind.secondary,
-                icon: AppIcons.chat,
+                icon: Icons.chat_outlined,
                 onPressed: () => _share(context, o),
               ),
             ],
@@ -210,6 +213,8 @@ class BillScreen extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
       ),
     );
   }

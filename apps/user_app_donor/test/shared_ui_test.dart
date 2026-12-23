@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/constants/app_constants.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+import 'package:shodasha_donor/shared/ui/app_banner.dart';
 import 'package:shodasha_donor/shared/ui/app_card.dart';
 import 'package:shodasha_donor/shared/ui/app_state_view.dart';
 import 'package:shodasha_donor/shared/ui/app_text_field.dart';
+import 'package:shodasha_donor/shared/ui/status_pill.dart';
 
 Widget _host(Widget child) => MaterialApp(
   theme: buildShodashaTheme(),
@@ -36,8 +38,10 @@ void main() {
       tester.getSize(find.byType(AppButton)).height,
       greaterThanOrEqualTo(48),
     );
-    final surface = tester.widget<DewBeadSurface>(find.byType(DewBeadSurface));
-    expect(surface.enabled, isFalse);
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('AppButton busy keeps the fill and blocks taps', (tester) async {
@@ -55,16 +59,19 @@ void main() {
     );
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Pay'), findsOneWidget);
     expect(
       tester.getSize(find.byType(AppButton)).height,
       greaterThanOrEqualTo(48),
     );
 
-    final surface = tester.widget<DewBeadSurface>(find.byType(DewBeadSurface));
-    expect(surface.enabled, isTrue);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNull);
+    expect(
+      button.style!.backgroundColor!.resolve({WidgetState.disabled}),
+      ShodashaTheme.greenDark,
+    );
 
-    await tester.tap(find.byType(AppButton));
+    await tester.tap(find.byType(FilledButton));
     await tester.pump();
     expect(taps, 0);
   });
@@ -197,8 +204,7 @@ void main() {
 
     expect(find.text('Full name'), findsOneWidget);
     expect(find.text('Orders'), findsOneWidget);
-    // Odometer badge: assert count via AppBadge, not the strip text.
-    expect(tester.widget<AppBadge>(find.byType(AppBadge)).count, 3);
+    expect(find.text('3'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

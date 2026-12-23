@@ -60,8 +60,7 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Orders'), findsOneWidget);
     expect(find.text('Profile'), findsOneWidget);
-    // Odometer badge: digit lives in the strip, assert via AppBadge count.
-    expect(tester.widget<AppBadge>(find.byType(AppBadge)).count, 2);
+    expect(find.text('2'), findsOneWidget);
 
     final navGlass = tester.widget<GlassSurface>(
       find.descendant(
@@ -116,51 +115,6 @@ void main() {
       ),
     );
     expect(find.text('42'), findsOneWidget);
-  });
-
-  testWidgets('DewFlow odometer keeps slot width across single-digit rolls', (
-    tester,
-  ) async {
-    const style = TextStyle(fontSize: 20, fontWeight: FontWeight.w700);
-    Future<double> widthFor(int v) async {
-      await tester.pumpWidget(_wrapHost(DewFlow(value: v, style: style)));
-      await tester.pumpAndSettle();
-      return tester.getSize(find.byType(DewFlow)).width;
-    }
-
-    final w9 = await widthFor(9);
-    // Mid-roll 9 -> 0 must not change layout width (no AnimatedSize fire).
-    await tester.pumpWidget(_wrapHost(const DewFlow(value: 0, style: style)));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getSize(find.byType(DewFlow)).width, w9);
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('0'), findsOneWidget);
-    expect(tester.getSize(find.byType(DewFlow)).width, w9);
-
-    // Digit-count growth widens once (insertion), then stays stable.
-    final w10 = await widthFor(10);
-    expect(w10, greaterThan(w9));
-    expect(await widthFor(11), w10);
-    expect(await widthFor(19), w10);
-
-    // Rapid reversal mid-roll retargets and settles on the final digit.
-    await widthFor(1);
-    await tester.pumpWidget(_wrapHost(const DewFlow(value: 2, style: style)));
-    await tester.pump(const Duration(milliseconds: 80));
-    await tester.pumpWidget(_wrapHost(const DewFlow(value: 1, style: style)));
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('1'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    // Regrouping insertion: 999 -> 1,000 keeps places, lands on final label.
-    await tester.pumpWidget(
-      _wrapHost(
-        DewFlow(value: 1000, format: (v) => '₹1,000', style: style),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('₹1,000'), findsOneWidget);
-    expect(tester.takeException(), isNull);
   });
 
   testWidgets('DewPipeline shows all stage labels and completion state', (
@@ -269,14 +223,7 @@ void main() {
       ),
     );
     await tester.pump();
-    // BubbleIconGroup now uses a shared GlassSurface with water-repel ripple.
-    final groupGlass = tester.widget<GlassSurface>(
-      find.descendant(
-        of: find.byType(BubbleIconGroup),
-        matching: find.byType(GlassSurface),
-      ),
-    );
-    expect(groupGlass.ripple, kShodashaButtonRipple);
+    expect(find.byType(GlassSurface), findsNothing);
     expect(find.byType(GlassButton), findsNothing);
     expect(find.byType(GlassSwitch), findsNothing);
     expect(find.byType(GlassStepper), findsNothing);
@@ -310,177 +257,6 @@ void main() {
     final bs = tester.widget<BottomSheet>(find.byType(BottomSheet));
     expect(bs.backgroundColor, ShodashaTheme.surface);
     expect(bs.backgroundColor?.a, 1.0);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('AppStepContainer, AppReveal, InkSegmentedBar, and AppToast retargeting', (
-    tester,
-  ) async {
-    var step = 1;
-    var showDetail = false;
-    var filter = 'all';
-    var switched = false;
-    var disposed = false;
-
-    await tester.pumpWidget(
-      _wrapHost(
-        StatefulBuilder(
-          builder: (ctx, setState) => Column(
-            children: [
-              InkSegmentedBar<String>(
-                selected: filter,
-                onSelected: (v) => setState(() => filter = v),
-                options: const [
-                  InkSegmentOption(value: 'all', label: 'All', count: 5),
-                  InkSegmentOption(value: 'due', label: 'Unpaid', count: 2),
-                ],
-              ),
-              AppSwitch(
-                value: switched,
-                semanticLabel: 'Duty',
-                onChanged: (v) => setState(() => switched = v),
-              ),
-              AppStepContainer(
-                stepKey: step,
-                child: step == 1
-                    ? const SizedBox(height: 40, child: Text('Step One'))
-                    : const SizedBox(height: 120, child: Text('Step Two')),
-              ),
-              AppReveal(
-                visible: showDetail,
-                child: const Text('Conditional Field'),
-              ),
-              AppButton(
-                label: 'Next',
-                onPressed: () {
-                  setState(() {
-                    step = step == 1 ? 2 : 1;
-                    showDetail = !showDetail;
-                  });
-                  showAppToast(ctx, 'First toast');
-                  showAppToast(ctx, 'Updated toast', tone: AppToastTone.success);
-                },
-              ),
-              AppButton(
-                label: 'Open Scoped Sheet',
-                kind: AppButtonKind.secondary,
-                onPressed: () {
-                  showAppSheet<void>(
-                    context: ctx,
-                    builder: (sCtx) => AppSheetDisposeScope(
-                      onDispose: () => disposed = true,
-                      child: AppSheet(
-                        title: 'Scoped',
-                        onClose: () => Navigator.of(sCtx).pop(),
-                        child: const Text('Body'),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Unpaid'));
-    await tester.pumpAndSettle();
-    expect(filter, 'due');
-
-    await tester.tap(find.bySemanticsLabel('Duty'));
-    await tester.pumpAndSettle();
-    expect(switched, isTrue);
-
-    await tester.tap(find.text('Next'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 240));
-    expect(find.text('Step Two'), findsOneWidget);
-    expect(find.text('Conditional Field'), findsOneWidget);
-    expect(find.text('First toast'), findsNothing);
-    expect(find.text('Updated toast'), findsOneWidget);
-
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-    expect(find.text('Updated toast'), findsNothing);
-
-    await tester.tap(find.text('Open Scoped Sheet'));
-    await tester.pumpAndSettle();
-    expect(disposed, isFalse);
-    Navigator.of(tester.element(find.text('Scoped'))).pop();
-    await tester.pumpAndSettle();
-    expect(disposed, isTrue);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('SkyWater gradient, Liquid Glass buttons, Lucide gradient icons, and AppBanner render cleanly', (
-    tester,
-  ) async {
-    var retried = 0;
-    await tester.pumpWidget(
-      _wrapHost(
-        SkyWaterScaffoldBody(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              AppGradientButton(label: 'Continue', onTap: () {}),
-              const SizedBox(height: 12),
-              AppButton(
-                label: 'Secondary action',
-                kind: AppButtonKind.secondary,
-                icon: AppIcons.sync,
-                onPressed: () {},
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  const LiquidGlassIcon(icon: AppIcons.droplet),
-                  const SizedBox(width: 8),
-                  BubbleIconButton(
-                    icon: AppIcons.bell,
-                    tooltip: 'Alerts',
-                    onPressed: () {},
-                  ),
-                  const SizedBox(width: 8),
-                  AppIconButton(
-                    icon: AppIcons.mapPin,
-                    tooltip: 'Pin',
-                    onPressed: () {},
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              AppBanner.offline(onRetry: () => retried++),
-            ],
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.byType(SkyWaterBackdrop), findsOneWidget);
-    expect(find.byType(ShaderMask), findsWidgets);
-
-    final gradGlass = tester.widget<GlassSurface>(
-      find.descendant(
-        of: find.byType(AppGradientButton),
-        matching: find.byType(GlassSurface),
-      ),
-    );
-    expect(gradGlass.ripple, kShodashaButtonRipple);
-
-    final secGlass = tester.widget<GlassSurface>(
-      find.descendant(
-        of: find.byType(AppButton),
-        matching: find.byType(GlassSurface),
-      ),
-    );
-    expect(secGlass.ripple, kShodashaButtonRipple);
-
-    await tester.tap(find.text('Retry'));
-    await tester.pump();
-    expect(retried, 1);
     expect(tester.takeException(), isNull);
   });
 }

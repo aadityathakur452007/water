@@ -5,29 +5,33 @@ import 'tracking_service.dart';
 import 'tracking_state.dart';
 
 Color trackingColor(RiderTrackingState state) => switch (state) {
-  RiderTrackingState.transmitting ||
-  RiderTrackingState.gpsAcquired => ShodashaTheme.blueDark,
-  RiderTrackingState.permissionRequired ||
-  RiderTrackingState.locationServicesDisabled ||
-  RiderTrackingState.locationStale ||
-  RiderTrackingState.connectionInterrupted ||
-  RiderTrackingState.reconnecting => ShodashaTheme.warning,
-  RiderTrackingState.deliveryCompleted => ShodashaTheme.success,
-  _ => ShodashaTheme.muted,
-};
+      RiderTrackingState.transmitting ||
+      RiderTrackingState.gpsAcquired =>
+        ShodashaTheme.blueDark,
+      RiderTrackingState.permissionRequired ||
+      RiderTrackingState.locationServicesDisabled ||
+      RiderTrackingState.locationStale ||
+      RiderTrackingState.connectionInterrupted ||
+      RiderTrackingState.reconnecting =>
+        ShodashaTheme.warning,
+      RiderTrackingState.deliveryCompleted => ShodashaTheme.success,
+      _ => ShodashaTheme.muted,
+    };
 
 IconData trackingIcon(RiderTrackingState state) => switch (state) {
-  RiderTrackingState.permissionRequired => Icons.location_disabled_rounded,
-  RiderTrackingState.locationServicesDisabled => Icons.gps_off_rounded,
-  RiderTrackingState.waitingForGps ||
-  RiderTrackingState.reconnecting => Icons.sync_rounded,
-  RiderTrackingState.transmitting ||
-  RiderTrackingState.gpsAcquired => Icons.my_location_rounded,
-  RiderTrackingState.connectionInterrupted => Icons.cloud_off_rounded,
-  RiderTrackingState.locationStale => Icons.warning_amber_rounded,
-  RiderTrackingState.deliveryCompleted => Icons.check_circle_outline_rounded,
-  _ => Icons.pause_circle_outline_rounded,
-};
+      RiderTrackingState.permissionRequired => Icons.location_disabled_rounded,
+      RiderTrackingState.locationServicesDisabled => Icons.gps_off_rounded,
+      RiderTrackingState.waitingForGps ||
+      RiderTrackingState.reconnecting =>
+        Icons.sync_rounded,
+      RiderTrackingState.transmitting ||
+      RiderTrackingState.gpsAcquired =>
+        Icons.my_location_rounded,
+      RiderTrackingState.connectionInterrupted => Icons.cloud_off_rounded,
+      RiderTrackingState.locationStale => Icons.warning_amber_rounded,
+      RiderTrackingState.deliveryCompleted => Icons.check_circle_outline_rounded,
+      _ => Icons.pause_circle_outline_rounded,
+    };
 
 Future<bool> showLocationPrimerSheet(BuildContext context) async {
   final res = await showAppSheet<bool>(
@@ -35,11 +39,6 @@ Future<bool> showLocationPrimerSheet(BuildContext context) async {
     builder: (ctx) => AppSheet(
       title: 'Why location sharing is needed',
       onClose: () => Navigator.of(ctx).pop(false),
-      footer: AppGradientButton(
-        label: 'Continue & Allow Location',
-        icon: AppIcons.navigate,
-        onTap: () => Navigator.of(ctx).pop(true),
-      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -75,7 +74,7 @@ Future<bool> showLocationPrimerSheet(BuildContext context) async {
                 Text(
                   '• Stops automatically when all today stops are done.\n'
                   '• Shows an active Android notification while sharing.\n'
-                  '• Set Battery Usage to Unrestricted on Xiaomi/Vivo/Oppo so GPS stays on.',
+                  '• Set Battery Usage to Unrestricted in Android Settings on Xiaomi/Vivo/Oppo devices so GPS does not sleep.',
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.45,
@@ -85,6 +84,12 @@ Future<bool> showLocationPrimerSheet(BuildContext context) async {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          AppGradientButton(
+            label: 'Continue & Allow Location',
+            icon: Icons.my_location_rounded,
+            onTap: () => Navigator.of(ctx).pop(true),
+          ),
         ],
       ),
     ),
@@ -93,7 +98,10 @@ Future<bool> showLocationPrimerSheet(BuildContext context) async {
 }
 
 class TrackingStatusCard extends StatelessWidget {
-  const TrackingStatusCard({super.key, required this.tracking});
+  const TrackingStatusCard({
+    super.key,
+    required this.tracking,
+  });
 
   final RiderTrackingController tracking;
 
@@ -129,7 +137,10 @@ class TrackingStatusCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  LiquidGlassIcon(icon: trackingIcon(snap.state), color: col),
+                  LiquidGlassIcon(
+                    icon: trackingIcon(snap.state),
+                    color: col,
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(
@@ -160,12 +171,12 @@ class TrackingStatusCard extends StatelessWidget {
               if (snap.needsAction) ...[
                 const SizedBox(height: AppSpacing.md),
                 AppButton(
-                  label:
-                      snap.state == RiderTrackingState.locationServicesDisabled
+                  label: snap.state ==
+                          RiderTrackingState.locationServicesDisabled
                       ? 'Open Location Settings'
                       : snap.permissionPermanentlyDenied
-                      ? 'Open App Settings'
-                      : 'Enable Location Sharing',
+                          ? 'Open App Settings'
+                          : 'Enable Location Sharing',
                   kind: AppButtonKind.primary,
                   icon: Icons.settings_outlined,
                   onPressed: () => _fixAction(context, snap),
@@ -179,7 +190,7 @@ class TrackingStatusCard extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.battery_saver_outlined, size: 17),
                   label: const Text(
-                    'Allow "All the time" location',
+                    'Tip: Allow location All the time for locked screen',
                     style: TextStyle(fontSize: 12.5),
                   ),
                 ),
@@ -193,7 +204,11 @@ class TrackingStatusCard extends StatelessWidget {
 }
 
 class TrackingStatusPill extends StatelessWidget {
-  const TrackingStatusPill({super.key, required this.tracking, this.onTap});
+  const TrackingStatusPill({
+    super.key,
+    required this.tracking,
+    this.onTap,
+  });
 
   final RiderTrackingController tracking;
   final VoidCallback? onTap;
@@ -205,15 +220,6 @@ class TrackingStatusPill extends StatelessWidget {
       builder: (_, _) {
         final snap = tracking.snapshot;
         final col = trackingColor(snap.state);
-        final degraded =
-            snap.state == RiderTrackingState.connectionInterrupted ||
-            snap.state == RiderTrackingState.locationStale ||
-            snap.state == RiderTrackingState.reconnecting;
-        if (!snap.needsAction &&
-            !degraded &&
-            !snap.permissionPermanentlyDenied) {
-          return const SizedBox.shrink();
-        }
         return Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
           child: Material(

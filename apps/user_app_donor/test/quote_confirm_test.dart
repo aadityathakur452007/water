@@ -35,7 +35,7 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Order placed'), findsOneWidget);
+    expect(find.text('Order confirmed'), findsOneWidget);
     expect(find.text('Order ref #TEST-123'), findsOneWidget);
     expect(find.text('Tomorrow 8:00 AM – 8:30 AM'), findsOneWidget);
   });
@@ -96,19 +96,18 @@ void main() {
       ),
     );
 
-    // Odometer readout: digit lives in the DewFlow strip, assert its value.
-    expect(tester.widget<DewFlow>(find.byType(DewFlow)).value, 2);
+    expect(find.text('2'), findsOneWidget);
 
     // Increase
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
     expect(current, 3);
-    expect(tester.widget<DewFlow>(find.byType(DewFlow)).value, 3);
+    expect(find.text('3'), findsOneWidget);
 
     // Decrease
     await tester.tap(find.byIcon(Icons.remove));
     await tester.pumpAndSettle();
     expect(current, 2);
-    expect(tester.widget<DewFlow>(find.byType(DewFlow)).value, 2);
+    expect(find.text('2'), findsOneWidget);
   });
 }

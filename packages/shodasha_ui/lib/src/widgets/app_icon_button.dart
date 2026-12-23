@@ -1,15 +1,8 @@
-import 'package:flutter/services.dart';
-import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
-import 'app_icon.dart';
-import 'app_press_wrap.dart';
-import 'dew_bead.dart';
-import 'glass_host.dart';
 
-/// 48x48 Liquid Glass Lucide icon action with blue gradient, tooltip,
-/// `0.94` press sink / `1.06` hover lift, `GlassRipple` repel, and [AppBadge].
+/// 48x48 icon action with a real tooltip and an accessible label.
 class AppIconButton extends StatelessWidget {
   const AppIconButton({
     super.key,
@@ -32,110 +25,79 @@ class AppIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final showBadge = badge != null && badge! > 0;
-    final enabled = onPressed != null;
     final foreground =
         color ?? (selected ? ShodashaTheme.blue : ShodashaTheme.ink);
-    final useBlueGradient =
-        enabled && (selected || isShodashaBrandBlue(color));
+    final ground =
+        backgroundColor ??
+        (selected
+            ? const Color(0xFFE0F2FE)
+            : Colors.white.withValues(alpha: 0.74));
 
     return Semantics(
       button: true,
-      enabled: enabled,
+      enabled: onPressed != null,
       selected: selected,
       label: showBadge ? '$tooltip, $badge new' : tooltip,
       child: Tooltip(
         message: tooltip,
         excludeFromSemantics: true,
         child: ExcludeSemantics(
-          child: AppPressWrap(
-            enabled: enabled,
-            scale: 0.94,
-            hoverScale: 1.06,
-            onTap: enabled
-                ? () {
-                    HapticFeedback.selectionClick();
-                    onPressed!();
-                  }
-                : null,
-            stateBuilder: (context, pressed, hovered) {
-              final iconWidget = Center(
-                child: AppIcon(
-                  icon,
-                  size: 20,
-                  color: enabled ? foreground : ShodashaTheme.muted,
-                  gradient:
-                      useBlueGradient ? ShodashaTheme.blueIconGradient : null,
-                ),
-              );
-              final circleBody = DewBeadSurface(
-                tone: AppGlassTone.white,
-                shape: BoxShape.circle,
-                pressed: pressed,
-                hovered: hovered,
-                enabled: enabled,
-                shadowEnabled: backgroundColor == null,
-                borderColorOverride: selected
-                    ? ShodashaTheme.blue.withValues(alpha: 0.48)
-                    : null,
-                child: enabled
-                    ? GlassSurface(
-                        borderRadius: kGlassCapsule,
-                        labelled: false,
-                        finish: kPureClearLiquidFinish,
-                        ripple: reduceMotion ? null : kShodashaButtonRipple,
-                        child: iconWidget,
-                      )
-                    : iconWidget,
-              );
-
-              return SizedBox(
-                width: ShodashaTheme.minTarget,
-                height: ShodashaTheme.minTarget,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: backgroundColor == null
-                          ? circleBody
-                          : DecoratedBox(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: backgroundColor,
-                                border: Border.all(color: InkColors.ring),
-                              ),
-                              child: enabled
-                                  ? GlassSurface(
-                                      borderRadius: kGlassCapsule,
-                                      labelled: false,
-                                      finish: kPureClearLiquidFinish,
-                                      ripple: reduceMotion
-                                          ? null
-                                          : kShodashaButtonRipple,
-                                      child: iconWidget,
-                                    )
-                                  : iconWidget,
-                            ),
+          child: SizedBox(
+            width: ShodashaTheme.minTarget,
+            height: ShodashaTheme.minTarget,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                IconButton(
+                  onPressed: onPressed,
+                  icon: Icon(icon, size: 24),
+                  style: IconButton.styleFrom(
+                    foregroundColor: foreground,
+                    backgroundColor: ground,
+                    disabledForegroundColor: ShodashaTheme.muted,
+                    fixedSize: const Size(
+                      ShodashaTheme.minTarget,
+                      ShodashaTheme.minTarget,
                     ),
-                    if (showBadge)
-                      Positioned(
-                        top: 1,
-                        right: 1,
-                        child: IgnorePointer(
-                          child: AppBadge(
-                            count: badge!,
-                            tone: AppGlassTone.red,
+                    minimumSize: const Size(
+                      ShodashaTheme.minTarget,
+                      ShodashaTheme.minTarget,
+                    ),
+                    padding: EdgeInsets.zero,
+                    shape: const CircleBorder(),
+                  ),
+                ),
+                if (showBadge)
+                  Positioned(
+                    top: 2,
+                    right: 2,
+                    child: IgnorePointer(
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 18),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: const BoxDecoration(
+                          color: ShodashaTheme.solar,
+                          borderRadius: BorderRadius.all(Radius.circular(9)),
+                        ),
+                        child: Text(
+                          badge! > 99 ? '99+' : '$badge',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            height: 1.1,
+                            fontWeight: FontWeight.w800,
+                            color: ShodashaTheme.ink,
                           ),
                         ),
                       ),
-                  ],
-                ),
-              );
-            },
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

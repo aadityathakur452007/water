@@ -1,15 +1,12 @@
 // Profile: vendor card from /auth/me + server profile + language switch +
 // planned leaves (AppSheet) + WhatsApp support + logout confirmation sheet.
 
-import 'package:shodasha_core/shodasha_core.dart' show friendlyErrorText;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/api_client.dart' show kSupportPhone, ApiClient;
-
+import '../../core/api_client.dart' show kSupportPhone, ApiClient, friendlyErrorText;
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import '../../core/vendor_locale.dart';
 import '../auth/auth_controller.dart';
 import '../legal/privacy_policy_screen.dart';
@@ -30,7 +27,7 @@ class ProfileScreen extends StatefulWidget {
   final Future<Map<String, dynamic>> Function() meLoader;
   final Future<Map<String, dynamic>> Function()? profileLoader;
   final Future<Map<String, dynamic>> Function(Map<String, String> fields)?
-  profileSaver;
+      profileSaver;
   final ApiClient? api;
 
   @override
@@ -121,103 +118,100 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final ok = await showAppSheet<bool>(
       context: context,
-      builder: (ctx) => AppSheetDisposeScope(
-        onDispose: reasonCtrl.dispose,
-        child: StatefulBuilder(
-          builder: (ctx, setSheetState) => AppSheet(
-            title: 'Request planned leave',
-            onClose: () => Navigator.of(ctx).pop(false),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Select dates so admin can assign a backup partner for your route.',
-                  style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => AppSheet(
+          title: 'Request planned leave',
+          onClose: () => Navigator.of(ctx).pop(false),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Select dates so admin can assign a backup partner for your route.',
+                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.calendar_today_rounded,
+                  color: ShodashaTheme.emeraldDark,
                 ),
-                const SizedBox(height: 12),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.calendar_today_rounded,
-                    color: ShodashaTheme.blueDark,
-                  ),
-                  title: Text(
-                    start == null
-                        ? 'Start date'
-                        : '${start!.year}-${start!.month.toString().padLeft(2, '0')}-${start!.day.toString().padLeft(2, '0')}',
-                  ),
-                  trailing: const Text(
-                    'Select',
-                    style: TextStyle(
-                      color: ShodashaTheme.blueDark,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate: DateTime.now().add(const Duration(days: 1)),
-                      firstDate: DateTime.now(),
-                      lastDate: DateTime.now().add(const Duration(days: 90)),
-                    );
-                    if (picked != null) {
-                      setSheetState(() {
-                        start = picked;
-                        if (end != null && end!.isBefore(start!)) end = start;
-                      });
-                    }
-                  },
+                title: Text(
+                  start == null
+                      ? 'Start date'
+                      : '${start!.year}-${start!.month.toString().padLeft(2, '0')}-${start!.day.toString().padLeft(2, '0')}',
                 ),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    Icons.event_rounded,
-                    color: ShodashaTheme.blueDark,
-                  ),
-                  title: Text(
-                    end == null
-                        ? 'End date'
-                        : '${end!.year}-${end!.month.toString().padLeft(2, '0')}-${end!.day.toString().padLeft(2, '0')}',
-                  ),
-                  trailing: const Text(
-                    'Select',
-                    style: TextStyle(
-                      color: ShodashaTheme.blueDark,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onTap: () async {
-                    final picked = await showDatePicker(
-                      context: ctx,
-                      initialDate:
-                          start ?? DateTime.now().add(const Duration(days: 1)),
-                      firstDate: start ?? DateTime.now(),
-                      lastDate: DateTime.now().add(const Duration(days: 90)),
-                    );
-                    if (picked != null) {
-                      setSheetState(() => end = picked);
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: reasonCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason (optional)',
-                    hintText: 'e.g. Family function, medical',
+                trailing: const Text(
+                  'Select',
+                  style: TextStyle(
+                    color: ShodashaTheme.emeraldDark,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                AppButton(
-                  label: 'Send leave request',
-                  kind: AppButtonKind.primary,
-                  onPressed: (start == null || end == null)
-                      ? null
-                      : () => Navigator.of(ctx).pop(true),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: DateTime.now().add(const Duration(days: 1)),
+                    firstDate: DateTime.now(),
+                    lastDate: DateTime.now().add(const Duration(days: 90)),
+                  );
+                  if (picked != null) {
+                    setSheetState(() {
+                      start = picked;
+                      if (end != null && end!.isBefore(start!)) end = start;
+                    });
+                  }
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(
+                  Icons.event_rounded,
+                  color: ShodashaTheme.emeraldDark,
                 ),
-              ],
-            ),
+                title: Text(
+                  end == null
+                      ? 'End date'
+                      : '${end!.year}-${end!.month.toString().padLeft(2, '0')}-${end!.day.toString().padLeft(2, '0')}',
+                ),
+                trailing: const Text(
+                  'Select',
+                  style: TextStyle(
+                    color: ShodashaTheme.emeraldDark,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () async {
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate:
+                        start ?? DateTime.now().add(const Duration(days: 1)),
+                    firstDate: start ?? DateTime.now(),
+                    lastDate: DateTime.now().add(const Duration(days: 90)),
+                  );
+                  if (picked != null) {
+                    setSheetState(() => end = picked);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: reasonCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Reason (optional)',
+                  hintText: 'e.g. Family function, medical',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              AppButton(
+                label: 'Send leave request',
+                kind: AppButtonKind.primary,
+                onPressed: (start == null || end == null)
+                    ? null
+                    : () => Navigator.of(ctx).pop(true),
+              ),
+            ],
           ),
         ),
       ),
@@ -229,12 +223,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final eStr =
           '${end!.year}-${end!.month.toString().padLeft(2, '0')}-${end!.day.toString().padLeft(2, '0')}';
       try {
-        final reason = reasonCtrl.text.trim();
-        await api.requestLeave(startDate: sStr, endDate: eStr, reason: reason);
+        await api.requestLeave(
+          startDate: sStr,
+          endDate: eStr,
+          reason: reasonCtrl.text.trim(),
+        );
         if (mounted) {
           showAppToast(
             context,
-            vtr('छुट्टी का अनुरोध भेज दिया गया है।', 'Leave requested'),
+            vtr(
+              'छुट्टी का अनुरोध भेज दिया गया है।',
+              'Leave request sent for admin review.',
+            ),
             tone: AppToastTone.success,
           );
           _loadLeaves();
@@ -243,12 +243,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (mounted) {
           showAppToast(
             context,
-            friendlyErrorText(err, fallback: 'Request failed. Try again.'),
+            friendlyErrorText(err, fallback: 'Could not send leave request.'),
             tone: AppToastTone.error,
           );
         }
       }
     }
+    reasonCtrl.dispose();
   }
 
   Future<void> _whatsapp() async {
@@ -284,7 +285,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         _profile = saved;
-        _profileNotice = null;
+        _profileNotice = vtr('प्रोफ़ाइल सहेजी गई', 'Profile saved');
       });
       showAppToast(
         context,
@@ -347,10 +348,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  _error ?? 'Could not load profile',
-                  textAlign: TextAlign.center,
-                ),
+                Text(_error ?? 'Could not load profile', textAlign: TextAlign.center),
                 const SizedBox(height: AppSpacing.lg),
                 AppButton(
                   label: 'Try again',
@@ -578,13 +576,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         final color = status == 'approved'
                             ? ShodashaTheme.success
                             : (status == 'rejected'
-                                  ? ShodashaTheme.danger
-                                  : ShodashaTheme.warning);
+                                ? ShodashaTheme.danger
+                                : ShodashaTheme.warning);
                         final label = status == 'approved'
                             ? vtr('मंज़ूर', 'Approved')
                             : (status == 'rejected'
-                                  ? vtr('रद्द', 'Rejected')
-                                  : vtr('समीक्षा में', 'Under review'));
+                                ? vtr('रद्द', 'Rejected')
+                                : vtr('समीक्षा में', 'Under review'));
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
                           padding: const EdgeInsets.all(10),
@@ -645,24 +643,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ],
             const SizedBox(height: AppSpacing.lg),
+            if (widget.api != null) ...[
+              AppButton(
+                label: 'Privacy & Account Deletion',
+                kind: AppButtonKind.secondary,
+                icon: Icons.privacy_tip_outlined,
+                onPressed: () => PrivacyPolicyScreen.open(
+                  context,
+                  onRequestDeletion: widget.api!.requestAccountDeletion,
+                  onDeleted: () => widget.auth.logout(),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
             AppButton(
               label: 'WhatsApp help ($kSupportPhone)',
               kind: AppButtonKind.secondary,
               icon: Icons.support_agent_outlined,
               onPressed: _whatsapp,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppButton(
-              label: vtr('गोपनीयता और खाता हटाना', 'Privacy & account deletion'),
-              kind: AppButtonKind.secondary,
-              icon: Icons.shield_outlined,
-              onPressed: () => PrivacyPolicyScreen.open(
-                context,
-                onRequestDeletion: widget.api?.requestAccountDeletion,
-                onDeleted: () {
-                  widget.auth.logout();
-                },
-              ),
             ),
             const SizedBox(height: AppSpacing.sm),
             AppButton(

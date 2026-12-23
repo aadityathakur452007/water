@@ -11,9 +11,7 @@ dependencies:
   flutter:
     sdk: flutter
   g1455: ^0.5.0
-  lucide_icons_flutter: ^4.0.5
   material_ui: ^1.11.1
-  url_launcher: ^6.3.2
   shodasha_core:
     path: ../shodasha_core
 

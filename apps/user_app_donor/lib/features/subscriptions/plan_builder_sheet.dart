@@ -8,19 +8,20 @@ import 'dart:async' show unawaited;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
-
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-
 import 'subscription_controller.dart';
 import '../booking/booking_controller.dart' show CatalogRates;
 part 'widgets/plan_builder_cards.dart';
 
-enum _PlanBuilderPhase { signedOut, selectJars, confirmPlan, submitting }
+const Curve _kEaseOut = Cubic(0.23, 1.0, 0.32, 1.0);
+
+enum _PlanBuilderPhase { signedOut, selectJars, confirmPlan, submitting, success }
 
 enum _AsyncListState { loading, error, empty, ready }
 
@@ -38,41 +39,23 @@ enum _PlanSchedule {
   final String hint;
 }
 
-/// Opens the 2-step plan builder; pops immediately on success with the server
-/// create response and optionally displays a compact Dew confirmation toast.
+/// Opens the 2-step plan builder; resolves with the server create response (or null).
 Future<Map<String, dynamic>?> showPlanBuilderSheet(
   BuildContext context, {
   required ApiClient api,
   VoidCallback? onSignIn,
   VoidCallback? onAddAddress,
-  bool showSuccessToast = true,
-}) async {
-  final res = await showAppSheet<Map<String, dynamic>>(
-    context: context,
-    isDismissible: false,
-    enableDrag: false,
-    initialLarge: true,
-    builder: (_) => PlanBuilderSheet(
-      api: api,
-      onSignIn: onSignIn,
-      onAddAddress: onAddAddress,
-    ),
-  );
-  if (res != null && showSuccessToast && context.mounted) {
-    final est = res['first_cycle_estimate'];
-    final monthly = est is Map
-        ? (est['monthly_estimate_paise'] as num?)?.toInt()
-        : null;
-    showAppToast(
-      context,
-      monthly == null
-          ? 'Plan created'
-          : 'Plan created \u00b7 ${rupeesLabel(monthly)}/month',
-      tone: AppToastTone.success,
-    );
-  }
-  return res;
-}
+}) => showAppSheet<Map<String, dynamic>>(
+  context: context,
+  isDismissible: false,
+  enableDrag: false,
+  initialLarge: true,
+  builder: (_) => PlanBuilderSheet(
+    api: api,
+    onSignIn: onSignIn,
+    onAddAddress: onAddAddress,
+  ),
+);
 
 class PlanBuilderSheet extends StatefulWidget {
   const PlanBuilderSheet({
@@ -117,7 +100,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   int _estimateSeq = 0;
 
   String? _error;
-  final GlobalKey _addressMenuKey = GlobalKey();
+  Map<String, dynamic>? _createdResult;
 
   @override
   void initState() {
@@ -286,18 +269,16 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   }
 
   void _goToPhase(_PlanBuilderPhase next) {
-    if (_phase == _PlanBuilderPhase.submitting) {
+    if (_phase == _PlanBuilderPhase.submitting ||
+        _phase == _PlanBuilderPhase.success) {
       return;
     }
     HapticFeedback.selectionClick();
     setState(() {
-      _direction = next == _PlanBuilderPhase.confirmPlan ? 1 : -1;
       _phase = next;
       _error = null;
     });
   }
-
-  int _direction = 1;
 
   Future<void> _submit() async {
     final addressId = _addressId;
@@ -330,7 +311,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             .catchError((_) => false),
       );
       HapticFeedback.mediumImpact();
-      Navigator.of(context).pop(res);
+      setState(() {
+        _createdResult = res;
+        _phase = _PlanBuilderPhase.success;
+      });
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -345,7 +329,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         } else if (e.statusCode == 401) {
           _error = subStrings['signedOutPlan'];
         } else {
-          _error = friendlyErrorText(e, fallback: subStrings['createFailed']!);
+          _error = e.message.isNotEmpty
+              ? e.message
+              : subStrings['createFailed'];
         }
       });
     } catch (_) {
@@ -369,97 +355,225 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final bottomPad = MediaQuery.viewPaddingOf(context).bottom;
     final isSubmitting = _phase == _PlanBuilderPhase.submitting;
 
-    final title = switch (_phase) {
-      _PlanBuilderPhase.signedOut => subStrings['planTitle']!,
-      _PlanBuilderPhase.selectJars => subStrings['planTitle']!,
-      _PlanBuilderPhase.confirmPlan ||
-      _PlanBuilderPhase.submitting => 'Confirm your plan',
-    };
-
-    final Widget? footer = switch (_phase) {
-      _PlanBuilderPhase.signedOut => null,
-      _PlanBuilderPhase.selectJars => AppGradientButton(
-        label: 'Continue',
-        icon: AppIcons.forward,
-        onTap: () => _goToPhase(_PlanBuilderPhase.confirmPlan),
+    final (title, subtitle) = switch (_phase) {
+      _PlanBuilderPhase.signedOut => (
+        subStrings['planTitle']!,
+        'Sign in to start a daily delivery plan.',
       ),
-      _PlanBuilderPhase.confirmPlan || _PlanBuilderPhase.submitting => Row(
-        children: [
-          Expanded(
-            child: AppButton(
-              label: 'Back',
-              kind: AppButtonKind.secondary,
-              onPressed: isSubmitting
-                  ? null
-                  : () => _goToPhase(_PlanBuilderPhase.selectJars),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: AppGradientButton(
-              label: subStrings['startPlan']!,
-              icon: AppIcons.check,
-              busy: isSubmitting,
-              enabled: _canSubmit,
-              onTap: _canSubmit ? _submit : null,
-            ),
-          ),
-        ],
+      _PlanBuilderPhase.selectJars => (
+        subStrings['planTitle']!,
+        'Choose your 20L jar type and daily quantity.',
+      ),
+      _PlanBuilderPhase.confirmPlan || _PlanBuilderPhase.submitting => (
+        'Confirm your plan',
+        'Check your delivery address and monthly estimate.',
+      ),
+      _PlanBuilderPhase.success => (
+        'Plan activated',
+        'Your daily water delivery starts from tomorrow morning.',
       ),
     };
 
-    return PopScope(
-      canPop: !isSubmitting,
-      child: AppSheet(
-        title: title,
-        showHandle: true,
-        initialLarge: true,
-        onClose: isSubmitting ? null : () => Navigator.of(context).pop(),
-        footer: footer,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_phase != _PlanBuilderPhase.signedOut) ...[
-              DewPipeline(
-                stages: const [
-                  DewStage(id: 'plan', label: 'Plan', icon: AppIcons.droplet),
-                  DewStage(
-                    id: 'confirm',
-                    label: 'Confirm',
-                    icon: AppIcons.checkCircle,
+    return ShadTheme(
+      data: ShadThemeData(
+        colorScheme: const ShadBlueColorScheme.light(),
+        brightness: Brightness.light,
+      ),
+      child: PopScope(
+        canPop: !isSubmitting,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.90,
+            ),
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                bottomPad > 20 ? bottomPad : 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 36,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: ShodashaTheme.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _headerRow(reduceMotion),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
+                      color: ShodashaTheme.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: ShodashaTheme.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  AnimatedSize(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: _kEaseOut,
+                    alignment: Alignment.topCenter,
+                    child: AnimatedSwitcher(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      switchInCurve: _kEaseOut,
+                      switchOutCurve: _kEaseOut,
+                      transitionBuilder: (child, anim) {
+                        if (reduceMotion) return child;
+                        final forward =
+                            _phase != _PlanBuilderPhase.selectJars;
+                        final slide = Tween<Offset>(
+                          begin: Offset(forward ? 0.05 : -0.05, 0),
+                          end: Offset.zero,
+                        ).animate(anim);
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: slide,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: switch (_phase) {
+                        _PlanBuilderPhase.signedOut => _SignedOutNote(
+                          onSignIn: widget.onSignIn == null ? null : _signIn,
+                        ),
+                        _PlanBuilderPhase.selectJars => _stepOne(reduceMotion),
+                        _PlanBuilderPhase.confirmPlan ||
+                        _PlanBuilderPhase.submitting => _stepTwo(reduceMotion),
+                        _PlanBuilderPhase.success => _successStep(),
+                      },
+                    ),
                   ),
                 ],
-                at: _phase == _PlanBuilderPhase.selectJars ? 1 : 2,
-                working: isSubmitting,
               ),
-              const SizedBox(height: 12),
-            ],
-            AppStepContainer(
-              stepKey: switch (_phase) {
-                _PlanBuilderPhase.signedOut => 'signedOut',
-                _PlanBuilderPhase.selectJars => 'step1',
-                _PlanBuilderPhase.confirmPlan ||
-                _PlanBuilderPhase.submitting => 'step2',
-              },
-              direction: _direction,
-              child: switch (_phase) {
-                _PlanBuilderPhase.signedOut => _SignedOutNote(
-                  onSignIn: widget.onSignIn == null ? null : _signIn,
-                ),
-                _PlanBuilderPhase.selectJars => _stepOne(reduceMotion),
-                _PlanBuilderPhase.confirmPlan ||
-                _PlanBuilderPhase.submitting => _stepTwo(reduceMotion),
-              },
             ),
-          ],
+          ),
         ),
       ),
     );
   }
+
+  Widget _headerRow(bool reduceMotion) {
+    final isSubmitting = _phase == _PlanBuilderPhase.submitting;
+    if (_phase == _PlanBuilderPhase.success ||
+        _phase == _PlanBuilderPhase.signedOut) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          AppIconButton(
+            icon: Icons.close_rounded,
+            tooltip: subStrings['close']!,
+            color: ShodashaTheme.ink,
+            onPressed: () => Navigator.of(context).pop(_createdResult),
+          ),
+        ],
+      );
+    }
+
+    final stepNum = _phase == _PlanBuilderPhase.selectJars ? 1 : 2;
+    return Row(
+      children: [
+        if (stepNum == 2) ...[
+          AppIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: 'Back',
+            color: ShodashaTheme.ink,
+            onPressed: isSubmitting
+                ? null
+                : () => _goToPhase(_PlanBuilderPhase.selectJars),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Row(
+            children: [
+              ShadBadge.secondary(
+                child: Text(
+                  'Step $stepNum of 2',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: _progressTrack(stepNum, reduceMotion)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        AppIconButton(
+          icon: Icons.close_rounded,
+          tooltip: subStrings['close']!,
+          color: ShodashaTheme.ink,
+          onPressed: isSubmitting
+              ? null
+              : () => Navigator.of(context).pop(_createdResult),
+        ),
+      ],
+    );
+  }
+
+  Widget _progressTrack(int stepNum, bool reduceMotion) => Row(
+    children: [
+      Expanded(
+        child: AnimatedContainer(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: _kEaseOut,
+          height: 4,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(2),
+            color: ShodashaTheme.blue,
+          ),
+        ),
+      ),
+      const SizedBox(width: 6),
+      Expanded(
+        child: AnimatedContainer(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+          curve: _kEaseOut,
+          height: 4,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(2),
+            color: stepNum >= 2 ? ShodashaTheme.blue : const Color(0xFFE2E8F0),
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _stepOne(bool reduceMotion) {
     final int? monthlyApprox = _estimate?.monthlyEstimatePaise;
@@ -519,65 +633,119 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                AppStepper(
-                  value: _qty,
-                  min: 1,
-                  max: _maxQty,
-                  onChanged: (next) => _setQty(next - _qty),
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: subStrings['removeJar'],
+                  onPressed: _qty > 1 ? () => _setQty(-1) : null,
+                  icon: Icon(
+                    Icons.remove_circle_outline_rounded,
+                    color: _qty > 1 ? ShodashaTheme.blue : ShodashaTheme.border,
+                  ),
+                ),
+                SizedBox(
+                  width: 34,
+                  child: AnimatedSwitcher(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 140),
+                    switchInCurve: _kEaseOut,
+                    switchOutCurve: _kEaseOut,
+                    transitionBuilder: (child, anim) {
+                      if (reduceMotion) return child;
+                      return FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.22),
+                            end: Offset.zero,
+                          ).animate(anim),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: Text(
+                      '$_qty',
+                      key: ValueKey(_qty),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: ShodashaTheme.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: subStrings['addJar'],
+                  onPressed: _qty < _maxQty ? () => _setQty(1) : null,
+                  icon: Icon(
+                    Icons.add_circle_outline_rounded,
+                    color: _qty < _maxQty
+                        ? ShodashaTheme.blue
+                        : ShodashaTheme.border,
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 14),
-          InkSurface(
+          Container(
+            width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEFF6FF),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFBAE6FD)),
+            ),
+            child: Row(
               children: [
-                AnimatedOpacity(
-                  opacity: _estimateState == _EstimateState.loading
-                      ? 0.55
-                      : 1.0,
-                  duration: AppMotion.responsive(context, AppMotion.fast),
-                  child: monthlyApprox != null
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            DewFlow(
-                              value: monthlyApprox,
-                              format: (v) => formatInr(v.toInt()),
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w800,
-                                color: ShodashaTheme.ink,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                            Text(
-                              ' / month · ${_schedule.shortLabel}',
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: ShodashaTheme.ink,
-                              ),
-                            ),
-                          ],
-                        )
-                      : const Text(
-                          'Fetching price…',
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.muted,
-                          ),
-                        ),
+                Expanded(
+                  child: AnimatedOpacity(
+                    opacity: _estimateState == _EstimateState.loading
+                        ? 0.55
+                        : 1.0,
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 140),
+                    child: Text(
+                      monthlyApprox != null
+                          ? '~${formatInr(monthlyApprox)} / month · ${_schedule.shortLabel}'
+                          : 'Fetching price…',
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+                ShadBadge.secondary(
+                  child: Text(
+                    '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: ShodashaTheme.blue,
+                    ),
+                  ),
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 18),
+          AppGradientButton(
+            label: 'Continue',
+            icon: Icons.arrow_forward_rounded,
+            onTap: () => _goToPhase(_PlanBuilderPhase.confirmPlan),
           ),
         ],
       ),
@@ -596,17 +764,53 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           _addressSection(reduceMotion, isSubmitting),
           const SizedBox(height: 16),
           _estimateCard(),
-          AppReveal(
-            visible: _error != null,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: _SemanticAlertCard.error(message: _error ?? ''),
-            ),
+          AnimatedSize(
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
+            curve: _kEaseOut,
+            child: _error == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _SemanticAlertCard.error(message: _error!),
+                  ),
           ),
           if (!_alreadyAcceptedDamage) ...[
             const SizedBox(height: 12),
             _damageAgreementCard(isSubmitting),
           ],
+          const SizedBox(height: 18),
+          AppGradientButton(
+            label: subStrings['startPlan']!,
+            icon: Icons.check_rounded,
+            busy: isSubmitting,
+            enabled: _canSubmit,
+            onTap: _canSubmit ? _submit : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _successStep() {
+    return KeyedSubtree(
+      key: const ValueKey('plan-step-success'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SemanticAlertCard.success(
+            title: 'Monthly delivery plan created',
+            message:
+                '$_qty × 20L Water Container · ${_schedule.shortLabel}. '
+                'No payment is needed now — dues are collected via cash at month end.',
+          ),
+          const SizedBox(height: 18),
+          AppButton(
+            label: 'Done',
+            skyBlue: true,
+            onPressed: () => Navigator.of(context).pop(_createdResult),
+          ),
         ],
       ),
     );
@@ -629,10 +833,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           Expanded(
             child: Text(
               _addressError ?? subStrings['loadFailed']!,
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: ShodashaTheme.muted,
-              ),
+              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
             ),
           ),
           TextButton(
@@ -642,145 +843,155 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           ),
         ],
       ),
-      _AsyncListState.empty => InkSurface(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          children: [
-            const InkSurface(
-              padding: EdgeInsets.all(8),
-              borderRadius: BorderRadius.all(Radius.circular(10)),
-              child: AppIcon(AppIcons.mapPin, size: 18, color: InkHues.blue),
+      _AsyncListState.empty => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+          ),
+          border: Border.all(color: const Color(0xFFBAE6FD), width: 1.2),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: ShodashaTheme.blue.withValues(alpha: 0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'No saved address',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.onAddAddress != null
-                        ? 'Add a delivery address to continue.'
-                        : subStrings['noAddress']!,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      height: 1.35,
-                      color: ShodashaTheme.muted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.onAddAddress != null) ...[
-              const SizedBox(width: 10),
-              AppButton(
-                label: 'Add',
-                expand: false,
-                height: 48,
-                onPressed: _addAddress,
-              ),
-            ],
           ],
         ),
-      ),
-      _AsyncListState.ready => Builder(
-        builder: (btnCtx) {
-          final current = _addresses.firstWhere(
-            (a) => a.id == _addressId,
-            orElse: () => _addresses.first,
-          );
-          final label = current.pincode.isEmpty
-              ? current.label
-              : '${current.label} · ${current.pincode}';
-          return InkSurface(
-            key: _addressMenuKey,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: isSubmitting || _addresses.length <= 1
-                  ? null
-                  : () async {
-                      final picked = await showInkPopover<String>(
-                        context: btnCtx,
-                        anchorKey: _addressMenuKey,
-                        options: [
-                          for (final a in _addresses)
-                            InkMenuOption(
-                              value: a.id,
-                              label: a.pincode.isEmpty
-                                  ? a.label
-                                  : '${a.label} · ${a.pincode}',
-                              icon: AppIcons.mapPin,
-                              iconColor: InkHues.blue,
-                              selected: a.id == _addressId,
-                            ),
-                        ],
-                      );
-                      if (picked != null && mounted) _setAddress(picked);
-                    },
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: ShodashaTheme.minTarget,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFBAE6FD)),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      const AppIcon(
-                        AppIcons.mapPin,
-                        size: 18,
-                        color: InkHues.blue,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          label,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                      ),
-                      if (_addresses.length > 1)
-                        const AppIcon(
-                          AppIcons.chevronDown,
-                          size: 18,
-                          color: ShodashaTheme.muted,
-                        ),
-                    ],
-                  ),
+                child: const Icon(
+                  Icons.location_on_outlined,
+                  size: 18,
+                  color: ShodashaTheme.blue,
                 ),
               ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'No saved address',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.onAddAddress != null
+                          ? 'Add a delivery address to continue.'
+                          : subStrings['noAddress']!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.onAddAddress != null) ...[
+                const SizedBox(width: 10),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _addAddress,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
+                      ),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'Add',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      _AsyncListState.ready => DropdownButtonFormField<String>(
+        initialValue: _addressId,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        ),
+        items: [
+          for (final a in _addresses)
+            DropdownMenuItem(
+              value: a.id,
+              child: Text(
+                a.pincode.isEmpty ? a.label : '${a.label} • ${a.pincode}',
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
-          );
-        },
+        ],
+        onChanged: isSubmitting
+            ? null
+            : (v) {
+                if (v != null) _setAddress(v);
+              },
       ),
     };
   }
 
-  Widget _addressSkeleton(bool reduceMotion) =>
-      const ShimmerSkeleton(height: ShodashaTheme.minTarget, borderRadius: 12);
+  Widget _addressSkeleton(bool reduceMotion) {
+    final box = Container(
+      height: ShodashaTheme.minTarget,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE0F2FE),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
+    );
+    if (reduceMotion) return box;
+    return box
+        .animate(onPlay: (c) => c.repeat())
+        .shimmer(duration: 1200.ms, color: Colors.white.withValues(alpha: 0.7));
+  }
 
   Widget _estimateCard() => _DoubleBezelCard(
+    outerTint: const Color(0xFFE0F2FE),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            const AppIcon(AppIcons.orders, size: 18, color: InkHues.blue),
+            const Icon(
+              Icons.receipt_long_outlined,
+              size: 18,
+              color: ShodashaTheme.blue,
+            ),
             const SizedBox(width: 8),
             const Expanded(
               child: Text(
@@ -837,10 +1048,19 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             _totalRow(
               _estimate!.monthlyEstimatePaise != null
                   ? (_schedule == _PlanSchedule.alternate
-                      ? 'Estimated monthly bill (15 deliveries)'
-                      : 'Estimated monthly bill (30 days)')
+                        ? 'Estimated monthly bill (15 deliveries)'
+                        : 'Estimated monthly bill (30 days)')
                   : 'First delivery',
               _estimate!.monthlyEstimatePaise ?? _estimate!.totalPaise,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              subStrings['billPostpaidNote']!,
+              style: const TextStyle(
+                fontSize: 11.5,
+                height: 1.35,
+                color: ShodashaTheme.muted,
+              ),
             ),
           ],
         },
@@ -941,6 +1161,15 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     height: 1.3,
                   ),
                 ),
+                SizedBox(height: 4),
+                Text(
+                  '20L water jars are reusable assets delivered without advance deposit. You agree to return jars in good condition.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: ShodashaTheme.muted,
+                    height: 1.35,
+                  ),
+                ),
               ],
             ),
           ),
@@ -949,3 +1178,4 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     ),
   );
 }
+

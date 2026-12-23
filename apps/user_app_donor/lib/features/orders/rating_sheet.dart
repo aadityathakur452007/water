@@ -1,11 +1,18 @@
 // S5 — Rating bottom sheet (once per delivered order + complaint shortcut).
 // Contract §4.4 + user-flows flow 6 (≤3 stars offers complaint with order
 // pre-attached; 3-day window; photos = v2).
+//
+// Auto-popup on first delivered view + manual button (ported F4 behavior).
+// The complaint shortcut is the nullable S8 door: rendered only when the
+// shell wires `onSupport`, so this slice never promises a screen it lacks.
+//
+// States.md covered: idle, star picked, submitting (spinner), success,
+// failure (rate-once copy), already rated.
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:shodasha_ui/shodasha_ui.dart';
 
+import 'package:shodasha_ui/shodasha_ui.dart';
 import 'orders_controller.dart';
 
 /// Shows the rating sheet for [order] (auto or manual entry point).
@@ -14,16 +21,13 @@ Future<void> showRatingSheet(
   OrdersController controller,
   Order order, {
   VoidCallback? onSupport,
-}) async {
-  final msg = await showAppSheet<String>(
+}) {
+  return showAppSheet<void>(
     context: context,
     expandable: false,
     builder: (_) =>
         RatingSheet(controller: controller, order: order, onSupport: onSupport),
   );
-  if (msg != null && context.mounted) {
-    showAppToast(context, msg, tone: AppToastTone.success);
-  }
 }
 
 /// 1–5 star sheet; submit disabled until a star is picked or already rated.
@@ -53,22 +57,29 @@ class _RatingSheetState extends State<RatingSheet> {
     final result = await widget.controller.rate(widget.order.id, _stars);
     if (!mounted) return;
     if (result == RateResult.failed) {
+      // Network/401: keep the sheet open so the user can retry instead of
+      // being told a rating was already received.
       setState(() => _busy = false);
-      showAppToast(
+      ScaffoldMessenger.of(
         context,
-        ordersStringsHi['rateFailed']!,
-        tone: AppToastTone.error,
-      );
+      ).showSnackBar(SnackBar(content: Text(ordersStringsHi['rateFailed']!)));
       return;
     }
-    Navigator.of(context).pop(
-      result == RateResult.success
-          ? ordersStringsHi['rateThanks']!
-          : ordersStringsHi['rateAgain']!,
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result == RateResult.success
+              ? ordersStringsHi['rateThanks']!
+              : ordersStringsHi['rateAgain']!,
+        ),
+      ),
     );
   }
 
   void _complaint() {
+    // WHY: the S8 support screen owns complaints; this sheet only forwards
+    // the intent after closing itself (backend already holds the order).
     final onSupport = widget.onSupport;
     if (onSupport == null) return;
     Navigator.of(context).pop();
@@ -78,84 +89,87 @@ class _RatingSheetState extends State<RatingSheet> {
   @override
   Widget build(BuildContext context) {
     final alreadyRated = widget.order.rated;
-    final showComplaint = widget.onSupport != null &&
-        ((alreadyRated && (widget.order.stars ?? 0) <= 3) ||
-            (!alreadyRated && _stars > 0 && _stars <= 3));
-    return AppSheet(
-      showHandle: true,
-      footer: AppButton(
-        label: ordersStringsHi['rateSubmit']!,
-        kind: AppButtonKind.primary,
-        busy: _busy,
-        onPressed: (alreadyRated || _stars < 1 || _busy) ? null : _submit,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            ordersStringsHi['rateTitle']!,
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              color: ShodashaTheme.ink,
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          AppSpacing.lg,
+          AppSpacing.xl,
+          AppSpacing.xl,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              ordersStringsHi['rateTitle']!,
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.ink,
+              ),
+              textAlign: TextAlign.center,
             ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 4,
-            children: [
-              for (var i = 1; i <= 5; i++)
-                IconButton(
-                  iconSize: 34,
-                  constraints: const BoxConstraints(
-                    minWidth: ShodashaTheme.minTarget,
-                    minHeight: ShodashaTheme.minTarget,
-                  ),
-                  tooltip: '$i / 5',
-                  onPressed: alreadyRated
-                      ? null
-                      : () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _stars = i);
-                        },
-                  icon: AnimatedScale(
-                    scale: !MediaQuery.disableAnimationsOf(context) &&
-                            i == _stars
-                        ? 1.12
-                        : 1.0,
-                    duration: AppMotion.responsive(context, AppMotion.fast),
-                    curve: AppMotion.spring,
-                    child: AppIcon(
-                      AppIcons.star,
-                      size: 32,
-                      color: i <= _stars
-                          ? ShodashaTheme.solarDark
-                          : ShodashaTheme.muted,
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 4,
+              children: [
+                for (var i = 1; i <= 5; i++)
+                  IconButton(
+                    iconSize: 36,
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
+                    tooltip: '$i / 5',
+                    onPressed: alreadyRated
+                        ? null
+                        : () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _stars = i);
+                          },
+                    icon: AnimatedScale(
+                      scale: !MediaQuery.disableAnimationsOf(context) &&
+                              i == _stars
+                          ? 1.15
+                          : 1.0,
+                      duration: const Duration(milliseconds: 180),
+                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                      child: Icon(
+                        i <= _stars ? Icons.star : Icons.star_border,
+                        color: i <= _stars
+                            ? ShodashaTheme.solarDark
+                            : ShodashaTheme.muted,
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-          AppReveal(
-            visible: showComplaint,
-            child: Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Center(
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: ordersStringsHi['rateSubmit']!,
+              kind: AppButtonKind.primary,
+              busy: _busy,
+              onPressed: (alreadyRated || _stars < 1 || _busy) ? null : _submit,
+            ),
+            if (widget.onSupport != null &&
+                ((alreadyRated && (widget.order.stars ?? 0) <= 3) ||
+                    (!alreadyRated && _stars > 0 && _stars <= 3))) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Center(
                 child: TextButton(
                   onPressed: _complaint,
                   style: TextButton.styleFrom(
-                    foregroundColor: ShodashaTheme.blue,
+                    foregroundColor: ShodashaTheme.blue, // link only
                     minimumSize: const Size(48, ShodashaTheme.minTarget),
                   ),
                   child: Text(ordersStringsHi['complaintShortcut']!),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          ],
+        ),
       ),
     );
   }
