@@ -108,6 +108,7 @@ def _actor_id(actor: object) -> str:
 
 def _row(order: sqlite3.Row) -> dict:
     d = dict(order)
+    d["is_extra_jar_order"] = str(d.get("idempotency_key") or "").startswith("POST /v1/rider/quick-order:")
     try:
         d["items"] = json.loads(d["items"]) if isinstance(d["items"], str) else d["items"]
     except (ValueError, TypeError):

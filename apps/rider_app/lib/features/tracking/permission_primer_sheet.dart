@@ -33,25 +33,33 @@ IconData trackingIcon(RiderTrackingState state) => switch (state) {
       _ => Icons.pause_circle_outline_rounded,
     };
 
-Future<bool> showLocationPrimerSheet(BuildContext context) async {
+Future<bool> showLocationPrimerSheet(
+  BuildContext context, {
+  bool foregroundAlreadyGranted = false,
+}) async {
   final res = await showAppSheet<bool>(
     context: context,
     builder: (ctx) => AppSheet(
-      title: 'Why location sharing is needed',
+      title: foregroundAlreadyGranted
+          ? 'Allow location all the time'
+          : 'Allow background location',
       onClose: () => Navigator.of(ctx).pop(false),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Shodasha shares your live location ONLY while you are On Duty with pending morning deliveries (07:45–12:30 IST).',
-            style: TextStyle(
+          Text(
+            foregroundAlreadyGranted
+                ? 'Choose "Allow all the time" on the next screen so morning deliveries keep sharing live GPS even when your screen is locked.'
+                : 'Step 1: Tap "While using the app".\n'
+                    'Step 2: Choose "Allow all the time" so live GPS stays active with your screen off during 07:45–12:30 IST shifts.',
+            style: const TextStyle(
               fontSize: 13.5,
               height: 1.45,
               color: ShodashaTheme.inkSecondary,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -63,7 +71,7 @@ Future<bool> showLocationPrimerSheet(BuildContext context) async {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Your battery & privacy',
+                  'Battery & privacy promise',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
@@ -72,9 +80,9 @@ Future<bool> showLocationPrimerSheet(BuildContext context) async {
                 ),
                 SizedBox(height: 4),
                 Text(
-                  '• Stops automatically when all today stops are done.\n'
-                  '• Shows an active Android notification while sharing.\n'
-                  '• Set Battery Usage to Unrestricted in Android Settings on Xiaomi/Vivo/Oppo devices so GPS does not sleep.',
+                  '• Stops automatically when all today stops finish.\n'
+                  '• Never tracks when you are Off Duty.\n'
+                  '• Uses foreground location only on delivery shifts.',
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.45,
@@ -86,7 +94,9 @@ Future<bool> showLocationPrimerSheet(BuildContext context) async {
           ),
           const SizedBox(height: 16),
           AppGradientButton(
-            label: 'Continue & Allow Location',
+            label: foregroundAlreadyGranted
+                ? 'Open Location Permission'
+                : 'Continue & Allow',
             icon: Icons.my_location_rounded,
             onTap: () => Navigator.of(ctx).pop(true),
           ),
@@ -117,9 +127,15 @@ class TrackingStatusCard extends StatelessWidget {
       await tracking.openAppSettings();
       return;
     }
-    final agreed = await showLocationPrimerSheet(context);
+    final agreed = await showLocationPrimerSheet(
+      context,
+      foregroundAlreadyGranted: false,
+    );
     if (agreed) {
       await tracking.requestPermissionsAndStart();
+      if (await tracking.needsBackgroundPermission()) {
+        await tracking.requestAlwaysLocationPermission();
+      }
     }
   }
 
@@ -181,17 +197,17 @@ class TrackingStatusCard extends StatelessWidget {
                   icon: Icons.settings_outlined,
                   onPressed: () => _fixAction(context, snap),
                 ),
-              ] else if (snap.eligible && !snap.backgroundGranted) ...[
+              ] else if (!snap.backgroundGranted) ...[
                 const SizedBox(height: AppSpacing.sm),
                 TextButton.icon(
-                  onPressed: () => tracking.openAppSettings(),
+                  onPressed: () => tracking.requestAlwaysLocationPermission(),
                   style: TextButton.styleFrom(
                     minimumSize: const Size(48, ShodashaTheme.minTarget),
                   ),
-                  icon: const Icon(Icons.battery_saver_outlined, size: 17),
+                  icon: const Icon(Icons.my_location_rounded, size: 17),
                   label: const Text(
-                    'Tip: Allow location All the time for locked screen',
-                    style: TextStyle(fontSize: 12.5),
+                    'Allow location all the time (1-tap permission)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                 ),
               ],

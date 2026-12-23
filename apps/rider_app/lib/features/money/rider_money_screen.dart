@@ -120,7 +120,8 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
         child: RefreshIndicator(
           color: ShodashaTheme.blue,
           onRefresh: _load,
-          child: CustomScrollView(
+          child: Scrollbar(
+            child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
@@ -203,44 +204,14 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
                       ],
                       if (summary != null) ...[
                         const SizedBox(height: AppSpacing.md),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _PosKpiTile(
-                                label: 'Collected today',
-                                value: formatInr(
-                                  summary.totalCashCollectedTodayPaise,
-                                ),
-                                caption:
-                                    'Dues ${formatInr(summary.duesCollectedTodayPaise)} · '
-                                    'Stops ${formatInr(summary.deliveryCashTodayPaise)}',
-                                accent: const Color(0xFF15803D),
-                                bg: const Color(0xFFF0FDF4),
-                                border: const Color(0xFFBBF7D0),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: _PosKpiTile(
-                                label: 'Pending dues',
-                                value: formatInr(summary.totalPendingDuesPaise),
-                                caption:
-                                    '${summary.unpaidCount} unpaid · '
-                                    '${summary.requestedCount} pickup req',
-                                accent: ShodashaTheme.blue,
-                                bg: const Color(0xFFEFF6FF),
-                                border: const Color(0xFFBFDBFE),
-                              ),
-                            ),
-                          ],
-                        ),
+                        _PosSummaryStrip(summary: summary),
                       ],
                       const SizedBox(height: AppSpacing.md),
                       TextField(
                         controller: _searchCtrl,
                         onChanged: _controller.setQuery,
                         decoration: InputDecoration(
-                          hintText: 'Search customer name, phone or address',
+                          hintText: 'Search customer or area',
                           prefixIcon: const Icon(Icons.search, size: 20),
                           suffixIcon: _controller.query.isNotEmpty
                               ? IconButton(
@@ -462,67 +433,94 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
             ],
           ),
         ),
+        ),
       ),
     );
   }
 }
 
-class _PosKpiTile extends StatelessWidget {
-  const _PosKpiTile({
-    required this.label,
-    required this.value,
-    required this.caption,
-    required this.accent,
-    required this.bg,
-    required this.border,
-  });
+class _PosSummaryStrip extends StatelessWidget {
+  const _PosSummaryStrip({required this.summary});
 
-  final String label;
-  final String value;
-  final String caption;
-  final Color accent;
-  final Color bg;
-  final Color border;
+  final RiderMoneySummary summary;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: bg,
-        border: Border.all(color: border),
+        color: ShodashaTheme.surface,
+        border: Border.all(color: ShodashaTheme.border),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: accent,
+          Expanded(
+            child: _MetricCell(
+              label: 'Collected',
+              value: formatInr(summary.totalCashCollectedTodayPaise),
+              color: ShodashaTheme.successDark,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: ShodashaTheme.ink,
-              fontFeatures: [FontFeature.tabularFigures()],
+          Container(width: 1, height: 32, color: ShodashaTheme.border),
+          Expanded(
+            child: _MetricCell(
+              label: 'Pending dues',
+              value: formatInr(summary.totalPendingDuesPaise),
+              color: ShodashaTheme.warningDark,
             ),
           ),
-          const SizedBox(height: 2),
-          Text(
-            caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: ShodashaTheme.muted),
+          Container(width: 1, height: 32, color: ShodashaTheme.border),
+          Expanded(
+            child: _MetricCell(
+              label: 'Requests',
+              value: '${summary.requestedCount}',
+              color: ShodashaTheme.blueDark,
+            ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MetricCell extends StatelessWidget {
+  const _MetricCell({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: ShodashaTheme.muted,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -616,6 +614,7 @@ class _CustomerMoneyRow extends StatelessWidget {
                         Flexible(
                           child: Text(
                             customer.name,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 15,
@@ -626,11 +625,11 @@ class _CustomerMoneyRow extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         if (isRequested)
-                          _TagPill(
-                            text: 'Pickup requested · Code',
-                            color: const Color(0xFF15803D),
+                          const _TagPill(
+                            text: 'Pickup req',
+                            color: Color(0xFF15803D),
                             bg: Colors.white,
-                            border: const Color(0xFF86EFAC),
+                            border: Color(0xFF86EFAC),
                           )
                         else if (hasDues)
                           const _TagPill(
@@ -648,30 +647,32 @@ class _CustomerMoneyRow extends StatelessWidget {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
-                      '${customer.address}${customer.phone.isNotEmpty ? ' · ${customer.phone}' : ''}',
+                      customer.address,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 12,
+                        fontSize: 12.5,
                         color: ShodashaTheme.muted,
                       ),
                     ),
-                    if (customer.advancePaise > 0)
+                    if (customer.advancePaise > 0) ...[
+                      const SizedBox(height: 2),
                       Text(
-                        'Advance credit ${formatInr(customer.advancePaise)}',
+                        'Advance ${formatInr(customer.advancePaise)}',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF15803D),
+                          color: ShodashaTheme.successDark,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -682,7 +683,7 @@ class _CustomerMoneyRow extends StatelessWidget {
                         ? formatInr(customer.paidTodayPaise)
                         : '₹0',
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: 16.5,
                       fontWeight: FontWeight.w800,
                       color: hasDues
                           ? ShodashaTheme.danger
@@ -694,9 +695,9 @@ class _CustomerMoneyRow extends StatelessWidget {
                   ),
                   Text(
                     hasDues
-                        ? 'pending dues'
+                        ? 'pending'
                         : customer.paidToday
-                        ? 'paid today'
+                        ? 'paid'
                         : 'clear',
                     style: const TextStyle(
                       fontSize: 11,
@@ -707,49 +708,24 @@ class _CustomerMoneyRow extends StatelessWidget {
               ),
             ],
           ),
-          if (isRequested && customer.activeRequest!.note.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Note: ${customer.activeRequest!.note}',
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFF166534),
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ],
           if (hasDues) ...[
             const SizedBox(height: 10),
-            Row(
-              children: [
-                if (customer.paidTodayPaise > 0)
-                  Expanded(
-                    child: Text(
-                      'Paid today: ${formatInr(customer.paidTodayPaise)} cash',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF15803D),
-                      ),
-                    ),
-                  )
-                else
-                  const Spacer(),
-                FilledButton.icon(
-                  onPressed: onCollect,
-                  icon: const Icon(Icons.payments_outlined, size: 18),
-                  label: Text(
-                    isRequested ? 'Collect & Verify' : 'Collect Cash',
-                  ),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: isRequested
-                        ? const Color(0xFF15803D)
-                        : ShodashaTheme.blue,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(128, 44),
-                  ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                onPressed: onCollect,
+                icon: const Icon(Icons.payments_outlined, size: 17),
+                label: Text(
+                  isRequested ? 'Collect & Verify' : 'Collect Cash',
                 ),
-              ],
+                style: FilledButton.styleFrom(
+                  backgroundColor: isRequested
+                      ? const Color(0xFF15803D)
+                      : ShodashaTheme.blue,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(124, 42),
+                ),
+              ),
             ),
           ],
         ],

@@ -212,3 +212,55 @@ async def test_offline_pending_stop_settles_without_duplicate_and_shows_in_user_
     assert any(i.startswith("vcs:") for i in ids)
     stats = await OrderRepo(conn).delivered_stats(cid)
     assert stats["total_delivered_jars"] == 3
+
+
+@pytest.mark.asyncio
+async def test_rider_bounds_extra_jars_cash_advance_and_extra_jar_flag():
+    raw = _make_db()
+    _seed_vendor_and_rider(raw)
+    conn = AsyncSqliteConn(raw)
+    vsvc = VendorService(conn)
+    rsvc = RiderService(conn)
+
+    # 1. App customer joins
+    reg = await AuthService(conn).user_register(
+        name="Bound App Cust",
+        phone="9826000014",
+        email=None,
+        password="Password@123",
+        device_id="dev-user-3",
+    )
+    cid = reg["user_id"]
+    raw.execute("UPDATE users SET assigned_vendor_id = 'v1' WHERE id = ?", (cid,))
+    raw.commit()
+
+    # 2. Extra jars > 5 rejected on quick order & counter sale
+    with pytest.raises(ValidationError):
+        await rsvc.create_quick_order("r1", cid, {"sku": "container_20l", "qty": 6})
+    with pytest.raises(ValidationError):
+        await rsvc.record_counter_sale("r1", {"sale_kind": "guest_order", "customer_label": "Walkin", "qty": 6})
+
+    # 3. Quick order sets is_extra_jar_order = True on detail & list
+    qo = await rsvc.create_quick_order("r1", cid, {"sku": "container_20l", "qty": 2})
+    osvc = OrderService(OrderRepo(conn), vsvc.ledger, __import__("app.services.pricing", fromlist=["pricing"]), {"container": 3000, "deposit": 15000})
+    detail = await osvc.detail(cid, qo["order_id"])
+    assert detail["is_extra_jar_order"] is True
+    listed = await osvc.list(cid, limit=10)
+    assert any(o["id"] == qo["order_id"] and o.get("is_extra_jar_order") is True for o in listed["data"])
+
+    # 4. PoD rejects excess cash beyond due + ₹500 (₹60 order -> max ₹560 = 56000 paise)
+    otp = detail["delivery_otp"]
+    with pytest.raises(ValidationError):
+        await rsvc.complete_stop("r1", qo["stop_id"], {"delivery_otp": otp, "empties_count": 0, "cash": 60000})
+
+    # 5. Offline counter sale also rejects excess cash beyond sale + dues + ₹500
+    off = await vsvc.add_customer("v1", {"name": "Off Cust", "phone": "9826000015", "address": "Arera", "pincode": "462016"})
+    with pytest.raises(ValidationError):
+        await rsvc.record_counter_sale("r1", {
+            "sale_kind": "extra_jars",
+            "customer_id": off["customer_id"],
+            "qty": 1,
+            "payment_mode": "cash",
+            "collected_paise": 60000,
+        })
+

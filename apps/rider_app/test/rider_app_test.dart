@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:rider_app/core/api_client.dart';
 import 'package:rider_app/features/auth/login_screen.dart';
@@ -116,7 +117,7 @@ void main() {
     expect(find.text('Start Delivery Shift'), findsOneWidget);
   });
 
-  testWidgets('authenticated boot mounts RiderShell & DeliveryScreen with today stops and lift badge', (tester) async {
+  testWidgets('authenticated boot mounts RiderShell & DeliveryScreen with clean stop card (no clutter)', (tester) async {
     final api = _MockRiderApi(authed: true);
 
     await tester.pumpWidget(RiderApp(api: api));
@@ -126,10 +127,12 @@ void main() {
     expect(find.byType(DeliveryScreen), findsOneWidget);
     expect(find.text('Ramesh Rider · On duty'), findsOneWidget);
     expect(find.text('Ram Sharma'), findsOneWidget);
-    expect(find.text('+919876543210'), findsOneWidget);
+    // Decluttered card hides raw phone text (kept via Call icon), #seq, and Lift badge
+    expect(find.text('+919876543210'), findsNothing);
+    expect(find.text('#1'), findsNothing);
+    expect(find.text('Lift Available'), findsNothing);
     expect(find.text('Flat 402, Royal Palms, MP Nagar'), findsOneWidget);
-    expect(find.text('2 × 20L Cane'), findsOneWidget);
-    expect(find.text('Lift Available'), findsOneWidget);
+    expect(find.text('2 × 20L Jar'), findsOneWidget);
     expect(find.text('Collect ₹140 Cash'), findsOneWidget);
 
     // Verify single primary Mark Delivered CTA is rendered
@@ -142,7 +145,7 @@ void main() {
     expect(find.text('Shift & account'), findsOneWidget);
   });
 
-  testWidgets('tapping Mark Delivered opens PodSheet with user name, phone, address, cane count, and OTP input', (tester) async {
+  testWidgets('tapping Mark Delivered opens PodSheet with clean header, capped cash input, and OTP input', (tester) async {
     final api = _MockRiderApi(authed: true);
 
     await tester.pumpWidget(RiderApp(api: api));
@@ -155,12 +158,13 @@ void main() {
     expect(find.byType(PodSheet), findsOneWidget);
     expect(find.text('Doorstep handover'), findsOneWidget);
 
-    // Verify all 5 user & order details are rendered in PodSheet
+    // Verify decluttered details in PodSheet (no duplicate phone/lift clutter)
     final podFinder = find.byType(PodSheet);
     expect(find.descendant(of: podFinder, matching: find.text('Ram Sharma')), findsOneWidget);
-    expect(find.descendant(of: podFinder, matching: find.text('+919876543210')), findsOneWidget);
+    expect(find.descendant(of: podFinder, matching: find.text('+919876543210')), findsNothing);
+    expect(find.descendant(of: podFinder, matching: find.text('Lift Available')), findsNothing);
     expect(find.descendant(of: podFinder, matching: find.text('Flat 402, Royal Palms, MP Nagar')), findsOneWidget);
-    expect(find.descendant(of: podFinder, matching: find.text('2 × 20L Cane')), findsOneWidget);
+    expect(find.descendant(of: podFinder, matching: find.text('2 × 20L Jar')), findsOneWidget);
     expect(find.descendant(of: podFinder, matching: find.text('Customer Delivery OTP')), findsOneWidget);
 
     expect(find.text('Empty Canes Collected'), findsOneWidget);
@@ -169,7 +173,7 @@ void main() {
     expect(find.text('Cancel stop instead'), findsOneWidget);
   });
 
-  testWidgets('Customers tab shows synced vendor-added customer with No OTP label', (tester) async {
+  testWidgets('Customers tab hides raw phone text, removes Empties, and caps extra jars at 5', (tester) async {
     final api = _MockRiderApi(authed: true);
 
     await tester.pumpWidget(RiderApp(api: api));
@@ -180,7 +184,20 @@ void main() {
 
     expect(find.text('Vendor customers'), findsOneWidget);
     expect(find.text('Mohan Vendor Cust'), findsOneWidget);
+    expect(find.text('9826000011'), findsNothing);
     expect(find.text('Vendor · No OTP'), findsOneWidget);
     expect(find.text('Quick Deliver (No OTP)'), findsOneWidget);
+
+    // Open Quick Deliver sheet and confirm Empties returned is gone and cap is 5
+    await tester.tap(find.text('Quick Deliver (No OTP)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Empties returned'), findsNothing);
+    expect(find.text('20L Water Container (max 5 jars)'), findsOneWidget);
+    for (var i = 0; i < 6; i++) {
+      await tester.tap(find.byIcon(Icons.add_circle_outline));
+      await tester.pump();
+    }
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('6'), findsNothing);
   });
 }

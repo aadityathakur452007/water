@@ -115,6 +115,30 @@ void main() {
       ),
     );
     expect(find.text('Location sharing stopped'), findsOneWidget);
+    expect(find.text('Allow location all the time (1-tap permission)'), findsOneWidget);
     ctrl.dispose();
+  });
+
+  testWidgets('showLocationPrimerSheet step 2 explains Allow all the time clearly',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => showLocationPrimerSheet(
+                ctx,
+                foregroundAlreadyGranted: true,
+              ),
+              child: const Text('Prompt'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Prompt'));
+    await tester.pumpAndSettle();
+    expect(find.text('Allow location all the time'), findsOneWidget);
+    expect(find.text('Open Location Permission'), findsOneWidget);
   });
 }

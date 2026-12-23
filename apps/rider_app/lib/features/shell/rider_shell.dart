@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
@@ -43,6 +44,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   // caused duplicate requests/sockets → connection aborts).
   Future<void>? _routeInFlight;
   int _dutyEpoch = 0;
+  bool _startupPrimerShown = false;
   late final RiderTrackingController _tracking;
 
   @override
@@ -146,6 +148,10 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
           unawaited(_tracking.syncFromRoutePayload(data));
           unawaited(_refreshMoneyBadge());
         }
+        if (widget.enableLocationHardware && !_startupPrimerShown) {
+          _startupPrimerShown = true;
+          unawaited(_promptStartupLocationPermissionIfNeeded());
+        }
       }
     } catch (e) {
       if (mounted && !silent) {
@@ -160,15 +166,41 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _promptStartupLocationPermissionIfNeeded() async {
+    if (!mounted || !widget.enableLocationHardware) return;
+    final perm = await _tracking.currentPermissionLevel();
+    if (!mounted ||
+        perm == null ||
+        perm == LocationPermission.always ||
+        perm == LocationPermission.deniedForever) {
+      return;
+    }
+
+    final fgGranted = perm == LocationPermission.whileInUse;
+    final agreed = await showLocationPrimerSheet(
+      context,
+      foregroundAlreadyGranted: fgGranted,
+    );
+    if (!agreed || !mounted) return;
+    await _tracking.requestAlwaysLocationPermission();
+    await _tracking.recheckPermissionsIfEligible();
+  }
+
   Future<void> _toggleDuty() async {
     if (_dutyState == DutyToggleState.updating) return;
     final next = _dutyStatus == 'on_duty' ? 'off_duty' : 'on_duty';
     if (next == 'on_duty' &&
-        await _tracking.needsPermissionPrimer() &&
+        await _tracking.needsBackgroundPermission() &&
         mounted) {
-      final agreed = await showLocationPrimerSheet(context);
+      final perm = await _tracking.currentPermissionLevel();
+      if (!mounted) return;
+      final agreed = await showLocationPrimerSheet(
+        context,
+        foregroundAlreadyGranted: perm == LocationPermission.whileInUse,
+      );
       if (agreed && mounted) {
-        await _tracking.requestPermissionsAndStart();
+        await _tracking.requestAlwaysLocationPermission();
+        await _tracking.recheckPermissionsIfEligible();
       }
     }
     _dutyEpoch++;

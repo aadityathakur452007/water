@@ -499,6 +499,8 @@ class _DeliveryCodeCard extends StatelessWidget {
     required this.now,
     required this.busy,
     required this.showReissue,
+    this.isExtraJarOrder = false,
+    this.itemSummary = '',
     required this.error,
     required this.onReissue,
   });
@@ -509,6 +511,8 @@ class _DeliveryCodeCard extends StatelessWidget {
   final DateTime now;
   final bool busy;
   final bool showReissue;
+  final bool isExtraJarOrder;
+  final String itemSummary;
   final String? error;
   final VoidCallback onReissue;
 
@@ -602,6 +606,27 @@ class _DeliveryCodeCard extends StatelessWidget {
             ],
           ),
           if (active && code != null && code!.isNotEmpty) ...[
+            if (isExtraJarOrder) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Text(
+                  'Did you order extra water jars? Share this OTP ONLY if you requested ${itemSummary.isEmpty ? 'extra 20L jars' : itemSummary}.',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Container(
               width: double.infinity,

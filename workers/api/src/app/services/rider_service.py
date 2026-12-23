@@ -12,6 +12,11 @@ from app.core.time_utils import ist_today_iso as _today
 from app.services.vendor_service import VendorService
 
 
+MAX_RIDER_CASH_PAISE = 999_900
+MAX_RIDER_ADVANCE_EXCESS_PAISE = 50_000
+MAX_RIDER_EXTRA_JARS = 5
+
+
 def mask_phone(phone: str | None) -> str:
     """Mask customer phone number to prevent poaching and direct off-platform circumvention."""
     if not phone:
@@ -458,7 +463,7 @@ class RiderService:
 
         # Verify stop belongs to a route owned by the rider's vendor
         stop = (await self._conn.execute(
-            "SELECT s.id, r.vendor_id, s.rider_id, s.customer_id, s.fulls_exp FROM stops s JOIN routes r ON s.route_id = r.id WHERE s.id = ?",
+            "SELECT s.id, s.order_id, r.vendor_id, s.rider_id, s.customer_id, s.fulls_exp FROM stops s JOIN routes r ON s.route_id = r.id WHERE s.id = ?",
             (stop_id,),
         )).fetchone()
         if stop is None or stop["vendor_id"] != vendor_id:
@@ -468,21 +473,50 @@ class RiderService:
         if stop["rider_id"] is not None and stop["rider_id"] != rider_id:
             raise NotFoundError("Stop not found.", {"stop_id": stop_id})
 
-        # Enforce empty jar limit: allow returning up to max(quantity, customer's held jars)
+        # Enforce empty jar limit + cash advance ceiling (max ₹9,999 and max due + ₹500 advance)
         sanitized_payload = dict(payload)
         cust_id = stop["customer_id"]
-        if cust_id and "empties_count" in sanitized_payload:
+        dues_now = 0
+        if cust_id:
             try:
                 led = (await self._conn.execute(
                     "SELECT held, dues FROM ledger WHERE customer_id = ?",
                     (cust_id,),
                 )).fetchone()
                 jars_held = max(0, int(led["held"] or 0)) if led is not None else 0
-                fulls_exp = max(1, int(stop["fulls_exp"] or 1))
-                req_empties = max(0, int(sanitized_payload.get("empties_count") or 0))
-                sanitized_payload["empties_count"] = min(req_empties, max(jars_held, fulls_exp))
+                dues_now = max(0, int(led["dues"] or 0)) if led is not None else 0
+                if "empties_count" in sanitized_payload:
+                    fulls_exp = max(1, int(stop["fulls_exp"] or 1))
+                    req_empties = max(0, int(sanitized_payload.get("empties_count") or 0))
+                    sanitized_payload["empties_count"] = min(req_empties, max(jars_held, fulls_exp))
             except Exception:
                 pass
+
+        cash_amt = int(sanitized_payload.get("cash") or 0)
+        if cash_amt > MAX_RIDER_CASH_PAISE:
+            raise ValidationError(
+                "Cash collected cannot exceed ₹9,999 per stop.",
+                {"cash": cash_amt, "max_cash_paise": MAX_RIDER_CASH_PAISE},
+            )
+        if cash_amt > 0:
+            order_due = 0
+            if stop["order_id"]:
+                orow = (await self._conn.execute(
+                    "SELECT total, payment_status, idempotency_key FROM orders WHERE id = ?",
+                    (stop["order_id"],),
+                )).fetchone()
+                if orow is not None:
+                    idem_k = str(orow["idempotency_key"] or "")
+                    is_sub = ":sub:" in idem_k or idem_k.startswith("sub:")
+                    if not is_sub and orow["payment_status"] not in ("paid_upi", "paid_cash"):
+                        order_due = max(0, int(orow["total"] or 0))
+            expected_due = order_due + dues_now
+            max_allowed_cash = min(MAX_RIDER_CASH_PAISE, expected_due + MAX_RIDER_ADVANCE_EXCESS_PAISE)
+            if cash_amt > max_allowed_cash:
+                raise ValidationError(
+                    f"Cash collected cannot exceed ₹{max_allowed_cash // 100} (due + max ₹500 advance).",
+                    {"cash": cash_amt, "max_allowed_paise": max_allowed_cash},
+                )
 
         # Link rider_id before pod_complete so vendor route/stop reflects the rider
         if stop["rider_id"] is None:
@@ -692,6 +726,12 @@ class RiderService:
                 "Rider must be on duty to log deliveries or extra jars.",
                 details={"duty_status": prof.get("duty_status")},
             )
+        qty = int(payload.get("qty") or 0)
+        if qty < 1 or qty > MAX_RIDER_EXTRA_JARS:
+            raise ValidationError(
+                f"Riders can log at most {MAX_RIDER_EXTRA_JARS} extra jars per delivery.",
+                details={"qty": qty, "max_qty": MAX_RIDER_EXTRA_JARS},
+            )
         vendor_id = rider.get("assigned_vendor_id")
         if not vendor_id:
             raise ValidationError("Rider is not assigned to a vendor.", {})
@@ -745,8 +785,14 @@ class RiderService:
         if raw_sku in ("refill", "refill_20l"):
             raise ValidationError("Only 20L Water Container is supported.", {"sku": raw_sku})
         sku = "container"
-        qty = max(1, min(20, int(payload.get("qty") or 1)))
-        empties = max(0, min(20, int(payload.get("empties_returned") or 0)))
+        raw_qty = int(payload.get("qty") or 1)
+        if raw_qty < 1 or raw_qty > MAX_RIDER_EXTRA_JARS:
+            raise ValidationError(
+                f"Riders can request at most {MAX_RIDER_EXTRA_JARS} extra jars per order.",
+                {"qty": raw_qty, "max_qty": MAX_RIDER_EXTRA_JARS},
+            )
+        qty = raw_qty
+        empties = max(0, min(MAX_RIDER_EXTRA_JARS, int(payload.get("empties_returned") or 0)))
 
         from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
 

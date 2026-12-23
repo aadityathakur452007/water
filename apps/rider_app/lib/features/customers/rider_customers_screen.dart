@@ -142,14 +142,15 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
       text: isGuest ? '' : (customer['customer_name'] ?? '').toString(),
     );
     const sku = 'container_20l';
+    const maxQuickJars = 5;
     var qty = 1;
-    var empties = 0;
     var busy = false;
     String? sheetError;
     final sheetIdemKey = newIdempotencyKey();
 
     final containerP = (customer?['container_paise'] as num?)?.toInt() ?? 0;
     final held = (customer?['held'] as num?)?.toInt() ?? 0;
+    final duesPaise = (customer?['dues'] as num?)?.toInt() ?? 0;
     final cashCtrl = TextEditingController(
       text: containerP > 0 ? '${containerP ~/ 100}' : '',
     );
@@ -163,6 +164,12 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
         builder: (sCtx, setS) {
           final unitPaise = containerP;
           final totalRs = (qty * unitPaise) ~/ 100;
+          final duesRs = duesPaise ~/ 100;
+          final maxCashRs = isGuest
+              ? (totalRs > 0 ? totalRs : 9999)
+              : (totalRs + duesRs + 500).clamp(0, 9999);
+          final parsedCashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
+          final cashOverLimit = !requiresOtp && parsedCashRs > maxCashRs;
           final totalSuffix = unitPaise > 0 ? ' · ₹$totalRs' : '';
           return AppSheet(
             title: isGuest
@@ -185,7 +192,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                 ] else ...[
                   Text(
                     requiresOtp
-                        ? 'App customer · Delivery OTP sent to their User App · $held jars held'
+                        ? 'App customer · Delivery OTP confirmation shown in their User App · $held jars held'
                         : 'Vendor-added customer · No OTP needed · $held jars held',
                     style: const TextStyle(
                       fontSize: 12.5,
@@ -195,19 +202,23 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   const SizedBox(height: AppSpacing.md),
                 ],
                 const Text(
-                  '20L Water Container',
+                  '20L Water Container (max 5 jars)',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.sm),
                 Row(
                   children: [
                     const Expanded(
                       child: Text(
-                        'Full jars given',
+                        'Extra jars given',
                         style: TextStyle(fontWeight: FontWeight.w500),
                       ),
                     ),
                     IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
                       onPressed: qty > 1
                           ? () => setS(() {
                                 qty--;
@@ -221,42 +232,23 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                     Text(
                       '$qty',
                       style: const TextStyle(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                     IconButton(
-                      onPressed: () => setS(() {
-                        qty++;
-                        if (!cashEdited && unitPaise > 0) {
-                          cashCtrl.text = '${(qty * unitPaise) ~/ 100}';
-                        }
-                      }),
-                      icon: const Icon(Icons.add_circle_outline),
-                    ),
-                  ],
-                ),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Empties returned',
-                        style: TextStyle(fontWeight: FontWeight.w500),
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
                       ),
-                    ),
-                    IconButton(
-                      onPressed: empties > 0 ? () => setS(() => empties--) : null,
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                    Text(
-                      '$empties',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => setS(() => empties++),
+                      onPressed: qty < maxQuickJars
+                          ? () => setS(() {
+                                qty++;
+                                if (!cashEdited && unitPaise > 0) {
+                                  cashCtrl.text = '${(qty * unitPaise) ~/ 100}';
+                                }
+                              })
+                          : null,
                       icon: const Icon(Icons.add_circle_outline),
                     ),
                   ],
@@ -266,19 +258,24 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   TextField(
                     controller: cashCtrl,
                     keyboardType: TextInputType.number,
-                    maxLength: 6,
+                    maxLength: 4,
                     inputFormatters: [
                       FilteringTextInputFormatter.digitsOnly,
-                      LengthLimitingTextInputFormatter(6),
+                      LengthLimitingTextInputFormatter(4),
                     ],
                     onChanged: (_) {
                       cashEdited = true;
                       setS(() => sheetError = null);
                     },
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Cash received (₹)',
                       prefixText: '₹ ',
-                      helperText: 'Enter 0 for udhaar; extra goes to advance.',
+                      helperText: isGuest
+                          ? 'Collect exact amount (max ₹$maxCashRs)'
+                          : 'Enter 0 for due; max ₹$maxCashRs (includes ₹500 advance cap)',
+                      errorText: cashOverLimit
+                          ? 'Cannot exceed ₹$maxCashRs'
+                          : null,
                       counterText: '',
                     ),
                   ),
@@ -300,7 +297,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                       : 'Confirm Delivery$totalSuffix',
                   kind: AppButtonKind.primary,
                   busy: busy,
-                  onPressed: busy
+                  onPressed: busy || cashOverLimit
                       ? null
                       : () async {
                           final lbl = labelCtrl.text.trim();
@@ -334,7 +331,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                                   : (customer['customer_name'] ?? '').toString(),
                               sku: sku,
                               qty: qty,
-                              emptiesReturned: empties,
+                              emptiesReturned: 0,
                               unitPaise: unitPaise > 0 ? unitPaise : null,
                               paymentMode: 'cash',
                               collectedPaise: cashRs == null
@@ -588,27 +585,15 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: ShodashaTheme.ink,
-                      ),
-                    ),
-                    if (phone.isNotEmpty)
-                      Text(
-                        phone,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: ShodashaTheme.muted,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                  ],
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
+                  ),
                 ),
               ),
               if (phone.isNotEmpty)

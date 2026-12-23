@@ -304,6 +304,18 @@ class VendorSheetAnalyticsMixin:
             collected = int(raw_collected) if raw_collected is not None else total_paise
         if collected < 0:
             raise ValidationError("collected_paise cannot be negative.", {})
+        if actor_role == "rider":
+            if collected > 999900:
+                raise ValidationError(
+                    "Cash collected cannot exceed ₹9,999.",
+                    {"collected_paise": collected, "max_cash_paise": 999900},
+                )
+            max_rider_collected = min(999900, total_paise + cur_dues + 50000)
+            if cust_id is not None and collected > max_rider_collected:
+                raise ValidationError(
+                    f"Cash collected cannot exceed ₹{max_rider_collected // 100} (sale + dues + max ₹500 advance).",
+                    {"collected_paise": collected, "max_allowed_paise": max_rider_collected},
+                )
         # COD derive (046): excess over sale+dues becomes advance credit
         # (customer sales only; guests must pay the exact sale total).
         if cust_id is None and payment_mode in ("cash", "upi") and collected != total_paise:

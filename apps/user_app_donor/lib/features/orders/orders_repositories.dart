@@ -261,6 +261,7 @@ Order orderFromApi(Map<String, dynamic> json) {
     deliveryCodeState: deliveryState,
     deliveryCodeReissueAvailable:
         json['delivery_otp_reissue_available'] == true,
+    isExtraJarOrder: json['is_extra_jar_order'] == true,
     refillQty: refill,
     containerQty: container,
     createdAt: tryDate(json['created_at']),

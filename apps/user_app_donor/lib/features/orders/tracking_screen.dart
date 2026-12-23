@@ -561,6 +561,8 @@ class _TrackingScreenState extends State<TrackingScreen>
         now: _now,
         busy: widget.controller.reissueBusy,
         showReissue: canReissue,
+        isExtraJarOrder: order.isExtraJarOrder,
+        itemSummary: order.itemSummary,
         error: _reissueError,
         onReissue: _reissueCode,
       ),

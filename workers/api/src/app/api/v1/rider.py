@@ -22,7 +22,7 @@ def _svc(conn=Depends(get_db_conn)) -> RiderService:
 class RiderPodIn(BaseModel):
     delivery_otp: str = Field(default="", max_length=8, pattern=r"^(\d{4,8})?$")
     empties_count: int = Field(ge=0, le=100, default=0)
-    cash: int = Field(ge=0, le=10000000, default=0)
+    cash: int = Field(ge=0, le=999900, default=0)
     unpaid_today: bool = False
 
 
@@ -51,19 +51,19 @@ class RiderCounterSaleIn(BaseModel):
     customer_id: str | None = Field(default=None, max_length=64)
     customer_label: str = Field(default="", max_length=100)
     sku: str = Field(default="container_20l", max_length=24)
-    qty: int = Field(ge=1, le=100)
-    empties_returned: int = Field(default=0, ge=0, le=100)
+    qty: int = Field(ge=1, le=5)
+    empties_returned: int = Field(default=0, ge=0, le=5)
     unit_paise: int | None = Field(default=None, ge=2000, le=10000)
     payment_mode: str = Field(default="cash", pattern=r"^(cash|udhaar)$")
-    collected_paise: int | None = Field(default=None, ge=0, le=10000000)
+    collected_paise: int | None = Field(default=None, ge=0, le=999900)
     note: str = Field(default="", max_length=300)
     idempotency_key: str | None = Field(default=None, max_length=80)
 
 
 class RiderQuickOrderIn(BaseModel):
     sku: str = Field(default="container_20l", max_length=24)
-    qty: int = Field(default=1, ge=1, le=20)
-    empties_returned: int = Field(default=0, ge=0, le=20)
+    qty: int = Field(default=1, ge=1, le=5)
+    empties_returned: int = Field(default=0, ge=0, le=5)
     idempotency_key: str | None = Field(default=None, max_length=80)
 
 

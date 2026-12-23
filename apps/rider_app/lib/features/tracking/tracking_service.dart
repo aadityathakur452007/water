@@ -6,6 +6,7 @@ import 'dart:io' show Platform, WebSocket;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -64,6 +65,9 @@ class RiderTrackingController extends ChangeNotifier {
   bool _disposed = false;
   String? _activeOrderId;
   String? _activeStopId;
+
+  static const MethodChannel _bgPermissionChannel =
+      MethodChannel('shodasha/rider_location_settings');
 
   bool get isPlatformAndroid =>
       enableHardwarePlugins && !kIsWeb && Platform.isAndroid;
@@ -188,20 +192,40 @@ class RiderTrackingController extends ChangeNotifier {
 
   Future<bool>? _hardwareInFlight;
 
+  Future<LocationPermission?> currentPermissionLevel() async {
+    if (!enableHardwarePlugins) return LocationPermission.always;
+    try {
+      return await Geolocator.checkPermission();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> needsPermissionPrimer() async {
     if (!enableHardwarePlugins) return false;
     if (_snapshot.state == RiderTrackingState.permissionRequired) return true;
-    try {
-      final perm = await Geolocator.checkPermission();
-      return perm == LocationPermission.denied ||
-          perm == LocationPermission.deniedForever;
-    } catch (_) {
-      return false;
-    }
+    final perm = await currentPermissionLevel();
+    if (perm == null) return false;
+    return perm == LocationPermission.denied ||
+        perm == LocationPermission.deniedForever;
+  }
+
+  Future<bool> needsBackgroundPermission() async {
+    if (!enableHardwarePlugins) return false;
+    final perm = await currentPermissionLevel();
+    if (perm == null) return false;
+    return perm != LocationPermission.always;
   }
 
   Future<void> recheckPermissionsIfEligible() async {
     if (_disposed || !enableHardwarePlugins) return;
+    final perm = await currentPermissionLevel();
+    if (perm != null) {
+      final bgGranted = perm == LocationPermission.always;
+      if (bgGranted != _snapshot.backgroundGranted) {
+        _updateSnapshot(_snapshot.copyWith(backgroundGranted: bgGranted));
+      }
+    }
     if (_snapshot.eligible &&
         (_snapshot.state == RiderTrackingState.permissionRequired ||
             _snapshot.state == RiderTrackingState.locationServicesDisabled)) {
@@ -212,6 +236,43 @@ class RiderTrackingController extends ChangeNotifier {
   Future<bool> requestPermissionsAndStart() async {
     _permissionAskedInSession = false;
     return _ensureHardwareAndStart(allowPrompt: true);
+  }
+
+  Future<bool> requestAlwaysLocationPermission() async {
+    if (!enableHardwarePlugins) return true;
+    var perm = await currentPermissionLevel();
+    if (perm == LocationPermission.denied) {
+      perm = await Geolocator.requestPermission();
+    }
+    if (perm == LocationPermission.deniedForever) {
+      await openAppSettings();
+      return false;
+    }
+    if (perm == LocationPermission.always) {
+      _updateSnapshot(_snapshot.copyWith(backgroundGranted: true));
+      return true;
+    }
+    if (perm == LocationPermission.whileInUse) {
+      if (isPlatformAndroid) {
+        try {
+          await _bgPermissionChannel.invokeMethod<bool>('requestAlwaysLocation');
+        } catch (_) {
+          await openAppSettings();
+        }
+      } else {
+        await openAppSettings();
+      }
+      final after = await currentPermissionLevel();
+      final bgGranted = after == LocationPermission.always;
+      _updateSnapshot(
+        _snapshot.copyWith(
+          backgroundGranted: bgGranted,
+          permissionPermanentlyDenied: after == LocationPermission.deniedForever,
+        ),
+      );
+      return bgGranted;
+    }
+    return false;
   }
 
   Future<void> openLocationSettings() async {

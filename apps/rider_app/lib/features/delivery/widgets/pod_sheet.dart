@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -40,6 +42,7 @@ class _PodSheetState extends State<PodSheet> {
   late final int _maxEmpties;
   late int _fullsCount;
   late final int _expectedQty;
+  late final int _maxCashRs;
   _PodSheetMode _sheetMode = _PodSheetMode.handover;
   _PodSubmitState _submitState = _PodSubmitState.idle;
   String _cancelReason = 'CUSTOMER_UNREACHABLE';
@@ -67,6 +70,8 @@ class _PodSheetState extends State<PodSheet> {
     final expected = widget.stop['empties_expected'] as int? ?? _maxEmpties;
     _emptiesCount = expected.clamp(0, _maxEmpties);
     final amountDue = (widget.stop['amount_due'] as num?)?.toInt() ?? 0;
+    final dueRs = (amountDue / 100).round();
+    _maxCashRs = math.min(9999, dueRs + 500);
     _cashController.text = amountDue > 0 ? '${amountDue ~/ 100}' : '0';
   }
 
@@ -102,6 +107,13 @@ class _PodSheetState extends State<PodSheet> {
     final collectCash =
         mode == HandoverMode.monthEndDues || mode == HandoverMode.standardCod;
     final cashEnteredRs = int.tryParse(_cashController.text.trim()) ?? 0;
+    if (collectCash && cashEnteredRs > _maxCashRs) {
+      setState(
+        () => _errorMessage =
+            'Cash cannot exceed ₹$_maxCashRs (due + max ₹500 advance)',
+      );
+      return;
+    }
     final cashPaise = collectCash ? cashEnteredRs * 100 : 0;
 
     setState(() {
@@ -213,7 +225,6 @@ class _PodSheetState extends State<PodSheet> {
     final formattedAddress =
         address['formatted']?.toString() ?? 'Delivery address';
     final landmark = address['landmark']?.toString() ?? '';
-    final hasLift = address['has_lift'] == true;
     final mode = resolveHandoverMode(stop);
     final isSubscription = mode == HandoverMode.dailySubscription;
     final isMonthlyDues = mode == HandoverMode.monthEndDues;
@@ -225,36 +236,22 @@ class _PodSheetState extends State<PodSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Customer Header + Quantity Pill
+        // Customer Header + Quantity Pill (no raw phone number clutter)
         Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    customerName,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
-                    ),
-                  ),
-                  if (phone.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      phone,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.muted,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ],
+              child: Text(
+                customerName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.ink,
+                ),
               ),
             ),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
@@ -262,7 +259,7 @@ class _PodSheetState extends State<PodSheet> {
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
-                '$qty × 20L Cane',
+                '$qty × 20L Jar',
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
@@ -283,81 +280,52 @@ class _PodSheetState extends State<PodSheet> {
             ],
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
 
-        // Delivery Address Card
-        LiquidGlassCard(
-          tinted: true,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          borderRadius: ShodashaTheme.radiusSm,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        // Concise Location + Landmark line (avoids repeating whole stop card)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(
+                Icons.location_on_rounded,
+                size: 16,
+                color: ShodashaTheme.blue,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
-                    Icons.location_on_rounded,
-                    size: 16,
-                    color: ShodashaTheme.blue,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      formattedAddress,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.ink,
-                        height: 1.35,
-                      ),
+                  Text(
+                    formattedAddress,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: ShodashaTheme.inkSecondary,
+                      height: 1.35,
                     ),
                   ),
+                  if (landmark.isNotEmpty)
+                    Text(
+                      'Landmark: $landmark',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: ShodashaTheme.muted,
+                      ),
+                    ),
                 ],
               ),
-              if (landmark.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Padding(
-                  padding: const EdgeInsets.only(left: 20),
-                  child: Text(
-                    'Landmark: $landmark',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: ShodashaTheme.muted,
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.only(left: 20),
-                child: Row(
-                  children: [
-                    Icon(
-                      hasLift ? Icons.elevator_rounded : Icons.stairs_rounded,
-                      size: 14,
-                      color: hasLift
-                          ? ShodashaTheme.successDark
-                          : ShodashaTheme.warningDark,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      hasLift ? 'Lift Available' : 'No Lift (Stairs)',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: hasLift
-                            ? ShodashaTheme.successDark
-                            : ShodashaTheme.warningDark,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
 
         // OTP Input (bypassed for offline/uneducated vendor-added customers)
         if (_isOfflineCustomer) ...[
@@ -741,26 +709,37 @@ class _PodSheetState extends State<PodSheet> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    TextField(
-                      controller: _cashController,
-                      enabled: !busy,
-                      keyboardType: TextInputType.number,
-                      maxLength: 6,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(6),
-                      ],
-                      onChanged: (_) => setState(() => _errorMessage = null),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Cash received (₹)',
-                        prefixText: '₹ ',
-                        counterText: '',
-                        isDense: true,
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final enteredRs =
+                            int.tryParse(_cashController.text.trim()) ?? 0;
+                        final overMax = enteredRs > _maxCashRs;
+                        return TextField(
+                          controller: _cashController,
+                          enabled: !busy,
+                          keyboardType: TextInputType.number,
+                          maxLength: 4,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(4),
+                          ],
+                          onChanged: (_) => setState(() => _errorMessage = null),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                          decoration: InputDecoration(
+                            labelText: 'Cash received (₹)',
+                            prefixText: '₹ ',
+                            counterText: '',
+                            isDense: true,
+                            helperText: 'Max ₹$_maxCashRs (includes ₹500 advance cap)',
+                            errorText: overMax
+                                ? 'Cannot exceed ₹$_maxCashRs (due + ₹500 advance)'
+                                : null,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

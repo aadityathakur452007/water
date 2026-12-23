@@ -141,6 +141,35 @@ void main() {
     expect(find.text('Talk to support'), findsOneWidget);
     expect(find.text('Call delivery partner'), findsNothing);
   });
+
+  testWidgets('renders extra-jar confirmation callout when isExtraJarOrder is true', (
+    tester,
+  ) async {
+    final order = _buildOrder(
+      id: 'ord-extra',
+      state: OrderState.dispatched,
+      isExtraJarOrder: true,
+    );
+    final repo = StubOrdersRepository([order]);
+    final controller = OrdersController(repo: repo);
+    await controller.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
+        home: TrackingScreen(controller: controller, orderId: 'ord-extra'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Did you order extra water jars? Share this OTP ONLY if you requested 2 × 20L Refill.',
+      ),
+      findsOneWidget,
+    );
+  });
 }
 
 Order _buildOrder({
@@ -148,6 +177,7 @@ Order _buildOrder({
   required OrderState state,
   int stopsAhead = 0,
   String deliveryCodeState = 'active',
+  bool isExtraJarOrder = false,
   String? failureReason,
 }) {
   return Order(
@@ -163,6 +193,8 @@ Order _buildOrder({
     riderPhone: '+919876543210',
     deliveryOtp: '654321',
     deliveryCodeState: deliveryCodeState,
+    deliveryCodeExpiresAt: DateTime.now().add(const Duration(hours: 6)),
+    isExtraJarOrder: isExtraJarOrder,
     failureReason: failureReason,
   );
 }

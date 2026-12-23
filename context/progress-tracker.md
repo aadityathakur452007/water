@@ -4,6 +4,19 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**RIDER APP LOCATION PERMISSIONS, UI DECLUTTER, CASH/JAR BOUNDS & CUSTOMER EXTRA-JAR OTP (`main`, `2026-12-23`, ADR-310):**
+- **Spec:** `Feature_docs/rider-ux-permissions-otp-declutter/spec.md` (Design-First approved).
+- **Android 11+ Sign-In Location Permission (`MainActivity.kt`, `tracking_service.dart`, `permission_primer_sheet.dart`, `rider_shell.dart`):**
+  - Added startup location check inside `RiderShell` right after route load + native `MethodChannel("shodasha/rider_location_settings")` (`requestAlwaysLocation`) in `MainActivity.kt` calling `ActivityCompat.requestPermissions([ACCESS_BACKGROUND_LOCATION])` so after step-1 foreground (`While using the app`), Android opens the direct **Location permission** page (`Allow all the time`) instead of generic App Info Settings; also triggers upgrade prompt when switching On Duty.
+- **Route, PoD, Customers & Money Declutter (`delivery_screen.dart`, `pod_sheet.dart`, `rider_customers_screen.dart`, `rider_money_screen.dart`):**
+  - Removed `#seq`, raw phone text (kept `Call` icon button), and `Lift / No Lift` badges across `_buildStopCard` and `PodSheet` (kept `Name`, `Address + Landmark`, `N × 20L Jar`, and concise payment/vendor status).
+  - Removed raw phone text from `RiderCustomersScreen` cards and removed the unnecessary `Empties returned` stepper from Quick Deliver.
+  - Replaced `RiderMoneyScreen` bulky dual KPI tiles and noisy multi-tag rows with a compact 3-metric `_PosSummaryStrip` (`Collected`, `Pending dues`, `Requests`) and clean 2-line `_CustomerMoneyRow`s (`Name`, `Address`, `₹ Amount`, 1 status badge, and `Collect` CTA), wrapped in `Scrollbar`.
+- **Bounds & Customer Extra-Jar OTP Confirmation (`rider.py`, `rider_service.py`, `sheet_and_analytics.py`, `order_repo.py`, `order_models.dart`, `orders_repositories.dart`, `home_delivery_cards.dart`, `tracking_cards.dart`):**
+  - Capped Rider `Cash received (₹)` to 4 digits (`maxLength: 4`, `₹9,999`) + max `+₹500` (`50_000` paise) extra advance above due across `PodSheet`, Quick Deliver UI, `RiderPodIn`/`RiderCounterSaleIn`, `RiderService.complete_stop`, and `VendorService._record_counter_sale_tx` (`actor_role == "rider"`).
+  - Capped Rider extra/guest jars at **max 5 per trip** in UI and backend (`RiderQuickOrderIn`/`RiderCounterSaleIn` `le=5`, `MAX_RIDER_EXTRA_JARS = 5`).
+  - Added `is_extra_jar_order` flag in `order_repo._row` (`idempotency_key` prefix `"POST /v1/rider/quick-order:"`) and surfaced *"Did you order extra water jars? Share this OTP ONLY if you requested..."* in Customer App `_ActiveDeliveryCard` and `_DeliveryCodeCard`.
+
 **VENDOR DAILY JAR CARDS, CLICKABLE EARNINGS SPLIT, CUSTOMER DELETE FIX & ROUTE/STOP REDESIGN (`main`, `2026-12-23`, ADR-309):**
 - **Spec:** `Feature_docs/vendor-daily-sheet-earnings-route-stop-redesign/spec.md` (Design-First approved).
 - **Daily Jar Sheet (`apps/vendor_app/lib/features/daily_sheet/daily_sheet_screen.dart`):** Replaced the `754px` horizontal Excel table with full-width `_MobileCustomerJarCard` ledger rows (origin badge, rate/held/dues summary, inline `Regular`, `Extra`, `Empties` steppers, `Cash | UPI` tender toggle, and `Cash ₹` field) with sticky summary footer and Guest sheet preserved.

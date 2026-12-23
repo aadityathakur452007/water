@@ -421,68 +421,27 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     final address = (stop['address'] as Map<String, dynamic>?) ?? {};
     final formatted = address['formatted']?.toString() ?? 'Delivery address';
     final landmark = address['landmark']?.toString() ?? '';
-    final hasLift = address['has_lift'] == true;
     final amountDue = stop['amount_due'] as int? ?? 0;
     final isOffline = stop['is_offline_customer'] == true;
-    final isVendorCustomer =
-        stop['is_vendor_created'] == true || stop['created_via'] == 'vendor';
 
     return LiquidGlassCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top row: Stop Seq + Name + Compact Navigate / Call bubble icons
+          // Top row: Name + Compact Navigate / Call bubble icons
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isDelivered
-                      ? ShodashaTheme.border
-                      : ShodashaTheme.blueTint,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '#${stop['seq'] ?? (index + 1)}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: isDelivered
-                        ? ShodashaTheme.muted
-                        : ShodashaTheme.blueDark,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      customerName,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: isDelivered
-                            ? ShodashaTheme.muted
-                            : ShodashaTheme.ink,
-                      ),
-                    ),
-                    if (phone.isNotEmpty) ...[
-                      const SizedBox(height: 1),
-                      Text(
-                        phone,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.muted,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ],
+                child: Text(
+                  customerName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDelivered ? ShodashaTheme.muted : ShodashaTheme.ink,
+                  ),
                 ),
               ),
               if (!isDelivered && !isCancelled && !isFailed)
@@ -509,21 +468,27 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
 
           // Address + Landmark
           Text(
             formatted,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 14,
+              fontSize: 13.5,
               height: 1.35,
-              color: isDelivered ? ShodashaTheme.muted : ShodashaTheme.ink,
+              color: isDelivered
+                  ? ShodashaTheme.muted
+                  : ShodashaTheme.inkSecondary,
             ),
           ),
           if (landmark.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
               'Landmark: $landmark',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 12,
                 color: ShodashaTheme.muted,
@@ -532,43 +497,29 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           ],
           const SizedBox(height: AppSpacing.md),
 
-          // Badges Row
+          // High-signal badges only: Qty + Payment (+ No OTP only when offline)
           Wrap(
-            spacing: 6,
+            spacing: 8,
             runSpacing: 6,
             children: [
-              if (isVendorCustomer || isOffline)
-                _Badge(
-                  label: isOffline ? 'Vendor · No OTP' : 'Vendor Customer',
-                  bg: ShodashaTheme.blueTint,
-                  fg: ShodashaTheme.blueDark,
-                  icon: Icons.storefront_rounded,
-                ),
               _Badge(
-                label: '$qty × 20L Cane',
+                label: '$qty × 20L Jar',
                 bg: ShodashaTheme.blueTint,
                 fg: ShodashaTheme.blueDark,
                 icon: Icons.water_drop_rounded,
               ),
-              if (hasLift)
+              if (isOffline)
                 const _Badge(
-                  label: 'Lift Available',
-                  bg: ShodashaTheme.successTint,
-                  fg: ShodashaTheme.successDark,
-                  icon: Icons.elevator_rounded,
-                )
-              else
-                const _Badge(
-                  label: 'No Lift (Stairs)',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
-                  icon: Icons.stairs_rounded,
+                  label: 'No OTP',
+                  bg: ShodashaTheme.bg,
+                  fg: ShodashaTheme.muted,
+                  icon: Icons.verified_user_outlined,
                 ),
               switch (resolveHandoverMode(stop)) {
                 HandoverMode.dailySubscription => _Badge(
                     label: stop['is_advance_paid'] == true
-                        ? 'Advance Paid (₹0 Cash)'
-                        : 'Monthly Plan (₹0 Cash)',
+                        ? 'Advance Paid · ₹0'
+                        : 'Monthly Plan · ₹0',
                     bg: ShodashaTheme.blueTint,
                     fg: ShodashaTheme.blueDark,
                     icon: Icons.calendar_month_rounded,

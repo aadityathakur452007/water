@@ -140,6 +140,12 @@ void main() {
       expect(find.byType(Checkbox), findsNothing);
       expect(find.text('Cash received (₹)'), findsOneWidget);
       expect(find.text('Jars delivered'), findsOneWidget);
+
+      // Entering over max allowed advance (84 + 500 = 584) shows inline validation error
+      final cashField = find.widgetWithText(TextField, 'Cash received (₹)');
+      await tester.enterText(cashField, '9999');
+      await tester.pump();
+      expect(find.text('Cannot exceed ₹584 (due + ₹500 advance)'), findsOneWidget);
     });
   });
 }

@@ -169,6 +169,7 @@ class Order {
     this.deliveryCodeExpiresAt,
     this.deliveryCodeState = 'none',
     this.deliveryCodeReissueAvailable = false,
+    this.isExtraJarOrder = false,
     this.stopsAhead,
     this.failureReason,
   });
@@ -215,6 +216,9 @@ class Order {
 
   /// True when the server says the owner may mint a replacement now.
   final bool deliveryCodeReissueAvailable;
+
+  /// True when a rider created this order on-spot for extra jars.
+  final bool isExtraJarOrder;
 
   /// State that accounts for a 24h rollover while this screen is open.
   /// Minute precision; no per-second timer is needed for a 24h code.
@@ -282,6 +286,7 @@ class Order {
       deliveryCodeExpiresAt: deliveryCodeExpiresAt,
       deliveryCodeState: deliveryCodeState,
       deliveryCodeReissueAvailable: deliveryCodeReissueAvailable,
+      isExtraJarOrder: isExtraJarOrder,
       itemSummary: itemSummary,
       addressLabel: addressLabel,
       waterBillPaise: waterBillPaise,
@@ -339,6 +344,7 @@ class Order {
       deliveryCodeExpiresAt: expiresAt,
       deliveryCodeState: state,
       deliveryCodeReissueAvailable: reissueAvailable,
+      isExtraJarOrder: isExtraJarOrder,
     );
   }
 }
