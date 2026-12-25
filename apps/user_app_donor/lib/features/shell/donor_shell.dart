@@ -6,6 +6,8 @@
 // the donor visuals sit on top.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show WebSocket;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -76,6 +78,15 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   bool _openingCheckout = false;
   Timer? _restoredTimer;
   Timer? _autoRefreshTimer;
+  Timer? _eventsReconnectTimer;
+  Timer? _eventsDebounce;
+  Timer? _eventsHeartbeat;
+  WebSocket? _eventsWs;
+  StreamSubscription<dynamic>? _eventsSub;
+  int _eventsGen = 0;
+  int _eventsReconnectAttempt = 0;
+  bool _eventsLive = false;
+  int _pollSkipTick = 0;
   DateTime? _lastBackPressTime;
 
   @override
@@ -97,10 +108,16 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
         }
       });
     }
-    // Auto-refresh orders every 60s only when the customer has an active order
-    // (cuts idle Worker/D1 load while keeping live delivery status fresh).
+    if (widget.auth.isAuthenticated && widget.api.hasToken) {
+      unawaited(_connectEventsWs());
+    }
+    // Auto-refresh orders every 60s (stretched to 180s when DO sync WS is live).
     _autoRefreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (!mounted || !widget.auth.isAuthenticated) return;
+      if (_eventsLive) {
+        _pollSkipTick = (_pollSkipTick + 1) % 3;
+        if (_pollSkipTick != 0) return;
+      }
       final hasActive = widget.orders.allOrders.any(
         (o) =>
             o.state == OrderState.placed ||
@@ -116,6 +133,112 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _connectEventsWs() async {
+    if (!mounted || !widget.auth.isAuthenticated || !widget.api.hasToken) {
+      return;
+    }
+    _closeEventsWs();
+    final gen = _eventsGen;
+    try {
+      final res = await widget.api.issueCustomerEventsWsTicket();
+      if (!mounted || gen != _eventsGen) return;
+      final ticket = (res['ticket'] ?? '').toString();
+      if (ticket.isEmpty) return;
+      final uri = widget.api.customerEventsWsUri(
+        ticket: ticket,
+        wsOrigin: res['ws_origin']?.toString(),
+      );
+      final pending = WebSocket.connect(uri.toString());
+      WebSocket sock;
+      try {
+        sock = await pending.timeout(const Duration(seconds: 8));
+      } catch (_) {
+        unawaited(pending.then<void>((s) => s.close()).catchError((_) {}));
+        if (gen == _eventsGen) _onEventsWsClosed();
+        return;
+      }
+      if (!mounted || gen != _eventsGen) {
+        await sock.close();
+        return;
+      }
+      _eventsWs = sock;
+      _eventsLive = true;
+      _eventsReconnectAttempt = 0;
+      _eventsHeartbeat?.cancel();
+      _eventsHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) {
+        try {
+          _eventsWs?.add('ping');
+        } catch (_) {}
+      });
+      _eventsSub = sock.listen(
+        (raw) {
+          if (!mounted || raw is! String) return;
+          try {
+            final msg = jsonDecode(raw);
+            if (msg is Map && msg['type'] == 'sync') {
+              final scope = (msg['scope'] ?? 'orders').toString();
+              _eventsDebounce?.cancel();
+              _eventsDebounce = Timer(const Duration(milliseconds: 400), () {
+                if (!mounted || !widget.auth.isAuthenticated) return;
+                if (scope == 'household') {
+                  widget.household?.load(silent: true);
+                } else if (scope == 'wallet') {
+                  _refreshLedger();
+                  widget.orders.load(silent: true);
+                } else {
+                  widget.orders.load(silent: true);
+                }
+              });
+            }
+          } catch (_) {}
+        },
+        onError: (_) {
+          if (gen == _eventsGen) _onEventsWsClosed();
+        },
+        onDone: () {
+          if (gen == _eventsGen) _onEventsWsClosed();
+        },
+        cancelOnError: true,
+      );
+    } on UnimplementedError {
+      // Widget-test API stubs that don't implement events WS stay silent.
+    } catch (_) {
+      if (gen == _eventsGen) _onEventsWsClosed();
+    }
+  }
+
+  void _onEventsWsClosed() {
+    _closeEventsWs();
+    if (!mounted || !widget.auth.isAuthenticated || !widget.api.hasToken) {
+      return;
+    }
+    _eventsReconnectAttempt += 1;
+    final delayS = (2 * (1 << (_eventsReconnectAttempt.clamp(0, 4)))).clamp(
+      2,
+      30,
+    );
+    _eventsReconnectTimer?.cancel();
+    _eventsReconnectTimer = Timer(Duration(seconds: delayS), () {
+      if (mounted && widget.auth.isAuthenticated) {
+        unawaited(_connectEventsWs());
+      }
+    });
+  }
+
+  void _closeEventsWs() {
+    _eventsGen++;
+    _eventsLive = false;
+    _eventsHeartbeat?.cancel();
+    _eventsHeartbeat = null;
+    _eventsDebounce?.cancel();
+    _eventsDebounce = null;
+    _eventsSub?.cancel();
+    _eventsSub = null;
+    final sock = _eventsWs;
+    _eventsWs = null;
+    if (sock != null) unawaited(sock.close());
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.auth.isAuthenticated) {
@@ -123,6 +246,11 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       widget.orders.load(silent: true);
       widget.booking.refreshRates();
       _refreshLedger();
+      if (!_eventsLive) unawaited(_connectEventsWs());
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _eventsReconnectTimer?.cancel();
+      _closeEventsWs();
     }
   }
 
@@ -132,6 +260,8 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     widget.api.offline.removeListener(_onOffline);
     _restoredTimer?.cancel();
     _autoRefreshTimer?.cancel();
+    _eventsReconnectTimer?.cancel();
+    _closeEventsWs();
     for (final c in _tabScrolls.values) {
       c.dispose();
     }

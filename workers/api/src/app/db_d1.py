@@ -132,6 +132,7 @@ class D1Conn:
         self._fallback_db = fallback_binding
         self._constraint = session_constraint or "first-unconstrained"
         self._session = None
+        self.wrote = False
         self.consistency_mode = (
             "primary" if self._constraint == "first-primary" else "replica"
         )
@@ -219,6 +220,7 @@ class D1Conn:
         res = await stmt.run()
         if not _result_ok(res):
             raise D1BatchError(f"D1 write failed: {_result_error(res)}")
+        self.wrote = True
         meta = _result_meta(res)
         changes = _meta_int(meta, "changes")
         rows_written = _meta_int(meta, "rows_written")
@@ -267,6 +269,7 @@ class D1Conn:
                     (changes or 0) if meta_written is None else meta_written
                 )
                 out.append(Rows([], rowcount=changes or 0))
+                self.wrote = True
         record_db(
             queries=len(statements),
             roundtrips=1,
@@ -287,6 +290,7 @@ class AsyncSqliteConn:
 
     def __init__(self, conn: sqlite3.Connection):
         self._conn = conn
+        self.wrote = False
 
     async def execute(self, sql: str, params: tuple = ()) -> Rows:
         cur = self._conn.execute(sql, params)
@@ -295,6 +299,7 @@ class AsyncSqliteConn:
         if _is_read(sql):
             record_db(queries=1, roundtrips=1, rows_read=len(rows))
         else:
+            self.wrote = True
             record_db(
                 queries=1,
                 roundtrips=1,
@@ -319,8 +324,10 @@ class AsyncSqliteConn:
                 count = cur.rowcount if cur.rowcount and cur.rowcount >= 0 else len(rows)
                 if _is_read(sql):
                     rows_read += len(rows)
-                elif cur.rowcount and cur.rowcount >= 0:
-                    rows_written += cur.rowcount
+                else:
+                    self.wrote = True
+                    if cur.rowcount and cur.rowcount >= 0:
+                        rows_written += cur.rowcount
                 out.append(Rows(rows, rowcount=count))
         except Exception:
             self._conn.rollback()

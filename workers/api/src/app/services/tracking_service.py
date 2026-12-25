@@ -266,6 +266,7 @@ def mint_ws_ticket(
     ttl_s: int = 60,
     vendor_id: str | None = None,
     order_id: str | None = None,
+    entity_id: str | None = None,
 ) -> dict[str, Any]:
     now_s = int(time.time())
     payload: dict[str, Any] = {
@@ -278,6 +279,8 @@ def mint_ws_ticket(
         payload["vid"] = str(vendor_id)
     if order_id:
         payload["oid"] = str(order_id)
+    if entity_id:
+        payload["eid"] = str(entity_id)
     raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     sig = hmac.new(_ws_secret(), b64.encode("ascii"), hashlib.sha256).hexdigest()
@@ -786,6 +789,32 @@ class _LocalShardHub:
                         await ws.send_text(order_msg)
                     except Exception:
                         dead.append(ws)
+        for ws in dead:
+            for s in self._subscribers.values():
+                s.discard(ws)
+
+    async def broadcast_sync(
+        self,
+        tags: list[str],
+        *,
+        scope: str = "orders",
+        resource_id: str | None = None,
+    ) -> None:
+        raw = json.dumps({
+            "type": "sync",
+            "scope": scope,
+            "id": resource_id,
+            "server_ts": utc_now_iso(),
+        })
+        targets: set[Any] = set()
+        for tag in tags:
+            targets |= set(self._subscribers.get(tag, set()))
+        dead = []
+        for ws in targets:
+            try:
+                await ws.send_text(raw)
+            except Exception:
+                dead.append(ws)
         for ws in dead:
             for s in self._subscribers.values():
                 s.discard(ws)

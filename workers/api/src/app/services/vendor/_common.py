@@ -241,6 +241,17 @@ def _triple_core(t: dict) -> dict:
     return {k: int(t.get(k, 0)) for k in ("fulls_given", "empties_back", "cash", "upi", "caps_missing")}
 
 
+def resolved_stop_fulls(pod_obj: dict | None, triple: dict | None, fulls_exp: Any) -> int:
+    """Resolve delivered full jars without fabricating 1 when explicit 0 was recorded."""
+    if isinstance(pod_obj, dict) and pod_obj.get("fulls_given") is not None:
+        return max(0, int(pod_obj["fulls_given"]))
+    if isinstance(triple, dict) and triple.get("fulls_given") is not None:
+        return max(0, int(triple["fulls_given"]))
+    if fulls_exp is not None:
+        return max(0, int(fulls_exp))
+    return 0
+
+
 
 
 async def _ensure_stop_cancel_cols(conn) -> None:

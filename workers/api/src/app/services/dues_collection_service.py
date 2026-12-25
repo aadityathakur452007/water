@@ -241,6 +241,14 @@ class DuesCollectionService:
         fresh = (await self._conn.execute(
             "SELECT * FROM dues_collection_requests WHERE id = ?", (req_id,)
         )).fetchone()
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            vendor_id=vendor_id,
+            entity_user_id=customer_id,
+            scope="wallet",
+            resource_id=req_id,
+        )
         return {
             "request": _serialize_request(dict(fresh), include_code=True),
             "dues_paise": dues,
@@ -639,6 +647,15 @@ class DuesCollectionService:
         from app.core import memo  # noqa: PLC0415
 
         memo.invalidate_prefix(f"vendor-analytics:{vendor_id}:")
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            vendor_id=vendor_id,
+            rider_id=actor_id if actor_role == "rider" else None,
+            entity_user_id=customer_id,
+            scope="wallet",
+            resource_id=receipt_id,
+        )
         receipt = (await self._conn.execute(
             "SELECT * FROM dues_cash_receipts WHERE id = ?", (receipt_id,)
         )).fetchone()

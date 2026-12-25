@@ -18,6 +18,7 @@ from app.services.vendor._common import (
     _today,
     assert_fulls_within_expected,
     daily_jar_limit_for,
+    resolved_stop_fulls,
 )
 
 class VendorFleetMixin:
@@ -82,7 +83,7 @@ class VendorFleetMixin:
             pod_obj = t.get("pod") if isinstance(t.get("pod"), dict) else {}
             c = int(pod_obj.get("cash") or t.get("cash") or 0)
             u = int(t.get("upi") or 0)
-            jars = int(pod_obj.get("fulls_given") or t.get("fulls_given") or r["fulls_exp"] or 1)
+            jars = resolved_stop_fulls(pod_obj, t, r["fulls_exp"])
             cash += c
             upi += u
             if r["rider_id"]:
@@ -1381,6 +1382,9 @@ class VendorFleetMixin:
                 (rider_id, stop_id),
             )
             self._conn.commit()
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(vendor_id=vendor_id, rider_id=rider_id, scope="route", resource_id=stop_id)
         return {"stop_id": stop_id, "rider_id": rider_id}
 
     async def delete_rider(self, vendor_id: str, rider_id: str) -> dict:

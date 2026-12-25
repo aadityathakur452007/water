@@ -59,17 +59,17 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 details={"code": "INVALID_SKU"},
             )
         sku = "container"
-        from app.core.config import get_settings  # noqa: PLC0415
-        from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import db_money_rates, resolve_customer_pricing  # noqa: PLC0415
 
-        s = get_settings()
         resolved = await resolve_customer_pricing(self._conn, user_id)
+        mr = await db_money_rates(self._conn)
         rates = {
             "container": int(resolved["sell_paise"]),
-            "deposit": int(s.deposit_per_jar_paise),
+            "deposit": int(mr["deposit"]),
         }
         try:
-            paid = int((await LedgerRepo(self._conn).get(user_id)).get("deposit_paid", 0))
+            led = await LedgerRepo(self._conn).get(user_id)
+            paid = max(0, int(led.get("deposit_paid", 0)) - int(led.get("deposit_refunded", 0)))
         except Exception:
             paid = 0
         quote = pricing.compute_quote([{"sku": sku, "qty": q}], 0, rates,

@@ -19,6 +19,12 @@
 			"migrations_dir": "src/app/db/migrations"
 		}
 	],
+	"kv_namespaces": [
+		{
+			"binding": "PRICING_CACHE",
+			"id": "cfaa68427c774452a7729f71b84f3331"
+		}
+	],
 	"durable_objects": {
 		"bindings": [
 			{

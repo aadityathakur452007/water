@@ -80,6 +80,18 @@ def _service(conn) -> OrderService:
     return OrderService(OrderRepo(conn), LedgerRepo(conn), pricing, rates)
 
 
+async def _db_service(conn) -> OrderService:
+    from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
+
+    mr = await db_money_rates(conn)
+    rates = {
+        "refill": int(mr["container"]),
+        "container": int(mr["container"]),
+        "deposit": int(mr["deposit"]),
+    }
+    return OrderService(OrderRepo(conn), LedgerRepo(conn), pricing, rates)
+
+
 @router.post("/orders", response_model=OrderOut, status_code=201)
 async def create_order(
     payload: OrderIn,
@@ -87,7 +99,7 @@ async def create_order(
     user=Depends(_user),
     idem: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
-    return await _service(conn).create(
+    return await (await _db_service(conn)).create(
         _eid(user),
         payload.model_dump(mode="json"),
         _require_idem(idem),

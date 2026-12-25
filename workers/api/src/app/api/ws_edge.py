@@ -40,10 +40,21 @@ async def _auth_d1_user(conn: D1Conn, token: str, allowed_roles: set[str]) -> di
     )
     if su is None or su.get("revoked_at") is not None or is_expired(su.get("expires_at", "")):
         return None
-    if su.get("role") not in allowed_roles or bool(su.get("suspended")):
+    if su.get("role") not in allowed_roles or bool(su.get("suspended")) or bool(su.get("head_suspended")):
         return None
+    actor_uid = str(su["user_id"])
+    entity_uid = actor_uid
+    hh_role = "head" if su.get("role") == "user" else ""
+    if su.get("role") == "user" and su.get("member_role") in ("manager", "receiver") and su.get("member_head_user_id"):
+        entity_uid = str(su["member_head_user_id"])
+        hh_role = str(su["member_role"])
+    elif su.get("role") == "user" and su.get("pending_invite_id"):
+        hh_role = "pending_invite"
     return {
-        "id": su["user_id"],
+        "id": entity_uid,
+        "actor_user_id": actor_uid,
+        "entity_user_id": entity_uid,
+        "household_role": hh_role,
         "role": su["role"],
         "name": su.get("name"),
         "phone": su.get("phone"),
@@ -158,6 +169,23 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
             return Response("Order not found", status=404)
         stub = _shard_stub(ns, int(snap["shard_id"]))
         target = f"https://track.internal/internal/ws?role=user&user_id={uid}&order_id={order_id}"
+        return await stub.fetch(target, request)
+
+    if path == "/v1/customer/events/ws" and surface in ("all", "customer", "track"):
+        ticket = (qs.get("ticket") or [""])[0].strip()
+        t_user = verify_ws_ticket(ticket, expected_role="user") if ticket else None
+        if t_user is not None:
+            actor_uid = str(t_user["uid"])
+            entity_uid = str(t_user.get("eid") or actor_uid)
+        else:
+            token = _bearer_header(request)
+            authed = await _auth_d1_user(conn, token, {"user"})
+            if authed is None:
+                return Response("Unauthorized", status=401)
+            actor_uid = str(authed["actor_user_id"])
+            entity_uid = str(authed["entity_user_id"])
+        stub = ns.getByName("signal-hub") if hasattr(ns, "getByName") else ns.get(ns.idFromName("signal-hub"))
+        target = f"https://track.internal/internal/ws?role=user&user_id={actor_uid}&entity_id={entity_uid}"
         return await stub.fetch(target, request)
 
     return None

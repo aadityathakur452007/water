@@ -23,6 +23,7 @@ from app.services.vendor._common import (
     QtyExceedsOrderError,
     assert_fulls_within_expected,
     daily_jar_limit_for,
+    resolved_stop_fulls,
 )
 from app.services.vendor.rollup import bump_vendor_rollup
 
@@ -532,7 +533,7 @@ class VendorSheetAnalyticsMixin:
             except (ValueError, TypeError):
                 t = {}
             pod = t.get("pod") if isinstance(t.get("pod"), dict) else {}
-            fulls = int(t.get("fulls_given") or sr["fulls_exp"] or 1)
+            fulls = resolved_stop_fulls(pod, t, sr["fulls_exp"])
             empties = int(pod.get("empties_count") or t.get("empties_back") or 0)
             route_jars += fulls
             route_empties += empties
@@ -1191,7 +1192,7 @@ class VendorSheetAnalyticsMixin:
                 t = json.loads(sr["triple"]) if sr["triple"] else {}
             except (ValueError, TypeError):
                 t = {}
-            jars = int(t.get("fulls_given") or sr["fulls_exp"] or 1)
+            jars = resolved_stop_fulls(t.get("pod") if isinstance(t.get("pod"), dict) else None, t, sr["fulls_exp"])
             idem = str(sr["idempotency_key"] or "")
             is_sub = idem.startswith("sub:") or ":sub:" in idem
             if d_iso >= cur_start and d_iso <= today_iso:
@@ -1265,7 +1266,7 @@ class VendorSheetAnalyticsMixin:
                     t = json.loads(sp["triple"]) if sp["triple"] else {}
                 except (ValueError, TypeError):
                     t = {}
-                jars = int(t.get("fulls_given") or sp["fulls_exp"] or 1)
+                jars = resolved_stop_fulls(t.get("pod") if isinstance(t.get("pod"), dict) else None, t, sp["fulls_exp"])
                 coll = c_val + u_val
                 orig = str(sp["customer_origin"] or "app")
                 if orig != "vendor":

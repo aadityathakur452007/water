@@ -12,7 +12,7 @@ from fastapi.responses import Response
 from app.api.auth_deps import require_household_scope, require_role
 from app.api.deps import get_db_conn
 from app.core.errors import ConflictError, get_trace_id
-from app.core.http_utils import entity_id as _eid, user_id as _uid
+from app.core.http_utils import actor_id as _aid, entity_id as _eid, user_id as _uid
 from app.core.worker_env import current_env, env_get
 from app.repositories.session_repo import SessionRepo
 from app.repositories.tracking_repo import TrackingRepo
@@ -84,6 +84,8 @@ async def _auth_ws_bearer(conn, token: str, allowed_roles: set[str]) -> dict[str
         uid = str(su["member_head_user_id"])
     return {
         "id": uid,
+        "actor_user_id": str(su["user_id"]),
+        "entity_user_id": uid,
         "role": su["role"],
         "name": su.get("name"),
         "phone": su.get("phone"),
@@ -448,3 +450,51 @@ async def customer_order_tracking_ws(order_id: str, websocket: WebSocket, conn=D
         pass
     finally:
         hub.unsubscribe(tag, websocket)
+
+
+_cust_any = require_household_scope("head", "manager", "receiver", "pending_invite", active_only=False)
+
+
+@customer_tracking_router.post("/customer/events/ws-ticket")
+async def issue_customer_events_ws_ticket(user=Depends(_cust_any)):
+    uid = _aid(user)
+    eid = _eid(user)
+    _enforce_http_rate(f"cust_ev_ticket:{uid}")
+    ticket = mint_ws_ticket({"id": uid, "role": "user"}, ttl_s=60, entity_id=eid)
+    return {**ticket, "ws_origin": env_get("TRACK_WS_ORIGIN") or "", "entity_user_id": eid}
+
+
+@customer_tracking_router.websocket("/customer/events/ws")
+async def customer_events_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
+    ticket = websocket.query_params.get("ticket", "").strip()
+    t_user = verify_ws_ticket(ticket, expected_role="user") if ticket else None
+    if t_user is not None:
+        actor_uid = str(t_user["uid"])
+        entity_uid = str(t_user.get("eid") or actor_uid)
+    else:
+        auth = websocket.headers.get("authorization", "")
+        _, _, bearer = auth.partition(" ")
+        authed = await _auth_ws_bearer(conn, bearer.strip(), {"user"})
+        if authed is None:
+            await websocket.close(code=4401)
+            return
+        actor_uid = str(authed["actor_user_id"])
+        entity_uid = str(authed["entity_user_id"])
+
+    await websocket.accept()
+    hub = local_shard_hub()
+    e_tag = f"entity:{entity_uid}"
+    a_tag = f"actor:{actor_uid}"
+    hub.subscribe(e_tag, websocket)
+    hub.subscribe(a_tag, websocket)
+    try:
+        await websocket.send_text(json.dumps({"type": "connected", "entity_user_id": entity_uid}))
+        while True:
+            msg = await websocket.receive_text()
+            if msg.strip() == "ping":
+                await websocket.send_text('{"type":"pong"}')
+    except WebSocketDisconnect:
+        pass
+    finally:
+        hub.unsubscribe(e_tag, websocket)
+        hub.unsubscribe(a_tag, websocket)

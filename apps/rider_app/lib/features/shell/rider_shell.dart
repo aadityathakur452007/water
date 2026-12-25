@@ -54,19 +54,35 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       api: widget.api,
       enableHardwarePlugins: widget.enableLocationHardware,
     );
+    _tracking.onSyncSignal = _onRemoteSync;
     WidgetsBinding.instance.addObserver(this);
     _loadRoute();
     _startPolling();
   }
 
+  int _pollSkipTick = 0;
+
+  void _onRemoteSync() {
+    if (mounted &&
+        _dutyStatus == 'on_duty' &&
+        _loadState != RouteLoadState.loading) {
+      _loadRoute(silent: true);
+    }
+  }
+
   void _startPolling() {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 45), (_) {
-      if (mounted &&
-          _dutyStatus == 'on_duty' &&
-          _loadState != RouteLoadState.loading) {
-        _loadRoute(silent: true);
+      if (!mounted ||
+          _dutyStatus != 'on_duty' ||
+          _loadState == RouteLoadState.loading) {
+        return;
       }
+      if (_tracking.isWsConnected) {
+        _pollSkipTick = (_pollSkipTick + 1) % 4;
+        if (_pollSkipTick != 0) return; // 180s safety poll while DO WS is live.
+      }
+      _loadRoute(silent: true);
     });
   }
 
@@ -86,6 +102,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
+    _tracking.onSyncSignal = null;
     _tracking.dispose();
     super.dispose();
   }
@@ -130,8 +147,9 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       final stopsRaw = data['stops'] as List<dynamic>? ?? [];
       final summaryRaw = data['summary'] as Map<String, dynamic>? ?? {};
       final dutyStatus = (data['duty_status'] as String?) ?? 'on_duty';
-      final stops =
-          stopsRaw.map((s) => Map<String, dynamic>.from(s as Map)).toList();
+      final stops = stopsRaw
+          .map((s) => Map<String, dynamic>.from(s as Map))
+          .toList();
 
       if (mounted) {
         setState(() {
@@ -141,8 +159,9 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             _dutyStatus = dutyStatus;
           }
           _errorMessage = null;
-          _loadState =
-              stops.isEmpty ? RouteLoadState.empty : RouteLoadState.ready;
+          _loadState = stops.isEmpty
+              ? RouteLoadState.empty
+              : RouteLoadState.ready;
         });
         if (startEpoch == _dutyEpoch) {
           unawaited(_tracking.syncFromRoutePayload(data));

@@ -27,7 +27,7 @@ import random
 import time
 from typing import Any, Awaitable, Callable
 
-from app.core.worker_env import current_env
+from app.core import worker_env
 
 _MAX_L1_ENTRIES = 1024
 _WRITE_FENCE_TTL_S = 15.0
@@ -49,6 +49,9 @@ _inflight: dict[str, asyncio.Future[Any]] = {}
 _bg_refreshing: set[str] = set()
 _write_fences: dict[str, float] = {}
 _epochs: dict[str, int] = {}
+_epoch_exp: dict[str, float] = {}
+_EPOCH_POLL_S = 2.0
+_KV_EPOCH_TTL_S = 2_592_000
 
 
 def _jittered(ttl_s: float, spread: float = 0.25) -> float:
@@ -60,7 +63,7 @@ def _jittered(ttl_s: float, spread: float = 0.25) -> float:
 
 
 def _kv_binding(env: Any | None = None) -> Any | None:
-    target = env if env is not None else current_env()
+    target = env if env is not None else worker_env.current_env()
     if target is None:
         return None
     kv = getattr(target, "PRICING_CACHE", None)
@@ -89,13 +92,57 @@ def _internal_cache_url(key: str) -> str:
 
 
 def bump_epoch(scope: str) -> int:
-    nxt = _epochs.get(scope, 0) + 1
+    nxt = max(_epochs.get(scope, 0) + 1, int(time.time() * 1000))
     _epochs[scope] = nxt
+    _epoch_exp[scope] = time.monotonic() + _EPOCH_POLL_S
     return nxt
 
 
 def get_epoch(scope: str) -> int:
     return _epochs.get(scope, 0)
+
+
+async def bump_epoch_kv(scope: str, *, env: Any | None = None) -> int:
+    """Increment epoch locally and publish to PRICING_CACHE KV so all Workers invalidate."""
+    nxt = bump_epoch(scope)
+    kv = _kv_binding(env)
+    if kv is not None and hasattr(kv, "put"):
+        try:
+            await kv.put(f"epoch:{scope}", str(nxt), expirationTtl=_KV_EPOCH_TTL_S)
+        except Exception:
+            pass
+    return nxt
+
+
+async def get_epoch_kv(scope: str, *, env: Any | None = None) -> int:
+    """Fetch distributed epoch (with 2s L1 poll cooldown to keep KV reads minimal)."""
+    now = time.monotonic()
+    if now < _epoch_exp.get(scope, 0.0) and scope in _epochs:
+        return _epochs[scope]
+    kv = _kv_binding(env)
+    if kv is not None and hasattr(kv, "get"):
+        try:
+            raw = await kv.get(f"epoch:{scope}")
+            if raw is not None:
+                val = int(str(raw).strip() or 0)
+                if val > _epochs.get(scope, 0):
+                    _epochs[scope] = val
+            _epoch_exp[scope] = now + _EPOCH_POLL_S
+        except Exception:
+            pass
+    return _epochs.get(scope, 0)
+
+
+def mark_local_write_fence(*subjects: str, ttl_s: float = _WRITE_FENCE_TTL_S) -> None:
+    """Fast L1-only RYW pin (zero KV write) for single-isolate/same-client writes."""
+    now = time.monotonic()
+    deadline = now + max(1.0, ttl_s)
+    for subj in subjects:
+        s = (subj or "").strip()
+        if not s:
+            continue
+        _write_fences[s] = deadline
+        invalidate_prefix(s)
 
 
 async def mark_write_fence(
@@ -199,7 +246,14 @@ async def _l2_get(key: str) -> tuple[Any, float, float] | None:
     return None
 
 
-async def _l2_put(key: str, value: Any, soft_ttl_s: float, hard_ttl_s: float) -> None:
+async def _l2_put(
+    key: str,
+    value: Any,
+    soft_ttl_s: float,
+    hard_ttl_s: float,
+    *,
+    write_kv: bool = True,
+) -> None:
     wall_now = time.time()
     payload = {
         "value": value,
@@ -219,7 +273,7 @@ async def _l2_put(key: str, value: Any, soft_ttl_s: float, hard_ttl_s: float) ->
             await cache.put(_internal_cache_url(key), resp)
         except Exception:
             pass
-    kv = _kv_binding()
+    kv = _kv_binding() if write_kv else None
     if kv is not None and hasattr(kv, "put"):
         try:
             await kv.put(
@@ -256,6 +310,8 @@ async def _single_flight_load(
     loader: Callable[[], Awaitable[Any]],
     soft_ttl_s: float,
     hard_ttl_s: float,
+    *,
+    write_kv: bool = True,
 ) -> Any:
     existing = _inflight.get(key)
     if existing is not None:
@@ -268,7 +324,7 @@ async def _single_flight_load(
     try:
         val = await loader()
         _put_l1(key, val, soft_ttl_s, hard_ttl_s)
-        await _l2_put(key, val, soft_ttl_s, hard_ttl_s)
+        await _l2_put(key, val, soft_ttl_s, hard_ttl_s, write_kv=write_kv)
         if not fut.done():
             fut.set_result(val)
         return val
@@ -286,6 +342,8 @@ def _schedule_bg_refresh(
     loader: Callable[[], Awaitable[Any]],
     soft_ttl_s: float,
     hard_ttl_s: float,
+    *,
+    write_kv: bool = True,
 ) -> None:
     if key in _bg_refreshing or key in _inflight:
         return
@@ -293,7 +351,7 @@ def _schedule_bg_refresh(
 
     async def _runner() -> None:
         try:
-            await _single_flight_load(key, loader, soft_ttl_s, hard_ttl_s)
+            await _single_flight_load(key, loader, soft_ttl_s, hard_ttl_s, write_kv=write_kv)
         except Exception:
             pass
         finally:
@@ -312,6 +370,7 @@ async def get_or_load(
     soft_ttl_s: float = _DEFAULT_SOFT_TTL_S,
     hard_ttl_s: float = _DEFAULT_HARD_TTL_S,
     bypass: bool = False,
+    write_kv: bool = True,
 ) -> tuple[Any, str]:
     """Return ``(value, source)`` where ``source`` is ``fresh|l1|l1-swr|l2|l2-swr|stale-lkg``."""
     now = time.monotonic()
@@ -322,7 +381,7 @@ async def get_or_load(
             if now < lkg_entry.soft_exp:
                 return lkg_entry.value, "l1"
             if now < lkg_entry.hard_exp:
-                _schedule_bg_refresh(key, loader, soft_ttl_s, hard_ttl_s)
+                _schedule_bg_refresh(key, loader, soft_ttl_s, hard_ttl_s, write_kv=write_kv)
                 return lkg_entry.value, "l1-swr"
 
         l2 = await _l2_get(key)
@@ -334,11 +393,11 @@ async def get_or_load(
                 return val, "l2"
             if wall_now < hard_until:
                 _put_l1(key, val, 1.0, max(5.0, hard_until - wall_now))
-                _schedule_bg_refresh(key, loader, soft_ttl_s, hard_ttl_s)
+                _schedule_bg_refresh(key, loader, soft_ttl_s, hard_ttl_s, write_kv=write_kv)
                 return val, "l2-swr"
 
     try:
-        val = await _single_flight_load(key, loader, soft_ttl_s, hard_ttl_s)
+        val = await _single_flight_load(key, loader, soft_ttl_s, hard_ttl_s, write_kv=write_kv)
         return val, "fresh"
     except Exception:
         if lkg_entry is not None:
@@ -352,3 +411,4 @@ def clear() -> None:
     _bg_refreshing.clear()
     _write_fences.clear()
     _epochs.clear()
+    _epoch_exp.clear()

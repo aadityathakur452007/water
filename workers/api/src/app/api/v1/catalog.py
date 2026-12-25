@@ -49,7 +49,7 @@ async def get_catalog(
     from app.core import edge_cache  # noqa: PLC0415
     from app.core.http_utils import entity_id as _eid, household_role as _hrole  # noqa: PLC0415
     from app.repositories.customer_rate_repo import (  # noqa: PLC0415
-        default_vendor_pricing,
+        db_money_rates,
         resolve_customer_pricing,
     )
 
@@ -64,41 +64,44 @@ async def get_catalog(
             s = get_settings()
             uid = _eid(user)
             resolved = await resolve_customer_pricing(conn, uid)
+            mr = await db_money_rates(conn)
             skus = [SkuOut(id="container", price_paise=int(resolved["sell_paise"]))]
             user_body = CatalogOut(
                 skus=skus,
-                deposit_per_jar=s.deposit_per_jar_paise,
-                cap_charge=s.cap_charge_paise,
+                deposit_per_jar=int(mr["deposit"]),
+                cap_charge=int(mr["cap"]),
                 hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
                 holidays=list(getattr(s, "holidays", None) or []),
             ).model_dump(mode="json")
             return cached(user_body, request, private=True)  # type: ignore[arg-type]
 
     bypass = request.headers.get("x-read-fresh") == "1" or await edge_cache.has_write_fence("pricing:global")
+    ep = await edge_cache.get_epoch_kv("pricing:global", env=request.scope.get("env"))
 
     async def _build_public_catalog() -> dict:
         s = get_settings()
-        _, default_sell, legacy_margin = await default_vendor_pricing(conn)
+        mr = await db_money_rates(conn)
         return CatalogOut(
             skus=[
-                SkuOut(id="container", price_paise=(default_sell + legacy_margin) or s.rate_container_paise),
+                SkuOut(id="container", price_paise=int(mr.get("public_container", mr["container"]))),
             ],
-            deposit_per_jar=s.deposit_per_jar_paise,
-            cap_charge=s.cap_charge_paise,
+            deposit_per_jar=int(mr["deposit"]),
+            cap_charge=int(mr["cap"]),
             hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
             holidays=list(getattr(s, "holidays", None) or []),
         ).model_dump(mode="json")
 
-    body = None if bypass else memo.get("catalog")
+    cache_key = f"public:catalog:v{ep}"
+    body = None if bypass else memo.get(cache_key)
     if body is None:
         body, source = await edge_cache.get_or_load(
-            "public:catalog",
+            cache_key,
             _build_public_catalog,
             soft_ttl_s=_PUBLIC_TTL_S,
             hard_ttl_s=900.0,
             bypass=bypass,
         )
-        memo.set("catalog", body, _PUBLIC_TTL_S)
+        memo.set(cache_key, body, _PUBLIC_TTL_S)
         if source == "stale-lkg":
             request.state.data_freshness = "stale-cache"
     return cached(body, request)  # type: ignore[arg-type]

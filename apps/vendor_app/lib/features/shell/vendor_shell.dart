@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart' show kSupportPhone, ApiClient;
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import '../auth/auth_controller.dart';
 import '../auth/vendor_strings.dart';
@@ -58,7 +60,7 @@ class VendorShell extends StatefulWidget {
   final Future<Map<String, dynamic>> Function() meLoader;
   final Future<Map<String, dynamic>> Function()? profileLoader;
   final Future<Map<String, dynamic>> Function(Map<String, String> fields)?
-      profileSaver;
+  profileSaver;
   final ApiClient? api;
   final VendorTrackingController? tracking;
 
@@ -77,9 +79,18 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
     widget.auth.addListener(_onAuth);
     widget.duty.addListener(_onDuty);
     widget.sync.addListener(_onSync);
+    widget.tracking?.onSyncScope = _onRemoteSync;
     widget.duty.load();
     widget.sync.load();
     _syncDiscovery();
+  }
+
+  void _onRemoteSync(String scope) {
+    if (!mounted || !widget.duty.onDuty) return;
+    if (scope == 'orders' || scope == 'route' || scope == 'wallet') {
+      widget.route.load(silent: true);
+      widget.route.refreshPlaced();
+    }
   }
 
   void _onAuth() {
@@ -94,7 +105,10 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
   /// Discovery poll and live fleet stream run on-duty only (foreground).
   void _syncDiscovery() {
     if (widget.duty.onDuty) {
-      widget.route.startDiscovery();
+      final hasWs = widget.tracking?.enableWebSocket ?? false;
+      widget.route.startDiscovery(
+        interval: Duration(seconds: hasWs ? 180 : 45),
+      );
       widget.tracking?.start();
     } else {
       widget.route.stopDiscovery();
@@ -130,6 +144,9 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (widget.tracking?.onSyncScope == _onRemoteSync) {
+      widget.tracking?.onSyncScope = null;
+    }
     widget.route.stopDiscovery();
     widget.tracking?.stop();
     widget.auth.removeListener(_onAuth);
@@ -174,47 +191,47 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
   Widget _bodyFor(int index, bool isOffDuty, int pending) {
     if (!_mounted.contains(index)) return const SizedBox.shrink();
     return switch (index) {
-      0 => isOffDuty
-          ? _OffDutyRouteLock(
-              loading: widget.duty.state == DutyState.loading,
-              onGoOnDuty: () => widget.duty.setDuty(true),
-              onOpenEarnings: () => _selectTab(1),
-            )
-          : RouteScreen(
-              controller: widget.route,
-              api: widget.api,
-              tracking: widget.tracking,
-              onOpenStop: (s) => _openStop(context, s),
-              onOpenCustomers: () => _selectTab(2),
-              onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
-              earnings: widget.earnings,
-              customers: widget.customers,
-            ),
+      0 =>
+        isOffDuty
+            ? _OffDutyRouteLock(
+                loading: widget.duty.state == DutyState.loading,
+                onGoOnDuty: () => widget.duty.setDuty(true),
+                onOpenEarnings: () => _selectTab(1),
+              )
+            : RouteScreen(
+                controller: widget.route,
+                api: widget.api,
+                tracking: widget.tracking,
+                onOpenStop: (s) => _openStop(context, s),
+                onOpenCustomers: () => _selectTab(2),
+                onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
+                earnings: widget.earnings,
+                customers: widget.customers,
+              ),
       1 => EarningsScreen(controller: widget.earnings),
       2 => CustomersScreen(controller: widget.customers),
       3 => RidersScreen(api: widget.api, tracking: widget.tracking),
       4 => MoreHubScreen(
-          onOpenSupport: () =>
-              _push(SupportScreen(controller: widget.support)),
-          onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
-          onOpenDuty: () =>
-              _push(DutyScreen(controller: widget.duty, api: widget.api)),
-          onOpenProfile: () => _push(
-            ProfileScreen(
-              auth: widget.auth,
-              meLoader: widget.meLoader,
-              profileLoader: widget.profileLoader,
-              profileSaver: widget.profileSaver,
-              api: widget.api,
-            ),
+        onOpenSupport: () => _push(SupportScreen(controller: widget.support)),
+        onOpenSync: () => _push(SyncScreen(controller: widget.sync)),
+        onOpenDuty: () =>
+            _push(DutyScreen(controller: widget.duty, api: widget.api)),
+        onOpenProfile: () => _push(
+          ProfileScreen(
+            auth: widget.auth,
+            meLoader: widget.meLoader,
+            profileLoader: widget.profileLoader,
+            profileSaver: widget.profileSaver,
+            api: widget.api,
           ),
-          onWhatsApp: _whatsapp,
-          onLogout: () async {
-            await widget.auth.logout();
-          },
-          pendingSyncCount: pending,
-          onDuty: widget.duty.onDuty,
         ),
+        onWhatsApp: _whatsapp,
+        onLogout: () async {
+          await widget.auth.logout();
+        },
+        pendingSyncCount: pending,
+        onDuty: widget.duty.onDuty,
+      ),
       _ => const SizedBox.shrink(),
     };
   }
@@ -318,10 +335,7 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
 }
 
 class _DutyErrorBanner extends StatelessWidget {
-  const _DutyErrorBanner({
-    required this.message,
-    required this.onRetry,
-  });
+  const _DutyErrorBanner({required this.message, required this.onRetry});
 
   final String message;
   final VoidCallback onRetry;
@@ -377,10 +391,7 @@ class _DutyErrorBanner extends StatelessWidget {
 }
 
 class _OffDutyBanner extends StatelessWidget {
-  const _OffDutyBanner({
-    required this.loading,
-    required this.onGoOnDuty,
-  });
+  const _OffDutyBanner({required this.loading, required this.onGoOnDuty});
 
   final bool loading;
   final VoidCallback onGoOnDuty;

@@ -95,6 +95,17 @@ class ConfigRepo:
                 (updated_by, "config.set", "config", key, trace_id or uuid.uuid4().hex[:8], now),
             )
             self._conn.commit()
+        if key in (
+            "container",
+            "deposit",
+            "cap",
+            "default_customer_sell_paise",
+            "default_vendor_buy_paise",
+            "platform_margin_paise",
+        ):
+            from app.repositories.customer_rate_repo import invalidate_pricing_cache  # noqa: PLC0415
+
+            await invalidate_pricing_cache()
 
     async def all_rates(self) -> dict[str, int]:
         """Seed {container, deposit, cap} on first use, then return them."""

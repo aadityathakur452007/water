@@ -92,7 +92,7 @@ async def invalidate_pricing_cache(
     actor_fp: str | None = None,
 ) -> None:
     """Drop pricing leases and pin upcoming reads for affected actors to primary D1."""
-    edge_cache.bump_epoch("pricing:global")
+    await edge_cache.bump_epoch_kv("pricing:global")
     subjects = ["pricing:global"]
     if vendor_id:
         subjects.append(f"vp:pricing:{vendor_id}")
@@ -107,7 +107,8 @@ async def invalidate_pricing_cache(
 async def default_vendor_pricing(conn: Any) -> tuple[int, int, int]:
     """Return (default_buy_paise, default_sell_paise, legacy_margin_paise) from DB config lease."""
     scope = _db_scope(conn)
-    cache_key = f"s{scope}:cfg:pricing_defaults"
+    ep = await edge_cache.get_epoch_kv("pricing:global") if scope == 0 else edge_cache.get_epoch("pricing:global")
+    cache_key = f"s{scope}:v{ep}:cfg:pricing_defaults"
     bypass = await edge_cache.has_write_fence("pricing:global")
 
     async def _load() -> tuple[int, int, int]:
@@ -149,7 +150,8 @@ async def vendor_pricing_detail(conn: Any, vendor_id: str) -> tuple[int, int, in
         return def_buy, def_sell + legacy_margin, None
 
     scope = _db_scope(conn)
-    cache_key = f"s{scope}:vp:pricing:{vendor_id}"
+    ep = await edge_cache.get_epoch_kv("pricing:global") if scope == 0 else edge_cache.get_epoch("pricing:global")
+    cache_key = f"s{scope}:v{ep}:vp:pricing:{vendor_id}"
     bypass = await edge_cache.has_write_fence("pricing:global", f"vp:pricing:{vendor_id}")
 
     async def _load() -> tuple[int, int, int | None]:
@@ -232,7 +234,8 @@ async def resolve_customer_pricing(
         return out
 
     scope = _db_scope(conn)
-    cache_key = f"s{scope}:pricing:user:{user_id}:b{fallback_sell}"
+    ep = await edge_cache.get_epoch_kv("pricing:global") if scope == 0 else edge_cache.get_epoch("pricing:global")
+    cache_key = f"s{scope}:v{ep}:pricing:user:{user_id}:b{fallback_sell}"
     # Local SQLite tests mutate `users` / `vendor_customer_rates` via raw SQL;
     # keep full L1+L2 lease in Workers/D1 (scope == 0) and bypass in local sqlite.
     bypass = (scope != 0) or await edge_cache.has_write_fence("pricing:global", f"pricing:user:{user_id}")
@@ -333,7 +336,53 @@ async def resolve_customer_pricing(
             return out
 
     val, _ = await edge_cache.get_or_load(
-        cache_key, _load, soft_ttl_s=60.0, hard_ttl_s=600.0, bypass=bypass,
+        cache_key, _load, soft_ttl_s=60.0, hard_ttl_s=600.0, bypass=bypass, write_kv=False,
+    )
+    return dict(val)
+
+
+async def db_money_rates(conn: Any) -> dict[str, int]:
+    """Single server-truth money rates sourced from DB config lease (with Settings seed fallback)."""
+    scope = _db_scope(conn)
+    ep = await edge_cache.get_epoch_kv("pricing:global") if scope == 0 else edge_cache.get_epoch("pricing:global")
+    cache_key = f"s{scope}:v{ep}:cfg:money_rates"
+    bypass = await edge_cache.has_write_fence("pricing:global")
+
+    async def _load() -> dict[str, int]:
+        def_buy, def_sell, legacy_margin = await default_vendor_pricing(conn)
+        deposit = 0
+        cap = 300
+        try:
+            from app.core.config import get_settings  # noqa: PLC0415
+
+            s = get_settings()
+            deposit = int(getattr(s, "deposit_per_jar_paise", 0) or 0)
+            cap = int(getattr(s, "cap_charge_paise", 300) or 300)
+        except Exception:
+            pass
+        try:
+            rows = (await conn.execute(
+                "SELECT key, value FROM config WHERE key IN ('deposit', 'cap')"
+            )).fetchall()
+            for r in rows:
+                k = str(r["key"])
+                v = max(0, int(r["value"] or 0))
+                if k == "deposit":
+                    deposit = v
+                elif k == "cap":
+                    cap = v
+        except Exception:
+            pass
+        return {
+            "container": def_sell,
+            "public_container": def_sell + legacy_margin,
+            "deposit": deposit,
+            "cap": cap,
+            "buy": def_buy,
+        }
+
+    val, _ = await edge_cache.get_or_load(
+        cache_key, _load, soft_ttl_s=180.0, hard_ttl_s=900.0, bypass=bypass, write_kv=False,
     )
     return dict(val)
 

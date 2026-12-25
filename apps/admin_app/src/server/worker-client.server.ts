@@ -113,6 +113,19 @@ export async function callPublicEndpoint(
   return fetch(`${baseUrl}${path}`, init);
 }
 
+const _d1BookmarkByToken = new Map<string, string>();
+
+function _tokenBookmarkKey(token: string): string {
+  return token.length <= 24 ? token : token.slice(-24);
+}
+
+function _rememberBookmark(token: string, res: Response): void {
+  const bm = res.headers.get("x-d1-bookmark")?.trim();
+  if (!bm || !token) return;
+  if (_d1BookmarkByToken.size >= 1024) _d1BookmarkByToken.clear();
+  _d1BookmarkByToken.set(_tokenBookmarkKey(token), bm);
+}
+
 export async function executeAuthedFetch(opts: {
   path: string;
   method: "GET" | "POST" | "PATCH" | "PUT";
@@ -127,11 +140,13 @@ export async function executeAuthedFetch(opts: {
 }): Promise<Response> {
   const token = opts.tokenOverride ?? opts.cookieNames.map((n) => getCookie(n)).find(Boolean) ?? "";
   const buildInit = (): RequestInit => {
+    const bm = token ? _d1BookmarkByToken.get(_tokenBookmarkKey(token)) : undefined;
     const init: RequestInit = {
       method: opts.method,
       headers: {
         "content-type": "application/json",
         authorization: `Bearer ${token}`,
+        ...(bm ? { "X-D1-Bookmark": bm } : {}),
         ...opts.extraHeaders,
       },
       cache: "no-store",
@@ -155,6 +170,7 @@ export async function executeAuthedFetch(opts: {
       if (viaBinding) {
         console.log(`[${opts.logTag}] ${opts.method} ${opts.path} via ${opts.bindingName} binding`);
       }
+      _rememberBookmark(token, res);
       if (res.status >= 500 && attempt < maxAttempts) {
         await new Promise((r) => setTimeout(r, attempt * 200));
         continue;

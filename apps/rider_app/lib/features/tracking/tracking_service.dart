@@ -35,8 +35,8 @@ class RiderTrackingController extends ChangeNotifier {
     required ApiClient api,
     LocationPingBuffer? buffer,
     this.enableHardwarePlugins = true,
-  })  : _api = api,
-        _buffer = buffer ?? LocationPingBuffer();
+  }) : _api = api,
+       _buffer = buffer ?? LocationPingBuffer();
 
   final ApiClient _api;
   final LocationPingBuffer _buffer;
@@ -50,8 +50,11 @@ class RiderTrackingController extends ChangeNotifier {
   Timer? _staleTimer;
   Timer? _reconnectTimer;
   Timer? _heartbeatTimer;
+  Timer? _syncDebounce;
+  VoidCallback? onSyncSignal;
 
   WebSocket? _ws;
+  bool get isWsConnected => _ws != null;
   // ADR-292: socket generation — stale closes/connects from a superseded
   // socket must not schedule reconnects or leak (connection-abort fix).
   int _wsGen = 0;
@@ -66,8 +69,9 @@ class RiderTrackingController extends ChangeNotifier {
   String? _activeOrderId;
   String? _activeStopId;
 
-  static const MethodChannel _bgPermissionChannel =
-      MethodChannel('shodasha/rider_location_settings');
+  static const MethodChannel _bgPermissionChannel = MethodChannel(
+    'shodasha/rider_location_settings',
+  );
 
   bool get isPlatformAndroid =>
       enableHardwarePlugins && !kIsWeb && Platform.isAndroid;
@@ -255,7 +259,9 @@ class RiderTrackingController extends ChangeNotifier {
     if (perm == LocationPermission.whileInUse) {
       if (isPlatformAndroid) {
         try {
-          await _bgPermissionChannel.invokeMethod<bool>('requestAlwaysLocation');
+          await _bgPermissionChannel.invokeMethod<bool>(
+            'requestAlwaysLocation',
+          );
         } catch (_) {
           await openAppSettings();
         }
@@ -267,7 +273,8 @@ class RiderTrackingController extends ChangeNotifier {
       _updateSnapshot(
         _snapshot.copyWith(
           backgroundGranted: bgGranted,
-          permissionPermanentlyDenied: after == LocationPermission.deniedForever,
+          permissionPermanentlyDenied:
+              after == LocationPermission.deniedForever,
         ),
       );
       return bgGranted;
@@ -298,7 +305,9 @@ class RiderTrackingController extends ChangeNotifier {
 
   Future<bool> _ensureHardwareAndStartInner({required bool allowPrompt}) async {
     if (!enableHardwarePlugins) {
-      _updateSnapshot(_snapshot.copyWith(state: RiderTrackingState.shiftActive));
+      _updateSnapshot(
+        _snapshot.copyWith(state: RiderTrackingState.shiftActive),
+      );
       return true;
     }
 
@@ -324,8 +333,7 @@ class RiderTrackingController extends ChangeNotifier {
       _updateSnapshot(
         _snapshot.copyWith(
           state: RiderTrackingState.permissionRequired,
-          permissionPermanentlyDenied:
-              perm == LocationPermission.deniedForever,
+          permissionPermanentlyDenied: perm == LocationPermission.deniedForever,
           backgroundGranted: false,
         ),
       );
@@ -377,8 +385,7 @@ class RiderTrackingController extends ChangeNotifier {
           androidNotificationOptions: AndroidNotificationOptions(
             channelId: 'shodasha_rider_tracking',
             channelName: 'Delivery Location Sharing',
-            channelDescription:
-                'Keeps morning delivery GPS updates accurate while screen is off.',
+            channelDescription: 'Keeps morning delivery GPS updates accurate while screen is off.',
             onlyAlertOnce: true,
           ),
           iosNotificationOptions: const IOSNotificationOptions(
@@ -414,8 +421,9 @@ class RiderTrackingController extends ChangeNotifier {
         ? AndroidSettings(
             accuracy: LocationAccuracy.high,
             distanceFilter: math.max(5, _snapshot.distanceFilterM ~/ 2),
-            intervalDuration:
-                Duration(seconds: math.max(5, _snapshot.movingIntervalS)),
+            intervalDuration: Duration(
+              seconds: math.max(5, _snapshot.movingIntervalS),
+            ),
           )
         : LocationSettings(
             accuracy: LocationAccuracy.high,
@@ -565,7 +573,10 @@ class RiderTrackingController extends ChangeNotifier {
         if (!_api.isAuthenticated || _disposed) return;
         ticket = null;
       }
-      if (gen != _wsGen || _disposed || !_snapshot.eligible || !_api.isAuthenticated) {
+      if (gen != _wsGen ||
+          _disposed ||
+          !_snapshot.eligible ||
+          !_api.isAuthenticated) {
         return;
       }
       final pending = WebSocket.connect(
@@ -598,7 +609,20 @@ class RiderTrackingController extends ChangeNotifier {
       });
 
       sock.listen(
-        (_) {},
+        (raw) {
+          if (_disposed || raw is! String) return;
+          try {
+            final decoded = jsonDecode(raw);
+            if (decoded is Map && decoded['type'] == 'sync') {
+              _syncDebounce?.cancel();
+              _syncDebounce = Timer(const Duration(milliseconds: 400), () {
+                if (!_disposed) onSyncSignal?.call();
+              });
+            }
+          } catch (_) {
+            // Ignore malformed sync frames.
+          }
+        },
         onError: (_) {
           if (gen == _wsGen) _onWsClosed();
         },
@@ -629,9 +653,7 @@ class RiderTrackingController extends ChangeNotifier {
   void _onWsClosed() {
     _closeWs();
     if (_disposed || !_snapshot.eligible) return;
-    _updateSnapshot(
-      _snapshot.copyWith(state: RiderTrackingState.reconnecting),
-    );
+    _updateSnapshot(_snapshot.copyWith(state: RiderTrackingState.reconnecting));
     _reconnectAttempt += 1;
     final delayS = (2 * (1 << (_reconnectAttempt.clamp(0, 4)))).clamp(2, 30);
     _reconnectTimer?.cancel();
@@ -684,6 +706,8 @@ class RiderTrackingController extends ChangeNotifier {
     _wsGen++;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    _syncDebounce?.cancel();
+    _syncDebounce = null;
     final sock = _ws;
     _ws = null;
     if (sock != null) unawaited(sock.close());
@@ -705,11 +729,16 @@ class RiderTrackingController extends ChangeNotifier {
   }
 
   static double _distanceMeters(
-      double lat1, double lon1, double lat2, double lon2) {
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
     const r = 6371000.0;
     final dLat = _deg2rad(lat2 - lat1);
     final dLon = _deg2rad(lon2 - lon1);
-    final a = math.sin(dLat / 2) * math.sin(dLat / 2) +
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
         math.cos(_deg2rad(lat1)) *
             math.cos(_deg2rad(lat2)) *
             math.sin(dLon / 2) *

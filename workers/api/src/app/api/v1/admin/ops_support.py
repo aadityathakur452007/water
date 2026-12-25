@@ -92,7 +92,14 @@ async def return_refund(return_id: str, payload: ReturnRefundIn,
         if int(payload.qty) > int(ret["qty"]):
             raise ValidationError(message="Refund qty exceeds requested.",
                                   details={"qty": ret["qty"]})
-        rate = int(get_settings().deposit_per_jar_paise) or 15000
+        from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
+
+        rate = int((await db_money_rates(conn))["deposit"])
+        if rate <= 0:
+            led = await LedgerRepo(conn).get(str(ret["user_id"]))
+            net_dep = max(0, int(led.get("deposit_paid", 0) or 0) - int(led.get("deposit_refunded", 0) or 0))
+            held_jars = int(led.get("held", 0) or 0)
+            rate = (net_dep // held_jars) if (held_jars > 0 and net_dep > 0) else 15000
         after = await LedgerRepo(conn).apply_event(
             ret["user_id"], d_deposit=-(int(payload.qty) * rate),
             ref=f"return-refund:{return_id}", actor=_uid(user),

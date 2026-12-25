@@ -221,6 +221,9 @@ export function useLiveFleet() {
                   });
                   scheduleUiFlush();
                 }
+              } else if (msg.type === "sync") {
+                window.dispatchEvent(new CustomEvent("shodasha:sync", { detail: msg }));
+                void refresh();
               }
             } catch {
               // Ignore malformed frames

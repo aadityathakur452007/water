@@ -86,6 +86,10 @@ async def revoke_and_fence_users(
         subjects.append(f"household:{household_id}")
     if subjects:
         await edge_cache.mark_write_fence(*subjects, ttl_s=15.0, env=env)
+    from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+    for u in clean_ids:
+        await emit_sync_signal(env, actor_user_id=u, scope="household", resource_id=household_id)
     return len(hashes)
 
 
@@ -508,6 +512,14 @@ class HouseholdService:
             household_id=str(inv["household_id"]),
             revoke_sessions=False,
             env=self._env,
+        )
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            self._env,
+            entity_user_id=str(inv["head_user_id"]),
+            scope="household",
+            resource_id=str(inv["household_id"]),
         )
         return await self.summary_for_actor(actor_user_id) or {}
 

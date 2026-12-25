@@ -56,6 +56,7 @@ class TrackingShardDO(DurableObject):
         self._mem: dict[str, dict[str, Any]] = {}
         self._dirty: set[str] = set()
         self._last_ping_ms: dict[str, float] = {}
+        self._last_notify_ms: dict[str, float] = {}
         self._init_storage()
 
     def _init_storage(self) -> None:
@@ -260,13 +261,14 @@ class TrackingShardDO(DurableObject):
             user_id = (qs.get("user_id") or [""])[0]
             vendor_id = (qs.get("vendor_id") or [""])[0]
             order_id = (qs.get("order_id") or [""])[0]
+            entity_id = (qs.get("entity_id") or [""])[0]
             min_interval_s = int((qs.get("min_interval_s") or ["5"])[0] or 5)
             if role not in ("admin", "vendor", "rider", "user") or not user_id:
                 return _json_response({"error": "Invalid WS context"}, status=403)
             if role in ("vendor", "rider") and not vendor_id:
                 return _json_response({"error": "Vendor context missing"}, status=403)
-            if role == "user" and not order_id:
-                return _json_response({"error": "Order context missing"}, status=403)
+            if role == "user" and not order_id and not entity_id:
+                return _json_response({"error": "Order or entity context missing"}, status=403)
 
             pair = WebSocketPair.new()
             client, server = pair[0], pair[1]
@@ -275,9 +277,11 @@ class TrackingShardDO(DurableObject):
             elif role == "vendor":
                 tags = [f"vendor:{vendor_id}"]
             elif role == "user":
-                tags = [f"order:{order_id}"]
+                tags = ([f"order:{order_id}"] if order_id else []) + (
+                    [f"entity:{entity_id}", f"actor:{user_id}"] if entity_id else []
+                )
             else:
-                tags = [f"rider:{user_id}"]
+                tags = [f"rider:{user_id}", f"vendor:{vendor_id}"]
             self.ctx.acceptWebSocket(server, tags)
             server.serializeAttachment(
                 json.dumps({
@@ -342,6 +346,46 @@ class TrackingShardDO(DurableObject):
                     },
                     order_id=oid,
                 )
+            return _json_response({"ok": True})
+
+        if path == "/internal/notify":
+            body = json.loads(await request.text())
+            raw_tags = body.get("tags") or []
+            tags = [str(t) for t in raw_tags if t]
+            scope = str(body.get("scope") or "orders")
+            res_id = body.get("id")
+            if tags:
+                now_ms = time.time() * 1000.0
+                active_tags: list[str] = []
+                for t in tags:
+                    k = f"{t}:{scope}:{res_id or ''}"
+                    if now_ms - self._last_notify_ms.get(k, 0.0) >= 250.0:
+                        self._last_notify_ms[k] = now_ms
+                        active_tags.append(t)
+                if len(self._last_notify_ms) > 2048:
+                    self._last_notify_ms.clear()
+                if active_tags:
+                    msg = json.dumps({
+                        "type": "sync",
+                        "scope": scope,
+                        "id": res_id,
+                        "server_ts": utc_now_iso(),
+                    })
+                    sent_ws: set[int] = set()
+                    for tag in active_tags:
+                        try:
+                            sockets = self.ctx.getWebSockets(tag)
+                        except Exception:
+                            sockets = []
+                        for ws in sockets:
+                            oid_ws = id(ws)
+                            if oid_ws in sent_ws:
+                                continue
+                            sent_ws.add(oid_ws)
+                            try:
+                                ws.send(msg)
+                            except Exception:
+                                pass
             return _json_response({"ok": True})
 
         return _json_response({"error": "Not found"}, status=404)

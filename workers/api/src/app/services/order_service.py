@@ -364,7 +364,21 @@ class OrderService:
                 if auto_res is not None:
                     created["state"] = "assigned"
             except Exception:
-                pass
+                auto_res = None
+            from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+            assigned_vid = str(auto_res.get("vendor_id") or "") if isinstance(auto_res, dict) else ""
+            assigned_rid = str(auto_res.get("rider_id") or "") if isinstance(auto_res, dict) else ""
+            await emit_sync_signal(
+                vendor_id=assigned_vid or None,
+                rider_id=assigned_rid or None,
+                entity_user_id=user_id,
+                order_id=str(created["id"]),
+                admin=True,
+                pool_broadcast=not bool(assigned_vid),
+                scope="orders",
+                resource_id=str(created["id"]),
+            )
             return created
         except ConflictError:
             # Lost a concurrent insert race: fall back to the replay path.
@@ -650,6 +664,16 @@ class OrderService:
             )
         outcome = await self.orders.cancel_settle(order_id, {"id": act_uid, "role": act_role})
         await self._idem_put(user_id, scoped, order_id, phash, outcome)
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            entity_user_id=user_id,
+            order_id=order_id,
+            admin=True,
+            pool_broadcast=True,
+            scope="orders",
+            resource_id=order_id,
+        )
         return outcome
 
     async def _cancelled_outcome(self, order_id: str) -> dict:
@@ -794,6 +818,15 @@ class OrderService:
             )
             self.orders._conn.commit()
 
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            entity_user_id=user_id,
+            order_id=order_id,
+            admin=True,
+            scope="orders",
+            resource_id=order_id,
+        )
         return await self.detail(user_id, order_id)
 
     # -- reschedule (pre-dispatch only) ------------------------------------
@@ -834,6 +867,15 @@ class OrderService:
             order_id, window_start, self._window_end(window_start), {"id": act_uid, "role": act_role})
         if key:
             await self._idem_put(user_id, scoped, order_id, phash, out)
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            entity_user_id=user_id,
+            order_id=order_id,
+            pool_broadcast=True,
+            scope="orders",
+            resource_id=order_id,
+        )
         return out
 
     async def set_instructions(

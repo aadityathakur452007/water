@@ -129,6 +129,14 @@ async def create_complaint(payload: ComplaintIn, user=Depends(_support_writer),
         except Exception:
             conn.rollback()
             raise
+    from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+    await emit_sync_signal(
+        entity_user_id=uid,
+        admin=True,
+        scope="trust",
+        resource_id=cid,
+    )
     row = (await conn.execute("SELECT * FROM complaints WHERE id = ?", (cid,))).fetchone()
     return _display(dict(row))
 

@@ -34,12 +34,13 @@ async def create_quote(
     from app.api.auth_deps import HouseholdForbiddenError  # noqa: PLC0415
     from app.core.http_utils import entity_id as _eid, household_role as _hrole  # noqa: PLC0415
     from app.repositories.customer_rate_repo import (  # noqa: PLC0415
-        default_vendor_pricing,
+        db_money_rates,
         resolve_customer_pricing,
     )
     from app.repositories.ledger_repo import LedgerRepo  # noqa: PLC0415
 
     s = get_settings()
+    mr = await db_money_rates(conn)
     deposit_paid = 0
     if isinstance(user, dict):
         if str(user.get("role") or "") == "user" and _hrole(user) not in ("head", "manager"):
@@ -51,19 +52,18 @@ async def create_quote(
         resolved = await resolve_customer_pricing(conn, uid)
         eff_rates = {
             "container": int(resolved["sell_paise"]),
-            "deposit": s.deposit_per_jar_paise,
+            "deposit": int(mr["deposit"]),
         }
-        if s.deposit_per_jar_paise > 0 and uid:
+        if int(mr["deposit"]) > 0 and uid:
             try:
                 led = await LedgerRepo(conn).get(uid)
                 deposit_paid = max(0, int(led.get("deposit_paid", 0)) - int(led.get("deposit_refunded", 0)))
             except Exception:
                 deposit_paid = 0
     else:
-        _, default_sell, legacy_margin = await default_vendor_pricing(conn)
         eff_rates = {
-            "container": (default_sell + legacy_margin) or s.rate_container_paise,
-            "deposit": s.deposit_per_jar_paise,
+            "container": int(mr.get("public_container", mr["container"])),
+            "deposit": int(mr["deposit"]),
         }
     q = pricing.compute_quote(
         [{"sku": i.sku, "qty": i.qty} for i in payload.items],

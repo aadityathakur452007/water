@@ -1,3 +1,4 @@
+import * as React from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import { cn } from "cn";
@@ -201,23 +202,40 @@ function NavLinkItem({ item, isActive, showIconFallback }: NavLinkItemProps) {
 }
 
 function useTrustCountFor(itemId: string): number {
-  const { data } = useAdminQuery<{ quality_open?: number }>("/v1/admin/metrics", {
+  const { data, refetch } = useAdminQuery<{ quality_open?: number }>("/v1/admin/metrics", {
     enabled: itemId === "trust",
-    refetchInterval: 60_000,
+    refetchInterval: 120_000,
     staleTime: 30_000,
   });
+  React.useEffect(() => {
+    if (itemId !== "trust") return;
+    const onSync = (e: Event) => {
+      const scope = (e as CustomEvent<{ scope?: string }>).detail?.scope;
+      if (scope === "trust" || scope === "orders" || scope === "metrics") {
+        void refetch();
+      }
+    };
+    window.addEventListener("shodasha:sync", onSync);
+    return () => window.removeEventListener("shodasha:sync", onSync);
+  }, [itemId, refetch]);
   return itemId === "trust" ? (data?.quality_open ?? 0) : 0;
 }
 
 function useLiveFleetCountFor(itemId: string): number {
   const path = useRouterState({ select: (state) => state.location.pathname });
   const isOnLivePage = path.startsWith("/dashboard/live");
-  const { data } = useAdminQuery<{ counts?: { live?: number; stale?: number } }>("/v1/admin/tracking/live", {
+  const { data, refetch } = useAdminQuery<{ counts?: { live?: number; stale?: number } }>("/v1/admin/tracking/live", {
     enabled: itemId === "live-fleet" && !isOnLivePage,
-    refetchInterval: isOnLivePage ? false : 60_000,
+    refetchInterval: isOnLivePage ? false : 120_000,
     refetchOnWindowFocus: false,
     staleTime: 30_000,
   });
+  React.useEffect(() => {
+    if (itemId !== "live-fleet" || isOnLivePage) return;
+    const onSync = () => void refetch();
+    window.addEventListener("shodasha:sync", onSync);
+    return () => window.removeEventListener("shodasha:sync", onSync);
+  }, [itemId, isOnLivePage, refetch]);
   return itemId === "live-fleet" ? (data?.counts?.live ?? 0) : 0;
 }
 

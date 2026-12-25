@@ -460,6 +460,16 @@ async def assign_order(conn: Conn, order_id: str, vendor_id: str, actor: object)
         except Exception:
             conn.rollback()
             raise
+    from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+    await emit_sync_signal(
+        vendor_id=vendor_id,
+        entity_user_id=str(order["user_id"]),
+        order_id=order_id,
+        admin=True,
+        scope="orders",
+        resource_id=order_id,
+    )
     return {"order_id": order_id, "vendor_id": vendor_id, "route_id": route_id,
             "stop_id": stop_id, "version": 1}
 

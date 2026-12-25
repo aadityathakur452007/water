@@ -26,11 +26,14 @@ class VendorTrackingController extends ChangeNotifier {
   String? _error;
   DateTime? _lastUpdatedAt;
 
+  void Function(String scope)? onSyncScope;
+
   WebSocket? _ws;
   StreamSubscription<dynamic>? _wsSub;
   Timer? _pollTimer;
   Timer? _reconnectTimer;
   Timer? _freshnessTimer;
+  Timer? _syncDebounce;
   int _reconnectAttempt = 0;
   bool _running = false;
   bool _disposed = false;
@@ -39,6 +42,7 @@ class VendorTrackingController extends ChangeNotifier {
   int _wsGen = 0;
 
   VendorStreamState get state => _state;
+  bool get isLive => _state == VendorStreamState.live && _ws != null;
   List<VendorLiveRider> get riders => _riders;
   VendorTrackingMapConfig get mapConfig => _mapConfig;
   String? get error => _error;
@@ -79,6 +83,8 @@ class VendorTrackingController extends ChangeNotifier {
     _pollTimer = null;
     _freshnessTimer?.cancel();
     _freshnessTimer = null;
+    _syncDebounce?.cancel();
+    _syncDebounce = null;
     _closeWs();
   }
 
@@ -215,6 +221,12 @@ class VendorTrackingController extends ChangeNotifier {
             )
             .toList(growable: false);
         notifyListeners();
+      } else if (type == 'sync') {
+        final scope = (msg['scope'] ?? 'orders').toString();
+        _syncDebounce?.cancel();
+        _syncDebounce = Timer(const Duration(milliseconds: 400), () {
+          if (!_disposed && _running) onSyncScope?.call(scope);
+        });
       }
     } catch (_) {
       // Ignore malformed frame.

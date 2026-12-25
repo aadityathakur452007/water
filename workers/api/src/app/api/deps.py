@@ -50,6 +50,15 @@ async def trace_middleware(request: Request, call_next):
             bm = db_conn.get_bookmark()
             if bm:
                 response.headers["X-D1-Bookmark"] = bm
+        if status_code < 500 and (
+            (request.method or "GET").upper() not in ("GET", "HEAD", "OPTIONS")
+            or bool(getattr(db_conn, "wrote", False))
+        ):
+            fp = _bearer_fingerprint(request)
+            if fp:
+                from app.core.edge_cache import mark_local_write_fence  # noqa: PLC0415
+
+                mark_local_write_fence(f"actor_fp:{fp}", ttl_s=15.0)
         freshness = getattr(request.state, "data_freshness", None) or (
             getattr(db_conn, "consistency_mode", None) if db_conn is not None else None
         )

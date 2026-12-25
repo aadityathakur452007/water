@@ -848,7 +848,19 @@ class VendorRoutesMixin:
             except Exception:
                 self._conn.rollback()
                 raise
-        return {**self._stop_out(await self._owned_stop(vendor_id, stop_id)), "cash_posted": cash_posted_in_pod}
+        stop_after = await self._owned_stop(vendor_id, stop_id)
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            vendor_id=vendor_id,
+            rider_id=str(stop_after.get("rider_id") or "") or None,
+            entity_user_id=str(stop_after.get("customer_id") or "") or None,
+            order_id=str(stop_after.get("order_id") or "") or None,
+            admin=True,
+            scope="orders",
+            resource_id=str(stop_after.get("order_id") or stop_id),
+        )
+        return {**self._stop_out(stop_after), "cash_posted": cash_posted_in_pod}
 
     async def fail_stop(self, vendor_id: str, stop_id: str, reason_code: str, note: str = "") -> dict:
         """Vendor reports a delivery failure / RTO (Door Locked, Unreachable, Refused)."""
@@ -896,6 +908,17 @@ class VendorRoutesMixin:
                 raise
 
         fresh = await self._owned_stop(vendor_id, stop_id)
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            vendor_id=vendor_id,
+            rider_id=str(fresh.get("rider_id") or "") or None,
+            entity_user_id=str(fresh.get("customer_id") or "") or None,
+            order_id=str(fresh.get("order_id") or "") or None,
+            admin=True,
+            scope="orders",
+            resource_id=str(fresh.get("order_id") or stop_id),
+        )
         return self._stop_out(fresh)
 
     # -- sync ---------------------------------------------------------------------

@@ -978,6 +978,29 @@ class ApiClient {
       (await send('POST', '/orders/$orderId/tracking/ws-ticket'))
           as Map<String, dynamic>;
 
+  /// POST /customer/events/ws-ticket → single-use 60s DO signal ticket.
+  Future<Map<String, dynamic>> issueCustomerEventsWsTicket() async =>
+      (await send('POST', '/customer/events/ws-ticket'))
+          as Map<String, dynamic>;
+
+  /// Builds signed WebSocket URI for customer entity-wide DO sync signals.
+  Uri customerEventsWsUri({required String ticket, String? wsOrigin}) {
+    final rawOrigin = (wsOrigin != null && wsOrigin.trim().isNotEmpty)
+        ? wsOrigin.trim()
+        : baseUrl;
+    final parsed = Uri.parse(rawOrigin);
+    final scheme = parsed.scheme == 'https' ? 'wss' : 'ws';
+    final cleanPath = parsed.path.endsWith('/')
+        ? parsed.path.substring(0, parsed.path.length - 1)
+        : parsed.path;
+    final prefix = cleanPath.endsWith('/v1') ? cleanPath : '$cleanPath/v1';
+    return parsed.replace(
+      scheme: scheme,
+      path: '$prefix/customer/events/ws',
+      queryParameters: {'ticket': ticket},
+    );
+  }
+
   /// Builds signed WebSocket URI for real-time order updates (no Bearer in URL).
   Uri orderTrackingWsUri(
     String orderId, {
