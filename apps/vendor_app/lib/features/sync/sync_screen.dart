@@ -172,11 +172,10 @@ class _SyncScreenState extends State<SyncScreen> {
               const SizedBox(height: AppSpacing.md),
             ],
             AppGradientButton(
-              label: c.syncing
-                  ? 'Syncing…'
-                  : 'Sync now (${c.queue.length})',
+              label: 'Sync now (${c.queue.length})',
               icon: Icons.sync_rounded,
               busy: c.syncing,
+              busyLabel: 'Syncing…',
               enabled: !c.syncing && c.queue.isNotEmpty,
               onTap: () => c.syncNow(),
             ),

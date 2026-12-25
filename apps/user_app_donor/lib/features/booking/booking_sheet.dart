@@ -122,6 +122,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   _Phase _phase = _Phase.form;
   String _error = '';
   bool _needsSignIn = false;
+  bool _orderSuccess = false;
 
   bool _loadingSlots = false;
   bool _slotsFailed = false;
@@ -447,6 +448,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       if (!mounted) return;
       _placed = result;
       if (result.isSubscription || c.paymentMode == PaymentMode.cod) {
+        setState(() {
+          _phase = _Phase.form;
+          _orderSuccess = true;
+        });
         unawaited(ConfirmSound.play());
         c.resetBookingSession();
         widget.onDone(result);
@@ -627,6 +632,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       final cod = placed.asCod();
       _placed = cod;
       _allowPop = true;
+      setState(() {
+        _phase = _Phase.form;
+        _orderSuccess = true;
+      });
       unawaited(ConfirmSound.play());
       c.resetBookingSession();
       widget.onDone(cod);
@@ -716,6 +725,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         final data = (fresh['order'] as Map<String, dynamic>?) ?? fresh;
         final status = (data['payment_status'] ?? '') as String;
         if (status == 'paid_upi') {
+          setState(() {
+            _phase = _Phase.form;
+            _orderSuccess = true;
+          });
           unawaited(ConfirmSound.play());
           c.resetBookingSession();
           widget.onDone(pending);
@@ -889,6 +902,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                               kind: AppButtonKind.primary,
                               skyBlue: true,
                               busy: busy,
+                              success: _orderSuccess,
+                              busyLabel: _isOnce ? 'Ordering…' : 'Starting plan…',
+                              successLabel: _isOnce ? 'Order placed' : 'Plan started',
+                              successHaptic: false,
                               onPressed: _canPay(busy) ? _pay : null,
                             ),
                     ),

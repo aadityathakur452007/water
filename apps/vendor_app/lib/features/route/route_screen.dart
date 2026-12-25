@@ -126,11 +126,6 @@ class _RouteScreenState extends State<RouteScreen> {
     if (cu == null) return;
     final added = await showAddCustomerSheet(context, cu);
     if (added == true && mounted) {
-      showAppToast(
-        context,
-        vtr('ग्राहक जुड़ गया', 'Customer added'),
-        tone: AppToastTone.success,
-      );
       widget.controller.load(silent: true);
     }
   }
@@ -140,11 +135,6 @@ class _RouteScreenState extends State<RouteScreen> {
     if (api == null) return;
     final saved = await showGuestSaleSheet(context, api: api);
     if (saved == true && mounted) {
-      showAppToast(
-        context,
-        'Guest sale saved',
-        tone: AppToastTone.success,
-      );
       widget.controller.load(silent: true);
       widget.earnings?.load();
       widget.customers?.load();

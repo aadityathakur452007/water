@@ -76,13 +76,16 @@ class _RidersScreenState extends State<RidersScreen> {
     final phoneCtrl = TextEditingController();
     String? formError;
     bool busy = false;
+    bool saved = false;
 
     showAppSheet<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AppSheet(
+        builder: (ctx, setModalState) => PopScope(
+          canPop: !busy && !saved,
+          child: AppSheet(
           title: vtr('नया राइडर जोड़ें', 'Add delivery rider'),
-          onClose: () => Navigator.of(ctx).pop(),
+          onClose: (busy || saved) ? null : () => Navigator.of(ctx).pop(),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -142,12 +145,13 @@ class _RidersScreenState extends State<RidersScreen> {
               ],
               const SizedBox(height: AppSpacing.lg),
               AppGradientButton(
-                label: busy
-                    ? 'Saving…'
-                    : vtr('राइडर रजिस्टर करें', 'Register rider'),
+                label: vtr('राइडर रजिस्टर करें', 'Register rider'),
                 icon: Icons.person_add_alt_1_rounded,
                 busy: busy,
-                enabled: !busy,
+                success: saved,
+                busyLabel: 'Saving…',
+                successLabel: 'Registered',
+                enabled: !busy && !saved,
                 onTap: () async {
                   final name = nameCtrl.text.trim();
                   final phone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
@@ -174,6 +178,15 @@ class _RidersScreenState extends State<RidersScreen> {
                       phone: phone,
                     );
                     if (ctx.mounted) {
+                      setModalState(() {
+                        busy = false;
+                        saved = true;
+                      });
+                    }
+                    await Future<void>.delayed(
+                      const Duration(milliseconds: 480),
+                    );
+                    if (ctx.mounted) {
                       Navigator.of(ctx).pop();
                     }
                     if (mounted) {
@@ -197,6 +210,7 @@ class _RidersScreenState extends State<RidersScreen> {
                 },
               ),
             ],
+          ),
           ),
         ),
       ),

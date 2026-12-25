@@ -8,7 +8,7 @@ import '../tracking/tracking_service.dart';
 
 enum DutyToggleState { idle, updating }
 
-class ShiftScreen extends StatelessWidget {
+class ShiftScreen extends StatefulWidget {
   const ShiftScreen({
     super.key,
     required this.api,
@@ -28,9 +28,21 @@ class ShiftScreen extends StatelessWidget {
   final VoidCallback onLogout;
   final RiderTrackingController? tracking;
 
+  @override
+  State<ShiftScreen> createState() => _ShiftScreenState();
+}
+
+class _ShiftScreenState extends State<ShiftScreen> {
+  bool _loggingOut = false;
+  bool _loggedOut = false;
+
   Future<void> _confirmDutyChange(BuildContext context) async {
-    if (dutyState == DutyToggleState.updating) return;
-    if (dutyStatus == 'on_duty') {
+    if (widget.dutyState == DutyToggleState.updating ||
+        _loggingOut ||
+        _loggedOut) {
+      return;
+    }
+    if (widget.dutyStatus == 'on_duty') {
       final ok = await showConfirmSheet(
         context: context,
         title: 'Go off duty?',
@@ -40,10 +52,11 @@ class ShiftScreen extends StatelessWidget {
       );
       if (ok != true) return;
     }
-    await onToggleDuty();
+    await widget.onToggleDuty();
   }
 
   Future<void> _confirmLogout(BuildContext context) async {
+    if (_loggingOut || _loggedOut) return;
     final ok = await showConfirmSheet(
       context: context,
       title: 'End shift & log out?',
@@ -52,23 +65,30 @@ class ShiftScreen extends StatelessWidget {
       cancelLabel: 'Stay',
       destructive: true,
     );
-    if (ok != true) return;
-    await api.logout();
-    onLogout();
+    if (ok != true || !mounted) return;
+    setState(() => _loggingOut = true);
+    await widget.api.logout();
+    if (!mounted) return;
+    setState(() {
+      _loggingOut = false;
+      _loggedOut = true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (mounted) widget.onLogout();
   }
 
   @override
   Widget build(BuildContext context) {
-    final rider = api.riderUser;
+    final rider = widget.api.riderUser;
     final riderName = rider?['name']?.toString() ?? 'Rider';
     final phone = rider?['phone']?.toString() ?? '';
-    final isOnDuty = dutyStatus == 'on_duty';
-    final updating = dutyState == DutyToggleState.updating;
+    final isOnDuty = widget.dutyStatus == 'on_duty';
+    final updating = widget.dutyState == DutyToggleState.updating;
 
-    final total = summary['total'] as int? ?? 0;
-    final delivered = summary['delivered'] as int? ?? 0;
-    final pending = summary['pending'] as int? ?? 0;
-    final cashCollectedPaise = summary['cash_collected_today'] as int? ?? 0;
+    final total = widget.summary['total'] as int? ?? 0;
+    final delivered = widget.summary['delivered'] as int? ?? 0;
+    final pending = widget.summary['pending'] as int? ?? 0;
+    final cashCollectedPaise = widget.summary['cash_collected_today'] as int? ?? 0;
 
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
@@ -149,6 +169,7 @@ class ShiftScreen extends StatelessWidget {
                                       label: 'Go Off Duty',
                                       kind: AppButtonKind.secondary,
                                       busy: updating,
+                                      busyLabel: 'Going off duty…',
                                       onPressed: updating
                                           ? null
                                           : () => _confirmDutyChange(context),
@@ -158,6 +179,7 @@ class ShiftScreen extends StatelessWidget {
                                       label: 'Start Duty',
                                       icon: Icons.play_arrow_rounded,
                                       busy: updating,
+                                      busyLabel: 'Starting duty…',
                                       onTap: updating
                                           ? null
                                           : () => _confirmDutyChange(context),
@@ -166,9 +188,9 @@ class ShiftScreen extends StatelessWidget {
                               ),
                             ),
 
-                            if (tracking != null) ...[
+                            if (widget.tracking != null) ...[
                               const SectionHeader(title: 'Location sharing'),
-                              TrackingStatusCard(tracking: tracking!),
+                              TrackingStatusCard(tracking: widget.tracking!),
                             ],
                             const SectionHeader(title: "Today's progress"),
                             LiquidGlassCard(
@@ -276,19 +298,27 @@ class ShiftScreen extends StatelessWidget {
                                     label: 'Privacy & Account Deletion',
                                     kind: AppButtonKind.secondary,
                                     icon: Icons.privacy_tip_outlined,
-                                    onPressed: () => PrivacyPolicyScreen.open(
-                                      context,
-                                      onRequestDeletion:
-                                          api.requestAccountDeletion,
-                                      onDeleted: onLogout,
-                                    ),
+                                    onPressed: (_loggingOut || _loggedOut)
+                                        ? null
+                                        : () => PrivacyPolicyScreen.open(
+                                            context,
+                                            onRequestDeletion:
+                                                widget.api.requestAccountDeletion,
+                                            onDeleted: widget.onLogout,
+                                          ),
                                   ),
                                   const SizedBox(height: AppSpacing.sm),
                                   AppButton(
                                     label: 'Log Out',
                                     kind: AppButtonKind.danger,
                                     icon: Icons.logout_rounded,
-                                    onPressed: () => _confirmLogout(context),
+                                    busy: _loggingOut,
+                                    success: _loggedOut,
+                                    busyLabel: 'Logging out…',
+                                    successLabel: 'Logged out',
+                                    onPressed: (_loggingOut || _loggedOut)
+                                        ? null
+                                        : () => _confirmLogout(context),
                                   ),
                                 ],
                               ),

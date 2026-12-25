@@ -11,6 +11,7 @@ class _PlacedSheet extends StatefulWidget {
 
 class _PlacedSheetState extends State<_PlacedSheet> {
   String? _busyId;
+  String? _acceptedId;
 
   @override
   void initState() {
@@ -30,19 +31,26 @@ class _PlacedSheetState extends State<_PlacedSheet> {
 
   Future<void> _accept(Map<String, dynamic> o) async {
     final id = (o['order_id'] ?? '') as String;
-    if (id.isEmpty || _busyId != null) return;
+    if (id.isEmpty || _busyId != null || _acceptedId != null) return;
     setState(() => _busyId = id);
     final ok = await widget.controller.acceptPlaced(id);
     if (!mounted) return;
-    setState(() => _busyId = null);
     final notice = widget.controller.acceptNotice;
     if (ok) {
+      setState(() {
+        _busyId = null;
+        _acceptedId = id;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
       Navigator.of(context).pop();
+      return;
     }
+    setState(() => _busyId = null);
     showAppToast(
       context,
-      notice ?? (ok ? 'Order added to route' : 'Could not accept order'),
-      tone: ok ? AppToastTone.success : AppToastTone.error,
+      notice ?? 'Could not accept order',
+      tone: AppToastTone.error,
     );
   }
 
@@ -101,8 +109,12 @@ class _PlacedSheetState extends State<_PlacedSheet> {
                     expand: false,
                     height: 44,
                     busy: _busyId == (rows[i]['order_id'] ?? ''),
-                    onPressed:
-                        _busyId != null ? null : () => _accept(rows[i]),
+                    success: _acceptedId == (rows[i]['order_id'] ?? ''),
+                    busyLabel: 'Accepting…',
+                    successLabel: 'Accepted',
+                    onPressed: (_busyId != null || _acceptedId != null)
+                        ? null
+                        : () => _accept(rows[i]),
                   ),
                 ],
               ),

@@ -42,6 +42,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Map<String, dynamic>? _profile;
   bool _saving = false;
+  bool _profileSaved = false;
+  bool _loggedOut = false;
   String? _profileNotice;
   late final TextEditingController _name;
   late final TextEditingController _phone;
@@ -260,7 +262,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _saveProfile() async {
     final saver = widget.profileSaver;
-    if (saver == null || _saving) return;
+    if (saver == null || _saving || _profileSaved) return;
     final rawPhone = _phone.text.replaceAll(RegExp(r'\D'), '');
     if (rawPhone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(rawPhone)) {
       setState(
@@ -273,6 +275,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
     setState(() {
       _saving = true;
+      _profileSaved = false;
       _profileNotice = null;
     });
     try {
@@ -285,23 +288,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         _profile = saved;
-        _profileNotice = vtr('प्रोफ़ाइल सहेजी गई', 'Profile saved');
+        _saving = false;
+        _profileSaved = true;
       });
-      showAppToast(
-        context,
-        vtr('प्रोफ़ाइल सहेजी गई', 'Profile saved'),
-        tone: AppToastTone.success,
-      );
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+      if (mounted) setState(() => _profileSaved = false);
     } catch (_) {
       if (!mounted) return;
-      setState(
-        () => _profileNotice = vtr(
+      setState(() {
+        _saving = false;
+        _profileNotice = vtr(
           'सहेजा नहीं जा सका — फिर से प्रयास करें',
           'Could not save — please try again',
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _saving = false);
+        );
+      });
     }
   }
 
@@ -514,7 +514,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       label: vtr('सहेजें', 'Save'),
                       kind: AppButtonKind.primary,
                       busy: _saving,
-                      onPressed: _saving ? null : _saveProfile,
+                      success: _profileSaved,
+                      busyLabel: vtr('सहेज रहे हैं…', 'Saving…'),
+                      successLabel: vtr('सहेजा गया', 'Saved'),
+                      onPressed:
+                          (_saving || _profileSaved) ? null : _saveProfile,
                     ),
                     if (_profileNotice != null)
                       Padding(
@@ -667,19 +671,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
               label: 'Logout',
               kind: AppButtonKind.danger,
               icon: Icons.logout_rounded,
-              onPressed: () async {
-                final ok = await showConfirmSheet(
-                  context: context,
-                  title: vtr('लॉग आउट करें?', 'Log out?'),
-                  message: vtr(
-                    'क्या आप लॉग आउट करना चाहते हैं?',
-                    'Are you sure you want to log out?',
-                  ),
-                  confirmLabel: 'Logout',
-                  destructive: true,
-                );
-                if (ok == true) await widget.auth.logout();
-              },
+              success: _loggedOut,
+              successLabel: 'Logged out',
+              onPressed: _loggedOut
+                  ? null
+                  : () async {
+                      final ok = await showConfirmSheet(
+                        context: context,
+                        title: vtr('लॉग आउट करें?', 'Log out?'),
+                        message: vtr(
+                          'क्या आप लॉग आउट करना चाहते हैं?',
+                          'Are you sure you want to log out?',
+                        ),
+                        confirmLabel: 'Logout',
+                        destructive: true,
+                      );
+                      if (ok != true || !mounted) return;
+                      setState(() => _loggedOut = true);
+                      await Future<void>.delayed(
+                        const Duration(milliseconds: 300),
+                      );
+                      if (!mounted) return;
+                      await widget.auth.logout();
+                    },
             ),
           ],
         ),

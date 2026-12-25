@@ -138,18 +138,13 @@ class _AddressScreenState extends State<AddressScreen> {
       return;
     }
 
-    final saved = await showAppSheet<bool>(
+    await showAppSheet<bool>(
       context: context,
       builder: (_) => _AddressFormSheet(
         controller: widget.controller,
         existing: existing,
       ),
     );
-    if (saved == true && mounted) {
-      _showToast(
-        existing == null ? addressStrings['saved']! : 'Address updated',
-      );
-    }
   }
 
   void _showToast(String message, {bool isError = false}) {

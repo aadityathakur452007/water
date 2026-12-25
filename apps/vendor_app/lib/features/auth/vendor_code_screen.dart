@@ -470,11 +470,10 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
               ],
               const SizedBox(height: AppSpacing.md),
               AppButton(
-                label: busy
-                    ? vendorStringsHi['loggingIn']!
-                    : vendorStringsHi['loginGo']!,
+                label: vendorStringsHi['loginGo']!,
                 kind: AppButtonKind.primary,
                 busy: busy,
+                busyLabel: vendorStringsHi['loggingIn']!,
                 onPressed: (busy || rateLocked) ? null : _submit,
               ),
             ],

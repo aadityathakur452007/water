@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -204,4 +206,62 @@ void main() {
     expect(find.text('5'), findsOneWidget);
     expect(find.text('6'), findsNothing);
   });
+
+  testWidgets('ShiftScreen Log Out F5 pilot confirms first then Logging out -> Logged out 300ms dwell -> onLogout', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final api = _LogoutRiderApi();
+    var loggedOut = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => ShodashaGlassHost(child: child!),
+        home: ShiftScreen(
+          api: api,
+          dutyStatus: 'on_duty',
+          dutyState: DutyToggleState.idle,
+          summary: const {'total': 2, 'delivered': 1, 'pending': 1, 'cash_collected_today': 6000},
+          onToggleDuty: () async {},
+          onLogout: () => loggedOut = true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(AppButton, 'Log Out'));
+    await tester.pumpAndSettle();
+
+    // Confirm sheet first
+    expect(find.text('End shift & log out?'), findsOneWidget);
+    await tester.tap(find.text('Log Out').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+
+    expect(find.text('Logging out…'), findsOneWidget);
+    expect(loggedOut, isFalse);
+
+    api.logoutCompleter.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+
+    expect(find.text('Logged out'), findsOneWidget);
+    expect(loggedOut, isFalse);
+
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(loggedOut, isTrue);
+  });
+}
+
+class _LogoutRiderApi extends _MockRiderApi {
+  _LogoutRiderApi() : super(authed: true);
+
+  final logoutCompleter = Completer<void>();
+
+  @override
+  Future<void> logout() => logoutCompleter.future;
 }

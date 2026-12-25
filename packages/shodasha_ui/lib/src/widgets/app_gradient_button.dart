@@ -2,11 +2,12 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
+import 'button_motion_parts.dart';
 
-enum _ButtonVisualState { idle, pressed, busy, disabled }
+enum _ButtonVisualState { idle, pressed, busy, success, disabled }
 
 /// Shared Dew-calibrated Liquid Glass CTA with explicit visual state machine,
-/// weighted `140ms` press sink, and subtle water-ripple feedback.
+/// weighted `140ms` pointer-down press sink, and hue-preserving success morph.
 class AppGradientButton extends StatefulWidget {
   const AppGradientButton({
     super.key,
@@ -14,6 +15,10 @@ class AppGradientButton extends StatefulWidget {
     required this.onTap,
     this.icon = Icons.arrow_forward_rounded,
     this.busy = false,
+    this.success = false,
+    this.busyLabel,
+    this.successLabel,
+    this.successHaptic = true,
     this.enabled = true,
     this.pill = true,
     this.tone = AppGlassTone.blue,
@@ -23,6 +28,10 @@ class AppGradientButton extends StatefulWidget {
   final VoidCallback? onTap;
   final IconData icon;
   final bool busy;
+  final bool success;
+  final String? busyLabel;
+  final String? successLabel;
+  final bool successHaptic;
   final bool enabled;
   final bool pill;
   final AppGlassTone tone;
@@ -31,15 +40,86 @@ class AppGradientButton extends StatefulWidget {
   State<AppGradientButton> createState() => _AppGradientButtonState();
 }
 
-class _AppGradientButtonState extends State<AppGradientButton> {
+class _AppGradientButtonState extends State<AppGradientButton>
+    with SingleTickerProviderStateMixin {
   bool _pressed = false;
+  late final AnimationController _checkCtrl = AnimationController(
+    vsync: this,
+    duration: AppMotion.normal,
+  );
+  late final CurvedAnimation _checkAnim = CurvedAnimation(
+    parent: _checkCtrl,
+    curve: AppMotion.easeOut,
+  );
+  bool _hapticFiredForSuccess = false;
+  bool _initialized = false;
 
   _ButtonVisualState get _visualState {
     if (widget.busy) return _ButtonVisualState.busy;
+    if (widget.success) return _ButtonVisualState.success;
     if (!widget.enabled || widget.onTap == null) {
       return _ButtonVisualState.disabled;
     }
     return _pressed ? _ButtonVisualState.pressed : _ButtonVisualState.idle;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _checkCtrl.addStatusListener(_onCheckStatus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      if (widget.success) {
+        _checkCtrl.value = 1.0;
+        _hapticFiredForSuccess = true;
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(AppGradientButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.busy || widget.success || !widget.enabled || widget.onTap == null) {
+      _pressed = false;
+    }
+    if (widget.success && !oldWidget.success) {
+      _hapticFiredForSuccess = false;
+      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+      if (reduceMotion) {
+        _checkCtrl.value = 1.0;
+        _fireSuccessHapticOnce();
+      } else {
+        _checkCtrl.forward(from: 0.0);
+      }
+    } else if (!widget.success && oldWidget.success) {
+      _hapticFiredForSuccess = false;
+      _checkCtrl.value = 0.0;
+    }
+  }
+
+  void _onCheckStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && mounted && widget.success) {
+      _fireSuccessHapticOnce();
+    }
+  }
+
+  void _fireSuccessHapticOnce() {
+    if (_hapticFiredForSuccess || !widget.successHaptic) return;
+    _hapticFiredForSuccess = true;
+    HapticFeedback.mediumImpact();
+  }
+
+  @override
+  void dispose() {
+    _checkCtrl.removeStatusListener(_onCheckStatus);
+    _checkAnim.dispose();
+    _checkCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -54,15 +134,32 @@ class _AppGradientButtonState extends State<AppGradientButton> {
     final radius = BorderRadius.circular(widget.pill ? 999 : ShodashaTheme.radius);
     final pressed = state == _ButtonVisualState.pressed;
 
+    final activeLabel = switch (state) {
+      _ButtonVisualState.busy => widget.busyLabel ?? widget.label,
+      _ButtonVisualState.success => widget.successLabel ?? widget.label,
+      _ => widget.label,
+    };
+    final semanticValue = switch (state) {
+      _ButtonVisualState.busy => 'Busy',
+      _ButtonVisualState.success => 'Success',
+      _ => null,
+    };
+
     return Semantics(
       button: true,
       enabled: interactive,
-      label: widget.label,
-      value: state == _ButtonVisualState.busy ? 'Busy' : null,
+      liveRegion:
+          state == _ButtonVisualState.busy ||
+          state == _ButtonVisualState.success,
+      label: activeLabel,
+      value: semanticValue,
       child: ExcludeSemantics(
         child: Listener(
           onPointerDown: interactive
-              ? (_) => setState(() => _pressed = true)
+              ? (_) {
+                  HapticFeedback.lightImpact();
+                  setState(() => _pressed = true);
+                }
               : null,
           onPointerUp: interactive
               ? (_) => setState(() => _pressed = false)
@@ -72,19 +169,14 @@ class _AppGradientButtonState extends State<AppGradientButton> {
               : null,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: interactive
-                ? () {
-                    HapticFeedback.lightImpact();
-                    widget.onTap!();
-                  }
-                : null,
+            onTap: interactive ? () => widget.onTap!() : null,
             child: AnimatedScale(
               scale: pressed && !reduceMotion ? 0.97 : 1.0,
               duration: pressDuration,
               curve: AppMotion.spring,
               child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: ShodashaTheme.minTarget,
+                constraints: BoxConstraints(
+                  minHeight: widget.pill ? 52 : ShodashaTheme.minTarget,
                 ),
                 child: ClipRRect(
                   borderRadius: radius,
@@ -154,66 +246,28 @@ class _AppGradientButtonState extends State<AppGradientButton> {
                                   horizontal: 20,
                                   vertical: 12,
                                 ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (widget.pill)
-                                Expanded(
-                                  child: Center(
-                                    child: _labelOrSpinner(
-                                      state,
-                                      activeSurface,
-                                      spec,
-                                    ),
-                                  ),
-                                )
-                              else ...[
-                                _labelOrSpinner(state, activeSurface, spec),
-                                if (state != _ButtonVisualState.busy)
-                                  const SizedBox(width: 8),
-                              ],
-                              if (state != _ButtonVisualState.busy)
-                                widget.pill
-                                    ? Container(
-                                        width: 36,
-                                        height: 36,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: activeSurface
-                                              ? Colors.white
-                                                  .withValues(alpha: 0.20)
-                                              : Colors.white
-                                                  .withValues(alpha: 0.55),
-                                          border: Border.all(
-                                            color: Colors.white
-                                                .withValues(alpha: 0.36),
-                                            width: 0.8,
-                                          ),
-                                        ),
-                                        child: Icon(
-                                          widget.icon,
-                                          size: 18,
-                                          color: activeSurface
-                                              ? spec.foreground
-                                              : ShodashaTheme.muted,
-                                          shadows: activeSurface &&
-                                                  spec.inkShadow != null
-                                              ? [spec.inkShadow!]
-                                              : null,
-                                        ),
-                                      )
-                                    : Icon(
-                                        widget.icon,
-                                        size: 17,
-                                        color: activeSurface
-                                            ? spec.foreground
-                                            : ShodashaTheme.muted,
-                                        shadows: activeSurface &&
-                                                spec.inkShadow != null
-                                            ? [spec.inkShadow!]
-                                            : null,
-                                      ),
-                            ],
+                          child: SizedBox(
+                            height: widget.pill ? 36 : 24,
+                            child: AnimatedSwitcher(
+                              duration: reduceMotion
+                                  ? AppMotion.fast
+                                  : (state == _ButtonVisualState.success
+                                      ? AppMotion.normal
+                                      : AppMotion.toastIn),
+                              reverseDuration:
+                                  reduceMotion ? AppMotion.fast : AppMotion.toastIn,
+                              switchInCurve: AppMotion.easeOut,
+                              switchOutCurve: AppMotion.easeOut,
+                              layoutBuilder: centeredButtonSwitcherLayout,
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(opacity: anim, child: child),
+                              child: _stateRow(
+                                state: state,
+                                activeSurface: activeSurface,
+                                spec: spec,
+                                reduceMotion: reduceMotion,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -228,23 +282,140 @@ class _AppGradientButtonState extends State<AppGradientButton> {
     );
   }
 
-  Widget _labelOrSpinner(
-    _ButtonVisualState state,
-    bool activeSurface,
-    AppGlassToneSpec spec,
-  ) {
+  Widget _stateRow({
+    required _ButtonVisualState state,
+    required bool activeSurface,
+    required AppGlassToneSpec spec,
+    required bool reduceMotion,
+  }) {
     if (state == _ButtonVisualState.busy) {
-      return SizedBox(
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: spec.foreground,
+      return KeyedSubtree(
+        key: const ValueKey('grad-btn-busy'),
+        child: Padding(
+          // Balance left/right padding visually while trailing circle is hidden.
+          padding: EdgeInsets.only(right: widget.pill ? 14 : 0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: spec.foreground,
+                ),
+              ),
+              if (widget.busyLabel != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                  child: _labelText(
+                    widget.busyLabel!,
+                    activeSurface: activeSurface,
+                    spec: spec,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       );
     }
-    return Text(
+
+    if (state == _ButtonVisualState.success) {
+      final text = SuccessShiftLabel(
+        animation: _checkAnim,
+        reduceMotion: reduceMotion,
+        child: _labelText(
+          widget.successLabel ?? widget.label,
+          activeSurface: activeSurface,
+          spec: spec,
+        ),
+      );
+      final check = DrawnCheckMark(
+        progress: _checkAnim,
+        color: spec.foreground,
+        size: 18,
+      );
+      return KeyedSubtree(
+        key: const ValueKey('grad-btn-success'),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (widget.pill)
+              Expanded(child: Center(child: text))
+            else ...[
+              Flexible(child: text),
+              const SizedBox(width: 8),
+            ],
+            if (widget.pill)
+              _trailingCircle(activeSurface: activeSurface, child: check)
+            else
+              check,
+          ],
+        ),
+      );
+    }
+
+    final text = _labelText(
       widget.label,
+      activeSurface: activeSurface,
+      spec: spec,
+    );
+    final iconWidget = Icon(
+      widget.icon,
+      size: widget.pill ? 18 : 17,
+      color: activeSurface ? spec.foreground : ShodashaTheme.muted,
+      shadows: activeSurface && spec.inkShadow != null
+          ? [spec.inkShadow!]
+          : null,
+    );
+
+    return KeyedSubtree(
+      key: const ValueKey('grad-btn-idle'),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (widget.pill)
+            Expanded(child: Center(child: text))
+          else ...[
+            Flexible(child: text),
+            const SizedBox(width: 8),
+          ],
+          if (widget.pill)
+            _trailingCircle(activeSurface: activeSurface, child: iconWidget)
+          else
+            iconWidget,
+        ],
+      ),
+    );
+  }
+
+  Widget _trailingCircle({required bool activeSurface, required Widget child}) {
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: activeSurface
+            ? Colors.white.withValues(alpha: 0.20)
+            : Colors.white.withValues(alpha: 0.55),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.36),
+          width: 0.8,
+        ),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _labelText(
+    String text, {
+    required bool activeSurface,
+    required AppGlassToneSpec spec,
+  }) {
+    return Text(
+      text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: TextStyle(

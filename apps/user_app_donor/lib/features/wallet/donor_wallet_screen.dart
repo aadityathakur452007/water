@@ -564,22 +564,17 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               ],
               const SizedBox(height: AppSpacing.md),
               AppGradientButton(
-                label: busy
-                    ? 'Notifying rider…'
-                    : 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
+                label: 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
                 pill: false,
+                busy: busy,
+                busyLabel: 'Notifying rider…',
+                enabled: !busy,
                 onTap: busy
                     ? null
                     : () async {
                         final ok = await _controller.requestDuesPickup();
                         if (!mounted) return;
-                        if (ok) {
-                          showAppToast(
-                            context,
-                            'Rider notified for cash dues pickup',
-                            tone: AppToastTone.success,
-                          );
-                        } else if (_controller.pickupError != null) {
+                        if (!ok && _controller.pickupError != null) {
                           showAppToast(
                             context,
                             _controller.pickupError!,

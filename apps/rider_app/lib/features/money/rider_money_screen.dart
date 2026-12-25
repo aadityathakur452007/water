@@ -94,16 +94,6 @@ class _RiderMoneyScreenState extends State<RiderMoneyScreen> {
     );
 
     if (saved != null && mounted) {
-      HapticFeedback.mediumImpact();
-      final col = (saved['collected_paise'] as num?)?.toInt() ?? 0;
-      final rem = (saved['remaining_dues_paise'] as num?)?.toInt() ?? 0;
-      showAppToast(
-        context,
-        rem == 0
-            ? 'Cleared ${formatInr(col)} cash dues for ${customer.name}'
-            : 'Collected ${formatInr(col)} (${formatInr(rem)} remaining)',
-        tone: AppToastTone.success,
-      );
       await widget.onSyncedAction(silent: true);
     }
   }
@@ -786,6 +776,7 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
   final TextEditingController _codeCtrl = TextEditingController();
   final TextEditingController _noteCtrl = TextEditingController();
   String? _sheetError;
+  bool _collected = false;
 
   bool get _needsCode =>
       widget.customer.activeRequest?.hasVerificationCode == true;
@@ -831,7 +822,10 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
     }.where((p) => p <= customer.duesPaise).toList()
       ..sort();
 
-    return SafeArea(
+    final busy = widget.controller.submitting;
+    return PopScope(
+      canPop: !busy && !_collected,
+      child: SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           AppSpacing.lg,
@@ -861,7 +855,9 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
                     minWidth: ShodashaTheme.minTarget,
                     minHeight: ShodashaTheme.minTarget,
                   ),
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: (busy || _collected)
+                      ? null
+                      : () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close),
                 ),
               ],
@@ -996,11 +992,14 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
             ],
             const SizedBox(height: AppSpacing.lg),
             AppButton(
-              label: widget.controller.submitting
-                  ? 'Recording…'
-                  : 'Confirm Cash ${enteredPaise > 0 ? formatInr(enteredPaise) : ''}',
+              label:
+                  'Confirm Cash ${enteredPaise > 0 ? formatInr(enteredPaise) : ''}',
               kind: AppButtonKind.primary,
-              onPressed: widget.controller.submitting || invalidAmt || missingCode
+              busy: busy,
+              success: _collected,
+              busyLabel: 'Recording…',
+              successLabel: 'Cash recorded',
+              onPressed: busy || _collected || invalidAmt || missingCode
                   ? null
                   : () async {
                       try {
@@ -1009,6 +1008,11 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
                           amountPaise: enteredPaise,
                           verificationCode: _needsCode ? codeText : null,
                           note: _noteCtrl.text.trim(),
+                        );
+                        if (!mounted) return;
+                        setState(() => _collected = true);
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 480),
                         );
                         if (!context.mounted) return;
                         Navigator.of(context).pop(res);
@@ -1023,6 +1027,7 @@ class _CollectDuesSheetState extends State<_CollectDuesSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

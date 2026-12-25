@@ -764,6 +764,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
   String _reason = 'water_quality';
   bool _touched = false;
   bool _sending = false;
+  bool _sent = false;
 
   bool get _textOk {
     final length = _textCtrl.text.trim().length;
@@ -813,7 +814,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
   }
 
   Future<void> _submit() async {
-    if (_sending) return;
+    if (_sending || _sent) return;
     setState(() => _touched = true);
     if (!_valid) return;
     FocusScope.of(context).unfocus();
@@ -824,15 +825,17 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
       text: _textCtrl.text.trim(),
     );
     if (!mounted) return;
-    setState(() => _sending = false);
     if (error == null) {
-      final messenger = ScaffoldMessenger.of(context);
+      setState(() {
+        _sending = false;
+        _sent = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
       Navigator.of(context).pop();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Complaint submitted.')),
-      );
       return;
     }
+    setState(() => _sending = false);
     if (error == 'windowExpired') {
       final action = await showAppDialog<String>(
         context: context,
@@ -868,7 +871,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_sending,
+      canPop: !_sending && !_sent,
       child: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -900,7 +903,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                     icon: Icons.close,
                     tooltip: 'Close complaint',
                     color: ShodashaTheme.muted,
-                    onPressed: _sending
+                    onPressed: (_sending || _sent)
                         ? null
                         : () => Navigator.of(context).pop(),
                   ),
@@ -1039,7 +1042,10 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                 key: const Key('complaint-submit'),
                 label: 'Send complaint',
                 busy: _sending,
-                onPressed: _sending ? null : _submit,
+                success: _sent,
+                busyLabel: 'Sending…',
+                successLabel: 'Complaint sent',
+                onPressed: (_sending || _sent) ? null : _submit,
               ),
             ],
           ),

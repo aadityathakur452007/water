@@ -42,7 +42,7 @@ class DonorProfileScreen extends StatefulWidget {
 }
 
 class _DonorProfileScreenState extends State<DonorProfileScreen> {
-  bool _loggingOut = false;
+  bool _loggedOut = false;
 
   @override
   void initState() {
@@ -62,14 +62,11 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   }
 
   Future<void> _edit() async {
-    final saved = await showAppSheet<bool>(
+    await showAppSheet<bool>(
       context: context,
       enableDrag: false,
       builder: (_) => EditProfileSheet(controller: widget.controller),
     );
-    if (saved == true && mounted) {
-      showAppToast(context, 'Profile updated.', tone: AppToastTone.success);
-    }
   }
 
   Future<void> _openAddresses() async {
@@ -82,7 +79,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   }
 
   Future<void> _logout() async {
-    if (_loggingOut) return;
+    if (_loggedOut) return;
     final ok = await showConfirmSheet(
       context: context,
       title: 'Log out?',
@@ -94,7 +91,9 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
       destructive: true,
     );
     if (ok != true || !mounted) return;
-    setState(() => _loggingOut = true);
+    setState(() => _loggedOut = true);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
     await widget.auth.logout();
   }
 
@@ -331,11 +330,12 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 AppButton(
-                  label: _loggingOut ? 'Logging out…' : 'Log out',
+                  label: 'Log out',
                   kind: AppButtonKind.danger,
                   icon: Icons.logout_rounded,
-                  busy: _loggingOut,
-                  onPressed: _logout,
+                  success: _loggedOut,
+                  successLabel: 'Logged out',
+                  onPressed: _loggedOut ? null : _logout,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 const Center(

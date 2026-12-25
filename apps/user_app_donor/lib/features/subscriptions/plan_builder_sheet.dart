@@ -15,6 +15,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/api_client.dart';
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+import '../../shared/audio/confirm_sound.dart';
 import 'subscription_controller.dart';
 import '../booking/booking_controller.dart' show CatalogRates;
 part 'widgets/plan_builder_cards.dart';
@@ -310,7 +311,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             .then((prefs) => prefs.setBool(_damagePrefKey, true))
             .catchError((_) => false),
       );
-      HapticFeedback.mediumImpact();
+      unawaited(ConfirmSound.play());
       setState(() {
         _createdResult = res;
         _phase = _PlanBuilderPhase.success;
@@ -785,6 +786,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             label: subStrings['startPlan']!,
             icon: Icons.check_rounded,
             busy: isSubmitting,
+            success: _phase == _PlanBuilderPhase.success,
+            busyLabel: 'Creating plan…',
+            successLabel: 'Plan created',
+            successHaptic: false,
             enabled: _canSubmit,
             onTap: _canSubmit ? _submit : null,
           ),

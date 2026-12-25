@@ -523,6 +523,7 @@ class _OffDutyRouteLock extends StatelessWidget {
                   AppGradientButton(
                     label: vtr('ड्यूटी शुरू करें', 'Go On Duty'),
                     busy: loading,
+                    busyLabel: 'Starting duty…',
                     icon: Icons.play_arrow_rounded,
                     onTap: onGoOnDuty,
                   ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
@@ -214,4 +216,97 @@ void main() {
 
     expect(find.text(addressStrings['maxReached']!), findsOneWidget);
   });
+
+  testWidgets('save address F2 pilot shows Saving -> Address saved dwell then pops without duplicate toast', (tester) async {
+    final api = _SavingAddressApi();
+    final controller = AddressController(api: api);
+    await controller.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => ShodashaGlassHost(child: child!),
+        home: AddressScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(AppButton, addressStrings['addFirst']!));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.widgetWithText(TextField, addressStrings['house']!),
+      'Flat 12',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, addressStrings['addressLine']!),
+      'Arera Colony',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, addressStrings['pincode']!),
+      '462016',
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.text(addressStrings['save']!));
+    await tester.tap(find.text(addressStrings['save']!));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+
+    expect(find.text(addressStrings['saving']!), findsOneWidget);
+
+    api.completer.complete({
+      'id': 'addr-new',
+      'label': 'Home',
+      'type': 'home',
+      'phone': '',
+      'pincode': '462016',
+      'formatted': 'Flat 12, Arera Colony',
+      'has_lift': false,
+      'is_default': true,
+      'lat': 23.2599,
+      'lng': 77.4126,
+      'house': 'Flat 12',
+      'street': 'Arera Colony',
+      'area': '',
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+
+    // Success morph visible during 480ms F2 dwell before pop.
+    expect(find.text('Address saved'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // Sheet closed and no duplicate toast appeared.
+    expect(find.text('Address saved'), findsNothing);
+    expect(find.text(addressStrings['saved']!), findsNothing);
+    expect(find.text('Flat 12, Arera Colony'), findsOneWidget);
+  });
+}
+
+class _SavingAddressApi extends ApiClient {
+  _SavingAddressApi() : super(accessToken: 'test-token');
+
+  final completer = Completer<Map<String, dynamic>>();
+  final List<Map<String, dynamic>> _saved = [];
+
+  @override
+  Future<List<dynamic>> listAddresses() async => List<dynamic>.from(_saved);
+
+  @override
+  Future<Map<String, dynamic>> windows({
+    String? date,
+    String? pincode,
+    bool allowStale = false,
+  }) async => {'date': date ?? '', 'windows': const [], 'serviceable': true};
+
+  @override
+  Future<Map<String, dynamic>> createAddress(
+    Map<String, dynamic> payload,
+  ) async {
+    final row = await completer.future;
+    _saved.add(row);
+    return row;
+  }
 }

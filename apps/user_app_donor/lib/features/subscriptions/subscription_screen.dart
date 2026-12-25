@@ -20,7 +20,6 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
-import '../../shared/audio/confirm_sound.dart';
 import 'plan_builder_sheet.dart';
 import 'subscription_controller.dart';
 
@@ -89,19 +88,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       onAddAddress: widget.onAddAddress,
     );
     if (res == null || !mounted) return;
-    unawaited(ConfirmSound.play());
     await _controller.load();
-    if (!mounted) return;
-    // Doorstep Cash on Delivery (COD) activation — bypass external gateway redirect (Point 4)
-    final estimate = res['first_cycle_estimate'];
-    final total = estimate is Map ? (estimate['total'] as num?)?.toInt() : null;
-    _showMessage(
-      total == null
-          ? subStrings['planStarted']!
-          : '${subStrings['planStarted']} First delivery estimate '
-                '${rupeesLabel(total)} — billed as usual.',
-      tone: AppToastTone.success,
-    );
   }
 
   /// One prepaid top-up: server intent → UPI app → poll the plan until the

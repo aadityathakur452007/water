@@ -272,6 +272,7 @@ class _DeletionSheetState extends State<_DeletionSheet> {
                 label: 'Request deletion',
                 kind: AppButtonKind.danger,
                 busy: _busy,
+                busyLabel: 'Scheduling…',
                 onPressed: _busy ? null : _request,
               )
             else

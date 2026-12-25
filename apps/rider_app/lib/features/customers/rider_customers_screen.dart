@@ -145,6 +145,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     const maxQuickJars = 5;
     var qty = 1;
     var busy = false;
+    var succeeded = false;
     String? sheetError;
     final sheetIdemKey = newIdempotencyKey();
 
@@ -171,11 +172,13 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
           final parsedCashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
           final cashOverLimit = !requiresOtp && parsedCashRs > maxCashRs;
           final totalSuffix = unitPaise > 0 ? ' · ₹$totalRs' : '';
-          return AppSheet(
+          return PopScope(
+            canPop: !busy && !succeeded,
+            child: AppSheet(
             title: isGuest
                 ? 'Guest / Walk-in Delivery'
                 : 'Quick Deliver · ${customer['customer_name']}',
-            onClose: () => Navigator.of(sCtx).pop(),
+            onClose: (busy || succeeded) ? null : () => Navigator.of(sCtx).pop(),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -297,7 +300,10 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                       : 'Confirm Delivery$totalSuffix',
                   kind: AppButtonKind.primary,
                   busy: busy,
-                  onPressed: busy || cashOverLimit
+                  success: succeeded,
+                  busyLabel: requiresOtp ? 'Sending OTP…' : 'Recording…',
+                  successLabel: requiresOtp ? 'OTP sent' : 'Recorded',
+                  onPressed: busy || succeeded || cashOverLimit
                       ? null
                       : () async {
                           final lbl = labelCtrl.text.trim();
@@ -320,10 +326,16 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                                   rawStop,
                                 );
                               }
-                              if (sCtx.mounted) Navigator.of(sCtx).pop();
+                              if (sCtx.mounted) {
+                                setS(() {
+                                  busy = false;
+                                  succeeded = true;
+                                });
+                                Navigator.of(sCtx).pop();
+                              }
                               return;
                             }
-                            final res = await widget.api.recordCounterSale(
+                            await widget.api.recordCounterSale(
                               saleKind: isGuest ? 'guest_order' : 'extra_jars',
                               customerId: customer?['customer_id']?.toString(),
                               customerLabel: isGuest
@@ -339,27 +351,16 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                                   : cashRs * 100,
                               idempotencyKey: sheetIdemKey,
                             );
-                            if (sCtx.mounted) Navigator.of(sCtx).pop();
-                            if (mounted) {
-                              HapticFeedback.mediumImpact();
-                              final totalPaise =
-                                  (res['total_paise'] as num?)?.toInt() ??
-                                  qty * unitPaise;
-                              final cashPaise =
-                                  (res['cash_paise'] as num?)?.toInt() ??
-                                  totalPaise;
-                              final duePaise =
-                                  (res['udhaar_paise'] as num?)?.toInt() ?? 0;
-                              showAppToast(
-                                context,
-                                duePaise > 0
-                                    ? 'Logged · ₹${cashPaise ~/ 100} cash · ₹${duePaise ~/ 100} due'
-                                    : totalPaise > 0
-                                    ? 'Logged · ₹${totalPaise ~/ 100} cash'
-                                    : 'Delivery logged',
-                                tone: AppToastTone.success,
-                              );
+                            if (sCtx.mounted) {
+                              setS(() {
+                                busy = false;
+                                succeeded = true;
+                              });
                             }
+                            await Future<void>.delayed(
+                              const Duration(milliseconds: 480),
+                            );
+                            if (sCtx.mounted) Navigator.of(sCtx).pop();
                             await _load(silent: true);
                             await widget.onSyncedAction(silent: true);
                           } on ApiException catch (e) {
@@ -380,6 +381,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                         },
                 ),
               ],
+            ),
             ),
           );
         },

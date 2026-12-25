@@ -1,7 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:g1455/g1455.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+import 'package:shodasha_ui/src/widgets/button_motion_parts.dart';
 
 Widget _wrapHost(Widget child, {bool reduceMotion = false}) {
   return MaterialApp(
@@ -258,5 +260,315 @@ void main() {
     expect(bs.backgroundColor, ShodashaTheme.surface);
     expect(bs.backgroundColor?.a, 1.0);
     expect(tester.takeException(), isNull);
+  });
+
+  group('Button state motion', () {
+    testWidgets(
+      'AppButton idle -> busy -> success locks taps, preserves hue, keeps fixed height, and exposes Semantics',
+      (tester) async {
+        final haptics = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'HapticFeedback.vibrate') {
+              haptics.add(call.arguments?.toString() ?? '');
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          );
+        });
+
+        var taps = 0;
+        var busy = false;
+        var success = false;
+        late StateSetter setLocalState;
+
+        await tester.pumpWidget(
+          _wrapHost(
+            StatefulBuilder(
+              builder: (context, setState) {
+                setLocalState = setState;
+                return Center(
+                  child: AppButton(
+                    label: 'Save address',
+                    kind: AppButtonKind.primary,
+                    busy: busy,
+                    success: success,
+                    busyLabel: 'Saving…',
+                    successLabel: 'Address saved',
+                    onPressed: () => taps++,
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+        final semHandle = tester.ensureSemantics();
+
+        final idleHeight = tester.getSize(find.byType(AppButton)).height;
+        expect(idleHeight, 52.0);
+        expect(find.text('Save address'), findsOneWidget);
+
+        // Pointer-down triggers light haptic immediately before release.
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(AppButton)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        expect(haptics, contains('HapticFeedbackType.lightImpact'));
+        await gesture.up();
+        await tester.pump();
+        expect(taps, 1);
+
+        // Busy state: crossfades to spinner + busyLabel, locks taps, preserves fill & height.
+        setLocalState(() => busy = true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.text('Saving…'), findsOneWidget);
+        expect(tester.getSize(find.byType(AppButton)).height, idleHeight);
+
+        final busyFill = tester
+            .widget<FilledButton>(find.byType(FilledButton))
+            .style!
+            .backgroundColor!
+            .resolve({WidgetState.disabled});
+        expect(busyFill, ShodashaTheme.blue);
+
+        final busySem = tester.getSemantics(find.byType(AppButton));
+        expect(busySem.value, 'Busy');
+
+        await tester.tap(find.byType(AppButton));
+        await tester.pump();
+        expect(taps, 1);
+
+        // Success state: keeps button hue, draws white check, shows successLabel, locks taps.
+        haptics.clear();
+        setLocalState(() {
+          busy = false;
+          success = true;
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+
+        expect(find.byType(DrawnCheckMark), findsOneWidget);
+        expect(find.text('Address saved'), findsOneWidget);
+        expect(tester.getSize(find.byType(AppButton)).height, idleHeight);
+
+        final successFill = tester
+            .widget<FilledButton>(find.byType(FilledButton))
+            .style!
+            .backgroundColor!
+            .resolve({WidgetState.disabled});
+        expect(successFill, ShodashaTheme.blue);
+        expect(haptics, contains('HapticFeedbackType.mediumImpact'));
+
+        final successSem = tester.getSemantics(find.byType(AppButton));
+        expect(successSem.value, 'Success');
+
+        await tester.tap(find.byType(AppButton));
+        await tester.pump();
+        expect(taps, 1);
+        semHandle.dispose();
+      },
+    );
+
+    testWidgets(
+      'AppButton busy -> error returns to idle and re-enables taps without medium haptic when successHaptic is false',
+      (tester) async {
+        final haptics = <String>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'HapticFeedback.vibrate') {
+              haptics.add(call.arguments?.toString() ?? '');
+            }
+            return null;
+          },
+        );
+        addTearDown(() {
+          tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          );
+        });
+
+        var taps = 0;
+        var busy = false;
+        var success = false;
+        late StateSetter setLocalState;
+
+        await tester.pumpWidget(
+          _wrapHost(
+            StatefulBuilder(
+              builder: (context, setState) {
+                setLocalState = setState;
+                return Center(
+                  child: AppButton(
+                    label: 'Place order',
+                    kind: AppButtonKind.money,
+                    busy: busy,
+                    success: success,
+                    busyLabel: 'Ordering…',
+                    successLabel: 'Order placed',
+                    successHaptic: false,
+                    onPressed: () => taps++,
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        setLocalState(() => busy = true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(find.text('Ordering…'), findsOneWidget);
+
+        // Error recovery: busy -> false returns smoothly to idle and allows retry.
+        setLocalState(() => busy = false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(find.text('Place order'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+
+        await tester.tap(find.byType(AppButton));
+        await tester.pump();
+        expect(taps, 1);
+
+        // successHaptic: false suppresses mediumImpact on completion.
+        haptics.clear();
+        setLocalState(() => success = true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+        expect(haptics.where((e) => e.contains('mediumImpact')), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'AppGradientButton idle -> busy -> success replaces trailing icon with white check at fixed 52dp height',
+      (tester) async {
+        var taps = 0;
+        var busy = false;
+        var success = false;
+        late StateSetter setLocalState;
+
+        await tester.pumpWidget(
+          _wrapHost(
+            StatefulBuilder(
+              builder: (context, setState) {
+                setLocalState = setState;
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: AppGradientButton(
+                      label: 'Verify & Complete',
+                      busy: busy,
+                      success: success,
+                      busyLabel: 'Verifying…',
+                      successLabel: 'Verified',
+                      onTap: () => taps++,
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+
+        final idleHeight =
+            tester.getSize(find.byType(AppGradientButton)).height;
+        expect(idleHeight, 52.0);
+        expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+
+        setLocalState(() => busy = true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 180));
+        expect(find.text('Verifying…'), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
+        expect(
+          tester.getSize(find.byType(AppGradientButton)).height,
+          idleHeight,
+        );
+
+        await tester.tap(find.byType(AppGradientButton));
+        await tester.pump();
+        expect(taps, 0);
+
+        setLocalState(() {
+          busy = false;
+          success = true;
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 240));
+
+        expect(find.text('Verified'), findsOneWidget);
+        expect(find.byType(DrawnCheckMark), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_forward_rounded), findsNothing);
+        expect(
+          tester.getSize(find.byType(AppGradientButton)).height,
+          idleHeight,
+        );
+      },
+    );
+
+    testWidgets(
+      'AppButton and AppGradientButton respect reduced motion (disableAnimations: true)',
+      (tester) async {
+        var success = false;
+        late StateSetter setLocalState;
+
+        await tester.pumpWidget(
+          _wrapHost(
+            StatefulBuilder(
+              builder: (context, setState) {
+                setLocalState = setState;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppButton(
+                      label: 'Save',
+                      success: success,
+                      successLabel: 'Saved',
+                      onPressed: () {},
+                    ),
+                    const SizedBox(height: 12),
+                    AppGradientButton(
+                      label: 'Start plan',
+                      success: success,
+                      successLabel: 'Plan created',
+                      onTap: () {},
+                    ),
+                  ],
+                );
+              },
+            ),
+            reduceMotion: true,
+          ),
+        );
+
+        setLocalState(() => success = true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(find.text('Saved'), findsOneWidget);
+        expect(find.text('Plan created'), findsOneWidget);
+        expect(find.byType(SuccessShiftLabel), findsNWidgets(2));
+        expect(find.byType(DrawnCheckMark), findsNWidgets(2));
+        // Under reduced motion, no upward translation offset is applied.
+        final shiftTransforms = tester.widgetList<Transform>(
+          find.descendant(
+            of: find.byType(SuccessShiftLabel),
+            matching: find.byType(Transform),
+          ),
+        );
+        expect(shiftTransforms, isEmpty);
+      },
+    );
   });
 }

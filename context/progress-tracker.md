@@ -4,6 +4,17 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**BUTTON STATE MOTION — IMPLEMENTED & TESTED (`058-button-state-motion`, `2026-12-25`, ADR-313):**
+- **Spec:** `Feature_docs/button-state-motion/spec.md` v2 mobile-first revision.
+- **Shared primitives (`packages/shodasha_ui`):** Added `button_motion_parts.dart` (`DrawnCheckMark`, `SuccessShiftLabel`, `centeredButtonSwitcherLayout`) and extended `AppButton` + `AppGradientButton` with `success`, `busyLabel`, `successLabel`, `successHaptic` using existing `AppMotion` tokens only (`press` 140ms `spring` + `lightImpact` pointer-down, `toastIn` 160ms `easeOut` busy/error crossfade, `normal` 220ms `easeOut` 4dp upward settle + left-to-right white check + `mediumImpact` unless `successHaptic: false`; fixed-height inner layout on `AppGradientButton`; `Semantics(liveRegion: busy || success, value: 'Busy'/'Success')`; reduced-motion fade fallback).
+- **Pilot + Full Family Rollout (`apps/user_app_donor`, `apps/vendor_app`, `apps/rider_app`):**
+  - F2 (Save/Submit with 480ms dwell, `PopScope` lock, duplicate caller toast/snackbar removed): Customer (`address_form_sheet`, `edit_profile_sheet`, `rating_sheet`, `support_screen`), Rider (`rider_customers_screen` cash sale, `rider_money_screen` `_CollectDuesSheet`), Vendor (`guest_sale_sheet`, `add_customer_sheet`, `customers_screen` rate/limit/delivery/plan/cash, `placed_sheet`, `riders_screen`, `profile_screen` Save).
+  - F3 (High-ceremony `0ms` dwell overlapping confirmation/navigation): Customer (`booking_sheet`, `plan_builder_sheet` with `successHaptic: false` alongside `ConfirmSound`), Rider (`pod_sheet`, `rider_customers_screen` Send OTP, `login_screen`), Vendor (`handover_sheet`, `vendor_code_screen`).
+  - F4 (`0ms` live toggle labels): Donor Wallet pickup, Rider duty toggle, Vendor `Go On Duty` / `Approve` / `Agree` & `Disagree`.
+  - F5 (Confirm sheet first → 300ms `'Logged out'` dwell → logout / deletion scheduling): Customer `DonorProfileScreen`, Rider `ShiftScreen`, Vendor `ProfileScreen`, plus 3 `PrivacyPolicyScreen` deletion buttons.
+  - F7 (Spinner only): Customer `my_orders_screen`, Vendor `sync_screen`. F1/F6 controls remain press-only.
+- **Verification (`2026-12-25`):** `flutter analyze` **0 issues** on all 4 packages (`shodasha_ui`, `user_app_donor`, `vendor_app`, `rider_app`); `flutter test`: `shodasha_ui` **9/9**, `user_app_donor` **149/149**, `vendor_app` **108/108**, `rider_app` **20/20** passed. Pending: owner's real Android feel-check (2–5× slow-mo, keyboard-open layout stability, TalkBack) and explicit commit/push approval.
+
 **QA FIXES (PLANS REBUILD, ORDERS DECLUTTER, WALLET DEDUP & CHART, RETURNS REMOVAL, VENDOR RELOCATION & ACTION COLORS) + FRESH 3×3×3 D1 SEED (`main`, `2026-12-23`, ADR-312):**
 - **Spec:** `Feature_docs/qa-fixes-wallet-plans-returns-seed/spec.md` (Design-First approved).
 - **Orders Screen (`apps/user_app_donor/lib/features/orders/my_orders_screen.dart`):** Removed `"Search by order ID, address, or jar…"` search bar, `_searchCtrl`, and `"No matching orders"` empty branch; renders `c.allOrders` cleanly under `Water summary` (`7D | 30D | All`), `Active`, and collapsible `Past orders`.

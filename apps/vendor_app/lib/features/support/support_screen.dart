@@ -334,6 +334,7 @@ class _SupportScreenState extends State<SupportScreen> {
                                         label: vtr('सहमत हैं', 'Agree'),
                                         kind: AppButtonKind.primary,
                                         busy: c.submitting,
+                                        busyLabel: 'Submitting…',
                                         onPressed: c.submitting ||
                                                 _id.text.trim().isEmpty
                                             ? null
@@ -345,6 +346,8 @@ class _SupportScreenState extends State<SupportScreen> {
                                       child: AppButton(
                                         label: vtr('असहमत', 'Disagree'),
                                         kind: AppButtonKind.secondary,
+                                        busy: c.submitting,
+                                        busyLabel: 'Submitting…',
                                         onPressed: c.submitting ||
                                                 _id.text.trim().isEmpty
                                             ? null

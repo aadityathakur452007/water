@@ -1,14 +1,31 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/auth/auth_controller.dart';
 import 'package:shodasha_donor/features/profile/donor_profile_screen.dart';
+import 'package:shodasha_donor/features/profile/edit_profile_sheet.dart';
 import 'package:shodasha_donor/features/profile/profile_controller.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 class _FakeProfileApi extends ApiClient {
   _FakeProfileApi() : super(accessToken: 'test-token');
+
+  Completer<Map<String, dynamic>>? patchCompleter;
+
+  @override
+  Future<Map<String, dynamic>> patchMe(Map<String, dynamic> body) {
+    if (patchCompleter != null) return patchCompleter!.future;
+    return Future.value({
+      'id': 'usr-1',
+      'name': body['name'] ?? 'Aditya Thakur',
+      'phone': '7828442476',
+      'email': body['email'] ?? 'aditya@example.com',
+    });
+  }
 
   @override
   Future<Map<String, dynamic>> me() async => {
@@ -181,5 +198,125 @@ void main() {
     );
     expect(find.textContaining('live plant telemetry'), findsNothing);
     expect(find.textContaining('API does not expose it'), findsNothing);
+  });
+
+  testWidgets('EditProfileSheet F2 shows Saving -> Profile saved dwell then pops without duplicate toast', (
+    tester,
+  ) async {
+    final api = _FakeProfileApi();
+    api.patchCompleter = Completer<Map<String, dynamic>>();
+    final profile = ProfileController(api: api);
+    await profile.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => ShodashaGlassHost(child: child!),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: TextButton(
+                onPressed: () => showAppSheet<bool>(
+                  context: ctx,
+                  enableDrag: false,
+                  builder: (_) => EditProfileSheet(controller: profile),
+                ),
+                child: const Text('Open Edit'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Open Edit'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'Aditya T');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('profile-save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+
+    expect(find.text('Saving…'), findsOneWidget);
+
+    api.patchCompleter!.complete({
+      'id': 'usr-1',
+      'name': 'Aditya T',
+      'phone': '7828442476',
+      'email': 'aditya@example.com',
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+
+    expect(find.text('Profile saved'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile saved'), findsNothing);
+    expect(find.text('Profile updated.'), findsNothing);
+    expect(find.byType(EditProfileSheet), findsNothing);
+  });
+
+  testWidgets('DonorProfileScreen Log out F5 confirms then Logged out 300ms dwell -> logout', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = _FakeProfileApi();
+    final auth = AuthController(
+      api: _FakeAuthApi(),
+      store: InMemorySessionStore(),
+      deviceId: 'test-device',
+    );
+    addTearDown(auth.dispose);
+    await auth.login(rawPhone: '7828442476', password: 'test-pass1');
+
+    final profile = ProfileController(api: api);
+    final addresses = AddressController(api: api);
+    await profile.load();
+    await addresses.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => ShodashaGlassHost(child: child!),
+        home: DonorProfileScreen(
+          auth: auth,
+          controller: profile,
+          addressController: addresses,
+          orderCount: 1,
+          onOpenWallet: () {},
+          onOpenNotifications: () {},
+          onOpenSupport: () {},
+          onOpenSubscriptions: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Log out'),
+      200,
+      scrollable: find.byType(Scrollable),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+
+    // Confirm sheet renders first; auth still logged in.
+    expect(find.text('Log out?'), findsOneWidget);
+    expect(auth.session, isNotNull);
+
+    await tester.tap(find.widgetWithText(AppButton, 'Log out').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+
+    expect(find.text('Logged out'), findsOneWidget);
+    expect(auth.session, isNotNull);
+
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(auth.session, isNull);
   });
 }

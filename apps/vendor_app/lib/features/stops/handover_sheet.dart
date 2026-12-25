@@ -69,6 +69,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
   final TextEditingController _otp = TextEditingController();
   bool _sealOk = true;
   bool _submitting = false;
+  bool _completed = false;
   String? _errorMessage;
 
   bool get _allowCashCollection =>
@@ -196,7 +197,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
   }
 
   Future<void> _submitHandover() async {
-    if (_submitting) return;
+    if (_submitting || _completed) return;
     final c = widget.controller;
     final otpStr = _otp.text.trim();
     if (!widget.isOfflineCustomer && otpStr.length < 4) {
@@ -255,6 +256,10 @@ class _HandoverSheetState extends State<HandoverSheet> {
 
       if (mounted) {
         if (podOk || (c.lastWasNetwork && widget.outbox != null)) {
+          setState(() {
+            _submitting = false;
+            _completed = true;
+          });
           widget.onCompleted?.call();
           Navigator.of(context).pop();
         } else {
@@ -285,7 +290,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
       title: _step == _HandoverStep.bottlesAndCash
           ? 'Doorstep handover (1/2)'
           : 'Customer OTP (2/2)',
-      onClose: () => Navigator.of(context).pop(),
+      onClose: (_submitting || _completed)
+          ? null
+          : () => Navigator.of(context).pop(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -643,7 +650,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 child: AppButton(
                   label: vtr('पीछे', 'Back'),
                   kind: AppButtonKind.secondary,
-                  onPressed: (_submitting || c.submitting)
+                  onPressed: (_submitting || _completed || c.submitting)
                       ? null
                       : () => setState(
                             () => _step = _HandoverStep.bottlesAndCash,
@@ -655,13 +662,15 @@ class _HandoverSheetState extends State<HandoverSheet> {
             Expanded(
               flex: 2,
               child: AppGradientButton(
-                label: (_submitting || c.submitting)
-                    ? vtr('पूरा हो रहा है…', 'Completing…')
-                    : vtr('डिलीवरी पूरी करें', 'Complete Delivery'),
+                label: vtr('डिलीवरी पूरी करें', 'Complete Delivery'),
                 busy: _submitting || c.submitting,
+                success: _completed,
+                busyLabel: vtr('पूरा हो रहा है…', 'Completing…'),
+                successLabel: vtr('सत्यापित', 'Verified'),
                 enabled: (widget.isOfflineCustomer ||
                         _otp.text.trim().length >= 4) &&
                     !_submitting &&
+                    !_completed &&
                     !c.submitting,
                 icon: Icons.check_rounded,
                 onTap: _submitHandover,

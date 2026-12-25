@@ -578,6 +578,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : 'Start Delivery Shift',
                       icon: Icons.two_wheeler_rounded,
                       busy: busy,
+                      busyLabel: 'Starting shift…',
                       enabled: !busy && !rateLocked,
                       onTap: (busy || rateLocked) ? null : _submit,
                     ),

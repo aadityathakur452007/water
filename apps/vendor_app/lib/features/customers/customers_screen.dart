@@ -62,14 +62,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   }
 
   Future<void> _openAddCustomer() async {
-    final added = await showAddCustomerSheet(context, widget.controller);
-    if (added == true && mounted) {
-      showAppToast(
-        context,
-        vtr('ग्राहक जुड़ गया', 'Customer added'),
-        tone: AppToastTone.success,
-      );
-    }
+    await showAddCustomerSheet(context, widget.controller);
   }
 
   void _openDetail(VendorCustomer c) {
@@ -461,7 +454,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   late final TextEditingController _containerCtrl;
   late final TextEditingController _limitCtrl;
   bool _saving = false;
+  bool _rateSaved = false;
   bool _savingLimit = false;
+  bool _limitSaved = false;
   String? _rateError;
   String? _limitError;
   String? _deleteError;
@@ -483,6 +478,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   }
 
   Future<void> _saveRate() async {
+    if (_saving || _rateSaved) return;
     final container = int.tryParse(_containerCtrl.text.trim());
     if (container == null || container < 20 || container > 100) {
       setState(() => _rateError = 'Rate must be between ₹20 and ₹100');
@@ -498,11 +494,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         containerPaise: container * 100,
       );
       if (!mounted) return;
-      showAppToast(
-        context,
-        'Updated rate for ${widget.customer.name}',
-        tone: AppToastTone.success,
-      );
+      setState(() {
+        _saving = false;
+        _rateSaved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -520,6 +517,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   }
 
   Future<void> _saveLimit() async {
+    if (_savingLimit || _limitSaved) return;
     final limit = int.tryParse(_limitCtrl.text.trim());
     if (limit == null || limit < 1 || limit > 100) {
       setState(() => _limitError = 'Daily limit must be between 1 and 100 jars');
@@ -535,12 +533,13 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         dailyLimit: limit,
       );
       if (!mounted) return;
+      setState(() {
+        _savingLimit = false;
+        _limitSaved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
       Navigator.of(context).pop();
-      showAppToast(
-        context,
-        'Daily jar limit set to $limit for ${widget.customer.name}',
-        tone: AppToastTone.success,
-      );
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -690,7 +689,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               label: 'Save rate',
               icon: Icons.check_rounded,
               busy: _saving,
-              enabled: !_saving,
+              success: _rateSaved,
+              busyLabel: 'Saving…',
+              successLabel: 'Rate saved',
+              enabled: !_saving && !_rateSaved,
               onTap: _saveRate,
             ),
           ] else ...[
@@ -757,7 +759,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   label: 'Update',
                   kind: AppButtonKind.secondary,
                   busy: _savingLimit,
-                  onPressed: _savingLimit ? null : _saveLimit,
+                  success: _limitSaved,
+                  busyLabel: 'Updating…',
+                  successLabel: 'Updated',
+                  onPressed: (_savingLimit || _limitSaved) ? null : _saveLimit,
                 ),
               ),
             ],
@@ -1058,6 +1063,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               AppGradientButton(
                 label: 'Save delivery',
                 busy: busy,
+                busyLabel: 'Saving…',
                 enabled: !busy && !overCap,
                 onTap: () async {
                   if (overCap) return;
@@ -1075,9 +1081,6 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       cashPaise: paidToday ? cashRs * 100 : 0,
                     );
                     if (mounted) {
-                      // Toast first: the root overlay entry survives both pops,
-                      // whereas this sheet's context is deactivated once popped.
-                      showAppToast(context, 'Daily delivery saved', tone: AppToastTone.success);
                       if (sCtx.mounted) Navigator.of(sCtx).pop();
                       Navigator.of(context).pop();
                     }
@@ -1206,6 +1209,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 label: 'Save subscription',
                 kind: AppButtonKind.primary,
                 busy: busy,
+                busyLabel: 'Saving…',
                 onPressed: busy
                     ? null
                     : () async {
@@ -1237,11 +1241,6 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                             paidDays: 0,
                           );
                           if (mounted) {
-                            showAppToast(
-                              context,
-                              'Subscription updated for ${c.name}',
-                              tone: AppToastTone.success,
-                            );
                             if (sCtx.mounted) Navigator.of(sCtx).pop();
                             Navigator.of(context).pop();
                           }
@@ -1322,6 +1321,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 AppGradientButton(
                   label: 'Save cash',
                   busy: busy,
+                  busyLabel: 'Saving…',
                   enabled: !busy,
                   onTap: () async {
                     if (busy) return;
@@ -1335,11 +1335,6 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         cashPaise: cashRs * 100,
                       );
                       if (mounted) {
-                        showAppToast(
-                          context,
-                          'Cash recorded',
-                          tone: AppToastTone.success,
-                        );
                         if (sCtx.mounted) Navigator.of(sCtx).pop();
                         Navigator.of(context).pop();
                       }

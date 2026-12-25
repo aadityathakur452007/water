@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -6,6 +8,22 @@ import 'package:rider_app/features/delivery/widgets/pod_sheet.dart';
 
 class _FakeApiClient extends ApiClient {
   _FakeApiClient() : super();
+
+  Completer<Map<String, dynamic>>? completeCompleter;
+
+  @override
+  Future<Map<String, dynamic>> completeDelivery({
+    required String stopId,
+    required String deliveryOtp,
+    int emptiesCount = 0,
+    int? fullsGiven,
+    int cash = 0,
+    bool unpaidToday = false,
+  }) {
+    final c = completeCompleter;
+    if (c != null) return c.future;
+    return Future.value({'status': 'delivered', 'stop_id': stopId});
+  }
 }
 
 void main() {
@@ -146,6 +164,64 @@ void main() {
       await tester.enterText(cashField, '9999');
       await tester.pump();
       expect(find.text('Cannot exceed ₹584 (due + ₹500 advance)'), findsOneWidget);
+    });
+
+    testWidgets('F3 repeat pilot shows Verifying -> pops at 0ms dwell on success', (tester) async {
+      final api = _FakeApiClient()
+        ..completeCompleter = Completer<Map<String, dynamic>>();
+      var succeeded = false;
+      final stop = {
+        'id': 'stop-pod-1',
+        'customer_name': 'Aaditya',
+        'customer_phone': '+919713710316',
+        'quantity': 1,
+        'empties_expected': 1,
+        'is_subscription': true,
+        'is_monthly_dues': false,
+        'amount_due': 0,
+        'payment_mode': 'cod',
+        'address': {'formatted': 'E-8 Arera Colony', 'has_lift': true},
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () {
+                  showModalBottomSheet<void>(
+                    context: ctx,
+                    isScrollControlled: true,
+                    builder: (_) => PodSheet(
+                      stop: stop,
+                      api: api,
+                      onSuccess: () => succeeded = true,
+                    ),
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, '1234');
+      await tester.tap(find.text('Verify & Complete'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+
+      expect(find.text('Verifying…'), findsOneWidget);
+      expect(succeeded, isFalse);
+
+      api.completeCompleter!.complete({'status': 'delivered', 'stop_id': 'stop-pod-1'});
+      await tester.pumpAndSettle();
+
+      expect(succeeded, isTrue);
+      expect(find.byType(PodSheet), findsNothing);
     });
   });
 }

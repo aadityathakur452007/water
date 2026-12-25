@@ -35,6 +35,7 @@ class _GuestSaleSheetState extends State<_GuestSaleSheet> {
   var _empties = 0;
   var _pmode = 'cash';
   var _busy = false;
+  var _saved = false;
   String? _err;
   final String _idemKey = const Uuid().v4();
 
@@ -46,7 +47,7 @@ class _GuestSaleSheetState extends State<_GuestSaleSheet> {
   }
 
   Future<void> _submit() async {
-    if (_busy) return;
+    if (_busy || _saved) return;
     final r = int.tryParse(_rateCtrl.text.trim());
     if (r == null || r < 20 || r > 100) {
       setState(() => _err = 'Rate must be ₹20–₹100');
@@ -74,6 +75,12 @@ class _GuestSaleSheetState extends State<_GuestSaleSheet> {
         ],
       );
       if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _saved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -94,9 +101,11 @@ class _GuestSaleSheetState extends State<_GuestSaleSheet> {
   Widget build(BuildContext context) {
     final unitRs = int.tryParse(_rateCtrl.text.trim()) ?? 30;
     final totalRs = _qty * unitRs;
-    return AppSheet(
+    return PopScope(
+      canPop: !_busy && !_saved,
+      child: AppSheet(
       title: 'Add guest or extra sale',
-      onClose: _busy ? null : () => Navigator.of(context).pop(false),
+      onClose: (_busy || _saved) ? null : () => Navigator.of(context).pop(false),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -184,9 +193,13 @@ class _GuestSaleSheetState extends State<_GuestSaleSheet> {
             label: 'Save sale · ₹$totalRs',
             kind: AppButtonKind.money,
             busy: _busy,
-            onPressed: _busy ? null : _submit,
+            success: _saved,
+            busyLabel: 'Saving…',
+            successLabel: 'Sale saved',
+            onPressed: (_busy || _saved) ? null : _submit,
           ),
         ],
+      ),
       ),
     );
   }

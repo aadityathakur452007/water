@@ -313,6 +313,7 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                           label: 'Load older orders',
                           kind: AppButtonKind.secondary,
                           busy: c.loadingMore,
+                          busyLabel: 'Loading…',
                           onPressed: c.loadingMore ? null : c.loadMore,
                         ),
                       ],

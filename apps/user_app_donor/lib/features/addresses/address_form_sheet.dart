@@ -21,6 +21,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
   bool _lift = false;
   bool _touched = false;
   bool _busy = false;
+  bool _saved = false;
   String? _saveError;
   _ServiceCheck _serviceState = _ServiceCheck.unchecked;
 
@@ -127,7 +128,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
       _pincodeFocus.requestFocus();
       return;
     }
-    if (!_valid) return;
+    if (!_valid || _busy || _saved) return;
 
     setState(() => _busy = true);
     FocusManager.instance.primaryFocus?.unfocus();
@@ -162,12 +163,17 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
     final ok = await widget.controller.save(entry, isNew: _isNew);
     if (!mounted) return;
-    setState(() => _busy = false);
 
     if (ok) {
-      Navigator.of(context).pop(true);
+      setState(() {
+        _busy = false;
+        _saved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (mounted) Navigator.of(context).pop(true);
     } else {
       setState(() {
+        _busy = false;
         _saveError =
             widget.controller.errorMessage ?? addressStrings['server']!;
       });
@@ -227,7 +233,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return PopScope(
+      canPop: !_busy && !_saved,
+      child: Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
@@ -291,7 +299,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 22),
                     color: ShodashaTheme.muted,
-                    onPressed: () => Navigator.of(context).pop(false),
+                    onPressed: (_busy || _saved)
+                        ? null
+                        : () => Navigator.of(context).pop(false),
                   ),
                 ],
               ),
@@ -587,12 +597,16 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                 skyBlue: true,
                 height: 48,
                 busy: _busy,
-                onPressed: _save,
+                success: _saved,
+                busyLabel: addressStrings['saving']!,
+                successLabel: _isNew ? 'Address saved' : 'Address updated',
+                onPressed: (_busy || _saved) ? null : _save,
               ),
             ],
           ),
         ),
       ),
+    ),
     );
   }
 }

@@ -32,6 +32,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   String? _emailError;
   String? _serverError;
   bool _saving = false;
+  bool _saved = false;
   String _initialName = '';
   String _initialPhone = '';
   String _initialEmail = '';
@@ -59,7 +60,7 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
   }
 
   Future<void> _requestClose() async {
-    if (_saving) return;
+    if (_saving || _saved) return;
     if (_dirty) {
       final discard = await showConfirmSheet(
         context: context,
@@ -117,25 +118,34 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
       });
       return;
     }
+    setState(() {
+      _saving = false;
+      _saved = true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 480));
+    if (!mounted) return;
     Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !_saving && !_dirty,
+      canPop: !_saving && !_saved && !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop || _saving) return;
+        if (didPop || _saving || _saved) return;
         await _requestClose();
       },
       child: AppSheet(
         title: 'Edit profile',
-        onClose: _saving ? null : _requestClose,
+        onClose: (_saving || _saved) ? null : _requestClose,
         footer: AppButton(
           key: const Key('profile-save'),
           label: 'Save changes',
           busy: _saving,
-          onPressed: (_saving || !_dirty) ? null : _save,
+          success: _saved,
+          busyLabel: 'Saving…',
+          successLabel: 'Profile saved',
+          onPressed: (_saving || _saved || !_dirty) ? null : _save,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

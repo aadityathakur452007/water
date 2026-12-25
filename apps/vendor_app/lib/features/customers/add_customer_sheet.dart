@@ -23,6 +23,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   String _schedule = 'daily';
   int _subQty = 1;
   bool _saving = false;
+  bool _saved = false;
   String? _error;
 
   @override
@@ -46,7 +47,9 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   }
 
   Future<void> _submit() async {
-    if (!(_formKey.currentState?.validate() ?? false) || _saving) return;
+    if (!(_formKey.currentState?.validate() ?? false) || _saving || _saved) {
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -68,6 +71,12 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         subQty: _subQty,
       );
       if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
       Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -86,9 +95,12 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return AppSheet(
+    return PopScope(
+      canPop: !_saving && !_saved,
+      child: AppSheet(
       title: vtr('पुराना ग्राहक जोड़ें', 'Add customer'),
-      onClose: () => Navigator.of(context).pop(false),
+      onClose:
+          (_saving || _saved) ? null : () => Navigator.of(context).pop(false),
       child: Form(
         key: _formKey,
         child: Column(
@@ -336,11 +348,15 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               label: vtr('ग्राहक सेव करें', 'Save customer'),
               icon: Icons.check_rounded,
               busy: _saving,
-              enabled: !_saving,
+              success: _saved,
+              busyLabel: 'Saving…',
+              successLabel: vtr('ग्राहक सेव हुआ', 'Customer saved'),
+              enabled: !_saving && !_saved,
               onTap: _submit,
             ),
           ],
         ),
+      ),
       ),
     );
   }

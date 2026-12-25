@@ -11,7 +11,7 @@ part 'handover_mode.dart';
 
 enum _PodSheetMode { handover, cancel }
 
-enum _PodSubmitState { idle, submitting }
+enum _PodSubmitState { idle, submitting, success }
 
 /// Doorstep Handover & Stop Cancellation sheet with explicit state machines.
 class PodSheet extends StatefulWidget {
@@ -130,6 +130,7 @@ class _PodSheetState extends State<PodSheet> {
         cash: cashPaise,
       );
       if (mounted) {
+        setState(() => _submitState = _PodSubmitState.success);
         Navigator.of(context).pop();
         widget.onSuccess();
         widget.onSuccessDetail?.call(cashPaise, _emptiesCount);
@@ -183,23 +184,28 @@ class _PodSheetState extends State<PodSheet> {
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final busy = _submitState == _PodSubmitState.submitting;
+    final succeeded = _submitState == _PodSubmitState.success;
 
     return AppSheet(
       title: _sheetMode == _PodSheetMode.handover
           ? 'Doorstep handover'
           : 'Cancel stop',
-      onClose: busy ? null : () => Navigator.of(context).pop(),
+      onClose: (busy || succeeded) ? null : () => Navigator.of(context).pop(),
       footer: _sheetMode == _PodSheetMode.handover
           ? AppGradientButton(
               label: 'Verify & Complete',
               icon: Icons.verified_rounded,
               busy: busy,
-              onTap: busy ? null : _submitHandover,
+              success: succeeded,
+              busyLabel: 'Verifying…',
+              successLabel: 'Verified',
+              onTap: (busy || succeeded) ? null : _submitHandover,
             )
           : AppButton(
-              label: busy ? 'Cancelling…' : 'Confirm Cancel',
+              label: 'Confirm Cancel',
               kind: AppButtonKind.danger,
               busy: busy,
+              busyLabel: 'Cancelling…',
               onPressed: busy ? null : _submitCancel,
             ),
       child: AnimatedSwitcher(

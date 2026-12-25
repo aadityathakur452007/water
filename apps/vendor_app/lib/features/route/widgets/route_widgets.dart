@@ -174,6 +174,7 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
                                     height: 48,
                                     busy:
                                         _busyId == (req['id'] ?? '').toString(),
+                                    busyLabel: 'Approving…',
                                     onPressed: _busyId != null
                                         ? null
                                         : () => _decide(

@@ -50,9 +50,10 @@ class RatingSheet extends StatefulWidget {
 class _RatingSheetState extends State<RatingSheet> {
   int _stars = 0;
   bool _busy = false;
+  bool _ratedSuccess = false;
 
   Future<void> _submit() async {
-    if (_stars < 1 || _busy) return;
+    if (_stars < 1 || _busy || _ratedSuccess) return;
     setState(() => _busy = true);
     final result = await widget.controller.rate(widget.order.id, _stars);
     if (!mounted) return;
@@ -65,15 +66,19 @@ class _RatingSheetState extends State<RatingSheet> {
       ).showSnackBar(SnackBar(content: Text(ordersStringsHi['rateFailed']!)));
       return;
     }
+    if (result == RateResult.success) {
+      setState(() {
+        _busy = false;
+        _ratedSuccess = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      return;
+    }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result == RateResult.success
-              ? ordersStringsHi['rateThanks']!
-              : ordersStringsHi['rateAgain']!,
-        ),
-      ),
+      SnackBar(content: Text(ordersStringsHi['rateAgain']!)),
     );
   }
 
@@ -89,7 +94,9 @@ class _RatingSheetState extends State<RatingSheet> {
   @override
   Widget build(BuildContext context) {
     final alreadyRated = widget.order.rated;
-    return SafeArea(
+    return PopScope(
+      canPop: !_busy && !_ratedSuccess,
+      child: SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.xl,
@@ -151,7 +158,12 @@ class _RatingSheetState extends State<RatingSheet> {
               label: ordersStringsHi['rateSubmit']!,
               kind: AppButtonKind.primary,
               busy: _busy,
-              onPressed: (alreadyRated || _stars < 1 || _busy) ? null : _submit,
+              success: _ratedSuccess,
+              busyLabel: 'Submitting…',
+              successLabel: 'Thanks!',
+              onPressed: (alreadyRated || _stars < 1 || _busy || _ratedSuccess)
+                  ? null
+                  : _submit,
             ),
             if (widget.onSupport != null &&
                 ((alreadyRated && (widget.order.stars ?? 0) <= 3) ||
@@ -159,7 +171,7 @@ class _RatingSheetState extends State<RatingSheet> {
               const SizedBox(height: AppSpacing.sm),
               Center(
                 child: TextButton(
-                  onPressed: _complaint,
+                  onPressed: (_busy || _ratedSuccess) ? null : _complaint,
                   style: TextButton.styleFrom(
                     foregroundColor: ShodashaTheme.blue, // link only
                     minimumSize: const Size(48, ShodashaTheme.minTarget),
@@ -170,6 +182,7 @@ class _RatingSheetState extends State<RatingSheet> {
             ],
           ],
         ),
+      ),
       ),
     );
   }
