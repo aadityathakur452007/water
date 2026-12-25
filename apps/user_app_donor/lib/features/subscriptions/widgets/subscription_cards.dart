@@ -316,6 +316,9 @@ class _PlanCard extends StatelessWidget {
 
   String get _skuLabel => '20L Water Container';
 
+  String get _scheduleLabel =>
+      sub.scheduleType == 'alternate' ? 'Alternate days' : 'Daily';
+
   String get _billingLabel => subStrings['billingPostpaid']!;
 
   String get _paymentLabel => subStrings['paymentCod']!;
@@ -356,13 +359,20 @@ class _PlanCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            sub.qty > 0 ? '${sub.qty} × $_skuLabel' : _skuLabel,
+            sub.qty > 0
+                ? '${sub.qty} × $_skuLabel · $_scheduleLabel'
+                : '$_skuLabel · $_scheduleLabel',
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: ShodashaTheme.muted,
             ),
           ),
+          if (sub.unitRatePaise != null && sub.unitRatePaise! > 0)
+            _MoneyRow(
+              label: 'Rate per jar',
+              paise: sub.unitRatePaise!,
+            ),
           if (sub.window.isNotEmpty)
             Text(
               '${subStrings['windowLabel']}: ${sub.window}',

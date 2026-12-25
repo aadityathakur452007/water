@@ -64,6 +64,7 @@ export type UserRow = {
   vendor_buy_paise?: number | null;
   customer_sell_paise?: number | null;
   margin_paise?: number | null;
+  vendor_customer_margin_paise?: number | null;
   is_offline_customer?: boolean | number;
   created_via?: "app" | "vendor" | string;
   created_by_vendor_id?: string | null;
@@ -86,8 +87,19 @@ export type ZoneRow = {
   vendor_count?: number;
 };
 
+export type UserPricingInfo = {
+  sell_paise: number;
+  buy_paise: number;
+  margin_paise: number;
+  is_vendor_created: boolean;
+  is_rate_editable: boolean;
+  admin_margin_paise: number | null;
+  vendor_customer_margin_paise: number | null;
+};
+
 export type UserDetail = {
   user: UserRow;
+  pricing?: UserPricingInfo;
   orders_count: number;
   spend_paise: number;
   last_order_at: string | null;
@@ -118,6 +130,8 @@ export type VendorCustomerRow = {
   held: number;
   dues: number;
   custom_container_paise?: number | null;
+  effective_sell_paise?: number;
+  effective_margin_paise?: number;
 };
 
 export type VendorDetail = {
@@ -129,6 +143,7 @@ export type VendorDetail = {
     vendor_buy_paise?: number;
     customer_sell_paise?: number;
     margin_paise?: number;
+    vendor_customer_margin_paise?: number;
     active: number;
     on_duty: number;
     in_hand: number;

@@ -153,4 +153,12 @@ def configure_cors(app: FastAPI) -> None:
         allow_credentials=bool(origins),
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=[
+            "X-Trace-Id",
+            "X-D1-Bookmark",
+            "X-DB-Consistency",
+            "X-Gateway-Worker",
+            "X-Upstream-Binding",
+            "X-Failover-From",
+        ],
     )

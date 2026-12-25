@@ -293,8 +293,12 @@ class AdminReadRepo:
         ).fetchall()
         held = agg.get("held")
         ledger_present = held is not None
+        from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
+
+        pricing_info = await resolve_customer_pricing(self._conn, user_id)
         return {
             "user": dict(user),
+            "pricing": pricing_info,
             "orders_count": int(agg.get("orders_count") or 0),
             "spend_paise": int(agg.get("spend_paise") or 0),
             "last_order_at": agg.get("last_order_at"),
@@ -322,7 +326,7 @@ class AdminReadRepo:
         has_offline = "is_offline_customer" in u_cols
         has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
         has_archived = "is_archived" in u_cols
-        has_rates = bool(await vendor_customer_rates_columns(self._conn))
+        has_rates = await vendor_customer_rates_columns(self._conn)
         has_counter = bool(await vendor_counter_sales_columns(self._conn))
 
         stmts: list[tuple[str, tuple]] = [
@@ -397,10 +401,15 @@ class AdminReadRepo:
                 if has_rates
                 else ""
             )
+            adm_sel = (
+                ", r.admin_margin_paise AS custom_admin_margin_paise"
+                if ("admin_margin_paise" in has_rates)
+                else ", NULL AS custom_admin_margin_paise"
+            )
             rate_sel = (
-                ", r.refill_paise AS custom_refill_paise, r.container_paise AS custom_container_paise"
+                f", r.refill_paise AS custom_refill_paise, r.container_paise AS custom_container_paise{adm_sel}"
                 if has_rates
-                else ", NULL AS custom_refill_paise, NULL AS custom_container_paise"
+                else ", NULL AS custom_refill_paise, NULL AS custom_container_paise, NULL AS custom_admin_margin_paise"
             )
             cust_args: tuple[object, ...] = (vendor_id, *where_args) if has_rates else where_args
             stmts.append((
@@ -476,9 +485,26 @@ class AdminReadRepo:
         if prof_dict is not None:
             buy = int(prof_dict["vendor_buy_paise"]) if prof_dict.get("vendor_buy_paise") is not None else def_buy
             sell = int(prof_dict["customer_sell_paise"]) if prof_dict.get("customer_sell_paise") is not None else def_sell
+            vcm = (
+                int(prof_dict["vendor_customer_margin_paise"])
+                if prof_dict.get("vendor_customer_margin_paise") is not None
+                else 0
+            )
             prof_dict["vendor_buy_paise"] = buy
             prof_dict["customer_sell_paise"] = sell
             prof_dict["margin_paise"] = max(0, sell - buy)
+            prof_dict["vendor_customer_margin_paise"] = vcm
+            for row in customers:
+                is_vc = bool(row.get("is_vendor_created"))
+                if is_vc:
+                    c_sell = int(row["custom_container_paise"]) if row.get("custom_container_paise") is not None else sell
+                    c_adm = int(row["custom_admin_margin_paise"]) if row.get("custom_admin_margin_paise") is not None else None
+                    eff_m = max(0, min(c_sell, c_adm if c_adm is not None else vcm))
+                    row["effective_sell_paise"] = c_sell
+                    row["effective_margin_paise"] = eff_m
+                else:
+                    row["effective_sell_paise"] = sell
+                    row["effective_margin_paise"] = max(0, sell - buy)
         return {
             "vendor": dict(user),
             "profile": prof_dict,

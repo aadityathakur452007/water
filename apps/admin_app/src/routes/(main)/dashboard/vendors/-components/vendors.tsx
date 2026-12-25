@@ -73,9 +73,9 @@ export function Vendors() {
           // (was hardcoded 0 — Release-hold never showed). Duty/in-hand
           // render live from the custody join below.
           reviewHold: Number(v.review_hold ?? 0),
-          vendorBuyPaise: Number(v.vendor_buy_paise ?? 2300),
-          customerSellPaise: Number(v.customer_sell_paise ?? 3000),
-          marginPaise: Number(v.margin_paise ?? 700),
+          vendorBuyPaise: typeof v.vendor_buy_paise === "number" ? v.vendor_buy_paise : 0,
+          customerSellPaise: typeof v.customer_sell_paise === "number" ? v.customer_sell_paise : 0,
+          marginPaise: typeof v.margin_paise === "number" ? v.margin_paise : 0,
         }),
       ),
     [data],

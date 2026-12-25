@@ -43,26 +43,28 @@ export function AddVendorDialog() {
   const [zoneId, setZoneId] = React.useState("");
   const [maxStops, setMaxStops] = React.useState("50");
   const [maxJars, setMaxJars] = React.useState("250");
-  const [buyRs, setBuyRs] = React.useState("23");
-  const [sellRs, setSellRs] = React.useState("30");
+  const [buyRs, setBuyRs] = React.useState("");
+  const [sellRs, setSellRs] = React.useState("");
   const [pricingTouched, setPricingTouched] = React.useState(false);
   const [kycNote, setKycNote] = React.useState("Verified by Admin");
 
   const invalidate = useInvalidateAdmin();
 
-  // Load active zones & default vendor pricing config
+  // Load active zones & default vendor pricing config from DB (zero hardcoded rates)
   const { data: zonesData } = useAdminQuery<Page<ZoneRow>>("/v1/admin/zones");
   const { data: cfgData } = useAdminQuery<Page<ConfigRow>>("/v1/admin/config");
   const zones = React.useMemo(() => zonesData?.data ?? [], [zonesData]);
   const defaultBuyRs = React.useMemo(() => {
     const raw = cfgData?.data?.find((r) => r.key === "default_vendor_buy_paise")?.value;
-    const p = raw ? Number.parseInt(raw, 10) : 2300;
-    return Number.isFinite(p) && p >= 2000 ? String(Math.round(p / 100)) : "23";
+    if (!raw) return "";
+    const p = Number.parseInt(raw, 10);
+    return Number.isFinite(p) && p >= 2000 ? String(Math.round(p / 100)) : "";
   }, [cfgData]);
   const defaultSellRs = React.useMemo(() => {
     const raw = cfgData?.data?.find((r) => r.key === "default_customer_sell_paise")?.value;
-    const p = raw ? Number.parseInt(raw, 10) : 3000;
-    return Number.isFinite(p) && p >= 2000 ? String(Math.round(p / 100)) : "30";
+    if (!raw) return "";
+    const p = Number.parseInt(raw, 10);
+    return Number.isFinite(p) && p >= 2000 ? String(Math.round(p / 100)) : "";
   }, [cfgData]);
 
   // Set default zone if available

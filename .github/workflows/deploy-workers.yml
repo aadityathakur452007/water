@@ -1,10 +1,6 @@
 name: deploy-workers
 
-# Deploys Cloudflare Workers on push to main when backend code changes.
-# Deploys all 3 workers in the architecture:
-#   1. water (customer / donor / core API)
-#   2. water-ops (vendor & rider operations API)
-#   3. water-admin (admin dashboard API)
+# Deploys Cloudflare Workers (active + passive standbys + 3 edge gateways) on push to main.
 on:
   push:
     branches:
@@ -56,20 +52,55 @@ jobs:
       - name: Run backend tests
         run: uv run pytest -q
 
-      - name: Deploy water Worker (Customer / Donor Core)
+      - name: Deploy Tracking DO Worker (water-track)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: uv run pywrangler deploy
+        run: uv run pywrangler deploy --config wrangler.track.jsonc
 
-      - name: Deploy water-ops Worker (Vendor & Rider Operations)
+      - name: Deploy Customer Workers (water + standby water-2)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          uv run pywrangler deploy
+          uv run pywrangler deploy --config wrangler.standby.jsonc
+
+      - name: Deploy Vendor Workers (water-vendor + standby water-vendor-2)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          uv run pywrangler deploy --config wrangler.vendor.jsonc
+          uv run pywrangler deploy --config wrangler.vendor-standby.jsonc
+
+      - name: Deploy Rider Workers (water-rider + standby water-rider-2)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          uv run pywrangler deploy --config wrangler.rider.jsonc
+          uv run pywrangler deploy --config wrangler.rider-standby.jsonc
+
+      - name: Deploy Ops Backup Worker (water-ops)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: uv run pywrangler deploy --config wrangler.ops.jsonc
 
-      - name: Deploy water-admin Worker (Admin Portal Operations)
+      - name: Deploy Admin Workers (water-admin + standby water-admin-2)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: uv run pywrangler deploy --config wrangler.admin.jsonc
+        run: |
+          uv run pywrangler deploy --config wrangler.admin.jsonc
+          uv run pywrangler deploy --config wrangler.admin-standby.jsonc
+
+      - name: Deploy 3 Edge Gateways (water-gateway, water-gateway-2, water-gateway-3)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          uv run pywrangler deploy --config wrangler.gateway.jsonc
+          uv run pywrangler deploy --config wrangler.gateway-standby.jsonc
+          uv run pywrangler deploy --config wrangler.gateway-edge.jsonc

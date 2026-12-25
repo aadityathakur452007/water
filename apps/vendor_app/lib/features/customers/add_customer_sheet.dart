@@ -15,7 +15,11 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   final _phone = TextEditingController();
   final _address = TextEditingController();
   final _pincode = TextEditingController(text: '462001');
-  final _container = TextEditingController(text: '30');
+  late final TextEditingController _container = TextEditingController(
+    text: widget.controller.defaultContainerPaise != null
+        ? '${widget.controller.defaultContainerPaise! ~/ 100}'
+        : '',
+  );
   final _held = TextEditingController(text: '0');
   final _dues = TextEditingController(text: '0');
 

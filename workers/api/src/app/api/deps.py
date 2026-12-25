@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from functools import lru_cache
+import hashlib
 from time import perf_counter
 
 from fastapi import Request
@@ -16,17 +17,25 @@ from app.core.observability import (
 )
 
 
+def _bearer_fingerprint(request: Request) -> str | None:
+    auth = (request.headers.get("authorization") or "").strip()
+    if auth.lower().startswith("bearer "):
+        tok = auth[7:].strip()
+        if tok:
+            return hashlib.sha256(tok.encode()).hexdigest()[:16]
+    cookie_tok = (request.cookies.get("sh_session") or "").strip()
+    if cookie_tok:
+        return hashlib.sha256(cookie_tok.encode()).hexdigest()[:16]
+    return None
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
 
 
 async def trace_middleware(request: Request, call_next):
-    """Outermost request middleware: sanitize trace id, time, and log.
-
-    Registered last in ``create_app`` so throttle/body-cap rejections also get
-    a trace id and a structured log line. Logging failures never escape.
-    """
+    """Outermost request middleware: sanitize trace id, propagate D1 bookmark, log."""
     trace_id = safe_trace_id(request.headers.get(TRACE_HEADER))
     request.state.trace_id = trace_id
     metrics, token = start_metrics()
@@ -36,6 +45,16 @@ async def trace_middleware(request: Request, call_next):
         response = await call_next(request)
         status_code = response.status_code
         response.headers[TRACE_HEADER] = trace_id
+        db_conn = getattr(request.state, "db_conn", None)
+        if db_conn is not None and hasattr(db_conn, "get_bookmark"):
+            bm = db_conn.get_bookmark()
+            if bm:
+                response.headers["X-D1-Bookmark"] = bm
+        freshness = getattr(request.state, "data_freshness", None) or (
+            getattr(db_conn, "consistency_mode", None) if db_conn is not None else None
+        )
+        if freshness:
+            response.headers["X-DB-Consistency"] = str(freshness)
         return response
     finally:
         try:
@@ -70,23 +89,58 @@ def set_test_connection(conn) -> None:
     _TEST_CONNECTION = conn
 
 
-def get_db_conn(request: Request):
-    """Phase-A T2 connection selector (plain sync dependency, no yield).
+async def get_db_conn(request: Request):
+    """D1 session-aware connection selector with Read-Your-Writes routing.
 
-    Production (worker env pinned by entry.py) → D1Conn over the DB binding.
-    Local/pytest → AsyncSqliteConn over sqlite (same await shape, so converted
-    callers work identically in both). Non-converted routers keep get_db.
+    - Mutating requests and requests within an active actor/pricing write fence
+      use ``withSession("first-primary")`` so writes and immediate post-write
+      reads never hit a lagging replica.
+    - Normal reads honor the client's ``X-D1-Bookmark`` (or ``first-unconstrained``)
+      to route across nearest D1 read replicas while keeping sequential consistency.
+    - Local dev / pytest fall back to ``AsyncSqliteConn`` identically.
     """
+    from app.core.edge_cache import has_write_fence  # noqa: PLC0415
     from app.core.worker_env import current_env  # noqa: PLC0415
     from app.db import get_d1, get_pooled_connection  # noqa: PLC0415
     from app.db_d1 import AsyncSqliteConn, D1Conn  # noqa: PLC0415
+
+    existing = getattr(request.state, "db_conn", None)
+    if existing is not None:
+        return existing
 
     if isinstance(_TEST_CONNECTION, (D1Conn, AsyncSqliteConn)):
         return _TEST_CONNECTION
     if _TEST_CONNECTION is not None:
         return AsyncSqliteConn(_TEST_CONNECTION)
+
     env = request.scope.get("env") or current_env()
     binding = get_d1(env)
     if binding is not None:
-        return D1Conn(binding)
-    return AsyncSqliteConn(get_pooled_connection())
+        method = (request.method or "GET").upper()
+        fp = _bearer_fingerprint(request)
+        fenced = False
+        if method in ("GET", "HEAD", "OPTIONS"):
+            subjects = ["pricing:global"]
+            if fp:
+                subjects.append(f"actor_fp:{fp}")
+            fenced = await has_write_fence(*subjects, env=env)
+        if (
+            method not in ("GET", "HEAD", "OPTIONS")
+            or request.headers.get("x-read-fresh") == "1"
+            or fenced
+        ):
+            constraint = "first-primary"
+        else:
+            bookmark = (request.headers.get("x-d1-bookmark") or "").strip()
+            constraint = bookmark if bookmark else "first-unconstrained"
+        fallback_binding = getattr(env, "DB_DR", None)
+        conn = D1Conn(
+            binding,
+            session_constraint=constraint,
+            fallback_binding=fallback_binding,
+        )
+        request.state.db_conn = conn
+        return conn
+    conn = AsyncSqliteConn(get_pooled_connection())
+    request.state.db_conn = conn
+    return conn

@@ -25,7 +25,7 @@ import { toast } from "@/components/ui/toast";
 import { errorMessage, useAdminQuery, useInvalidateAdmin } from "@/hooks/use-admin-api";
 import type { UserDetail as ApiUserDetail, UserRow as ApiUserRow } from "@/lib/admin-types";
 import { dateTime, phoneMasked, rupees } from "@/lib/money";
-import { adminPostServer } from "@/server/admin-api";
+import { adminPatchServer, adminPostServer } from "@/server/admin-api";
 
 import { AssignVendorDialog } from "../../-components/assign-vendor-dialog";
 import { statusMeta, type UserStatus } from "../../-components/data";
@@ -71,6 +71,10 @@ export function UserDetail() {
   const [vendorOpen, setVendorOpen] = React.useState(false);
   const [selectedVendor, setSelectedVendor] = React.useState<string>("none");
   const [assignBusy, setAssignBusy] = React.useState(false);
+  const [marginOpen, setMarginOpen] = React.useState(false);
+  const [marginMode, setMarginMode] = React.useState<"inherit" | "custom">("inherit");
+  const [marginRs, setMarginRs] = React.useState("0");
+  const [marginBusy, setMarginBusy] = React.useState(false);
 
   if (isError) {
     return (
@@ -159,6 +163,45 @@ export function UserDetail() {
       toast.add({ title: "Assignment failed", description: errorMessage(err), type: "error" });
     } finally {
       setAssignBusy(false);
+    }
+  }
+
+  async function submitMarginOverride() {
+    const adminMarginPaise =
+      marginMode === "inherit" ? null : Math.round(Number(marginRs || "0") * 100);
+    if (
+      adminMarginPaise !== null &&
+      (Number.isNaN(adminMarginPaise) || adminMarginPaise < 0 || adminMarginPaise > (data?.pricing?.sell_paise ?? 10000))
+    ) {
+      toast.add({
+        title: "Invalid margin",
+        description: "Margin must be between ₹0 and customer's jar rate.",
+        type: "error",
+      });
+      return;
+    }
+    setMarginBusy(true);
+    try {
+      await adminPatchServer({
+        data: {
+          path: `/v1/admin/users/${userId}/margin`,
+          body: { admin_margin_paise: adminMarginPaise },
+        },
+      });
+      toast.add({
+        title: "Margin updated",
+        description:
+          adminMarginPaise === null
+            ? "Inherited vendor default margin"
+            : `Admin margin set to ₹${Math.round(adminMarginPaise / 100)} / jar`,
+      });
+      setMarginOpen(false);
+      invalidate(`/v1/admin/users/${userId}/detail`);
+      invalidate("/v1/admin");
+    } catch (err) {
+      toast.add({ title: "Margin update failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setMarginBusy(false);
     }
   }
 
@@ -255,6 +298,48 @@ export function UserDetail() {
               </p>
             </div>
           </div>
+          {data.pricing ? (
+            <>
+              <Separator className="my-4" />
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-6">
+                  <div>
+                    <p className="text-muted-foreground text-xs">Jar rate (Customer pays)</p>
+                    <p className="font-medium text-sm tabular-nums">{rupees(data.pricing.sell_paise)}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Admin margin / jar</p>
+                    <p className="font-medium text-sm tabular-nums">
+                      {rupees(data.pricing.margin_paise)}
+                      {data.pricing.is_vendor_created && data.pricing.admin_margin_paise === null
+                        ? " (Vendor default)"
+                        : ""}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground text-xs">Vendor net / jar</p>
+                    <p className="font-medium text-sm tabular-nums">
+                      {rupees(Math.max(0, data.pricing.sell_paise - data.pricing.margin_paise))}
+                    </p>
+                  </div>
+                </div>
+                {data.pricing.is_vendor_created ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const adm = data.pricing?.admin_margin_paise;
+                      setMarginMode(adm === null || adm === undefined ? "inherit" : "custom");
+                      setMarginRs(String(Math.round((adm ?? data.pricing?.margin_paise ?? 0) / 100)));
+                      setMarginOpen(true);
+                    }}
+                  >
+                    Edit margin override
+                  </Button>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -357,6 +442,54 @@ export function UserDetail() {
         onSelectVendor={setSelectedVendor}
         onSubmit={() => void submitAssignVendor()}
       />
+
+      <Dialog open={marginOpen} onOpenChange={setMarginOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Admin Margin Override — {u.name ?? u.id}</DialogTitle>
+            <DialogDescription>
+              Customer pays {rupees(data.pricing?.sell_paise ?? 0)} / jar. By default vendor-added customers carry ₹0 Admin margin unless overridden per vendor or here.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label>Mode</Label>
+              <Select value={marginMode} onValueChange={(v) => setMarginMode((v ?? "inherit") as "inherit" | "custom")}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="inherit">
+                    Inherit vendor default ({rupees(data.pricing?.vendor_customer_margin_paise ?? 0)}/jar)
+                  </SelectItem>
+                  <SelectItem value="custom">Custom ₹/jar override for this customer</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {marginMode === "custom" ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="ud-margin-rs">Admin margin (₹/jar)</Label>
+                <Input
+                  id="ud-margin-rs"
+                  type="number"
+                  min={0}
+                  max={Math.round((data.pricing?.sell_paise ?? 10000) / 100)}
+                  value={marginRs}
+                  onChange={(e) => setMarginRs(e.target.value)}
+                />
+              </div>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMarginOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={marginBusy} onClick={() => void submitMarginOverride()}>
+              {marginBusy ? "Saving…" : "Save margin"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

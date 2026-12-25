@@ -223,6 +223,27 @@ async def admin_users(query: str | None = Query(default=None, max_length=80),
             "counts": {"total": sum(by_role.values()), **by_role}}
 
 
+class UserMarginOverrideIn(BaseModel):
+    admin_margin_paise: int | None = Field(default=None, ge=0, le=10000)
+
+
+@router.patch("/admin/users/{user_id}/margin")
+async def admin_user_margin_patch(
+    user_id: str,
+    payload: UserMarginOverrideIn,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    from app.repositories.customer_rate_repo import set_customer_margin_override  # noqa: PLC0415
+
+    return await set_customer_margin_override(
+        conn,
+        customer_id=user_id,
+        admin_margin_paise=payload.admin_margin_paise,
+        actor_id=_uid(user),
+    )
+
+
 @router.get("/admin/users/{user_id}/detail")
 async def admin_user_detail(user_id: str, conn=Depends(get_db_conn), user=Admin):
     detail = await AdminReadRepo(conn).user_detail(user_id)

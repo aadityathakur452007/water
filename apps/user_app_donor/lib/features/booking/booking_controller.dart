@@ -138,7 +138,7 @@ class HttpCatalogApi implements CatalogApi {
 
   @override
   Future<CatalogRates> fetchRates() async =>
-      CatalogRates.fromCatalog(await _api.catalog());
+      CatalogRates.fromCatalog(await _api.catalogFresh());
 }
 
 // ── Quote math (server rates passed in; no local price constants) ────────
@@ -372,6 +372,7 @@ class BookingController extends ChangeNotifier {
   void setContainer(int v) {
     containerQty = v.clamp(kStepperMin, kStepperMax);
     _clampEmpties();
+    clearServerQuote();
     refreshIdempotencyKey();
     notifyListeners();
   }
@@ -379,12 +380,14 @@ class BookingController extends ChangeNotifier {
   void setEmpties(int v) {
     emptiesQty = v.clamp(kStepperMin, kStepperMax);
     _clampEmpties();
+    clearServerQuote();
     refreshIdempotencyKey();
     notifyListeners();
   }
 
   void setCapsMissing(int v) {
     capsMissing = v.clamp(0, totalJars);
+    clearServerQuote();
     refreshIdempotencyKey();
     notifyListeners();
   }
@@ -479,6 +482,7 @@ class BookingController extends ChangeNotifier {
     serverQuoteExpiresAt = '';
     serverQuoteCapNote = '';
     serverQuoteCreatedAtUtc = null;
+    frozenHash = '';
   }
 
   /// Mint once per payload; every retry of that payload reuses the key so

@@ -2,7 +2,55 @@ import { getCookie } from "@tanstack/react-start/server";
 
 import { WorkerApiError, type WorkerEnvelope } from "./worker-errors";
 
-export type WorkerBindingName = "WATER_API" | "OPS_API";
+export type WorkerBindingName = "WATER_API" | "WATER_API_STANDBY" | "OPS_API" | "OPS_API_STANDBY";
+
+const _STANDBY_BINDING: Partial<Record<WorkerBindingName, WorkerBindingName>> = {
+  WATER_API: "WATER_API_STANDBY",
+  OPS_API: "OPS_API_STANDBY",
+};
+
+export function apiFailoverUrls(): string[] {
+  const primary = apiUrl();
+  const extra = (process.env.API_FAILOVER_URLS ?? "")
+    .split(",")
+    .map((s) => normalizeOrigin(s))
+    .filter(Boolean);
+  return [primary, ...extra.filter((u) => u !== primary)];
+}
+
+/**
+ * Direct Worker-to-Worker call via Cloudflare service binding with standby failover.
+ * Returns null in local `vite dev` so callers fall back to HTTP URLs.
+ */
+export async function bindingFetch(
+  path: string,
+  init: RequestInit,
+  bindingName: WorkerBindingName = "WATER_API",
+): Promise<Response | null> {
+  try {
+    // @vite-ignore keeps the client bundle from resolving cloudflare:workers.
+    const { env } = await import(/* @vite-ignore */ "cloudflare:workers");
+    const envRecord = env as Record<string, unknown>;
+    const primary = envRecord[bindingName] as { fetch: typeof fetch } | undefined;
+    const standbyName = _STANDBY_BINDING[bindingName];
+    const standby = standbyName ? (envRecord[standbyName] as { fetch: typeof fetch } | undefined) : undefined;
+    if (!primary && !standby) return null;
+    if (primary) {
+      try {
+        const res = await primary.fetch(`https://worker.internal${path}`, init);
+        if (res.status < 502 || !standby) return res;
+      } catch (err) {
+        if (!standby) throw err;
+      }
+    }
+    if (standby) {
+      return await standby.fetch(`https://worker.internal${path}`, init);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export type WorkerErrorShape = {
   error?: { code?: string; message?: string; trace_id?: string };
@@ -31,26 +79,6 @@ export function opsApiUrl(): string {
 
 export function apiMode(): "live" | "mock" {
   return process.env.API_MODE === "mock" ? "mock" : "live";
-}
-
-/**
- * Direct Worker-to-Worker call via Cloudflare service binding (same account).
- * Returns null in local `vite dev` so callers fall back to HTTP URLs.
- */
-export async function bindingFetch(
-  path: string,
-  init: RequestInit,
-  bindingName: WorkerBindingName = "WATER_API",
-): Promise<Response | null> {
-  try {
-    // @vite-ignore keeps the client bundle from resolving cloudflare:workers.
-    const { env } = await import(/* @vite-ignore */ "cloudflare:workers");
-    const binding = (env as Record<string, unknown>)[bindingName] as { fetch: typeof fetch } | undefined;
-    if (!binding) return null;
-    return await binding.fetch(`https://worker.internal${path}`, init);
-  } catch {
-    return null;
-  }
 }
 
 export function parseEnvelope<T>(raw: string, fallback: T): T | WorkerErrorShape {
@@ -113,12 +141,17 @@ export async function executeAuthedFetch(opts: {
     return init;
   };
 
-  const maxAttempts = opts.retry5xx && opts.method === "GET" ? 3 : 1;
+  const urls = apiFailoverUrls();
+  const baseIdxFallback = Math.max(0, urls.indexOf(opts.baseUrl));
+  const orderedUrls = [opts.baseUrl, ...urls.filter((u) => u !== opts.baseUrl)];
+  void baseIdxFallback;
+  const maxAttempts = opts.retry5xx && opts.method === "GET" ? Math.max(3, orderedUrls.length) : 1;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const targetUrl = orderedUrls[(attempt - 1) % orderedUrls.length] ?? opts.baseUrl;
     try {
       const init = buildInit();
       const viaBinding = await bindingFetch(opts.path, init, opts.bindingName);
-      const res = viaBinding ?? (await fetch(`${opts.baseUrl}${opts.path}`, init));
+      const res = viaBinding ?? (await fetch(`${targetUrl}${opts.path}`, init));
       if (viaBinding) {
         console.log(`[${opts.logTag}] ${opts.method} ${opts.path} via ${opts.bindingName} binding`);
       }

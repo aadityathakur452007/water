@@ -67,3 +67,9 @@ def clear() -> None:
     """Test hook / manual reset."""
     _store.clear()
     _versions.clear()
+    try:
+        from app.core import edge_cache  # noqa: PLC0415
+
+        edge_cache.clear()
+    except Exception:
+        pass

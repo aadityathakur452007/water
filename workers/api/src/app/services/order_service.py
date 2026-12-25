@@ -211,9 +211,7 @@ class OrderService:
                 details={"e": e, "held": held_jars},
             )
         from app.repositories.customer_rate_repo import (  # noqa: PLC0415
-            default_vendor_pricing,
-            get_effective_rates,
-            margin_and_buy_per_jar_for_user,
+            resolve_customer_pricing,
         )
 
         if any(str(i["sku"]).lower() != "container" for i in items):
@@ -222,20 +220,17 @@ class OrderService:
                 details={"code": "INVALID_SKU"},
             )
 
-        _, default_sell, _ = await default_vendor_pricing(self.orders._conn)
         inj_container = self.rates.get("container")
-        eff_base_container = (
-            default_sell
-            if (inj_container is None or inj_container == 3000) and default_sell
-            else inj_container
+        resolved = await resolve_customer_pricing(
+            self.orders._conn,
+            user_id,
+            inj_container if (inj_container is not None and inj_container != 3000) else None,
         )
-        base_rates = {**self.rates, "container": eff_base_container or 3000}
-        eff_rates = await get_effective_rates(self.orders._conn, user_id, base_rates)
-        # Platform margin & vendor buy snapshot (048): margin = sell - buy for
-        # Shodasha-acquired customers; 0 for vendor-entered customers.
-        _margin_per_jar, _buy_per_jar = await margin_and_buy_per_jar_for_user(self.orders._conn, user_id)
-        platform_margin_paise = int(_margin_per_jar) * int(n)
-        vendor_buy_paise = int(_buy_per_jar) * int(n)
+        eff_rates = {**self.rates, "container": int(resolved["sell_paise"])}
+        # Platform margin & vendor buy snapshot: supports both Shodasha-acquired
+        # pricing and Admin-overridden margin on vendor-entered customers.
+        platform_margin_paise = int(resolved["margin_paise"]) * int(n)
+        vendor_buy_paise = int(resolved["buy_paise"]) * int(n)
         try:
             q = self.pricing.compute_quote(
                 items, e, eff_rates,

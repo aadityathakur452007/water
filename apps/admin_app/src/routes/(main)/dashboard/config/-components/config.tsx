@@ -31,8 +31,8 @@ export function Config() {
   const [buyDraft, setBuyDraft] = React.useState<string | null>(null);
   const [sellDraft, setSellDraft] = React.useState<string | null>(null);
   const [defaultsBusy, setDefaultsBusy] = React.useState(false);
-  const buyValue = buyDraft ?? defBuyRow?.value ?? "2300";
-  const sellValue = sellDraft ?? defSellRow?.value ?? "3000";
+  const buyValue = buyDraft ?? defBuyRow?.value ?? "";
+  const sellValue = sellDraft ?? defSellRow?.value ?? "";
   const buyNum = Number(buyValue);
   const sellNum = Number(sellValue);
   const defaultsValid =
@@ -42,7 +42,7 @@ export function Config() {
     sellNum <= 10000 &&
     buyNum <= sellNum;
   const defaultsDirty =
-    buyValue !== (defBuyRow?.value ?? "2300") || sellValue !== (defSellRow?.value ?? "3000");
+    buyValue !== (defBuyRow?.value ?? "") || sellValue !== (defSellRow?.value ?? "");
 
   async function saveDefaults() {
     if (!defaultsValid) return;

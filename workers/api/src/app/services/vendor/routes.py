@@ -151,10 +151,13 @@ class VendorRoutesMixin:
                     if int(pr["dues_posted"] or 0):
                         dues_posted_orders.add(oid_k)
 
-        from app.api.deps import get_settings  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import vendor_pricing  # noqa: PLC0415
 
         _vp_sell = route.get("vp_sell_paise") if route is not None else None
-        vendor_sell = int(_vp_sell) if _vp_sell is not None else int(get_settings().rate_container_paise)
+        if _vp_sell is not None:
+            vendor_sell = int(_vp_sell)
+        else:
+            _, vendor_sell = await vendor_pricing(self._conn, vendor_id)
 
         seen_dues_customers: set[str] = set()
         for s in stops:

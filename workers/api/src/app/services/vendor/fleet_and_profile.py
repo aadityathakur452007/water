@@ -200,13 +200,22 @@ class VendorFleetMixin:
     # -- profile + slots (011_port: server vendor profile, Slice 1) --------------
 
     async def profile_get(self, vendor_id: str) -> dict:
-        # Phase 5 §5.3: duty truth rides the profile read. Fully shape-
-        # tolerant like _stop_field_cols — any applied migration subset
-        # (pre-007 no table, 007-only duty shape, 011 port shape) reads
-        # without writes (unlike ensure_profile, a read stays a read).
-        blank = {"user_id": vendor_id, "name": "", "phone": "",
-                 "address": "", "hours": "", "updated_at": None,
-                 "on_duty": False}
+        from app.repositories.customer_rate_repo import vendor_pricing_detail  # noqa: PLC0415
+
+        buy_p, sell_p, vc_margin_p = await vendor_pricing_detail(self._conn, vendor_id)
+        blank = {
+            "user_id": vendor_id,
+            "name": "",
+            "phone": "",
+            "address": "",
+            "hours": "",
+            "updated_at": None,
+            "on_duty": False,
+            "vendor_buy_paise": buy_p,
+            "customer_sell_paise": sell_p,
+            "default_container_paise": sell_p,
+            "vendor_customer_margin_paise": vc_margin_p or 0,
+        }
         cols = {r["name"] for r in (await self._conn.execute(
             "SELECT name FROM pragma_table_info('vendor_profile')")).fetchall()}
         if "user_id" not in cols:
@@ -277,11 +286,18 @@ class VendorFleetMixin:
     # -- customers (011_port: derived from today_route stops — Water-native) -----
 
     async def today_customers(self, vendor_id: str, date: str | None = None) -> dict:
-        from app.db_schema import subscription_columns, user_columns  # noqa: PLC0415
+        from app.db_schema import (  # noqa: PLC0415
+            subscription_columns,
+            user_columns,
+            vendor_customer_rates_columns,
+        )
         from app.services import pricing  # noqa: PLC0415
 
         day = date or _today()
         user_cols = await user_columns(self._conn)
+        vcr_cols = await vendor_customer_rates_columns(self._conn)
+        has_adm_margin = "admin_margin_paise" in vcr_cols
+        adm_sel = ", admin_margin_paise" if has_adm_margin else ", NULL AS admin_margin_paise"
         has_assigned = "assigned_vendor_id" in user_cols
         has_origin = "created_via" in user_cols and "created_by_vendor_id" in user_cols
         u_off_sel = ", u.is_offline_customer" if "is_offline_customer" in user_cols else ""
@@ -297,7 +313,7 @@ class VendorFleetMixin:
                 (vendor_id, day),
             ),
             (
-                "SELECT customer_id, refill_paise, container_paise"
+                f"SELECT customer_id, refill_paise, container_paise{adm_sel}"
                 " FROM vendor_customer_rates WHERE vendor_id = ?",
                 (vendor_id,),
             ),
@@ -344,11 +360,14 @@ class VendorFleetMixin:
             g["empties_exp"] += int(r["empties_exp"] or 0)
             g["done"] += 1 if r["status"] == "done" else 0
 
-        rates_by_cid: dict[str, tuple[int, int]] = {}
+        rates_by_cid: dict[str, tuple[int, int, int | None]] = {}
         if res1[1] is not None:
             for rr in res1[1].fetchall():
+                raw_adm = rr.get("admin_margin_paise") if isinstance(rr, dict) else None
                 rates_by_cid[str(rr["customer_id"])] = (
-                    int(rr["refill_paise"]), int(rr["container_paise"]),
+                    int(rr["refill_paise"]),
+                    int(rr["container_paise"]),
+                    int(raw_adm) if raw_adm is not None else None,
                 )
 
         if has_assigned and len(res1) > 2:
@@ -416,9 +435,9 @@ class VendorFleetMixin:
         customers = list(grouped.values())
         import datetime as _dt
 
-        from app.repositories.customer_rate_repo import vendor_pricing  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import vendor_pricing_detail  # noqa: PLC0415
 
-        _, vendor_sell = await vendor_pricing(self._conn, vendor_id)
+        vendor_buy, vendor_sell, vc_margin = await vendor_pricing_detail(self._conn, vendor_id)
         today_d = _dt.date.fromisoformat(day)
         for g in customers:
             cid = g["customer_id"]
@@ -431,7 +450,15 @@ class VendorFleetMixin:
             g["is_vendor_created"] = g["created_via"] == "vendor"
             custom = rates_by_cid.get(cid)
             container_p = custom[1] if (g["is_vendor_created"] and custom) else vendor_sell
+            if g["is_vendor_created"]:
+                cust_adm = custom[2] if custom else None
+                eff_margin = cust_adm if cust_adm is not None else (vc_margin or 0)
+                eff_margin = max(0, min(container_p, eff_margin))
+            else:
+                eff_margin = max(0, vendor_sell - vendor_buy)
             g["container_paise"] = container_p
+            g["admin_margin_paise"] = eff_margin
+            g["vendor_share_paise"] = container_p - eff_margin
             g["has_custom_rate"] = g["is_vendor_created"] and custom is not None
             g["is_rate_editable"] = g["is_vendor_created"]
             sub = sub_by_cid.get(cid)
@@ -816,14 +843,10 @@ class VendorFleetMixin:
         day = ist_today_iso()
         now = utc_now_iso()
 
-        from app.api.deps import get_settings  # noqa: PLC0415
-        from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
 
-        s = get_settings()
-        _, def_sell, _ = await default_vendor_pricing(self._conn)
-        base = {"container": def_sell or int(s.rate_container_paise)}
-        rates = await get_effective_rates(self._conn, customer_id, base)
-        unit_rate = int(rates.get("container") or def_sell or s.rate_container_paise)
+        resolved = await resolve_customer_pricing(self._conn, customer_id)
+        unit_rate = int(resolved["sell_paise"])
         charge_paise = fulls_given * unit_rate
 
         led_pre = await self.ledger.get(customer_id)

@@ -11,6 +11,13 @@ import 'package:shodasha_core/shodasha_core.dart';
 export 'package:shodasha_core/shodasha_core.dart'
     show ApiException, defaultApiMessage, friendlyErrorText;
 
+const String kApiFallbackBases = String.fromEnvironment(
+  'SHODASHA_API_FALLBACK_BASES',
+  defaultValue:
+      'https://water-gateway-2.adityathakur452007.workers.dev,'
+      'https://water-gateway-3.adityathakur452007.workers.dev',
+);
+
 class ApiClient {
   ApiClient({
     this.baseUrl = const String.fromEnvironment(
@@ -18,11 +25,13 @@ class ApiClient {
       // ADR-292: HTTP via water-gateway only; WS via server ws_origin.
       defaultValue: 'https://water-gateway.adityathakur452007.workers.dev',
     ),
+    List<String>? fallbackBaseUrls,
     http.Client? client,
     FlutterSecureStorage? storage,
     this.onUnauthorized,
   }) : _client = client ?? http.Client(),
-       _storage = storage ?? const FlutterSecureStorage() {
+       _storage = storage ?? const FlutterSecureStorage(),
+       _bases = _buildBaseList(baseUrl, fallbackBaseUrls) {
     final okUrl =
         baseUrl.startsWith('https://') ||
         baseUrl.contains('localhost') ||
@@ -38,7 +47,31 @@ class ApiClient {
   }
 
   final String baseUrl;
+  final List<String> _bases;
+  int _activeBaseIdx = 0;
+  String? _d1Bookmark;
   final http.Client _client;
+
+  static List<String> _buildBaseList(String primary, List<String>? customFallbacks) {
+    final out = <String>[primary];
+    final uri = Uri.tryParse(primary);
+    final host = (uri?.host ?? '').toLowerCase();
+    final isLoopback =
+        host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2' || host == '::1';
+    if (customFallbacks != null) {
+      for (final f in customFallbacks) {
+        if (f.isNotEmpty && !out.contains(f)) out.add(f);
+      }
+    } else if (!isLoopback && host.contains('water-gateway.')) {
+      for (final item in kApiFallbackBases.split(',')) {
+        final s = item.trim();
+        if (s.isNotEmpty && !out.contains(s)) out.add(s);
+      }
+    }
+    return out;
+  }
+
+  String get _activeBase => _bases[_activeBaseIdx];
   final FlutterSecureStorage _storage;
   VoidCallback? onUnauthorized;
   static const Duration _timeout = Duration(seconds: 12);
@@ -122,7 +155,7 @@ class ApiClient {
     String? deviceId,
   }) async {
     final effectiveDeviceId = deviceId ?? _deviceId;
-    final url = Uri.parse('$baseUrl/v1/auth/rider/login');
+    final url = Uri.parse('$_activeBase/v1/auth/rider/login');
     late http.Response res;
     try {
       res = await _client
@@ -205,7 +238,7 @@ class ApiClient {
     try {
       final res = await _client
           .post(
-            Uri.parse('$baseUrl/v1/auth/refresh'),
+            Uri.parse('$_activeBase/v1/auth/refresh'),
             headers: {
               'Content-Type': 'application/json',
               'X-Device-Id': _deviceId,
@@ -246,13 +279,22 @@ class ApiClient {
     late http.Response res;
     try {
       res = await request(_headers).timeout(_timeout);
+      if (res.statusCode >= 502 && _bases.length > 1) {
+        _activeBaseIdx = (_activeBaseIdx + 1) % _bases.length;
+      }
     } on TimeoutException {
+      if (_bases.length > 1) {
+        _activeBaseIdx = (_activeBaseIdx + 1) % _bases.length;
+      }
       throw ApiException(
         code: 'NETWORK',
         message: 'Request timed out. Check connection and try again.',
         statusCode: 0,
       );
     } catch (_) {
+      if (_bases.length > 1) {
+        _activeBaseIdx = (_activeBaseIdx + 1) % _bases.length;
+      }
       throw ApiException(
         code: 'NETWORK',
         message: 'Network unavailable. Check connection and try again.',
@@ -299,24 +341,24 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> getRiderMe() async {
-    final url = Uri.parse('$baseUrl/v1/rider/me');
+    final url = Uri.parse('$_activeBase/v1/rider/me');
     return _sendAuthed((headers) => _client.get(url, headers: headers));
   }
 
   /// POST /account/deletion-request → schedules deletion in 20 days (055);
   /// a fresh login before purge_after cancels it server-side.
   Future<Map<String, dynamic>> requestAccountDeletion() async {
-    final url = Uri.parse('$baseUrl/v1/account/deletion-request');
+    final url = Uri.parse('$_activeBase/v1/account/deletion-request');
     return _sendAuthed((headers) => _client.post(url, headers: headers));
   }
 
   Future<Map<String, dynamic>> getDuty() async {
-    final url = Uri.parse('$baseUrl/v1/rider/duty');
+    final url = Uri.parse('$_activeBase/v1/rider/duty');
     return _sendAuthed((headers) => _client.get(url, headers: headers));
   }
 
   Future<Map<String, dynamic>> setDuty(String status) async {
-    final url = Uri.parse('$baseUrl/v1/rider/duty');
+    final url = Uri.parse('$_activeBase/v1/rider/duty');
     return _sendAuthed(
       (headers) => _client.post(
         url,
@@ -327,17 +369,17 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> getTodayRoute() async {
-    final url = Uri.parse('$baseUrl/v1/rider/routes/today');
+    final url = Uri.parse('$_activeBase/v1/rider/routes/today');
     return _sendAuthed((headers) => _client.get(url, headers: headers));
   }
 
   Future<Map<String, dynamic>> getTrackingPolicy() async {
-    final url = Uri.parse('$baseUrl/v1/rider/tracking/policy');
+    final url = Uri.parse('$_activeBase/v1/rider/tracking/policy');
     return _sendAuthed((headers) => _client.get(url, headers: headers));
   }
 
   Future<Map<String, dynamic>> setTrackingSession(String action) async {
-    final url = Uri.parse('$baseUrl/v1/rider/tracking/session');
+    final url = Uri.parse('$_activeBase/v1/rider/tracking/session');
     return _sendAuthed(
       (headers) => _client.post(
         url,
@@ -350,7 +392,7 @@ class ApiClient {
   Future<Map<String, dynamic>> sendTrackingPing(
     Map<String, dynamic> event,
   ) async {
-    final url = Uri.parse('$baseUrl/v1/rider/tracking/ping');
+    final url = Uri.parse('$_activeBase/v1/rider/tracking/ping');
     return _sendAuthed(
       (headers) => _client.post(url, headers: headers, body: jsonEncode(event)),
     );
@@ -360,7 +402,7 @@ class ApiClient {
   String? _wsOrigin;
 
   Future<String?> issueTrackingWsTicket() async {
-    final url = Uri.parse('$baseUrl/v1/rider/tracking/ws-ticket');
+    final url = Uri.parse('$_activeBase/v1/rider/tracking/ws-ticket');
     final res = await _sendAuthed(
       (headers) => _client.post(url, headers: headers),
     );
@@ -398,7 +440,7 @@ class ApiClient {
     bool unpaidToday = false,
     int? fullsGiven,
   }) async {
-    final url = Uri.parse('$baseUrl/v1/rider/stops/$stopId/complete');
+    final url = Uri.parse('$_activeBase/v1/rider/stops/$stopId/complete');
     return _sendAuthed(
       (headers) => _client.post(
         url,
@@ -421,7 +463,7 @@ class ApiClient {
     bool settleDues = true,
   }) async {
     final url = Uri.parse(
-      '$baseUrl/v1/rider/customers/$customerId/payment-days',
+      '$_activeBase/v1/rider/customers/$customerId/payment-days',
     );
     return _sendAuthed(
       (headers) => _client.post(
@@ -441,7 +483,7 @@ class ApiClient {
     required String reasonCode,
     String note = '',
   }) async {
-    final url = Uri.parse('$baseUrl/v1/rider/stops/$stopId/fail');
+    final url = Uri.parse('$_activeBase/v1/rider/stops/$stopId/fail');
     return _sendAuthed(
       (headers) => _client.post(
         url,
@@ -456,7 +498,7 @@ class ApiClient {
     required String cancelOtp,
     String reason = 'CUSTOMER_UNREACHABLE',
   }) async {
-    final url = Uri.parse('$baseUrl/v1/rider/stops/$stopId/cancel');
+    final url = Uri.parse('$_activeBase/v1/rider/stops/$stopId/cancel');
     return _sendAuthed(
       (headers) => _client.post(
         url,
@@ -470,7 +512,7 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> getVendorCustomers() async {
-    final url = Uri.parse('$baseUrl/v1/rider/customers');
+    final url = Uri.parse('$_activeBase/v1/rider/customers');
     return _sendAuthed((headers) => _client.get(url, headers: headers));
   }
 
@@ -487,7 +529,7 @@ class ApiClient {
     String note = '',
     String? idempotencyKey,
   }) async {
-    final url = Uri.parse('$baseUrl/v1/rider/counter-sale');
+    final url = Uri.parse('$_activeBase/v1/rider/counter-sale');
     return _sendAuthed(
       (headers) => _client.post(
         url,
@@ -518,7 +560,7 @@ class ApiClient {
     String? idempotencyKey,
   }) async {
     final url = Uri.parse(
-      '$baseUrl/v1/rider/customers/$customerId/quick-order',
+      '$_activeBase/v1/rider/customers/$customerId/quick-order',
     );
     return _sendAuthed(
       (headers) => _client.post(
@@ -535,7 +577,7 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> getRiderMoneyPos({String? date}) async {
-    final uri = Uri.parse('$baseUrl/v1/rider/money').replace(
+    final uri = Uri.parse('$_activeBase/v1/rider/money').replace(
       queryParameters: date != null && date.isNotEmpty ? {'date': date} : null,
     );
     return _sendAuthed((headers) => _client.get(uri, headers: headers));
@@ -549,7 +591,7 @@ class ApiClient {
     String? note,
     required String idempotencyKey,
   }) async {
-    final uri = Uri.parse('$baseUrl/v1/rider/money/collect');
+    final uri = Uri.parse('$_activeBase/v1/rider/money/collect');
     return _sendAuthed(
       (headers) => _client.post(
         uri,
@@ -572,6 +614,7 @@ class ApiClient {
     _accessToken = null;
     _refreshToken = null;
     _riderUser = null;
+    _d1Bookmark = null;
     await Future.wait([
       _storage.delete(key: _tokenKey).catchError((_) {}),
       _storage.delete(key: _refreshTokenKey).catchError((_) {}),
@@ -583,9 +626,15 @@ class ApiClient {
     'Content-Type': 'application/json',
     'X-Device-Id': _deviceId,
     if (_accessToken != null) 'Authorization': 'Bearer $_accessToken',
+    if (_d1Bookmark != null && _d1Bookmark!.isNotEmpty)
+      'X-D1-Bookmark': _d1Bookmark!,
   };
 
   Map<String, dynamic> _parseResponse(http.Response res) {
+    final nextBm = res.headers['x-d1-bookmark'];
+    if (nextBm != null && nextBm.isNotEmpty) {
+      _d1Bookmark = nextBm;
+    }
     if (res.statusCode >= 200 && res.statusCode < 300) {
       if (res.body.isEmpty) return {};
       return jsonDecode(res.body) as Map<String, dynamic>;

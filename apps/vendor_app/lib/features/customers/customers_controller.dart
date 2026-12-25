@@ -149,11 +149,13 @@ class CustomersController extends ChangeNotifier {
   List<VendorCustomer> _items = const [];
   String _query = '';
   CustomerOriginFilter _originFilter = CustomerOriginFilter.all;
+  int? _defaultContainerPaise;
 
   CustomersState get state => _state;
   String? get error => _error;
   String get query => _query;
   CustomerOriginFilter get originFilter => _originFilter;
+  int? get defaultContainerPaise => _defaultContainerPaise;
 
   List<VendorCustomer> get items {
     Iterable<VendorCustomer> list = _items;
@@ -194,6 +196,12 @@ class CustomersController extends ChangeNotifier {
     notifyListeners();
     try {
       final raw = await _api.vendorCustomers();
+      try {
+        final prof = await _api.vendorProfile();
+        final dp = (prof['default_container_paise'] as num?)?.toInt() ??
+            (prof['customer_sell_paise'] as num?)?.toInt();
+        if (dp != null && dp >= 2000) _defaultContainerPaise = dp;
+      } catch (_) {}
       final list = (raw['customers'] as List?) ?? const [];
       _items = list
           .whereType<Map<String, dynamic>>()
@@ -217,7 +225,7 @@ class CustomersController extends ChangeNotifier {
     required String phone,
     String address = '',
     String pincode = '',
-    int containerPaise = 3000,
+    int? containerPaise,
     int openingHeld = 0,
     int openingDuesPaise = 0,
     bool startSubscription = false,

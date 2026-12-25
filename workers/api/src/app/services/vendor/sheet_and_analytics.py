@@ -274,15 +274,19 @@ class VendorSheetAnalyticsMixin:
             raise ValidationError("qty must be between 1 and 100.", {"qty": qty})
         empties = max(0, min(100, int(payload.get("empties_returned") or 0)))
 
-        from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
-
-        settings = get_settings()
-        _, def_sell, _ = await default_vendor_pricing(self._conn)
-        default_unit = int(
-            rates_cache[cust_id][1]
-            if cust_id and cust_id in rates_cache
-            else (def_sell or settings.rate_container_paise)
+        from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+            default_vendor_pricing,
+            resolve_customer_pricing,
         )
+
+        _, def_sell, legacy_margin = await default_vendor_pricing(self._conn)
+        if cust_id:
+            resolved_c = await resolve_customer_pricing(self._conn, cust_id)
+            default_unit = int(resolved_c["sell_paise"])
+        elif cust_id and cust_id in rates_cache:
+            default_unit = int(rates_cache[cust_id][1])
+        else:
+            default_unit = int(def_sell + legacy_margin)
         raw_unit = payload.get("unit_paise")
         unit_paise = int(raw_unit) if raw_unit is not None else default_unit
         if unit_paise < 2000 or unit_paise > 10000:
@@ -484,9 +488,12 @@ class VendorSheetAnalyticsMixin:
 
     async def get_daily_sheet(self, vendor_id: str, date: str | None = None) -> dict:
         """Spreadsheet-ready customer rows, counter/guest sales, and custody totals for one day."""
+        from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+
         day = (date or ist_today_iso()).strip()
         directory = await self.today_customers(vendor_id, day)
         customers = directory["customers"]
+        _, def_sell, legacy_margin = await default_vendor_pricing(self._conn)
 
         vcs_cols = await vendor_counter_sales_columns(self._conn)
         stop_cols = await stop_columns(self._conn)
@@ -598,7 +605,7 @@ class VendorSheetAnalyticsMixin:
                 "subscription_sku_mix": "container",
                 "billing_cycle": c.get("billing_cycle", "monthly"),
                 "paid_days_remaining": c.get("paid_days_remaining", 0),
-                "container_paise": c.get("container_paise", 3000),
+                "container_paise": c.get("container_paise", def_sell + legacy_margin),
                 "held": c.get("held", 0),
                 "dues_paise": c.get("dues", 0),
                 "today_delivered_jars": dc.get("jars", 0),
@@ -665,7 +672,9 @@ class VendorSheetAnalyticsMixin:
         uniq_cids = list(dict.fromkeys(cids))
 
         from app.core.errors import ConflictError  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import vendor_pricing  # noqa: PLC0415
 
+        _, vendor_sell = await vendor_pricing(self._conn, vendor_id)
         names_cache: dict[str, str] = {}
         offline_cache: dict[str, bool] = {}
         rates_cache: dict[str, tuple[int, int]] = {}
@@ -787,7 +796,7 @@ class VendorSheetAnalyticsMixin:
                     unit_rate = (
                         rates_cache[cid][1]
                         if cid in rates_cache
-                        else settings.rate_container_paise
+                        else (vendor_sell if 'vendor_sell' in locals() else settings.rate_container_paise)
                     )
                     collected = max(0, int(entry.get("collected_paise") or 0))
                     dues_col = max(0, int(entry.get("dues_collected_paise") or 0))

@@ -145,9 +145,18 @@ export function VendorDetailPanels({
                         )}
                       </TableCell>
                       <TableCell className="py-3 text-sm tabular-nums">
-                        {c.custom_container_paise != null
-                          ? `₹${Math.round(c.custom_container_paise / 100)} / jar`
-                          : "Default"}
+                        {c.effective_sell_paise != null ? (
+                          <span>
+                            ₹{Math.round(c.effective_sell_paise / 100)} / jar
+                            {typeof c.effective_margin_paise === "number" && c.effective_margin_paise > 0
+                              ? ` (Margin ₹${Math.round(c.effective_margin_paise / 100)})`
+                              : ""}
+                          </span>
+                        ) : c.custom_container_paise != null ? (
+                          `₹${Math.round(c.custom_container_paise / 100)} / jar`
+                        ) : (
+                          "Default"
+                        )}
                       </TableCell>
                       <TableCell className="py-3 text-sm tabular-nums">{num(c.held)}</TableCell>
                       <TableCell className="py-3 text-sm tabular-nums">{rupees(c.dues)}</TableCell>

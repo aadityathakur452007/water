@@ -1,0 +1,45 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "water-vendor-2",
+	"main": "src/entry_vendor.py",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": [
+		"python_workers",
+		"python_dedicated_snapshot"
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "shodasha",
+			"database_id": "da762aad-1d5c-46eb-992e-acc79505cc95",
+			"migrations_dir": "src/app/db/migrations"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "TRACKING_SHARD",
+				"class_name": "TrackingShardDO",
+				"script_name": "water-track"
+			}
+		]
+	},
+	"vars": {
+		"APP_ENV": "prod",
+		"FIREBASE_PROJECT_ID": "water-delivery-system-26"
+	},
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": true,
+			"persist": true
+		},
+		"traces": {
+			"enabled": false,
+			"head_sampling_rate": 1,
+			"persist": true
+		}
+	}
+}

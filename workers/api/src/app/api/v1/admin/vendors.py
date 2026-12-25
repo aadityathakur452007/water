@@ -156,6 +156,7 @@ async def vendor_capacity(vendor_id: str, payload: CapacityPatchIn, conn=Depends
 class VendorPricingPatchIn(BaseModel):
     vendor_buy_paise: int = Field(ge=2000, le=10000)
     customer_sell_paise: int = Field(ge=2000, le=10000)
+    vendor_customer_margin_paise: int | None = Field(default=None, ge=0, le=10000)
 
 
 @router.patch("/admin/vendors/{vendor_id}/pricing")
@@ -168,37 +169,72 @@ async def vendor_pricing_patch(
     from app.core import memo  # noqa: PLC0415
     from app.db_schema import vendor_profile_columns  # noqa: PLC0415
     from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+        invalidate_pricing_cache,
         reprice_vendor_pending_orders,
+        validate_margin_override,
         validate_vendor_pricing,
     )
 
     buy_p, sell_p = validate_vendor_pricing(payload.vendor_buy_paise, payload.customer_sell_paise)
+    vc_margin_p: int | None = None
+    if payload.vendor_customer_margin_paise is not None:
+        vc_margin_p = validate_margin_override(
+            payload.vendor_customer_margin_paise,
+            sell_p,
+            "Vendor-added customer margin",
+        )
     vp_cols = await vendor_profile_columns(conn)
     if "vendor_buy_paise" not in vp_cols or "customer_sell_paise" not in vp_cols:
         raise ValidationError(message="Vendor pricing columns not migrated yet.", details={})
+    has_vc_m = "vendor_customer_margin_paise" in vp_cols
     with WRITE_LOCK:
         before = await ensure_profile(conn, vendor_id)
-        await conn.execute(
-            "UPDATE vendor_profile SET vendor_buy_paise = ?, customer_sell_paise = ?, updated_at = ? WHERE user_id = ?",
-            (buy_p, sell_p, _now(), vendor_id),
+        if has_vc_m:
+            await conn.execute(
+                "UPDATE vendor_profile SET vendor_buy_paise = ?, customer_sell_paise = ?,"
+                " vendor_customer_margin_paise = ?, updated_at = ? WHERE user_id = ?",
+                (buy_p, sell_p, vc_margin_p, _now(), vendor_id),
+            )
+        else:
+            await conn.execute(
+                "UPDATE vendor_profile SET vendor_buy_paise = ?, customer_sell_paise = ?, updated_at = ? WHERE user_id = ?",
+                (buy_p, sell_p, _now(), vendor_id),
+            )
+        await invalidate_pricing_cache(vendor_id=vendor_id)
+        repriced = await reprice_vendor_pending_orders(
+            conn,
+            vendor_id,
+            buy_p,
+            sell_p,
+            include_vendor_created_margin=has_vc_m,
         )
-        repriced = await reprice_vendor_pending_orders(conn, vendor_id, buy_p, sell_p)
         await _audit(
             conn,
             user,
             "vendor.pricing",
             "users",
             vendor_id,
-            {"vendor_buy_paise": before.get("vendor_buy_paise"), "customer_sell_paise": before.get("customer_sell_paise")},
-            {"vendor_buy_paise": buy_p, "customer_sell_paise": sell_p, "repriced_orders": repriced},
+            {
+                "vendor_buy_paise": before.get("vendor_buy_paise"),
+                "customer_sell_paise": before.get("customer_sell_paise"),
+                "vendor_customer_margin_paise": before.get("vendor_customer_margin_paise"),
+            },
+            {
+                "vendor_buy_paise": buy_p,
+                "customer_sell_paise": sell_p,
+                "vendor_customer_margin_paise": vc_margin_p,
+                "repriced_orders": repriced,
+            },
         )
         conn.commit()
     memo.invalidate("catalog")
+    await invalidate_pricing_cache(vendor_id=vendor_id)
     return {
         "vendor_id": vendor_id,
         "vendor_buy_paise": buy_p,
         "customer_sell_paise": sell_p,
         "margin_paise": sell_p - buy_p,
+        "vendor_customer_margin_paise": vc_margin_p or 0,
         "repriced_orders": repriced,
     }
 
@@ -212,10 +248,15 @@ async def vendor_list(conn=Depends(get_db_conn), user=Admin):
     def_buy, def_sell, _ = await default_vendor_pricing(conn)
     vb_col = ", p.vendor_buy_paise" if "vendor_buy_paise" in vp_cols else ", NULL AS vendor_buy_paise"
     vs_col = ", p.customer_sell_paise" if "customer_sell_paise" in vp_cols else ", NULL AS customer_sell_paise"
+    vcm_col = (
+        ", p.vendor_customer_margin_paise"
+        if "vendor_customer_margin_paise" in vp_cols
+        else ", NULL AS vendor_customer_margin_paise"
+    )
     rows = (await conn.execute(
         "SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended, u.created_at,"
         " p.max_stops_per_shift, p.max_jars_per_shift, p.per_stop_fee,"
-        f" p.active, p.on_duty, p.in_hand, p.review_hold{vb_col}{vs_col}"
+        f" p.active, p.on_duty, p.in_hand, p.review_hold{vb_col}{vs_col}{vcm_col}"
         " FROM users u LEFT JOIN vendor_profile p ON p.user_id = u.id"
         " WHERE u.role = 'vendor' OR p.user_id IS NOT NULL ORDER BY u.created_at DESC"
     )).fetchall()
@@ -224,9 +265,11 @@ async def vendor_list(conn=Depends(get_db_conn), user=Admin):
         d = dict(r)
         buy = int(d["vendor_buy_paise"]) if d.get("vendor_buy_paise") is not None else def_buy
         sell = int(d["customer_sell_paise"]) if d.get("customer_sell_paise") is not None else def_sell
+        vcm = int(d["vendor_customer_margin_paise"]) if d.get("vendor_customer_margin_paise") is not None else 0
         d["vendor_buy_paise"] = buy
         d["customer_sell_paise"] = sell
         d["margin_paise"] = max(0, sell - buy)
+        d["vendor_customer_margin_paise"] = vcm
         out.append(d)
     return {"data": out}
 

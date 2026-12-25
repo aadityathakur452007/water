@@ -60,18 +60,14 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             )
         sku = "container"
         from app.core.config import get_settings  # noqa: PLC0415
-        from app.repositories.customer_rate_repo import (  # noqa: PLC0415
-            default_vendor_pricing,
-            get_effective_rates,
-        )
+        from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
 
         s = get_settings()
-        _, default_sell, _ = await default_vendor_pricing(self._conn)
-        base_rates = {
-            "container": default_sell or int(s.rate_container_paise),
+        resolved = await resolve_customer_pricing(self._conn, user_id)
+        rates = {
+            "container": int(resolved["sell_paise"]),
             "deposit": int(s.deposit_per_jar_paise),
         }
-        rates = await get_effective_rates(self._conn, user_id, base_rates)
         try:
             paid = int((await LedgerRepo(self._conn).get(user_id)).get("deposit_paid", 0))
         except Exception:
@@ -230,13 +226,13 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
 
         today_str = ist_today_iso()
         orders_sql = (
-            "SELECT o.id, o.state, o.delivery_otp, o.window_start, o.idempotency_key,"
+            "SELECT o.id, o.state, o.delivery_otp, o.window_start, o.created_at, o.idempotency_key,"
             " o.payment_status, o.total, s.status AS stop_status, ru.name AS rider_name"
             " FROM orders o"
             " LEFT JOIN stops s ON s.order_id = o.id"
             " LEFT JOIN users ru ON ru.id = s.rider_id"
             " WHERE o.user_id = ? AND o.state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
-            " AND o.idempotency_key LIKE '%sub:%'"
+            " ORDER BY o.created_at DESC LIMIT 20"
         )
         from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
 
@@ -257,30 +253,43 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
             except Exception:
                 pass
         rows = res_subs.fetchall()
-        resolved = await resolve_customer_pricing(self._conn, user_id, pricing.CONTAINER_PAISE)
+        resolved = await resolve_customer_pricing(self._conn, user_id)
         container_p = int(resolved["sell_paise"])
         subs = [self._decorate_sub(_row(r), container_p) for r in rows]
         if not subs:
             return []
         today_orders = {}
+        fallback_today_order = None
         for o in order_rows:
+            entry = {
+                "order_id": o["id"],
+                "state": o["state"],
+                "delivery_otp": o["delivery_otp"],
+                "window_start": o["window_start"],
+                "payment_status": o["payment_status"],
+                "total": o["total"],
+                "stop_status": o["stop_status"],
+                "rider_name": o["rider_name"],
+            }
             key = o["idempotency_key"] or ""
             sub_part = key.split("sub:", 1)[1] if "sub:" in key else ""
             parts = sub_part.split(":")
             if len(parts) >= 2 and parts[1] == today_str:
-                today_orders[parts[0]] = {
-                    "order_id": o["id"],
-                    "state": o["state"],
-                    "delivery_otp": o["delivery_otp"],
-                    "window_start": o["window_start"],
-                    "payment_status": o["payment_status"],
-                    "total": o["total"],
-                    "stop_status": o["stop_status"],
-                    "rider_name": o["rider_name"],
-                }
+                today_orders[parts[0]] = entry
+            elif fallback_today_order is None and o["delivery_otp"]:
+                w_day = str(o["window_start"] or "")[:10]
+                c_day = str(o["created_at"] or "")[:10]
+                if w_day == today_str or c_day == today_str or not w_day:
+                    fallback_today_order = entry
         for s in subs:
             if s.get("id") in today_orders:
                 s["today_order"] = today_orders[s["id"]]
+            elif (
+                fallback_today_order is not None
+                and s.get("canceled_at") is None
+                and s.get("status") == "active"
+            ):
+                s["today_order"] = fallback_today_order
         return subs
 
     async def get_owned(self, user_id: str, sub_id: str) -> dict | None:
@@ -290,13 +299,10 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         )).fetchone()
         if row is None:
             return None
-        from app.repositories.customer_rate_repo import get_effective_rates  # noqa: PLC0415
-        from app.services import pricing  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
 
-        eff = await get_effective_rates(
-            self._conn, user_id, {"container": pricing.CONTAINER_PAISE},
-        )
-        sub = self._decorate_sub(_row(row), eff["container"])
+        resolved = await resolve_customer_pricing(self._conn, user_id)
+        sub = self._decorate_sub(_row(row), int(resolved["sell_paise"]))
         from app.core.time_utils import ist_today_iso  # noqa: PLC0415
 
         today_str = ist_today_iso()
@@ -308,8 +314,9 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 " LEFT JOIN stops s ON s.order_id = o.id"
                 " LEFT JOIN users ru ON ru.id = s.rider_id"
                 " WHERE o.user_id = ? AND o.state IN ('placed', 'accepted', 'picked', 'packed', 'assigned', 'dispatched')"
-                " AND (o.idempotency_key = ? OR o.idempotency_key = ?)",
-                (user_id, f"POST /v1/orders:sub:{sub_id}:{today_str}", f"sub:{sub_id}:{today_str}"),
+                " AND (o.idempotency_key = ? OR o.idempotency_key = ? OR substr(o.window_start, 1, 10) = ? OR substr(o.created_at, 1, 10) = ?)"
+                " ORDER BY o.created_at DESC LIMIT 1",
+                (user_id, f"POST /v1/orders:sub:{sub_id}:{today_str}", f"sub:{sub_id}:{today_str}", today_str, today_str),
             )).fetchone()
             if o is not None:
                 sub["today_order"] = {
@@ -334,10 +341,12 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         if d.get("canceled_at"):
             d["status"] = "canceled"
         d["sku_mix"] = "container"
-        d["billing_mode"] = "monthly_postpaid"
-        d["payment_method"] = "cod"
-        d["billing_status"] = "canceled" if d.get("canceled_at") else "active"
-        d["credit_balance_paise"] = 0
+        d["billing_mode"] = str(d.get("billing_mode") or "monthly_postpaid")
+        d["payment_method"] = str(d.get("payment_method") or "cod")
+        d["billing_status"] = "canceled" if d.get("canceled_at") else str(d.get("billing_status") or "active")
+        d["credit_balance_paise"] = int(d.get("credit_balance_paise") or 0)
+        if container_paise is not None:
+            d["container_paise"] = int(container_paise)
         due_today = _due_today(
             d.get("qty"), "container",
             container_paise=container_paise,

@@ -341,7 +341,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                   BorderRadius.circular(999),
                                             ),
                                             child: Text(
-                                              '₹$unitRupees/jar',
+                                              unitRupees > 0
+                                                  ? '₹$unitRupees/jar'
+                                                  : 'Rate pending',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w700,

@@ -19,18 +19,27 @@ const String kApiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://water-gateway.adityathakur452007.workers.dev/v1',
 );
 
+const String kApiFallbackBases = String.fromEnvironment(
+  'SHODASHA_API_FALLBACK_BASES',
+  defaultValue:
+      'https://water-gateway-2.adityathakur452007.workers.dev/v1,'
+      'https://water-gateway-3.adityathakur452007.workers.dev/v1',
+);
+
 const String kSupportPhone = ShodashaSupport.phone;
 
 class ApiClient {
   ApiClient({
     http.Client? client,
     this.baseUrl = kApiBaseUrl,
+    List<String>? fallbackBaseUrls,
     this.accessToken,
     this.accessTokenGetter,
     this.deviceId = 'unknown-device',
     this.onUnauthorized,
     this.tryRefresh,
-  }) : _http = client ?? http.Client() {
+  }) : _http = client ?? http.Client(),
+       _bases = _buildBaseList(baseUrl, fallbackBaseUrls) {
     // Fail fast in debug on cleartext prod builds: the release pipeline
     // always passes an https SHODASHA_API_BASE. Localhost stays allowed.
     assert(
@@ -44,6 +53,29 @@ class ApiClient {
 
   final http.Client _http;
   final String baseUrl;
+  final List<String> _bases;
+  int _activeBaseIdx = 0;
+  String? _d1Bookmark;
+
+  static List<String> _buildBaseList(String primary, List<String>? customFallbacks) {
+    final out = <String>[primary];
+    final uri = Uri.tryParse(primary);
+    final host = (uri?.host ?? '').toLowerCase();
+    final isLoopback =
+        host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2' || host == '::1';
+    if (customFallbacks != null) {
+      for (final f in customFallbacks) {
+        if (f.isNotEmpty && !out.contains(f)) out.add(f);
+      }
+    } else if (!isLoopback && host.contains('water-gateway.')) {
+      for (final item in kApiFallbackBases.split(',')) {
+        final s = item.trim();
+        if (s.isNotEmpty && !out.contains(s)) out.add(s);
+      }
+    }
+    return out;
+  }
+
   final String? accessToken;
   final String? Function()? accessTokenGetter;
   final String deviceId;
@@ -111,11 +143,13 @@ class ApiClient {
       h['Authorization'] = 'Bearer $token';
     }
     if (idempotencyKey != null) h['Idempotency-Key'] = idempotencyKey;
+    final bm = _d1Bookmark;
+    if (bm != null && bm.isNotEmpty) h['X-D1-Bookmark'] = bm;
     return h;
   }
 
   Uri _uri(String path, Map<String, String>? query) {
-    final base = Uri.parse(baseUrl);
+    final base = Uri.parse(_bases[_activeBaseIdx]);
     return base.replace(
       path: base.path.endsWith('/')
           ? '${base.path}${path.substring(1)}'
@@ -244,6 +278,9 @@ class ApiClient {
         }
         final canRetry = retryableMethod && attempt < 3 && _retryable(e);
         if (!canRetry) rethrow;
+        if (_bases.length > 1 && (e.code == 'NETWORK' || e.statusCode >= 502)) {
+          _activeBaseIdx = (_activeBaseIdx + 1) % _bases.length;
+        }
         var waitMs = 500 * (1 << (attempt - 1));
         final serverWait = (e.retryAfterSeconds ?? 0) * 1000;
         if (serverWait > waitMs) waitMs = serverWait;
@@ -288,6 +325,10 @@ class ApiClient {
         message: 'Network unavailable',
         statusCode: 0,
       );
+    }
+    final nextBm = resp.headers['x-d1-bookmark'];
+    if (nextBm != null && nextBm.isNotEmpty) {
+      _d1Bookmark = nextBm;
     }
     if (resp.statusCode >= 200 && resp.statusCode < 300) {
       if (resp.body.isEmpty) return null;
@@ -554,7 +595,7 @@ class ApiClient {
     required String phone,
     String address = '',
     String pincode = '',
-    int containerPaise = 3000,
+    int? containerPaise,
     int openingHeld = 0,
     int openingDuesPaise = 0,
     bool startSubscription = false,
@@ -572,7 +613,7 @@ class ApiClient {
         'phone': phone,
         'address': address,
         'pincode': pincode,
-        'container_paise': containerPaise,
+        'container_paise': ?containerPaise,
         'opening_held': openingHeld,
         'opening_dues_paise': openingDuesPaise,
         'start_subscription': startSubscription,

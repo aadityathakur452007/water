@@ -69,8 +69,9 @@ export function VendorDetail() {
   const [maxStops, setMaxStops] = React.useState("");
   const [maxJars, setMaxJars] = React.useState("");
   const [feePaise, setFeePaise] = React.useState("");
-  const [buyRs, setBuyRs] = React.useState("23");
-  const [sellRs, setSellRs] = React.useState("30");
+  const [buyRs, setBuyRs] = React.useState("");
+  const [sellRs, setSellRs] = React.useState("");
+  const [vcMarginRs, setVcMarginRs] = React.useState("");
   const [attachZone, setAttachZone] = React.useState("");
   const [period, setPeriod] = React.useState(() => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 7));
 
@@ -137,16 +138,21 @@ export function VendorDetail() {
   async function savePricing() {
     const buyPaise = Math.round(Number(buyRs) * 100);
     const sellPaise = Math.round(Number(sellRs) * 100);
+    const vcTrimmed = vcMarginRs.trim();
+    const vcMarginPaise = vcTrimmed === "" ? 0 : Math.round(Number(vcTrimmed) * 100);
     if (
       Number.isNaN(buyPaise) ||
       Number.isNaN(sellPaise) ||
+      Number.isNaN(vcMarginPaise) ||
       buyPaise < 2000 ||
       sellPaise > 10000 ||
-      buyPaise > sellPaise
+      buyPaise > sellPaise ||
+      vcMarginPaise < 0 ||
+      vcMarginPaise > sellPaise
     ) {
       toast.add({
         title: "Invalid pricing",
-        description: "Prices must be ₹20–₹100 and Customer Sell price cannot be below Vendor Buy price.",
+        description: "Prices must be ₹20–₹100, Sell ≥ Buy, and vendor-customer margin within 0..Sell.",
         type: "error",
       });
       return;
@@ -156,7 +162,11 @@ export function VendorDetail() {
       const res = (await adminPatchServer({
         data: {
           path: `/v1/admin/vendors/${vendorId}/pricing`,
-          body: { vendor_buy_paise: buyPaise, customer_sell_paise: sellPaise },
+          body: {
+            vendor_buy_paise: buyPaise,
+            customer_sell_paise: sellPaise,
+            vendor_customer_margin_paise: vcMarginPaise,
+          },
         },
       })) as { repriced_orders?: number };
       const repriced = Number(res?.repriced_orders ?? 0);
@@ -284,17 +294,20 @@ export function VendorDetail() {
                 {p ? `${rupees(p.per_stop_fee)} / stop` : "—"}
               </p>
               <p className="text-muted-foreground text-xs tabular-nums">
-                {p
-                  ? `Buy ${rupees(p.vendor_buy_paise ?? 2300)} · Sell ${rupees(p.customer_sell_paise ?? 3000)} · Margin ${rupees(p.margin_paise ?? Math.max(0, (p.customer_sell_paise ?? 3000) - (p.vendor_buy_paise ?? 2300)))}`
-                  : ""}
+                {p && p.vendor_buy_paise != null && p.customer_sell_paise != null
+                  ? `Buy ${rupees(p.vendor_buy_paise)} · Sell ${rupees(p.customer_sell_paise)} · App margin ${rupees(p.margin_paise ?? Math.max(0, p.customer_sell_paise - p.vendor_buy_paise))} · Own cust. margin ${rupees(p.vendor_customer_margin_paise ?? 0)}`
+                  : "Rate loading from DB…"}
               </p>
               <Button
                 variant="outline"
                 size="sm"
                 className="mt-1"
+                disabled={p?.vendor_buy_paise == null || p?.customer_sell_paise == null}
                 onClick={() => {
-                  setBuyRs(String(Math.round((p?.vendor_buy_paise ?? 2300) / 100)));
-                  setSellRs(String(Math.round((p?.customer_sell_paise ?? 3000) / 100)));
+                  if (p?.vendor_buy_paise == null || p?.customer_sell_paise == null) return;
+                  setBuyRs(String(Math.round(p.vendor_buy_paise / 100)));
+                  setSellRs(String(Math.round(p.customer_sell_paise / 100)));
+                  setVcMarginRs(String(Math.round((p.vendor_customer_margin_paise ?? 0) / 100)));
                   setDialog("pricing");
                 }}
               >
@@ -435,14 +448,26 @@ export function VendorDetail() {
                   />
                 </div>
               </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="vd-vcmargin">Vendor-added customer Admin margin (₹/jar, 0 = none)</Label>
+                <Input
+                  id="vd-vcmargin"
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={vcMarginRs}
+                  onChange={(e) => setVcMarginRs(e.target.value)}
+                />
+              </div>
               <p className="text-muted-foreground text-xs tabular-nums">
                 {(() => {
                   const b = Math.round(Number(buyRs) * 100);
                   const s = Math.round(Number(sellRs) * 100);
+                  const m = Math.round(Number(vcMarginRs || "0") * 100);
                   if (Number.isNaN(b) || Number.isNaN(s) || b > s) {
                     return "Sell price must be ≥ Buy price (₹20–₹100).";
                   }
-                  return `Admin margin: ₹${Math.round((s - b) / 100)} / jar`;
+                  return `App user margin: ₹${Math.round((s - b) / 100)} / jar · Vendor-added cust. margin: ₹${Math.round(Math.max(0, m) / 100)} / jar`;
                 })()}
               </p>
             </div>

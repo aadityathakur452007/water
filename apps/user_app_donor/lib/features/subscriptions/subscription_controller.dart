@@ -221,6 +221,8 @@ class SubscriptionEntry {
     required this.qty,
     required this.skuMix,
     required this.window,
+    this.scheduleType = 'daily',
+    this.unitRatePaise,
     this.paused = false,
     this.canceled = false,
     this.holdFrom,
@@ -246,6 +248,12 @@ class SubscriptionEntry {
 
   /// `refill` | `container` (server value, never invented).
   final String skuMix;
+
+  /// `daily` | `alternate` (server value).
+  final String scheduleType;
+
+  /// Server-resolved per-container unit price (paise).
+  final int? unitRatePaise;
 
   /// Stored delivery window; empty when the server did not set one.
   final String window;
@@ -309,11 +317,15 @@ class SubscriptionEntry {
     }
 
     final addressId = (j['address_id'] ?? '').toString();
+    final rawSchedule = (j['schedule_type'] ?? 'daily').toString().toLowerCase();
+    final rawBillingStatus = (j['billing_status'] ?? (canceled ? 'canceled' : 'active')).toString();
     return SubscriptionEntry(
       id: (j['id'] ?? '').toString(),
       addressLabel: addressLabels[addressId] ?? subStrings['addressFallback']!,
       qty: (j['qty'] as num?)?.toInt() ?? 0,
-      skuMix: (j['sku_mix'] ?? 'refill').toString(),
+      skuMix: (j['sku_mix'] ?? 'container').toString(),
+      scheduleType: rawSchedule == 'alternate' ? 'alternate' : 'daily',
+      unitRatePaise: (j['container_paise'] as num?)?.toInt(),
       window: (j['window'] ?? '').toString(),
       paused: paused,
       canceled: canceled,
@@ -324,7 +336,7 @@ class SubscriptionEntry {
       monthlyEstimatePaise: (j['monthly_estimate_paise'] as num?)?.toInt(),
       billingMode: 'monthly_postpaid',
       paymentMethod: 'cod',
-      billingStatus: canceled ? 'canceled' : 'active',
+      billingStatus: canceled ? 'canceled' : rawBillingStatus,
       creditBalancePaise: 0,
       lowBalance: false,
       todayOrderId: j['today_order'] is Map

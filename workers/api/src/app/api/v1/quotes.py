@@ -31,19 +31,33 @@ async def create_quote(
     conn=Depends(get_db_conn),
     user: dict | None = Depends(get_optional_user),
 ) -> QuoteOut:
-    from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
+    from app.repositories.customer_rate_repo import (  # noqa: PLC0415
+        default_vendor_pricing,
+        resolve_customer_pricing,
+    )
+    from app.repositories.ledger_repo import LedgerRepo  # noqa: PLC0415
 
     s = get_settings()
-    _, default_sell, _ = await default_vendor_pricing(conn)
-    base_rates = {
-        "container": default_sell or s.rate_container_paise,
-        "deposit": s.deposit_per_jar_paise,
-    }
-    eff_rates = (
-        await get_effective_rates(conn, str(user.get("id") or ""), base_rates)
-        if isinstance(user, dict)
-        else base_rates
-    )
+    deposit_paid = 0
+    if isinstance(user, dict):
+        uid = str(user.get("id") or "")
+        resolved = await resolve_customer_pricing(conn, uid)
+        eff_rates = {
+            "container": int(resolved["sell_paise"]),
+            "deposit": s.deposit_per_jar_paise,
+        }
+        if s.deposit_per_jar_paise > 0 and uid:
+            try:
+                led = await LedgerRepo(conn).get(uid)
+                deposit_paid = max(0, int(led.get("deposit_paid", 0)) - int(led.get("deposit_refunded", 0)))
+            except Exception:
+                deposit_paid = 0
+    else:
+        _, default_sell, legacy_margin = await default_vendor_pricing(conn)
+        eff_rates = {
+            "container": (default_sell + legacy_margin) or s.rate_container_paise,
+            "deposit": s.deposit_per_jar_paise,
+        }
     q = pricing.compute_quote(
         [{"sku": i.sku, "qty": i.qty} for i in payload.items],
         payload.e,
@@ -53,6 +67,7 @@ async def create_quote(
         # Single source of truth: pricing.RATE_VERSION (Settings has no
         # rate_version field; order_service compares against the constant).
         rate_version=pricing.RATE_VERSION,
+        deposit_already_paid_paise=deposit_paid,
     )
     if q["n_total"] > MAX_JARS_PER_QUOTE:
         raise OverLimitError(

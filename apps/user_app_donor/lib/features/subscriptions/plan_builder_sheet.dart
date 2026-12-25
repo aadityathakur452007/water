@@ -4,7 +4,7 @@
 // _EstimateState, _PlanSchedule) with shared AppGradientButton and gated
 // ease-out motion.
 
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -99,9 +99,16 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
   SubscriptionEstimate? _estimate;
   String? _estimateError;
   int _estimateSeq = 0;
+  Timer? _estDebounce;
 
   String? _error;
   Map<String, dynamic>? _createdResult;
+
+  @override
+  void dispose() {
+    _estDebounce?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -119,7 +126,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
 
   Future<void> _loadCatalogSupport() async {
     try {
-      final raw = await widget.api.catalog();
+      final raw = await widget.api.catalogFresh();
       final parsed = CatalogRates.fromCatalog(raw);
       if (!mounted) return;
       setState(() {
@@ -246,9 +253,15 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     HapticFeedback.selectionClick();
     setState(() {
       _qty = next;
+      _estimate = null;
+      _estimateState = _EstimateState.loading;
+      _estimateError = null;
       _idemKey = const Uuid().v4();
     });
-    _refreshEstimate();
+    _estDebounce?.cancel();
+    _estDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) _refreshEstimate();
+    });
   }
 
   void _setSchedule(_PlanSchedule next) {
@@ -256,9 +269,15 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     HapticFeedback.selectionClick();
     setState(() {
       _schedule = next;
+      _estimate = null;
+      _estimateState = _EstimateState.loading;
+      _estimateError = null;
       _idemKey = const Uuid().v4();
     });
-    _refreshEstimate();
+    _estDebounce?.cancel();
+    _estDebounce = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) _refreshEstimate();
+    });
   }
 
   void _setAddress(String value) {
@@ -710,21 +729,24 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
               children: [
                 Expanded(
                   child: AnimatedOpacity(
-                    opacity: _estimateState == _EstimateState.loading
-                        ? 0.55
-                        : 1.0,
+                    opacity: 1.0,
                     duration: reduceMotion
                         ? Duration.zero
                         : const Duration(milliseconds: 140),
                     child: Text(
-                      monthlyApprox != null
+                      (_estimateState == _EstimateState.ready &&
+                              monthlyApprox != null)
                           ? '~${formatInr(monthlyApprox)} / month · ${_schedule.shortLabel}'
-                          : 'Fetching price…',
-                      style: const TextStyle(
+                          : (_estimateState == _EstimateState.error
+                              ? (_estimateError ?? subStrings['estimateFailed']!)
+                              : 'Updating price…'),
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: _estimateState == _EstimateState.error
+                            ? ShodashaTheme.danger
+                            : ShodashaTheme.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -744,9 +766,16 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           ),
           const SizedBox(height: 18),
           AppGradientButton(
-            label: 'Continue',
+            label: _estimateState == _EstimateState.loading
+                ? 'Updating price…'
+                : 'Continue',
             icon: Icons.arrow_forward_rounded,
-            onTap: () => _goToPhase(_PlanBuilderPhase.confirmPlan),
+            enabled:
+                _estimateState == _EstimateState.ready && _estimate != null,
+            onTap:
+                (_estimateState == _EstimateState.ready && _estimate != null)
+                    ? () => _goToPhase(_PlanBuilderPhase.confirmPlan)
+                    : null,
           ),
         ],
       ),

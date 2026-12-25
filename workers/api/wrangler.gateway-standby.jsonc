@@ -1,0 +1,40 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "water-gateway-2",
+	"main": "src/entry_gateway.py",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": [
+		"python_workers",
+		"python_dedicated_snapshot"
+	],
+	"services": [
+		{ "binding": "WATER_USER", "service": "water-2" },
+		{ "binding": "WATER_USER_STANDBY", "service": "water" },
+		{ "binding": "WATER_OPS", "service": "water-ops" },
+		{ "binding": "WATER_VENDOR", "service": "water-vendor-2" },
+		{ "binding": "WATER_VENDOR_STANDBY", "service": "water-vendor" },
+		{ "binding": "WATER_RIDER", "service": "water-rider-2" },
+		{ "binding": "WATER_RIDER_STANDBY", "service": "water-rider" },
+		{ "binding": "WATER_ADMIN", "service": "water-admin-2" },
+		{ "binding": "WATER_ADMIN_STANDBY", "service": "water-admin" },
+		{ "binding": "WATER_TRACK", "service": "water-track" }
+	],
+	"vars": {
+		"APP_ENV": "prod",
+		"GATEWAY_NAME": "water-gateway-2"
+	},
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": true,
+			"persist": true
+		},
+		"traces": {
+			"enabled": false,
+			"head_sampling_rate": 1,
+			"persist": true
+		}
+	}
+}

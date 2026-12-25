@@ -136,11 +136,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   bool _quoteLoading = false;
   String _quoteError = '';
   Timer? _quoteDebounce;
+  int _quoteSeq = 0;
 
   /// Server first-cycle total for a recurring checkout.
   int? _subTotal;
+  String _estScheduleType = '';
+  int _estQty = 0;
   bool _estimateLoading = false;
   String _estimateError = '';
+  int _estSeq = 0;
 
   bool _advancing = false;
 
@@ -262,32 +266,39 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Future<void> _fetchEstimate() async {
-    if (_isOnce || _estimateLoading) return;
+    if (_isOnce) return;
+    final seq = ++_estSeq;
+    final targetQty = c.totalJars;
+    final targetSchedule = scheduleTypeOf(c.deliveryType);
     setState(() {
+      _subTotal = null;
       _estimateLoading = true;
       _estimateError = '';
     });
     try {
       final res = await widget.api.subscriptionEstimate(
-        qty: c.totalJars,
+        qty: targetQty,
         skuMix: skuMixOf(),
-        scheduleType: scheduleTypeOf(c.deliveryType),
+        scheduleType: targetSchedule,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _estSeq) return;
       final estimate = res['first_cycle_estimate'];
       final total =
           (res['total'] as num?)?.toInt() ??
           (estimate is Map ? (estimate['total'] as num?)?.toInt() : null);
       setState(() {
         _subTotal = total;
+        _estQty = targetQty;
+        _estScheduleType = targetSchedule;
         _estimateError = total == null
             ? 'Could not load subscription estimate. Please retry.'
             : '';
         _estimateLoading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _estSeq) return;
       setState(() {
+        _subTotal = null;
         _estimateLoading = false;
         _estimateError =
             'Could not fetch the first-cycle amount. Please retry.';
@@ -297,10 +308,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
 
   Future<void> _loadQuote({bool keepOptimistic = false}) async {
     final addr = widget.address;
-    if (!_isOnce || addr == null || _quoteLoading) return;
+    if (!_isOnce || addr == null) return;
     if (_windowStart.isEmpty) {
       setState(() {
         _quote = null;
+        _quoteLoading = false;
         _quoteError = _loadingSlots
             ? 'Loading delivery windows…'
             : _slotsFailed
@@ -309,6 +321,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       });
       return;
     }
+    final seq = ++_quoteSeq;
     setState(() {
       if (!keepOptimistic) _quote = null;
       _quoteLoading = true;
@@ -321,27 +334,27 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         addressId: addr.id,
         windowStart: _windowStart,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _quoteSeq) return;
       setState(() {
         _quote = quote;
         _quoteLoading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _quoteSeq) return;
       setState(() {
         _quote = null;
         _quoteLoading = false;
         _quoteError = checkoutErrorFor(e);
       });
     } on ServerDataException catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _quoteSeq) return;
       setState(() {
         _quote = null;
         _quoteLoading = false;
         _quoteError = e.message;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || seq != _quoteSeq) return;
       setState(() {
         _quote = null;
         _quoteLoading = false;
@@ -359,8 +372,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     setState(() => _step++);
     if (_step == _payStepIdx) {
       if (_isOnce) {
-        if (_quote == null) _loadQuote();
-      } else if (_subTotal == null) {
+        if (_quote == null || c.currentHash != c.frozenHash) _loadQuote();
+      } else if (_subTotal == null ||
+          _estQty != c.totalJars ||
+          _estScheduleType != scheduleTypeOf(c.deliveryType)) {
         _fetchEstimate();
       }
     }
@@ -384,6 +399,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     if (_isOnce) {
       if (_quote == null ||
           _quoteLoading ||
+          c.serverTotalPaise == null ||
+          c.currentHash != c.frozenHash ||
           _quoteError.isNotEmpty ||
           _loadingSlots ||
           _slots.isEmpty ||
@@ -395,7 +412,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       if (c.paymentMode == PaymentMode.cod && !c.codAllowed) return false;
       return true;
     }
-    return _subTotal != null && _estimateError.isEmpty;
+    return !_estimateLoading &&
+        _subTotal != null &&
+        _estQty == c.totalJars &&
+        _estScheduleType == scheduleTypeOf(c.deliveryType) &&
+        _estimateError.isEmpty;
   }
 
   Future<void> _pay() async {
@@ -403,9 +424,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     if (addr == null || !_stepValid) return;
     // A placed row is only ever paid through _recoverPayment/_switchToCod.
     if (_placed != null) return;
-    if (_quoteDebounce?.isActive == true) {
+    if (_quoteDebounce?.isActive == true ||
+        (_isOnce && c.currentHash != c.frozenHash)) {
       _quoteDebounce?.cancel();
-      await _loadQuote(keepOptimistic: true);
+      await _loadQuote();
       if (!mounted) return;
     }
     if (!_canPay(_phase == _Phase.paying)) return;
@@ -922,7 +944,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   String get _payLabel {
     if (_isOnce) {
       final total = c.serverTotalPaise;
-      return total == null ? 'Place COD Order' : 'Place Order · ${rupeesLabel(total)}';
+      if (_quoteLoading || total == null || c.currentHash != c.frozenHash) {
+        return 'Updating price…';
+      }
+      return 'Place Order · ${rupeesLabel(total)}';
     }
     // No online subscription payment is collected in this flow. Never imply
     // the first cycle was charged.
@@ -969,11 +994,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           label: Text(_deliveryLabels[t] ?? ''),
           selected: selected,
           onSelected: (_) {
-            setState(() => c.deliveryType = t);
+            setState(() {
+              c.deliveryType = t;
+              _subTotal = null;
+              _estimateError = '';
+            });
             if (t == DeliveryType.once) {
               if (_slots.isEmpty && !_loadingSlots) _loadSlots();
-              if (_quote == null) _loadQuote();
-            } else if (_subTotal == null) {
+              if (_quote == null || c.currentHash != c.frozenHash) _loadQuote();
+            } else {
               _fetchEstimate();
             }
           },
@@ -1326,14 +1355,16 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Widget _moneyCard() {
+    final activeQty = c.containerQty;
+    final canStep = _placed == null && _phase != _Phase.paying;
     final displayTotal = c.serverTotalPaise;
-    if (_quoteLoading && displayTotal == null) {
-      return const _InfoCard(
-        icon: Icons.hourglass_empty,
-        text: 'Fetching the live price…',
-      );
-    }
-    if (_quoteError.isNotEmpty && displayTotal == null) {
+    final hasFreshTotal =
+        displayTotal != null &&
+        !_quoteLoading &&
+        c.currentHash == c.frozenHash;
+    final waterDisplay = c.serverWaterPaise ?? (displayTotal ?? 0);
+
+    if (_quoteError.isNotEmpty && displayTotal == null && !_quoteLoading) {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -1360,24 +1391,19 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         ),
       );
     }
-    if (displayTotal == null) {
-      return const _InfoCard(
-        icon: Icons.hourglass_empty,
-        text: 'Waiting for the server price…',
-      );
-    }
-    final activeQty = c.containerQty;
-    final canStep = _placed == null && _phase != _Phase.paying;
-    final waterDisplay = c.serverWaterPaise ?? displayTotal;
 
     void stepActive(int delta) {
       final next = (activeQty + delta).clamp(1, kStepperMax);
       if (next == activeQty) return;
       HapticFeedback.selectionClick();
       c.setContainer(next);
+      setState(() {
+        _quote = null;
+        _quoteError = '';
+      });
       _quoteDebounce?.cancel();
-      _quoteDebounce = Timer(const Duration(milliseconds: 350), () {
-        if (mounted) _loadQuote(keepOptimistic: true);
+      _quoteDebounce = Timer(const Duration(milliseconds: 200), () {
+        if (mounted) _loadQuote();
       });
     }
 
@@ -1405,60 +1431,75 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if ((c.serverDepositPaise ?? 0) > 0)
+                    if (hasFreshTotal && (c.serverDepositPaise ?? 0) > 0)
                       Text(
                         'Water ${rupeesLabel(waterDisplay)} + Deposit '
                         '${rupeesLabel(c.serverDepositPaise ?? 0)}',
                         style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
                       )
-                    else
+                    else if (hasFreshTotal)
                       Text(
                         'Water ${rupeesLabel(waterDisplay)} · Pay cash on delivery',
                         style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+                      )
+                    else
+                      Text(
+                        '$activeQty × 20L Water Container · Pay cash on delivery',
+                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
                       ),
                     const SizedBox(height: 3),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'Total ',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 20,
-                            letterSpacing: -0.3,
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                        ClipRect(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                            switchOutCurve: Curves.easeOut,
-                            transitionBuilder: (child, anim) => FadeTransition(
-                              opacity: anim,
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: const Offset(0, 0.45),
-                                  end: Offset.zero,
-                                ).animate(anim),
-                                child: child,
-                              ),
-                            ),
-                            child: Text(
-                              rupeesLabel(displayTotal),
-                              key: ValueKey('total-$displayTotal'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 20,
-                                letterSpacing: -0.3,
-                                color: ShodashaTheme.ink,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
+                    if (hasFreshTotal)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text(
+                            'Total ',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 20,
+                              letterSpacing: -0.3,
+                              color: ShodashaTheme.ink,
                             ),
                           ),
+                          ClipRect(
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                              switchOutCurve: Curves.easeOut,
+                              transitionBuilder: (child, anim) => FadeTransition(
+                                opacity: anim,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0, 0.45),
+                                    end: Offset.zero,
+                                  ).animate(anim),
+                                  child: child,
+                                ),
+                              ),
+                              child: Text(
+                                rupeesLabel(displayTotal),
+                                key: ValueKey('total-$displayTotal-$activeQty'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 20,
+                                  letterSpacing: -0.3,
+                                  color: ShodashaTheme.ink,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      const Text(
+                        'Updating price…',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          color: ShodashaTheme.blue,
                         ),
-                      ],
-                    ),
+                      ),
                   ],
                 ),
               ),

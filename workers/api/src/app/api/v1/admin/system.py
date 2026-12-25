@@ -63,7 +63,10 @@ async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=A
         await _audit(conn, user, "config.set", "config", key_clean,
                dict(before) if before else {}, {"value": payload.value, "effective_from": now})
         conn.commit()
+    from app.repositories.customer_rate_repo import invalidate_pricing_cache  # noqa: PLC0415
+
     memo.invalidate("catalog")
+    await invalidate_pricing_cache()
     return {"key": key_clean, "value": payload.value, "effective_from": now}
 
 

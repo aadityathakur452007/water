@@ -1,28 +1,35 @@
 """Async DB facade: one call shape for D1 (prod) and sqlite (local/tests).
 
-Repositories/services call ``await conn.execute(sql, params)`` and read the
-returned :class:`Rows` exactly like a DB-API cursor (``fetchone`` /
-``fetchall`` / ``rowcount``); ``commit()`` / ``rollback()`` stay
-synchronous (D1 auto-commits per statement; sqlite commits for real).
-
-- :class:`D1Conn` — wraps a Cloudflare D1 binding (async-only API).
-  Reads use ``all()``; writes use ``run()`` (rowcount comes from meta).
-- :class:`AsyncSqliteConn` — wraps a stdlib ``sqlite3`` connection for
-  local dev and pytest (same await shape, real transactions).
-
-Phase-A note: only the auth slice (users/sessions + auth service/router)
-uses this; every other caller keeps raw ``sqlite3`` until its own phase.
+Supports Cloudflare D1 Read Replication via ``DB.withSession(constraint)``,
+Read-Your-Writes bookmarks (``session.getBookmark()``), and primary-read
+circuit-breaker fallback to read replicas (or optional ``DB_DR`` binding) for
+resilient read availability when a primary route experiences transient errors.
 """
 
 from __future__ import annotations
 
 import sqlite3
+import time
 
 from app.core.observability import record_db
 
 
 class D1BatchError(RuntimeError):
     """A D1 statement/batch reported failure; never return partial results."""
+
+
+class PrimaryDbUnavailableError(D1BatchError):
+    """Primary D1 node unavailable for a write mutation."""
+
+
+_PRIMARY_CIRCUIT_COOLDOWN_S = 15.0
+_primary_circuit_until: float = 0.0
+
+
+def reset_primary_circuit() -> None:
+    """Test / admin recovery hook to reset the primary-read circuit breaker."""
+    global _primary_circuit_until
+    _primary_circuit_until = 0.0
 
 
 def _result_error(res) -> str:
@@ -112,28 +119,103 @@ def _meta_int(meta, name: str) -> int | None:
 
 
 class D1Conn:
-    """Async connection over a D1 database binding."""
+    """Async connection over a D1 database binding with optional Sessions API."""
 
-    def __init__(self, binding):
-        self._db = binding
+    def __init__(
+        self,
+        binding,
+        *,
+        session_constraint: str = "first-unconstrained",
+        fallback_binding=None,
+    ):
+        self._raw_db = binding
+        self._fallback_db = fallback_binding
+        self._constraint = session_constraint or "first-unconstrained"
+        self._session = None
+        self.consistency_mode = (
+            "primary" if self._constraint == "first-primary" else "replica"
+        )
+        self._db = self._open_handle(self._raw_db, self._constraint)
+
+    def _open_handle(self, binding, constraint: str):
+        global _primary_circuit_until
+        if binding is None:
+            return None
+        with_session = getattr(binding, "withSession", None)
+        if not callable(with_session):
+            self._session = None
+            return binding
+        effective = constraint
+        if effective == "first-primary" and time.monotonic() < _primary_circuit_until:
+            effective = "first-unconstrained"
+            self.consistency_mode = "replica-fallback"
+        try:
+            sess = with_session(effective)
+            self._session = sess
+            return sess
+        except Exception:
+            self._session = None
+            return binding
+
+    def get_bookmark(self) -> str | None:
+        sess = self._session
+        if sess is None:
+            return None
+        getter = getattr(sess, "getBookmark", None)
+        if not callable(getter):
+            return None
+        try:
+            bm = getter()
+            return str(bm) if bm else None
+        except Exception:
+            return None
+
+    async def _run_read_once(self, db_handle, sql: str, params: tuple):
+        stmt = db_handle.prepare(sql)
+        if params:
+            stmt = stmt.bind(*params)
+        res = await stmt.all()
+        if not _result_ok(res):
+            raise D1BatchError(f"D1 read failed: {_result_error(res)}")
+        results = _result_results(res)
+        meta = _result_meta(res)
+        rows_read = _meta_int(meta, "rows_read")
+        record_db(
+            queries=1,
+            roundtrips=1,
+            rows_read=len(results) if rows_read is None else rows_read,
+        )
+        return Rows([_row_to_dict(r) for r in results], rowcount=len(results))
 
     async def execute(self, sql: str, params: tuple = ()) -> Rows:
+        global _primary_circuit_until
+        if _is_read(sql):
+            try:
+                return await self._run_read_once(self._db, sql, params)
+            except Exception:
+                # If a primary-pinned read fails transiently, fall back to read
+                # replica or optional secondary DR D1 binding instead of crashing reads.
+                if self._constraint == "first-primary":
+                    _primary_circuit_until = time.monotonic() + _PRIMARY_CIRCUIT_COOLDOWN_S
+                    replica_handle = self._open_handle(self._raw_db, "first-unconstrained")
+                    if replica_handle is not None and replica_handle is not self._db:
+                        self._db = replica_handle
+                        self.consistency_mode = "replica-fallback"
+                        try:
+                            return await self._run_read_once(replica_handle, sql, params)
+                        except Exception:
+                            pass
+                if self._fallback_db is not None:
+                    dr_handle = self._open_handle(self._fallback_db, "first-unconstrained")
+                    if dr_handle is not None:
+                        self._db = dr_handle
+                        self.consistency_mode = "replica-fallback"
+                        return await self._run_read_once(dr_handle, sql, params)
+                raise
+
         stmt = self._db.prepare(sql)
         if params:
             stmt = stmt.bind(*params)
-        if _is_read(sql):
-            res = await stmt.all()
-            if not _result_ok(res):
-                raise D1BatchError(f"D1 read failed: {_result_error(res)}")
-            results = _result_results(res)
-            meta = _result_meta(res)
-            rows_read = _meta_int(meta, "rows_read")
-            record_db(
-                queries=1,
-                roundtrips=1,
-                rows_read=len(results) if rows_read is None else rows_read,
-            )
-            return Rows([_row_to_dict(r) for r in results], rowcount=len(results))
         res = await stmt.run()
         if not _result_ok(res):
             raise D1BatchError(f"D1 write failed: {_result_error(res)}")

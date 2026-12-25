@@ -27,6 +27,13 @@ const String kApiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://water-gateway.adityathakur452007.workers.dev/v1',
 );
 
+const String kApiFallbackBases = String.fromEnvironment(
+  'SHODASHA_API_FALLBACK_BASES',
+  defaultValue:
+      'https://water-gateway-2.adityathakur452007.workers.dev/v1,'
+      'https://water-gateway-3.adityathakur452007.workers.dev/v1',
+);
+
 /// Support number for never-dead-end paths (screens show it on 4xx walls).
 const String kSupportPhone = AppConstants.kSupportPhone;
 
@@ -35,13 +42,15 @@ class ApiClient {
   ApiClient({
     http.Client? client,
     this.baseUrl = kApiBaseUrl,
+    List<String>? fallbackBaseUrls,
     this.accessToken,
     this.accessTokenGetter,
     this.deviceId = 'unknown-device',
     this.onUnauthorized,
     this.readCacheTtl = const Duration(seconds: 300),
     this.readCacheMaxAge = const Duration(minutes: 20),
-  }) : _http = client ?? http.Client() {
+  }) : _http = client ?? http.Client(),
+       _bases = _buildBaseList(baseUrl, fallbackBaseUrls) {
     // Fail fast on cleartext prod builds — hard check, NOT assert(): asserts
     // are stripped in release, and every shell curl in front proves this file
     // is the single transport (Phase 4 §4.6 keeps the vendor-copy precedent —
@@ -74,6 +83,28 @@ class ApiClient {
 
   final http.Client _http;
   final String baseUrl;
+  final List<String> _bases;
+  int _activeBaseIdx = 0;
+  String? _d1Bookmark;
+
+  static List<String> _buildBaseList(String primary, List<String>? customFallbacks) {
+    final out = <String>[primary];
+    final uri = Uri.tryParse(primary);
+    final host = (uri?.host ?? '').toLowerCase();
+    final isLoopback =
+        host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2' || host == '::1';
+    if (customFallbacks != null) {
+      for (final f in customFallbacks) {
+        if (f.isNotEmpty && !out.contains(f)) out.add(f);
+      }
+    } else if (!isLoopback && host.contains('water-gateway.')) {
+      for (final item in kApiFallbackBases.split(',')) {
+        final s = item.trim();
+        if (s.isNotEmpty && !out.contains(s)) out.add(s);
+      }
+    }
+    return out;
+  }
 
   /// Static token (guest/simple wiring); [accessTokenGetter] wins when set.
   final String? accessToken;
@@ -129,7 +160,10 @@ class ApiClient {
 
   /// Drop the public-read cache. Called at the same auth boundary so a new
   /// session never renders bytes fetched under the previous one.
-  void clearReadCache() => _readCache.clear();
+  void clearReadCache() {
+    _readCache.clear();
+    _d1Bookmark = null;
+  }
 
   /// Non-reversible 32-bit FNV-1a fingerprint. The raw token never enters a
   /// map key, log, or error message.
@@ -158,11 +192,13 @@ class ApiClient {
       h['Authorization'] = 'Bearer $token';
     }
     if (idempotencyKey != null) h['Idempotency-Key'] = idempotencyKey;
+    final bm = _d1Bookmark;
+    if (bm != null && bm.isNotEmpty) h['X-D1-Bookmark'] = bm;
     return h;
   }
 
-  Uri _uri(String path, Map<String, String>? query) {
-    final base = Uri.parse(baseUrl);
+  Uri _uri(String path, Map<String, String>? query, {String? origin}) {
+    final base = Uri.parse(origin ?? _bases[_activeBaseIdx]);
     return base.replace(
       path: base.path.endsWith('/')
           ? '${base.path}${path.substring(1)}'
@@ -253,13 +289,15 @@ class ApiClient {
     Map<String, String>? query,
     required bool allowStale,
     bool authed = false,
+    bool forceFresh = false,
   }) async {
     // Authed reads carry user-scoped fields (custom rates, supports_refill),
     // so their cache entries are token-scoped and never served cross-user.
     final key =
         'GET ${_uri(path, query)}${authed ? '|${_tokenFingerprint()}' : ''}';
     final cached = _readCache[key];
-    if (cached != null &&
+    if (!forceFresh &&
+        cached != null &&
         DateTime.now().difference(cached.storedAt) <= readCacheTtl) {
       return Map<String, dynamic>.from(cached.value);
     }
@@ -362,6 +400,9 @@ class ApiClient {
             _retryable(e) &&
             !(method == 'GET' && e.statusCode == 429);
         if (!canRetry) rethrow;
+        if (_bases.length > 1 && (e.code == 'NETWORK' || e.statusCode >= 502)) {
+          _activeBaseIdx = (_activeBaseIdx + 1) % _bases.length;
+        }
         var waitMs = 500 * (1 << (attempt - 1));
         final serverWait = (e.retryAfterSeconds ?? 0) * 1000;
         if (serverWait > waitMs) waitMs = serverWait;
@@ -416,6 +457,10 @@ class ApiClient {
     }
     // Any response (even an error envelope) means the transport works.
     _markTransport(online: true);
+    final nextBm = resp.headers['x-d1-bookmark'];
+    if (nextBm != null && nextBm.isNotEmpty) {
+      _d1Bookmark = nextBm;
+    }
     if (resp.statusCode >= 200 && resp.statusCode < 300) {
       if (resp.body.isEmpty) return null;
       return jsonDecode(utf8.decode(resp.bodyBytes));
@@ -625,6 +670,16 @@ class ApiClient {
   /// update"; the default never hides a failed refresh behind old prices.
   Future<Map<String, dynamic>> catalog({bool allowStale = false}) =>
       _cachedMapGet('/catalog', allowStale: allowStale, authed: hasToken);
+
+  /// Authed live rate read bypassing the 300s Flutter RAM cache (served by
+  /// server TTL leases + Read-Your-Writes fence) unless offline [allowStale].
+  Future<Map<String, dynamic>> catalogFresh({bool allowStale = false}) =>
+      _cachedMapGet(
+        '/catalog',
+        allowStale: allowStale,
+        authed: hasToken,
+        forceFresh: hasToken && !allowStale,
+      );
 
   // ── Windows / quotes / orders (§4.2/§4.4 — 005-home-ux live checkout) ────
   /// GET /windows?date=YYYY-MM-DD&pincode= → {date, windows, serviceable}.
