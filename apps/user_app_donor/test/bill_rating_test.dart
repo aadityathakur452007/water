@@ -7,39 +7,40 @@ import 'package:shodasha_donor/features/orders/rating_sheet.dart';
 
 void main() {
   group('BillScreen', () {
-    testWidgets('renders truncated 8-char uppercase order ref and enriched SKU line', (
-      tester,
-    ) async {
-      final order = Order(
-        id: 'b489021150c8425abd9a23f1af39839e',
-        state: OrderState.delivered,
-        windowStart: DateTime(2026, 10, 31, 9),
-        windowEnd: DateTime(2026, 10, 31, 9, 30),
-        itemSummary: '2 × 20L Refill',
-        totalPaise: 5600,
-        waterBillPaise: 5600,
-        depositDuePaise: 0,
-        paymentStatus: 'paid_upi',
-      );
+    testWidgets(
+      'renders truncated 8-char uppercase order ref and enriched SKU line',
+      (tester) async {
+        final order = Order(
+          id: 'b489021150c8425abd9a23f1af39839e',
+          state: OrderState.delivered,
+          windowStart: DateTime(2026, 10, 31, 9),
+          windowEnd: DateTime(2026, 10, 31, 9, 30),
+          itemSummary: '2 × 20L Refill',
+          totalPaise: 5600,
+          waterBillPaise: 5600,
+          depositDuePaise: 0,
+          paymentStatus: 'paid_upi',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          home: BillScreen(order: order),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildShodashaTheme(),
+            home: BillScreen(order: order),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Bill'), findsOneWidget);
-      expect(find.text('#B4890211'), findsOneWidget);
-      expect(find.text('2 × 20L Refill'), findsOneWidget);
-      expect(find.text('Water'), findsNothing);
-      expect(find.text('Bill frozen at delivery'), findsOneWidget);
+        expect(find.text('Bill'), findsOneWidget);
+        expect(find.text('#B4890211'), findsOneWidget);
+        expect(find.text('2 × 20L Refill'), findsOneWidget);
+        expect(find.text('Water'), findsNothing);
+        expect(find.text('Bill frozen at delivery'), findsOneWidget);
 
-      final helpBtn = tester.widget<AppButton>(find.byType(AppButton));
-      expect(helpBtn.label, 'Help on WhatsApp');
-      expect(helpBtn.icon, Icons.chat_outlined);
-    });
+        final helpBtn = tester.widget<AppButton>(find.byType(AppButton));
+        expect(helpBtn.label, 'Help on WhatsApp');
+        expect(helpBtn.icon, Icons.chat_outlined);
+      },
+    );
   });
 
   group('RatingSheet', () {

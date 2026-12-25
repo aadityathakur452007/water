@@ -85,11 +85,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: DonorOrderCard(
-            order: order,
-            onTrack: () {},
-            onBill: () {},
-          ),
+          body: DonorOrderCard(order: order, onTrack: () {}, onBill: () {}),
         ),
       ),
     );
@@ -101,50 +97,51 @@ void main() {
     expect(find.text('#2236358550c8425abd9a23f1af39839e'), findsNothing);
   });
 
-  testWidgets('active card tap triggers onTrack; past card expands then View bill triggers onBill', (
-    tester,
-  ) async {
-    var tracked = false;
-    var billed = false;
+  testWidgets(
+    'active card tap triggers onTrack; past card expands then View bill triggers onBill',
+    (tester) async {
+      var tracked = false;
+      var billed = false;
 
-    final activeOrder = _order(state: OrderState.assigned);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: DonorOrderCard(
-            order: activeOrder,
-            onTrack: () => tracked = true,
-            onBill: () => billed = true,
+      final activeOrder = _order(state: OrderState.assigned);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DonorOrderCard(
+              order: activeOrder,
+              onTrack: () => tracked = true,
+              onBill: () => billed = true,
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.byType(DonorOrderCard));
-    expect(tracked, isTrue);
-    expect(billed, isFalse);
+      await tester.tap(find.byType(DonorOrderCard));
+      expect(tracked, isTrue);
+      expect(billed, isFalse);
 
-    tracked = false;
-    billed = false;
-    final closedOrder = _order(state: OrderState.delivered);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: DonorOrderCard(
-            order: closedOrder,
-            onTrack: () => tracked = true,
-            onBill: () => billed = true,
+      tracked = false;
+      billed = false;
+      final closedOrder = _order(state: OrderState.delivered);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DonorOrderCard(
+              order: closedOrder,
+              onTrack: () => tracked = true,
+              onBill: () => billed = true,
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.byType(DonorOrderCard));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View bill'));
-    expect(billed, isTrue);
-    expect(tracked, isFalse);
-  });
+      await tester.tap(find.byType(DonorOrderCard));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View bill'));
+      expect(billed, isTrue);
+      expect(tracked, isFalse);
+    },
+  );
 
   testWidgets('closed order View bill uses AppButtonKind.secondary', (
     tester,
@@ -154,11 +151,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: DonorOrderCard(
-            order: order,
-            onTrack: () {},
-            onBill: () {},
-          ),
+          body: DonorOrderCard(order: order, onTrack: () {}, onBill: () {}),
         ),
       ),
     );
@@ -190,11 +183,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: DonorOrderCard(
-            order: order,
-            onTrack: () {},
-            onBill: () {},
-          ),
+          body: DonorOrderCard(order: order, onTrack: () {}, onBill: () {}),
         ),
       ),
     );
@@ -203,34 +192,29 @@ void main() {
     expect(find.text('Water order'), findsNothing);
   });
 
-  testWidgets('failed order expands to show formatted failure reason and hides OTP', (
-    tester,
-  ) async {
-    final order = _order(
-      state: OrderState.failed,
-      deliveryOtp: '9999',
-    ).copyWith(
-      failureReason: 'DOOR_LOCKED',
-    );
+  testWidgets(
+    'failed order expands to show formatted failure reason and hides OTP',
+    (tester) async {
+      final order = _order(
+        state: OrderState.failed,
+        deliveryOtp: '9999',
+      ).copyWith(failureReason: 'DOOR_LOCKED');
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: DonorOrderCard(
-            order: order,
-            onTrack: () {},
-            onBill: () {},
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DonorOrderCard(order: order, onTrack: () {}, onBill: () {}),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.byType(DonorOrderCard));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byType(DonorOrderCard));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Delivery failed: Door was locked'), findsOneWidget);
-    expect(find.text('DELIVERY OTP (SHARE WITH RIDER)'), findsNothing);
-  });
+      expect(find.text('Delivery failed: Door was locked'), findsOneWidget);
+      expect(find.text('DELIVERY OTP (SHARE WITH RIDER)'), findsNothing);
+    },
+  );
 }
 
 Order _order({

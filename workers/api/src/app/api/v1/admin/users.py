@@ -283,10 +283,38 @@ async def admin_suspend_user(user_id: str, payload: SuspendIn,
             (f"[{payload.level}] {payload.reason}", _uid(user), now, user_id),
         )
         revoked = 0
+        member_ids: list[str] = []
+        hh_id: str | None = None
+        fence_hashes: list[str] = []
         if payload.level == "suspend":
+            if row["role"] == "user":
+                try:
+                    hh_row = (await conn.execute(
+                        "SELECT id FROM households WHERE head_user_id = ?", (user_id,),
+                    )).fetchone()
+                    if hh_row is not None:
+                        hh_id = str(hh_row["id"])
+                    mem_rows = (await conn.execute(
+                        "SELECT member_user_id FROM household_members"
+                        " WHERE head_user_id = ? AND status = 'active' AND member_user_id IS NOT NULL",
+                        (user_id,),
+                    )).fetchall()
+                    member_ids = [str(m["member_user_id"]) for m in mem_rows]
+                except Exception:
+                    pass
+            target_uids = [user_id, *member_ids]
+            t_marks = ",".join("?" for _ in target_uids)
+            try:
+                h_rows = (await conn.execute(
+                    f"SELECT token_hash FROM sessions WHERE user_id IN ({t_marks}) AND revoked_at IS NULL",
+                    tuple(target_uids),
+                )).fetchall()
+                fence_hashes = [str(h["token_hash"]) for h in h_rows if h.get("token_hash")]
+            except Exception:
+                fence_hashes = []
             cur = await conn.execute(
-                "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
-                (now, user_id),
+                f"UPDATE sessions SET revoked_at = ? WHERE user_id IN ({t_marks}) AND revoked_at IS NULL",
+                (now, *target_uids),
             )
             revoked = cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
 
@@ -327,11 +355,27 @@ async def admin_suspend_user(user_id: str, payload: SuspendIn,
         await _audit(conn, user, f"user.{payload.level}", "users", user_id,
                {"suspended": bool(row["suspended"]), "reason": row["suspended_reason"]},
                {"level": payload.level, "reason": payload.reason, "revoked_sessions": revoked,
-                "repooled_stops": repooled_stops, "detached_riders": detached_riders})
+                "repooled_stops": repooled_stops, "detached_riders": detached_riders,
+                "household_members_revoked": len(member_ids)})
         conn.commit()
+    if payload.level == "suspend":
+        try:
+            from app.api.auth_deps import invalidate_user_sessions_cache  # noqa: PLC0415
+            from app.core.edge_cache import mark_write_fence  # noqa: PLC0415
+            from app.core.worker_env import current_env  # noqa: PLC0415
+
+            invalidate_user_sessions_cache([user_id, *member_ids])
+            subjects = [f"actor_fp:{th[:16]}" for th in fence_hashes]
+            if hh_id:
+                subjects.append(f"household:{hh_id}")
+            if subjects:
+                await mark_write_fence(*subjects, ttl_s=15.0, env=current_env())
+        except Exception:
+            pass
     return {"user_id": user_id, "level": payload.level,
             "suspended": True, "revoked_sessions": revoked,
-            "repooled_stops": repooled_stops, "detached_riders": detached_riders}
+            "repooled_stops": repooled_stops, "detached_riders": detached_riders,
+            "household_members_revoked": len(member_ids)}
 
 
 @router.post("/admin/users/{user_id}/unsuspend")

@@ -87,6 +87,22 @@ async def _blockers(conn, user_id: str, role: str) -> list[dict]:
 
     terminal = "('delivered','failed','cancelled')"
     if role == "user":
+        try:
+            active_hh = (await conn.execute(
+                "SELECT id FROM household_members WHERE member_user_id = ? AND status = 'active' LIMIT 1",
+                (user_id,),
+            )).fetchone()
+            if active_hh is not None:
+                out.append({"code": "HOUSEHOLD_MEMBER_MUST_LEAVE"})
+            else:
+                hh_cnt = (await conn.execute(
+                    "SELECT COUNT(*) AS n FROM household_members WHERE head_user_id = ? AND status = 'active'",
+                    (user_id,),
+                )).fetchone()
+                if hh_cnt is not None and int(hh_cnt["n"] or 0) > 0:
+                    out.append({"code": "HOUSEHOLD_MEMBERS_ACTIVE", "count": int(hh_cnt["n"])})
+        except Exception:
+            pass
         n = (await conn.execute(
             f"SELECT COUNT(*) AS n FROM orders WHERE user_id = ? AND state NOT IN {terminal}",
             (user_id,),
@@ -138,6 +154,8 @@ _BLOCKER_MESSAGES = {
     "CASH_NOT_HANDED_OVER": "Hand over cash in hand before deleting your account.",
     "ACTIVE_RIDERS": "Reassign or remove your riders before deleting your account.",
     "ON_DUTY": "Go off duty before deleting your account.",
+    "HOUSEHOLD_MEMBERS_ACTIVE": "Remove active household members before deleting your account.",
+    "HOUSEHOLD_MEMBER_MUST_LEAVE": "Leave your current household before deleting your account.",
 }
 
 
@@ -295,6 +313,14 @@ async def _purge_one(conn, user_id: str, role: str, now_iso: str) -> str:
                 (user_id,),
             )
             await _cancel_subscriptions(conn, user_id, now_iso)
+            try:
+                await conn.execute(
+                    "UPDATE household_members SET status = 'expired', updated_at = ?"
+                    " WHERE head_user_id = ? AND status = 'pending_invite'",
+                    (now_iso, user_id),
+                )
+            except Exception:
+                pass
             await conn.execute(
                 f"UPDATE users SET {', '.join(scrub)} WHERE id = ?",
                 (*scrub_params, user_id),
@@ -336,4 +362,11 @@ async def purge_due_account_deletions(conn, now: _dt.datetime | None = None,
             purged += 1
         else:
             deferred += 1
+    if purged > 0:
+        try:
+            from app.core.edge_bloom import rebuild_snapshot  # noqa: PLC0415
+
+            await rebuild_snapshot(conn)
+        except Exception:
+            pass
     return {"purged": purged, "deferred": deferred, "errors": errors}

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/ui/status_pill.dart';
 import 'orders_controller.dart';
 
@@ -124,16 +125,12 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                 end: Alignment.bottomRight,
                 colors: _expanded
                     ? const [Color(0xFFEFF6FF), Color(0xFFFFFFFF)]
-                    : const [
-                        Colors.white,
-                        Color(0xFFF8FAFC),
-                      ],
+                    : const [Colors.white, Color(0xFFF8FAFC)],
               ),
               border: Border.all(
                 color: activeHighlight
-                    ? const Color(0xFF93C5FD).withValues(
-                        alpha: _expanded ? 0.9 : 0.6,
-                      )
+                    ? const Color(0xFF93C5FD)
+                          .withValues(alpha: _expanded ? 0.9 : 0.6)
                     : Colors.white.withValues(alpha: 0.9),
                 width: _expanded ? 1.3 : 1.0,
               ),

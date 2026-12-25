@@ -5,7 +5,9 @@ import 'package:shodasha_donor/features/orders/orders_controller.dart';
 import 'package:shodasha_donor/features/orders/tracking_screen.dart';
 
 void main() {
-  testWidgets('renders Next stop is yours when stopsAhead is 0', (tester) async {
+  testWidgets('renders Next stop is yours when stopsAhead is 0', (
+    tester,
+  ) async {
     final order = _buildOrder(
       id: 'ord-next',
       state: OrderState.dispatched,
@@ -32,33 +34,34 @@ void main() {
     expect(find.text('Your stop is next!'), findsNothing);
   });
 
-  testWidgets('renders stops away banner and estimated arrival when stopsAhead > 0', (
-    tester,
-  ) async {
-    final order = _buildOrder(
-      id: 'ord-2stops',
-      state: OrderState.dispatched,
-      stopsAhead: 2,
-    );
-    final repo = StubOrdersRepository([order]);
-    final controller = OrdersController(repo: repo);
-    await controller.load();
+  testWidgets(
+    'renders stops away banner and estimated arrival when stopsAhead > 0',
+    (tester) async {
+      final order = _buildOrder(
+        id: 'ord-2stops',
+        state: OrderState.dispatched,
+        stopsAhead: 2,
+      );
+      final repo = StubOrdersRepository([order]);
+      final controller = OrdersController(repo: repo);
+      await controller.load();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildShodashaTheme(),
-        builder: (_, child) => ShodashaGlassHost(child: child!),
-        home: TrackingScreen(controller: controller, orderId: 'ord-2stops'),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          builder: (_, child) => ShodashaGlassHost(child: child!),
+          home: TrackingScreen(controller: controller, orderId: 'ord-2stops'),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('Driver is 2 stops away'), findsOneWidget);
-    expect(
-      find.text('Estimated arrival in ~20–30 mins · Keep empty jar ready'),
-      findsOneWidget,
-    );
-  });
+      expect(find.text('Driver is 2 stops away'), findsOneWidget);
+      expect(
+        find.text('Estimated arrival in ~20–30 mins · Keep empty jar ready'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('renders sanitized delivery code verified status when used', (
     tester,
@@ -142,34 +145,35 @@ void main() {
     expect(find.text('Call delivery partner'), findsNothing);
   });
 
-  testWidgets('renders extra-jar confirmation callout when isExtraJarOrder is true', (
-    tester,
-  ) async {
-    final order = _buildOrder(
-      id: 'ord-extra',
-      state: OrderState.dispatched,
-      isExtraJarOrder: true,
-    );
-    final repo = StubOrdersRepository([order]);
-    final controller = OrdersController(repo: repo);
-    await controller.load();
+  testWidgets(
+    'renders extra-jar confirmation callout when isExtraJarOrder is true',
+    (tester) async {
+      final order = _buildOrder(
+        id: 'ord-extra',
+        state: OrderState.dispatched,
+        isExtraJarOrder: true,
+      );
+      final repo = StubOrdersRepository([order]);
+      final controller = OrdersController(repo: repo);
+      await controller.load();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: buildShodashaTheme(),
-        builder: (_, child) => ShodashaGlassHost(child: child!),
-        home: TrackingScreen(controller: controller, orderId: 'ord-extra'),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          builder: (_, child) => ShodashaGlassHost(child: child!),
+          home: TrackingScreen(controller: controller, orderId: 'ord-extra'),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        'Did you order extra water jars? Share this OTP ONLY if you requested 2 × 20L Refill.',
-      ),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.text(
+          'Did you order extra water jars? Share this OTP ONLY if you requested 2 × 20L Refill.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 Order _buildOrder({

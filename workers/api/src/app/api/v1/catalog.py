@@ -45,25 +45,34 @@ async def get_catalog(
     conn=Depends(get_db_conn),
     user: dict | None = Depends(get_optional_user),
 ) -> object:
+    from app.api.auth_deps import HouseholdForbiddenError  # noqa: PLC0415
     from app.core import edge_cache  # noqa: PLC0415
+    from app.core.http_utils import entity_id as _eid, household_role as _hrole  # noqa: PLC0415
     from app.repositories.customer_rate_repo import (  # noqa: PLC0415
         default_vendor_pricing,
         resolve_customer_pricing,
     )
 
-    if isinstance(user, dict):
-        s = get_settings()
-        uid = str(user.get("id") or "")
-        resolved = await resolve_customer_pricing(conn, uid)
-        skus = [SkuOut(id="container", price_paise=int(resolved["sell_paise"]))]
-        user_body = CatalogOut(
-            skus=skus,
-            deposit_per_jar=s.deposit_per_jar_paise,
-            cap_charge=s.cap_charge_paise,
-            hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
-            holidays=list(getattr(s, "holidays", None) or []),
-        ).model_dump(mode="json")
-        return cached(user_body, request, private=True)  # type: ignore[arg-type]
+    if isinstance(user, dict) and str(user.get("role") or "") == "user":
+        hh_r = _hrole(user)
+        if hh_r == "receiver":
+            raise HouseholdForbiddenError(
+                message="Your household role does not permit browsing the catalog.",
+                details={"role": hh_r, "required": ["head", "manager"]},
+            )
+        if hh_r in ("head", "manager"):
+            s = get_settings()
+            uid = _eid(user)
+            resolved = await resolve_customer_pricing(conn, uid)
+            skus = [SkuOut(id="container", price_paise=int(resolved["sell_paise"]))]
+            user_body = CatalogOut(
+                skus=skus,
+                deposit_per_jar=s.deposit_per_jar_paise,
+                cap_charge=s.cap_charge_paise,
+                hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
+                holidays=list(getattr(s, "holidays", None) or []),
+            ).model_dump(mode="json")
+            return cached(user_body, request, private=True)  # type: ignore[arg-type]
 
     bypass = request.headers.get("x-read-fresh") == "1" or await edge_cache.has_write_fence("pricing:global")
 

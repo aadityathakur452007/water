@@ -11,7 +11,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
 import '../booking/booking_controller.dart';
@@ -19,6 +21,7 @@ import '../booking/booking_sheet.dart';
 import '../booking/quote_confirm.dart';
 import '../home/customer_home_screen.dart';
 import '../home/notifications_screen.dart';
+import '../household/household.dart';
 import '../orders/orders_controller.dart';
 import '../orders/my_orders_screen.dart';
 import '../orders/tracking_screen.dart';
@@ -39,6 +42,7 @@ class DonorShell extends StatefulWidget {
     required this.addresses,
     required this.orders,
     required this.profile,
+    this.household,
     this.razorpayKeyId = '',
   });
 
@@ -48,6 +52,7 @@ class DonorShell extends StatefulWidget {
   final AddressController addresses;
   final OrdersController orders;
   final ProfileController profile;
+  final HouseholdController? household;
   final String razorpayKeyId;
 
   @override
@@ -79,9 +84,17 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _wasOffline = widget.api.offline.value;
     widget.api.offline.addListener(_onOffline);
-    if (widget.addresses.status == AddrStatus.initial) {
+    if (widget.addresses.status == AddrStatus.initial &&
+        (widget.household?.state.canViewAddresses ?? true)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.addresses.load();
+      });
+    }
+    if (widget.household != null && !widget.household!.hasLoaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.auth.isAuthenticated) {
+          widget.household!.load(silent: true);
+        }
       });
     }
     // Auto-refresh orders every 60s only when the customer has an active order
@@ -106,6 +119,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && widget.auth.isAuthenticated) {
+      widget.household?.load(silent: true);
       widget.orders.load(silent: true);
       widget.booking.refreshRates();
       _refreshLedger();
@@ -154,6 +168,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
   Future<void> _refreshLedger() async {
     if (!mounted || !widget.auth.isAuthenticated) return;
+    if (!(widget.household?.state.canAccessWallet ?? true)) return;
     try {
       final led = await widget.api.ledgerMe();
       if (!mounted || !widget.auth.isAuthenticated) return;
@@ -195,17 +210,45 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     if (_routeBusy || !mounted) return;
     _routeBusy = true;
     try {
-      await Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
     } finally {
       _routeBusy = false;
     }
   }
 
   Future<void> _openAddresses() async {
-    await _pushRoute(AddressScreen(controller: widget.addresses));
-    if (mounted) await widget.addresses.load();
+    final hhState = widget.household?.state;
+    await _pushRoute(
+      AddressScreen(
+        controller: widget.addresses,
+        readOnly: !(hhState?.canEditAddresses ?? true),
+        readOnlyRoleLabel: hhState?.role.displayLabel,
+      ),
+    );
+    if (mounted && (hhState?.canViewAddresses ?? true)) {
+      await widget.addresses.load();
+    }
+  }
+
+  void _openHousehold() {
+    final hh = widget.household;
+    if (hh == null) return;
+    unawaited(
+      _pushRoute(
+        HouseholdScreen(
+          controller: hh,
+          onMembershipChanged: () async {
+            await Future.wait([
+              widget.booking.refreshRates(),
+              widget.orders.load(silent: true),
+              if (hh.state.canViewAddresses) widget.addresses.load(),
+            ]);
+          },
+          onSignedOutAfterLeave: () => widget.auth.logout(),
+        ),
+      ),
+    );
   }
 
   void _openSupport() {
@@ -300,9 +343,15 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                      borderRadius: BorderRadius.circular(
+                        ShodashaTheme.radiusSm,
+                      ),
                     ),
-                    child: const Icon(Icons.water_drop_rounded, color: ShodashaTheme.blue, size: 24),
+                    child: const Icon(
+                      Icons.water_drop_rounded,
+                      color: ShodashaTheme.blue,
+                      size: 24,
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   const Expanded(
@@ -355,6 +404,15 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
   Future<void> _openCheckout() async {
     if (_openingCheckout) return;
+    final hhState = widget.household?.state;
+    if (hhState != null && !hhState.canOrder) {
+      showAppToast(
+        context,
+        householdStrings['ordersReceiverLocked']!,
+        tone: AppToastTone.info,
+      );
+      return;
+    }
     final c = widget.booking;
     if (!c.canBook || c.isTanker) {
       showAppToast(
@@ -371,28 +429,28 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
       unawaited(_refreshLedger());
       await showCheckoutSheet(
-      context,
-      controller: c,
-      api: widget.api,
-      razorpayKeyId: widget.razorpayKeyId,
-      address: widget.addresses.resolve(),
-      onChangeAddress: () {
-        Navigator.of(context).pop();
-        _openAddresses();
-      },
-      onDone: (result) {
-        Navigator.of(context).pop();
-        widget.orders.load();
-        showOrderConfirm(
-          context,
-          result: result,
-          onTrackOrder: () => _selectTab(DonorTab.orders),
-          onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
-        );
-        _refreshLedger();
-      },
-      onSignIn: () => unawaited(widget.auth.forceLogout()),
-    );
+        context,
+        controller: c,
+        api: widget.api,
+        razorpayKeyId: widget.razorpayKeyId,
+        address: widget.addresses.resolve(),
+        onChangeAddress: () {
+          Navigator.of(context).pop();
+          _openAddresses();
+        },
+        onDone: (result) {
+          Navigator.of(context).pop();
+          widget.orders.load();
+          showOrderConfirm(
+            context,
+            result: result,
+            onTrackOrder: () => _selectTab(DonorTab.orders),
+            onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
+          );
+          _refreshLedger();
+        },
+        onSignIn: () => unawaited(widget.auth.forceLogout()),
+      );
     } finally {
       _openingCheckout = false;
     }
@@ -525,31 +583,44 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       api: widget.api,
       booking: widget.booking,
       addresses: widget.addresses,
+      household: widget.household,
       onInstantOrder: _instantOrder,
       onSubscribe: () => _selectTab(DonorTab.subscriptions),
       onOpenAddresses: _openAddresses,
       onOpenNotifications: _openNotifications,
       onOpenProfile: () => _selectTab(DonorTab.profile),
+      onOpenHousehold: _openHousehold,
       onOpenSupport: _openSupport,
       onOpenCart: _openCart,
       orders: widget.orders,
       onOrderProduct: _orderProduct,
       onOpenOrders: () => _selectTab(DonorTab.orders),
       onTrackOrder: _openOrderTracking,
+      onMembershipChanged: () async {
+        await Future.wait([
+          widget.booking.refreshRates(),
+          widget.orders.load(silent: true),
+          if (widget.household?.state.canViewAddresses ?? true)
+            widget.addresses.load(),
+        ]);
+      },
     ),
     DonorTab.orders => DonorOrdersScreen(
       controller: widget.orders,
+      household: widget.household,
       onSupport: _openSupport,
       onStartOrder: _instantOrder,
     ),
     DonorTab.subscriptions => SubscriptionScreen(
       api: widget.api,
+      household: widget.household,
       onOpenWallet: () => _selectTab(DonorTab.wallet),
       onSignIn: () => unawaited(widget.auth.forceLogout()),
       onAddAddress: _openAddresses,
     ),
     DonorTab.wallet => DonorWalletScreen(
       api: widget.api,
+      household: widget.household,
       onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
       onSignIn: () => unawaited(widget.auth.forceLogout()),
       refreshTick: _walletTick,
@@ -560,6 +631,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
         auth: widget.auth,
         controller: widget.profile,
         addressController: widget.addresses,
+        household: widget.household,
         orderCount:
             widget.orders.deliveryStats?.totalDeliveredOrders ??
             widget.orders.totalCount,
@@ -567,6 +639,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
         onOpenNotifications: _openNotifications,
         onOpenSupport: _openSupport,
         onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
+        onOpenHousehold: _openHousehold,
       ),
     ),
   };
@@ -646,11 +719,7 @@ class _RestoredStrip extends StatelessWidget {
       ),
       child: const Row(
         children: [
-          Icon(
-            Icons.check_circle_outline,
-            size: 18,
-            color: ShodashaTheme.blue,
-          ),
+          Icon(Icons.check_circle_outline, size: 18, color: ShodashaTheme.blue),
           SizedBox(width: AppSpacing.sm),
           Text(
             'Back online',

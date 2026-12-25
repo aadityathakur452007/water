@@ -100,12 +100,41 @@ class SessionRepo:
         return await _select_session(self._conn, "token_hash = ?", h)
 
     async def find_session_user_by_access_hash(self, h: str) -> dict | None:
-        """Fetch session joined with user in ONE database round trip."""
+        """Fetch session joined with user and household context in ONE round trip."""
+        from app.core.time_utils import utc_now_iso  # noqa: PLC0415
+
+        now_iso = utc_now_iso()
         base = (
             " u.phone, u.name, u.role, u.suspended, u.suspended_reason"
             " FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?"
         )
         head = "SELECT s.id AS session_id, s.user_id, s.family_id, s.device_fp, s.revoked_at, s.expires_at,"
+        hh_sql = (
+            head
+            + " u.deletion_purge_after, u.deleted_at,"
+            + " u.phone, u.name, u.role, u.suspended, u.suspended_reason,"
+            + " COALESCE(hm.household_id, hh_own.id) AS household_id,"
+            + " hm.role AS member_role,"
+            + " hm.head_user_id AS member_head_user_id,"
+            + " hu.suspended AS head_suspended,"
+            + " hu.suspended_reason AS head_suspended_reason,"
+            + " hu.deletion_purge_after AS head_deletion_purge_after,"
+            + " (SELECT pm.id FROM household_members pm"
+            + "   WHERE (pm.member_user_id = u.id OR (pm.member_user_id IS NULL AND pm.invited_phone = u.phone))"
+            + "     AND pm.status = 'pending_invite' AND pm.invite_expires_at > ?"
+            + "   LIMIT 1) AS pending_invite_id"
+            + " FROM sessions s"
+            + " JOIN users u ON u.id = s.user_id"
+            + " LEFT JOIN household_members hm ON hm.member_user_id = u.id AND hm.status = 'active'"
+            + " LEFT JOIN households hh_own ON hh_own.head_user_id = u.id"
+            + " LEFT JOIN users hu ON hu.id = hm.head_user_id"
+            + " WHERE s.token_hash = ?"
+        )
+        try:  # 050+: household-aware single-query join
+            row = (await self._conn.execute(hh_sql, (now_iso, h))).fetchone()
+            return dict(row) if row is not None else None
+        except Exception:  # noqa: BLE001 — pre-050 DB fallback
+            pass
         try:  # 047+: carry the deletion schedule so write gates can honor it
             row = (await self._conn.execute(
                 head + " u.deletion_purge_after, u.deleted_at," + base, (h,),
@@ -119,6 +148,36 @@ class SessionRepo:
                 return d
             return None
         return dict(row) if row is not None else None
+
+    async def active_token_hashes_for_users(self, user_ids: list[str]) -> list[str]:
+        """Return active access-token hashes for write-fence propagation."""
+        ids = [str(u) for u in dict.fromkeys(user_ids) if u]
+        if not ids:
+            return []
+        marks = ",".join("?" for _ in ids)
+        rows = (await self._conn.execute(
+            f"SELECT token_hash FROM sessions WHERE user_id IN ({marks}) AND revoked_at IS NULL",
+            tuple(ids),
+        )).fetchall()
+        return [str(r["token_hash"]) for r in rows if r.get("token_hash")]
+
+    async def revoke_users_and_collect_hashes(self, user_ids: list[str]) -> list[str]:
+        """Revoke all active sessions for ``user_ids`` and return their token hashes."""
+        import datetime as _dt
+
+        ids = [str(u) for u in dict.fromkeys(user_ids) if u]
+        if not ids:
+            return []
+        marks = ",".join("?" for _ in ids)
+        now = _dt.datetime.now(_dt.timezone.utc).isoformat()
+        with WRITE_LOCK:
+            hashes = await self.active_token_hashes_for_users(ids)
+            await self._conn.execute(
+                f"UPDATE sessions SET revoked_at = ? WHERE user_id IN ({marks}) AND revoked_at IS NULL",
+                (now, *ids),
+            )
+            self._conn.commit()
+            return hashes
 
     async def find_by_refresh_hash(self, h: str) -> dict | None:
         return await _select_session(self._conn, "refresh_hash = ?", h)

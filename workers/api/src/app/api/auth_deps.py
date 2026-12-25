@@ -18,8 +18,15 @@ import time
 from fastapi import Depends, HTTPException, Request
 
 from app.api.deps import get_db_conn
+from app.core.edge_cache import has_write_fence
+from app.core.errors import AppError
 from app.core.time_utils import is_expired as _expired
 from app.repositories.session_repo import SessionRepo
+
+
+class HouseholdForbiddenError(AppError):
+    code = "HOUSEHOLD_FORBIDDEN"
+    status_code = 403
 
 # 045: per-isolate session memo. One `sessions JOIN users` read currently runs
 # on EVERY authenticated request; at 10 ms CPU that lookup is a large share of
@@ -56,6 +63,15 @@ def invalidate_request_session(request: Request) -> None:
     token = _bearer(request)
     if token:
         _session_cache.pop(_hash(token), None)
+
+
+def invalidate_user_sessions_cache(user_ids: set[str] | list[str]) -> None:
+    """Drop cached sessions for affected actors in this isolate."""
+    targets = {str(u) for u in user_ids if u}
+    if not targets:
+        return
+    for k in [k for k, (_, u) in _session_cache.items() if str(u.get("actor_user_id") or u.get("id")) in targets]:
+        _session_cache.pop(k, None)
 
 
 def _bearer(request: Request) -> str | None:
@@ -127,21 +143,52 @@ async def get_current_user(request: Request, conn=Depends(get_db_conn)) -> dict:
         raise HTTPException(status_code=401, detail="Unauthorized")
     token_hash = _hash(token)
     ttl_s = _session_ttl_s()
+    env = request.scope.get("env")
     if ttl_s > 0:
         hit = _session_cache.get(token_hash)
         if hit is not None and time.monotonic() - hit[0] < ttl_s:
-            return dict(hit[1])
+            cached_user = hit[1]
+            fence_subjects = [f"actor_fp:{token_hash[:16]}"]
+            hh_id = cached_user.get("household_id")
+            if hh_id:
+                fence_subjects.append(f"household:{hh_id}")
+            if not await has_write_fence(*fence_subjects, env=env):
+                return dict(cached_user)
+            _session_cache.pop(token_hash, None)
     su = await SessionRepo(conn).find_session_user_by_access_hash(token_hash)
     if su is None or su.get("revoked_at") is not None or _expired(su.get("expires_at", "")):
         raise HTTPException(status_code=401, detail="Unauthorized")
+    actor_uid = str(su["user_id"])
+    role = str(su["role"])
+    member_role = su.get("member_role")
+    member_head = su.get("member_head_user_id")
+    pending_invite_id = su.get("pending_invite_id")
+    if role == "user" and member_role in ("manager", "receiver") and member_head:
+        resolved_entity = str(member_head)
+        resolved_hh_role = str(member_role)
+    elif role == "user" and pending_invite_id:
+        resolved_entity = actor_uid
+        resolved_hh_role = "pending_invite"
+    else:
+        resolved_entity = actor_uid
+        resolved_hh_role = "head" if role == "user" else ""
+    head_suspended = bool(su.get("head_suspended"))
+    head_del = su.get("head_deletion_purge_after")
     user = {
-        "id": su["user_id"],
-        "role": su["role"],
+        "id": actor_uid,
+        "actor_user_id": actor_uid,
+        "entity_user_id": resolved_entity,
+        "household_id": su.get("household_id"),
+        "household_role": resolved_hh_role,
+        "pending_invite_id": pending_invite_id,
+        "head_suspended": head_suspended,
+        "head_deletion_purge_after": head_del,
+        "role": role,
         "phone": su["phone"],
         "name": su.get("name"),
-        "suspended": bool(su.get("suspended")),
-        "suspended_reason": su.get("suspended_reason"),
-        "deletion_purge_after": su.get("deletion_purge_after"),
+        "suspended": bool(su.get("suspended")) or head_suspended,
+        "suspended_reason": su.get("suspended_reason") or su.get("head_suspended_reason"),
+        "deletion_purge_after": su.get("deletion_purge_after") or head_del,
         "deleted_at": su.get("deleted_at"),
         "session_id": su["session_id"],
         "family_id": su["family_id"],
@@ -179,6 +226,30 @@ def require_role(*roles: str):
     def _dep(user: dict = Depends(get_current_user)) -> dict:
         if user.get("role") not in roles or user.get("suspended") or user.get("deletion_purge_after"):
             raise HTTPException(status_code=403, detail="Forbidden.")
+        return user
+
+    return _dep
+
+
+def require_household_scope(*allowed_hh_roles: str, active_only: bool = True):
+    """Customer RBAC gate: enforces role=='user' and household_role in allowed_hh_roles."""
+
+    def _dep(user: dict = Depends(get_current_user)) -> dict:
+        if user.get("role") != "user":
+            raise HTTPException(status_code=403, detail="Forbidden.")
+        if active_only and (user.get("suspended") or user.get("deletion_purge_after")):
+            msg = (
+                "Account deletion is scheduled. Sign in again to cancel it."
+                if user.get("deletion_purge_after")
+                else "Account suspended."
+            )
+            raise HTTPException(status_code=403, detail=msg)
+        hh_role = str(user.get("household_role") or "head")
+        if hh_role not in allowed_hh_roles:
+            raise HouseholdForbiddenError(
+                message="Your household role does not permit this action.",
+                details={"role": hh_role, "required": list(allowed_hh_roles)},
+            )
         return user
 
     return _dep

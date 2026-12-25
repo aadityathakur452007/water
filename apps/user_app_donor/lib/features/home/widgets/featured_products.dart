@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../../shared/ui/app_state_view.dart';
 import '../../../shared/ui/status_pill.dart';
 import '../../booking/booking_controller.dart';
@@ -207,7 +208,9 @@ class _JarColumnCardState extends State<_JarColumnCard> {
               borderRadius: radius,
               border: Border.all(
                 color: _pressed || widget.primary
-                    ? ShodashaTheme.blue.withValues(alpha: _pressed ? 0.45 : 0.22)
+                    ? ShodashaTheme.blue.withValues(
+                        alpha: _pressed ? 0.45 : 0.22,
+                      )
                     : ShodashaTheme.border,
                 width: widget.primary ? 1.3 : 1.0,
               ),

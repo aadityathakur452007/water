@@ -164,7 +164,9 @@ class _DailyAllowanceStrip extends StatelessWidget {
           Row(
             children: [
               Icon(
-                atLimit ? Icons.info_outline_rounded : Icons.water_drop_outlined,
+                atLimit
+                    ? Icons.info_outline_rounded
+                    : Icons.water_drop_outlined,
                 size: 16,
                 color: atLimit ? ShodashaTheme.warning : ShodashaTheme.blue,
               ),
@@ -183,7 +185,10 @@ class _DailyAllowanceStrip extends StatelessWidget {
               ),
               if (pendingReq != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: ShodashaTheme.blueTint,
                     borderRadius: BorderRadius.circular(999),
@@ -201,7 +206,10 @@ class _DailyAllowanceStrip extends StatelessWidget {
                 TextButton(
                   onPressed: onRequestExtra,
                   style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -277,9 +285,7 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
       if (!mounted) return;
       Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Extra jar request sent to your vendor'),
-        ),
+        const SnackBar(content: Text('Extra jar request sent to your vendor')),
       );
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -311,137 +317,140 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottom),
         child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Daily jar limit reached',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                color: ShodashaTheme.ink,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'You have reached your $limit-jar limit for today. Ask your vendor to approve extra jars, or contact them directly.',
-              style: const TextStyle(
-                fontSize: 13.5,
-                color: ShodashaTheme.muted,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Text(
-                  'Extra jars needed',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.ink,
-                  ),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Daily jar limit reached',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: ShodashaTheme.ink,
                 ),
-                const Spacer(),
-                IconButton(
-                  constraints: const BoxConstraints(
-                    minWidth: ShodashaTheme.minTarget,
-                    minHeight: ShodashaTheme.minTarget,
-                  ),
-                  tooltip: 'Decrease extra jars',
-                  onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
-                  icon: const Icon(Icons.remove_circle_outline),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'You have reached your $limit-jar limit for today. Ask your vendor to approve extra jars, or contact them directly.',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: ShodashaTheme.muted,
+                  height: 1.4,
                 ),
-                AnimatedSwitcher(
-                  duration: Duration(
-                    milliseconds:
-                        MediaQuery.disableAnimationsOf(context) ? 0 : 140,
-                  ),
-                  switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.15),
-                        end: Offset.zero,
-                      ).animate(anim),
-                      child: child,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Text(
+                    'Extra jars needed',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: ShodashaTheme.ink,
                     ),
                   ),
-                  child: Text(
-                    '$_qty',
-                    key: ValueKey(_qty),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                  const Spacer(),
+                  IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
+                    tooltip: 'Decrease extra jars',
+                    onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                  AnimatedSwitcher(
+                    duration: Duration(
+                      milliseconds: MediaQuery.disableAnimationsOf(context)
+                          ? 0
+                          : 140,
+                    ),
+                    switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.15),
+                          end: Offset.zero,
+                        ).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: Text(
+                      '$_qty',
+                      key: ValueKey(_qty),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  constraints: const BoxConstraints(
-                    minWidth: ShodashaTheme.minTarget,
-                    minHeight: ShodashaTheme.minTarget,
+                  IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: ShodashaTheme.minTarget,
+                      minHeight: ShodashaTheme.minTarget,
+                    ),
+                    tooltip: 'Increase extra jars',
+                    onPressed: _qty < 20 ? () => setState(() => _qty++) : null,
+                    icon: const Icon(Icons.add_circle_outline),
                   ),
-                  tooltip: 'Increase extra jars',
-                  onPressed: _qty < 20 ? () => setState(() => _qty++) : null,
-                  icon: const Icon(Icons.add_circle_outline),
+                ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _noteCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Note for vendor (optional)',
+                  hintText: 'e.g. Guests at home today',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: ShodashaTheme.danger,
+                    fontSize: 12.5,
+                  ),
                 ),
               ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _noteCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Note for vendor (optional)',
-                hintText: 'e.g. Guests at home today',
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: const TextStyle(color: ShodashaTheme.danger, fontSize: 12.5),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.of(context).pop(false);
+                        widget.onContactVendor();
+                      },
+                      icon: const Icon(Icons.call_outlined, size: 18),
+                      label: const Text('Call vendor'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: _sending ? null : _submit,
+                      child: _sending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text('Send request'),
+                    ),
+                  ),
+                ],
               ),
             ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).pop(false);
-                      widget.onContactVendor();
-                    },
-                    icon: const Icon(Icons.call_outlined, size: 18),
-                    label: const Text('Call vendor'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: _sending ? null : _submit,
-                    child: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Send request'),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
-    ),
     );
   }
 }
-

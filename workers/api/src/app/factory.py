@@ -34,6 +34,7 @@ from app.api.v1.auth import (
 from app.api.v1.catalog import router as catalog_router
 from app.api.v1.complaints import router as complaints_router
 from app.api.v1.devices import router as devices_router
+from app.api.v1.household import router as household_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.payments import admin_router as payments_admin_router
 from app.api.v1.payments import router as payments_router
@@ -70,6 +71,7 @@ def _mount_customer(app: FastAPI) -> None:
     app.include_router(complaints_router, prefix=_V1)
     app.include_router(ratings_router, prefix=_V1)
     app.include_router(devices_router, prefix=_V1)
+    app.include_router(household_router, prefix=_V1)
     app.include_router(customer_tracking_router, prefix=_V1)
 
 

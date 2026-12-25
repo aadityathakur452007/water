@@ -10,15 +10,30 @@ DTOs live here next to their only consumer (same pattern as auth.py).
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, Field
 
-from app.api.auth_deps import get_current_user, require_active_user, require_role
+from app.api.auth_deps import require_household_scope
 from app.api.deps import get_db_conn
+from app.core.db_utils import write_audit
+from app.core.http_utils import actor_id as _aid, entity_id as _eid, household_role as _hrole
+from app.db import WRITE_LOCK
 from app.services.subscription_service import SubscriptionService
 
 router = APIRouter(tags=["subscriptions"])
 
-# Module-level so tests can override this exact dep (same pattern as
-# vendor.py `_vendor`): subscription creation is a user-role-only write.
-_user = require_role("user")
+# Module-level so tests can override this exact dep.
+_user = require_household_scope("head")
+_sub_skipper = require_household_scope("head", "manager")
+_sub_reader = require_household_scope("head", "manager", "receiver", active_only=False)
+
+
+def _redact_sub_for_receiver(sub: dict) -> dict:
+    out = dict(sub)
+    for k in ("due_today_paise", "monthly_estimate_paise", "credit_balance_paise", "container_paise"):
+        if k in out:
+            out[k] = None
+    to = out.get("today_order")
+    if isinstance(to, dict):
+        out["today_order"] = {**to, "total": None, "payment_status": None}
+    return out
 
 
 class SubCreateIn(BaseModel):
@@ -46,15 +61,12 @@ class SkipIn(BaseModel):
     date: str = Field(min_length=1, max_length=32)
 
 
-from app.core.http_utils import user_id as _uid
-
-
 @router.post("/subscriptions", status_code=201)
 async def create_subscription(payload: SubCreateIn, user=Depends(_user),
                         conn=Depends(get_db_conn),
                         idem: str | None = Header(default=None, alias="Idempotency-Key")):
     return await SubscriptionService(conn).create(
-        _uid(user), payload.model_dump(mode="json"), (idem or "").strip())
+        _eid(user), payload.model_dump(mode="json"), (idem or "").strip())
 
 
 class SubEstimateIn(BaseModel):
@@ -69,31 +81,42 @@ async def estimate_subscription(payload: SubEstimateIn, user=Depends(_user),
     """Phase 7 F5: pure first-cycle amount (water + once-only deposit) —
     no write. The sheet shows this on Pay instead of client math."""
     return await SubscriptionService(conn).estimate_first_cycle(
-        _uid(user), payload.qty, payload.sku_mix, payload.schedule_type)
+        _eid(user), payload.qty, payload.sku_mix, payload.schedule_type)
 
 
 @router.get("/subscriptions")
-async def list_subscriptions(user=Depends(get_current_user), conn=Depends(get_db_conn)):
-    return {"data": await SubscriptionService(conn).list(_uid(user))}
+async def list_subscriptions(user=Depends(_sub_reader), conn=Depends(get_db_conn)):
+    items = await SubscriptionService(conn).list(_eid(user))
+    if _hrole(user) == "receiver":
+        items = [_redact_sub_for_receiver(s) for s in items]
+    return {"data": items}
 
 
 @router.post("/subscriptions/{sub_id}/pause")
-async def pause_subscription(sub_id: str, payload: PauseIn, user=Depends(require_active_user),
+async def pause_subscription(sub_id: str, payload: PauseIn, user=Depends(_user),
                        conn=Depends(get_db_conn)):
-    sub = await SubscriptionService(conn).pause(_uid(user), sub_id, payload.hold_from, payload.hold_to)
+    sub = await SubscriptionService(conn).pause(_eid(user), sub_id, payload.hold_from, payload.hold_to)
     return {**sub, "fcm": "pause_confirm queued"}
 
 
 @router.post("/subscriptions/{sub_id}/resume")
-async def resume_subscription(sub_id: str, payload: ResumeIn, user=Depends(require_active_user),
+async def resume_subscription(sub_id: str, payload: ResumeIn, user=Depends(_user),
                         conn=Depends(get_db_conn)):
-    return await SubscriptionService(conn).resume(_uid(user), sub_id, payload.preferred_date)
+    return await SubscriptionService(conn).resume(_eid(user), sub_id, payload.preferred_date)
 
 
 @router.post("/subscriptions/{sub_id}/skips", status_code=201)
-async def skip_subscription(sub_id: str, payload: SkipIn, user=Depends(require_active_user),
+async def skip_subscription(sub_id: str, payload: SkipIn, user=Depends(_sub_skipper),
                       conn=Depends(get_db_conn)):
-    return await SubscriptionService(conn).skip(_uid(user), sub_id, payload.date)
+    res = await SubscriptionService(conn).skip(_eid(user), sub_id, payload.date)
+    with WRITE_LOCK:
+        await write_audit(
+            conn, actor=_aid(user), actor_role="user",
+            action="subscription.skip", entity="subscriptions", entity_id=sub_id,
+            after=f"date={payload.date}",
+        )
+        conn.commit()
+    return res
 
 
 class CancelSubIn(BaseModel):
@@ -105,11 +128,11 @@ class CancelSubIn(BaseModel):
 async def cancel_subscription(
     sub_id: str,
     payload: CancelSubIn,
-    user=Depends(require_active_user),
+    user=Depends(_user),
     conn=Depends(get_db_conn),
 ):
     """Cancel subscription: prorates unused water days and schedules empty bottle pickup."""
     return await SubscriptionService(conn).cancel(
-        _uid(user), sub_id, payload.reason, payload.upi_id or ""
+        _eid(user), sub_id, payload.reason, payload.upi_id or ""
     )
 

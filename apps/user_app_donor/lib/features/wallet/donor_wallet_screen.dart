@@ -5,11 +5,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../household/household.dart';
 import '../orders/orders_controller.dart';
 import 'payment_history_screen.dart';
 import 'wallet_controller.dart';
@@ -19,12 +22,14 @@ class DonorWalletScreen extends StatefulWidget {
   const DonorWalletScreen({
     super.key,
     required this.api,
+    this.household,
     required this.onOpenSubscriptions,
     this.onSignIn,
     this.refreshTick = 0,
   });
 
   final ApiClient api;
+  final HouseholdController? household;
   final VoidCallback onOpenSubscriptions;
   final VoidCallback? onSignIn;
   final int refreshTick;
@@ -68,6 +73,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
 
   Future<void> _load() async {
     if (!widget.api.hasToken) return;
+    if (!(widget.household?.state.canAccessWallet ?? true)) return;
     await Future.wait([_controller.load(), _loadPayments(), _loadSummary()]);
   }
 
@@ -165,103 +171,131 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   ),
                 ),
                 Expanded(
-                  child: !widget.api.hasToken
+                  child: !(widget.household?.state.canAccessWallet ?? true)
+                      ? Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: ListView(
+                            children: [
+                              CapabilityLockedBanner(
+                                title: 'Head-only wallet',
+                                message: householdStrings['walletLocked']!,
+                                roleLabel:
+                                    widget.household!.state.role.displayLabel,
+                              ),
+                            ],
+                          ),
+                        )
+                      : !widget.api.hasToken
                       ? Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
                           child: AppStateView.empty(
                             icon: Icons.account_balance_wallet_outlined,
                             title: 'Sign in to view your wallet',
-                            message:
-                                'Your held jars, deposits, and payment receipts live here.',
-                            actionLabel: widget.onSignIn != null ? 'Sign in' : null,
+                            message: 'Your held jars, deposits, and payment receipts live here.',
+                            actionLabel: widget.onSignIn != null
+                                ? 'Sign in'
+                                : null,
                             onAction: widget.onSignIn,
                           ),
                         )
                       : ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) {
-                      final c = _controller;
-                      final ledger = c.ledger;
-                      if (c.status == WalletStatus.loading && ledger == null) {
-                        return ListView(
-                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                          children: [
-                            AppStateView.loading(
-                              lines: 4,
-                              message: 'Loading your jar ledger',
-                            ),
-                          ],
-                        );
-                      }
-                      if (c.status == WalletStatus.error && ledger == null) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: AppStateView.error(
-                            isNetwork: c.isOffline,
-                            title: c.isOffline
-                                ? null
-                                : 'Could not load your wallet',
-                            message: c.errorMessage,
-                            onRetry: _load,
-                          ),
-                        );
-                      }
-                      return RefreshIndicator(
-                        color: ShodashaTheme.blue,
-                        onRefresh: _load,
-                        child: Scrollbar(
-                          child: ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(
-                              24,
-                              0,
-                              24,
-                              MediaQuery.viewPaddingOf(context).bottom + 92,
-                            ),
-              children: [
-                if (c.isOffline)
-                  AppBanner.offline(
-                    message:
-                        'Showing the ledger from your last successful refresh.',
-                    onRetry: _load,
-                  )
-                else if (c.isStale)
-                  AppBanner.stale(
-                    message: c.isServerError
-                        ? 'Server problem — showing your last ledger.'
-                        : 'Could not refresh — showing your last ledger.',
-                    onRetry: _load,
-                  ),
-                if (ledger != null) ...[
-                  if (c.isOffline || c.isStale)
-                    const SizedBox(height: AppSpacing.sm),
-                  if (ledger.duesPaise > 0) ...[
-                    _duesCard(ledger),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  if (ledger.recentReceipt != null) ...[
-                    _recentCashReceiptCard(ledger.recentReceipt!),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  _ledgerBody(ledger),
-                  if (_chartSeries.isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    WalletSpendChart(
-                      series: _chartSeries,
-                      selectedDate: _selectedChartDate,
-                      onSelectDate: (d) =>
-                          setState(() => _selectedChartDate = d),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.md),
-                  ..._buildRecentReceiptsSection(),
-                ],
-              ],
-              ),
-            ),
-          );
-                    },
-                  ),
+                          listenable: _controller,
+                          builder: (context, _) {
+                            final c = _controller;
+                            final ledger = c.ledger;
+                            if (c.status == WalletStatus.loading &&
+                                ledger == null) {
+                              return ListView(
+                                padding: const EdgeInsets.fromLTRB(
+                                  24,
+                                  0,
+                                  24,
+                                  24,
+                                ),
+                                children: [
+                                  AppStateView.loading(
+                                    lines: 4,
+                                    message: 'Loading your jar ledger',
+                                  ),
+                                ],
+                              );
+                            }
+                            if (c.status == WalletStatus.error &&
+                                ledger == null) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 24,
+                                ),
+                                child: AppStateView.error(
+                                  isNetwork: c.isOffline,
+                                  title: c.isOffline
+                                      ? null
+                                      : 'Could not load your wallet',
+                                  message: c.errorMessage,
+                                  onRetry: _load,
+                                ),
+                              );
+                            }
+                            return RefreshIndicator(
+                              color: ShodashaTheme.blue,
+                              onRefresh: _load,
+                              child: Scrollbar(
+                                child: ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding: EdgeInsets.fromLTRB(
+                                    24,
+                                    0,
+                                    24,
+                                    MediaQuery.viewPaddingOf(context).bottom +
+                                        92,
+                                  ),
+                                  children: [
+                                    if (c.isOffline)
+                                      AppBanner.offline(
+                                        message: 'Showing the ledger from your last successful refresh.',
+                                        onRetry: _load,
+                                      )
+                                    else if (c.isStale)
+                                      AppBanner.stale(
+                                        message: c.isServerError
+                                            ? 'Server problem — showing your last ledger.'
+                                            : 'Could not refresh — showing your last ledger.',
+                                        onRetry: _load,
+                                      ),
+                                    if (ledger != null) ...[
+                                      if (c.isOffline || c.isStale)
+                                        const SizedBox(height: AppSpacing.sm),
+                                      if (ledger.duesPaise > 0) ...[
+                                        _duesCard(ledger),
+                                        const SizedBox(height: AppSpacing.md),
+                                      ],
+                                      if (ledger.recentReceipt != null) ...[
+                                        _recentCashReceiptCard(
+                                          ledger.recentReceipt!,
+                                        ),
+                                        const SizedBox(height: AppSpacing.md),
+                                      ],
+                                      _ledgerBody(ledger),
+                                      if (_chartSeries.isNotEmpty) ...[
+                                        const SizedBox(height: AppSpacing.md),
+                                        WalletSpendChart(
+                                          series: _chartSeries,
+                                          selectedDate: _selectedChartDate,
+                                          onSelectDate: (d) => setState(
+                                            () => _selectedChartDate = d,
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(height: AppSpacing.md),
+                                      ..._buildRecentReceiptsSection(),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                 ),
               ],
             ),
@@ -281,7 +315,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             'any dues will appear here.',
       );
     }
-    final hasDeposit = ledger.depositPaidPaise > 0 || ledger.depositHeldPaise > 0;
+    final hasDeposit =
+        ledger.depositPaidPaise > 0 || ledger.depositHeldPaise > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -375,7 +410,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                if (hasDeposit) _row('Deposit paid', formatInr(ledger.depositPaidPaise)),
+                if (hasDeposit)
+                  _row('Deposit paid', formatInr(ledger.depositPaidPaise)),
                 if (ledger.depositRefundedPaise > 0)
                   _row(
                     'Deposit refunded',
@@ -405,16 +441,10 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFFE0F2FE),
-            Color(0xFFFFFFFF),
-          ],
+          colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
         ),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: const Color(0xFFBAE6FD),
-          width: 1.2,
-        ),
+        border: Border.all(color: const Color(0xFFBAE6FD), width: 1.2),
         boxShadow: [
           BoxShadow(
             color: ShodashaTheme.blue.withValues(alpha: 0.10),
@@ -527,7 +557,9 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                       ? null
                       : () async {
                           final ok = await _controller.cancelDuesPickup(req.id);
-                          if (mounted && !ok && _controller.pickupError != null) {
+                          if (mounted &&
+                              !ok &&
+                              _controller.pickupError != null) {
                             showAppToast(
                               context,
                               _controller.pickupError!,
@@ -600,7 +632,11 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.verified_outlined, color: Color(0xFF15803D), size: 22),
+          const Icon(
+            Icons.verified_outlined,
+            color: Color(0xFF15803D),
+            size: 22,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -657,13 +693,13 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
     final filterDate = _selectedChartDate;
     final filtered = filterDate == null
         ? _payments.take(4).toList()
-        : _payments
-              .where((p) => _isoDay(p.dateIso) == filterDate)
-              .toList();
+        : _payments.where((p) => _isoDay(p.dateIso) == filterDate).toList();
 
     return [
       SectionHeader(
-        title: filterDate == null ? 'Recent receipts' : 'Receipts · $filterDate',
+        title: filterDate == null
+            ? 'Recent receipts'
+            : 'Receipts · $filterDate',
         trailing: filterDate != null
             ? TextButton(
                 onPressed: () => setState(() => _selectedChartDate = null),

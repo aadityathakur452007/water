@@ -57,128 +57,133 @@ void main() {
   });
 
   group('DonorHomeTab QuickReorderCard widget', () {
-    testWidgets('renders QuickReorderCard when candidate exists and triggers onOrderProduct', (tester) async {
-      final repo = StubOrdersRepository([
-        Order(
-          id: 'ord-101',
-          state: OrderState.delivered,
-          windowStart: DateTime.now(),
-          refillQty: 2,
-          containerQty: 0,
-          itemSummary: '2 × 20L Water Container',
-        ),
-      ]);
-      final orders = OrdersController(repo: repo);
-      await orders.load();
+    testWidgets(
+      'renders QuickReorderCard when candidate exists and triggers onOrderProduct',
+      (tester) async {
+        final repo = StubOrdersRepository([
+          Order(
+            id: 'ord-101',
+            state: OrderState.delivered,
+            windowStart: DateTime.now(),
+            refillQty: 2,
+            containerQty: 0,
+            itemSummary: '2 × 20L Water Container',
+          ),
+        ]);
+        final orders = OrdersController(repo: repo);
+        await orders.load();
 
-      int orderedContainer = 0;
+        int orderedContainer = 0;
 
-      final booking = BookingController(
-        initialRates: const CatalogRates(
-          containerPaise: 3000,
-          depositPaise: 15000,
-          capPaise: 300,
-        ),
-      );
+        final booking = BookingController(
+          initialRates: const CatalogRates(
+            containerPaise: 3000,
+            depositPaise: 15000,
+            capPaise: 300,
+          ),
+        );
 
-      final api = _DummyApi();
-      final addresses = AddressController(api: api);
+        final api = _DummyApi();
+        final addresses = AddressController(api: api);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: DonorHomeTab(
-              api: api,
-              booking: booking,
-              addresses: addresses,
-              orders: orders,
-              onInstantOrder: () {},
-              onSubscribe: () {},
-              onOpenAddresses: () {},
-              onOpenNotifications: () {},
-              onOpenProfile: () {},
-              onOpenSupport: () {},
-              onOpenCart: () {},
-              onOrderProduct: ({required int container}) {
-                orderedContainer = container;
-              },
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DonorHomeTab(
+                api: api,
+                booking: booking,
+                addresses: addresses,
+                orders: orders,
+                onInstantOrder: () {},
+                onSubscribe: () {},
+                onOpenAddresses: () {},
+                onOpenNotifications: () {},
+                onOpenProfile: () {},
+                onOpenSupport: () {},
+                onOpenCart: () {},
+                onOrderProduct: ({required int container}) {
+                  orderedContainer = container;
+                },
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Reorder last delivery'), findsOneWidget);
-      expect(find.text('2 × 20L Water Container'), findsOneWidget);
-      expect(find.text('Reorder'), findsOneWidget);
+        expect(find.text('Reorder last delivery'), findsOneWidget);
+        expect(find.text('2 × 20L Water Container'), findsOneWidget);
+        expect(find.text('Reorder'), findsOneWidget);
 
-      await tester.tap(find.text('Reorder'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Reorder'));
+        await tester.pumpAndSettle();
 
-      expect(orderedContainer, 2);
-    });
+        expect(orderedContainer, 2);
+      },
+    );
 
-    testWidgets('does not render QuickReorderCard when orders is null or no candidate', (tester) async {
-      final repo = StubOrdersRepository([]);
-      final orders = OrdersController(repo: repo);
-      await orders.load();
+    testWidgets(
+      'does not render QuickReorderCard when orders is null or no candidate',
+      (tester) async {
+        final repo = StubOrdersRepository([]);
+        final orders = OrdersController(repo: repo);
+        await orders.load();
 
-      final booking = BookingController(
-        initialRates: const CatalogRates(
-          containerPaise: 3000,
-          depositPaise: 15000,
-          capPaise: 300,
-        ),
-      );
+        final booking = BookingController(
+          initialRates: const CatalogRates(
+            containerPaise: 3000,
+            depositPaise: 15000,
+            capPaise: 300,
+          ),
+        );
 
-      final api = _DummyApi();
-      final addresses = AddressController(api: api);
+        final api = _DummyApi();
+        final addresses = AddressController(api: api);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: DonorHomeTab(
-              api: api,
-              booking: booking,
-              addresses: addresses,
-              orders: orders,
-              onInstantOrder: () {},
-              onSubscribe: () {},
-              onOpenAddresses: () {},
-              onOpenNotifications: () {},
-              onOpenProfile: () {},
-              onOpenSupport: () {},
-              onOpenCart: () {},
-              onOrderProduct: ({required int container}) {},
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: DonorHomeTab(
+                api: api,
+                booking: booking,
+                addresses: addresses,
+                orders: orders,
+                onInstantOrder: () {},
+                onSubscribe: () {},
+                onOpenAddresses: () {},
+                onOpenNotifications: () {},
+                onOpenProfile: () {},
+                onOpenSupport: () {},
+                onOpenCart: () {},
+                onOrderProduct: ({required int container}) {},
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Reorder last delivery'), findsNothing);
-    });
+        expect(find.text('Reorder last delivery'), findsNothing);
+      },
+    );
   });
 }
 
 class _DummyApi extends ApiClient {
   _DummyApi()
-      : super(
-          baseUrl: 'http://127.0.0.1/v1',
-          deviceId: 'test-device',
-          accessTokenGetter: () => 'test-token',
-        );
+    : super(
+        baseUrl: 'http://127.0.0.1/v1',
+        deviceId: 'test-device',
+        accessTokenGetter: () => 'test-token',
+      );
 
   @override
   Future<Map<String, dynamic>> catalog({bool allowStale = false}) async => {
-        'skus': [
-          {'id': 'container', 'price_paise': 3000},
-        ],
-        'deposit_per_jar': 15000,
-        'cap_charge': 300,
-      };
+    'skus': [
+      {'id': 'container', 'price_paise': 3000},
+    ],
+    'deposit_per_jar': 15000,
+    'cap_charge': 300,
+  };
 
   @override
   Future<List<dynamic>> listAddresses() async => const [];
 }
-

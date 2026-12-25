@@ -13,8 +13,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/audio/confirm_sound.dart';
 import 'subscription_controller.dart';
 import '../booking/booking_controller.dart' show CatalogRates;
@@ -22,7 +24,13 @@ part 'widgets/plan_builder_cards.dart';
 
 const Curve _kEaseOut = Cubic(0.23, 1.0, 0.32, 1.0);
 
-enum _PlanBuilderPhase { signedOut, selectJars, confirmPlan, submitting, success }
+enum _PlanBuilderPhase {
+  signedOut,
+  selectJars,
+  confirmPlan,
+  submitting,
+  success,
+}
 
 enum _AsyncListState { loading, error, empty, ready }
 
@@ -30,7 +38,12 @@ enum _EstimateState { loading, error, ready }
 
 enum _PlanSchedule {
   daily('daily', 'Daily', 'Daily', '~30 deliveries / mo'),
-  alternate('alternate', 'Alternate days', 'Alternate days', '~15 deliveries / mo');
+  alternate(
+    'alternate',
+    'Alternate days',
+    'Alternate days',
+    '~15 deliveries / mo',
+  );
 
   const _PlanSchedule(this.apiValue, this.title, this.shortLabel, this.hint);
 
@@ -468,18 +481,14 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                       switchOutCurve: _kEaseOut,
                       transitionBuilder: (child, anim) {
                         if (reduceMotion) return child;
-                        final forward =
-                            _phase != _PlanBuilderPhase.selectJars;
+                        final forward = _phase != _PlanBuilderPhase.selectJars;
                         final slide = Tween<Offset>(
                           begin: Offset(forward ? 0.05 : -0.05, 0),
                           end: Offset.zero,
                         ).animate(anim);
                         return FadeTransition(
                           opacity: anim,
-                          child: SlideTransition(
-                            position: slide,
-                            child: child,
-                          ),
+                          child: SlideTransition(position: slide, child: child),
                         );
                       },
                       child: switch (_phase) {
@@ -738,8 +747,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                               monthlyApprox != null)
                           ? '~${formatInr(monthlyApprox)} / month · ${_schedule.shortLabel}'
                           : (_estimateState == _EstimateState.error
-                              ? (_estimateError ?? subStrings['estimateFailed']!)
-                              : 'Updating price…'),
+                                ? (_estimateError ??
+                                      subStrings['estimateFailed']!)
+                                : 'Updating price…'),
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -772,10 +782,9 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             icon: Icons.arrow_forward_rounded,
             enabled:
                 _estimateState == _EstimateState.ready && _estimate != null,
-            onTap:
-                (_estimateState == _EstimateState.ready && _estimate != null)
-                    ? () => _goToPhase(_PlanBuilderPhase.confirmPlan)
-                    : null,
+            onTap: (_estimateState == _EstimateState.ready && _estimate != null)
+                ? () => _goToPhase(_PlanBuilderPhase.confirmPlan)
+                : null,
           ),
         ],
       ),
@@ -867,7 +876,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
           Expanded(
             child: Text(
               _addressError ?? subStrings['loadFailed']!,
-              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.muted,
+              ),
             ),
           ),
           TextButton(
@@ -1212,4 +1224,3 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     ),
   );
 }
-

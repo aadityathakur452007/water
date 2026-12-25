@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import 'booking_controller.dart';
 import 'checkout_service.dart';
 
@@ -273,7 +274,11 @@ class _ConfirmSheet extends StatelessWidget {
                         color: ShodashaTheme.blue,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Icon(Icons.key_rounded, color: Colors.white, size: 18),
+                      child: const Icon(
+                        Icons.key_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
@@ -314,12 +319,19 @@ class _ConfirmSheet extends StatelessWidget {
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.vpn_key_outlined, size: 16, color: ShodashaTheme.muted),
+                    Icon(
+                      Icons.vpn_key_outlined,
+                      size: 16,
+                      color: ShodashaTheme.muted,
+                    ),
                     SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
                         'Delivery OTP is visible on your Home & Orders screen.',
-                        style: TextStyle(fontSize: 11, color: ShodashaTheme.muted),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: ShodashaTheme.muted,
+                        ),
                       ),
                     ),
                   ],

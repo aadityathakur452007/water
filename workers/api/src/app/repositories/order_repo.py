@@ -752,6 +752,9 @@ class OrderRepo:
         if "vendor_buy_paise" in tcols:
             cols.append("vendor_buy_paise")
             vals.append(int(order.get("vendor_buy_paise") or 0))
+        if "actor_user_id" in tcols:
+            cols.append("actor_user_id")
+            vals.append(order.get("actor_user_id") or order["user_id"])
 
         ph = ", ".join(["?"] * len(vals))
         stmts.append((
@@ -764,7 +767,7 @@ class OrderRepo:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 new_uuid7(), order["id"], None, "placed",
-                order.get("_actor", "system"), "user", "order placed", _now(),
+                order.get("_actor", "system"), order.get("_actor_role", "user"), "order placed", _now(),
             ),
         ))
 
@@ -828,6 +831,7 @@ class OrderRepo:
             "created_at": order["created_at"],
             "address_snapshot_json": order.get("address_snapshot_json"),
             "delivery_otp": order.get("delivery_otp"),
+            "actor_user_id": order.get("actor_user_id") or order["user_id"],
         }
 
     async def transition(self, order_id: str, to_state: str, actor: object, reason: str = "") -> dict:

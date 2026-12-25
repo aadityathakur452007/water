@@ -110,7 +110,6 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
   }
 }
 
-
 String _arrivalSummary(Order order) {
   if (order.state == OrderState.placed) {
     return 'Waiting for vendor response · Can arrive today if available, else tomorrow (7 AM – 12 PM)';
@@ -129,10 +128,7 @@ String _arrivalSummary(Order order) {
 }
 
 class _ActiveDeliveryCard extends StatelessWidget {
-  const _ActiveDeliveryCard({
-    required this.order,
-    this.onTap,
-  });
+  const _ActiveDeliveryCard({required this.order, this.onTap});
 
   final Order order;
   final VoidCallback? onTap;
@@ -145,8 +141,8 @@ class _ActiveDeliveryCard extends StatelessWidget {
     final headline = isPlaced
         ? 'Waiting for vendor'
         : isDispatched
-            ? 'Out for delivery'
-            : orderStateLabel(order.state);
+        ? 'Out for delivery'
+        : orderStateLabel(order.state);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -160,10 +156,7 @@ class _ActiveDeliveryCard extends StatelessWidget {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFFE0F2FE),
-              Color(0xFFFFFFFF),
-            ],
+            colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
           ),
           borderRadius: BorderRadius.circular(22),
           border: Border.all(
@@ -385,10 +378,7 @@ class _ActiveDeliveryCard extends StatelessWidget {
 }
 
 class _FailedDeliveryNoticeCard extends StatelessWidget {
-  const _FailedDeliveryNoticeCard({
-    required this.order,
-    this.onTap,
-  });
+  const _FailedDeliveryNoticeCard({required this.order, this.onTap});
 
   final Order order;
   final VoidCallback? onTap;
@@ -397,8 +387,8 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final reasonText =
         (order.failureReason != null && order.failureReason!.isNotEmpty)
-            ? formatFailureReason(order.failureReason)
-            : 'Delivery could not be completed';
+        ? formatFailureReason(order.failureReason)
+        : 'Delivery could not be completed';
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -626,9 +616,17 @@ class _StaleDeliveryReconciliationCardState
             ),
             const SizedBox(height: AppSpacing.lg),
             ListTile(
-              leading: const Icon(Icons.wb_sunny_outlined, color: ShodashaTheme.blue),
-              title: const Text('Deliver Today Morning', style: TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: const Text('Reschedule to today morning route (7 AM - 12 PM)'),
+              leading: const Icon(
+                Icons.wb_sunny_outlined,
+                color: ShodashaTheme.blue,
+              ),
+              title: const Text(
+                'Deliver Today Morning',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text(
+                'Reschedule to today morning route (7 AM - 12 PM)',
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 side: const BorderSide(color: ShodashaTheme.border),
@@ -637,9 +635,20 @@ class _StaleDeliveryReconciliationCardState
             ),
             const SizedBox(height: AppSpacing.sm),
             ListTile(
-              leading: const Icon(Icons.cancel_outlined, color: ShodashaTheme.danger),
-              title: const Text('Cancel Order', style: TextStyle(fontWeight: FontWeight.w700, color: ShodashaTheme.danger)),
-              subtitle: const Text('Cancel this order with no cancellation fees'),
+              leading: const Icon(
+                Icons.cancel_outlined,
+                color: ShodashaTheme.danger,
+              ),
+              title: const Text(
+                'Cancel Order',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.danger,
+                ),
+              ),
+              subtitle: const Text(
+                'Cancel this order with no cancellation fees',
+              ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 side: const BorderSide(color: ShodashaTheme.border),
@@ -656,7 +665,8 @@ class _StaleDeliveryReconciliationCardState
       final confirmCancel = await showConfirmSheet(
         context: context,
         title: 'Cancel this order?',
-        message: 'This cancels the unconfirmed delivery with no cancellation fee.',
+        message:
+            'This cancels the unconfirmed delivery with no cancellation fee.',
         confirmLabel: 'Yes, cancel order',
         cancelLabel: 'Keep order',
         destructive: true,
@@ -692,7 +702,12 @@ class _StaleDeliveryReconciliationCardState
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
         color: ShodashaTheme.surface,
@@ -714,7 +729,11 @@ class _StaleDeliveryReconciliationCardState
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.help_outline_rounded, size: 14, color: ShodashaTheme.warning),
+                    Icon(
+                      Icons.help_outline_rounded,
+                      size: 14,
+                      color: ShodashaTheme.warning,
+                    ),
                     SizedBox(width: 4),
                     Text(
                       'DELIVERY CHECK',
@@ -772,7 +791,12 @@ class _StaleDeliveryReconciliationCardState
           ),
           const SizedBox(height: AppSpacing.md),
           if (_busy)
-            const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+            const Center(
+              child: Padding(
+                padding: EdgeInsets.all(8),
+                child: CircularProgressIndicator(),
+              ),
+            )
           else
             Row(
               children: [

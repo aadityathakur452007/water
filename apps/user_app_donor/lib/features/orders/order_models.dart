@@ -374,8 +374,11 @@ extension OrderVisibility on Order {
     final now = DateTime.now();
     final todayMidnight = DateTime(now.year, now.month, now.day);
     final localStart = windowStart.toLocal();
-    final windowDay =
-        DateTime(localStart.year, localStart.month, localStart.day);
+    final windowDay = DateTime(
+      localStart.year,
+      localStart.month,
+      localStart.day,
+    );
     return windowDay.isBefore(todayMidnight);
   }
 }
@@ -516,7 +519,9 @@ class CustomerOrderSummary {
   static CustomerOrderSummary fromApi(Map<String, dynamic> m) {
     Map<String, dynamic>? asMap(Object? v) =>
         v is Map ? Map<String, dynamic>.from(v) : null;
-    final rawSeries = m['daily_series'] is List ? m['daily_series'] as List : const [];
+    final rawSeries = m['daily_series'] is List
+        ? m['daily_series'] as List
+        : const [];
     return CustomerOrderSummary(
       days7: OrderSummaryBucket.fromApi(asMap(m['days_7'])),
       days30: OrderSummaryBucket.fromApi(asMap(m['days_30'])),

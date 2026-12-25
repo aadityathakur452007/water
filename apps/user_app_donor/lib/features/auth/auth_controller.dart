@@ -225,15 +225,18 @@ class AuthController extends ChangeNotifier {
   AuthController({
     required AuthApi api,
     required SessionStore store,
+    ApiClient? rawApi,
     this.deviceId = 'pending-device-id',
     // Longer than ApiClient's 12s refresh timeout so a slow-but-alive
     // refresh is not cut off (and never mistaken for a dead session).
     this.restoreTimeout = const Duration(seconds: 20),
   }) : _api = api,
-       _store = store;
+       _store = store,
+       _rawApi = rawApi;
 
   final AuthApi _api;
   final SessionStore _store;
+  final ApiClient? _rawApi;
 
   /// X-Device-Id (fraud graph, SEC-F01).
   final String deviceId;
@@ -359,6 +362,87 @@ class AuthController extends ChangeNotifier {
       ),
       isRegister: false,
     );
+  }
+
+  /// Send a scoped household invite OTP (uniform 200 response).
+  Future<String?> requestInviteOtp({required String rawPhone}) async {
+    _beginAttempt();
+    final digits = normalizeIndianPhone(rawPhone);
+    if (digits == null) {
+      _fail(authStringsHi['phoneError']!, AuthStatus.idle);
+      return null;
+    }
+    final client = _rawApi;
+    if (client == null) {
+      _fail(authStringsHi['serverError']!, AuthStatus.error);
+      return null;
+    }
+    _status = AuthStatus.verifying;
+    _errorMessage = null;
+    _lastErrorCode = null;
+    _notify();
+    try {
+      final res = await client.householdInviteOtpStart(phone: '+91$digits');
+      _status = AuthStatus.idle;
+      _notify();
+      return (res['sent_to_masked'] ?? '+91••••••${digits.substring(6)}')
+          .toString();
+    } on ApiException catch (e) {
+      _handleApiError(e, isRegister: false);
+      return null;
+    } catch (_) {
+      _fail(authStringsHi['serverError']!, AuthStatus.error);
+      return null;
+    }
+  }
+
+  /// Verify household invite OTP + set mandatory password and sign in.
+  Future<bool> verifyInviteOtp({
+    required String rawPhone,
+    required String code,
+    required String name,
+    required String password,
+  }) async {
+    _beginAttempt();
+    final digits = normalizeIndianPhone(rawPhone);
+    if (digits == null) {
+      _fail(authStringsHi['phoneError']!, AuthStatus.idle);
+      return false;
+    }
+    if (!isValidUserName(name)) {
+      _fail(authStringsHi['nameError']!, AuthStatus.idle);
+      return false;
+    }
+    if (!isValidPassword(password)) {
+      _fail(authStringsHi['passwordError']!, AuthStatus.idle);
+      return false;
+    }
+    if (code.trim().length < 4) {
+      _fail('Enter the OTP sent to your phone.', AuthStatus.idle);
+      return false;
+    }
+    final client = _rawApi;
+    if (client == null) {
+      _fail(authStringsHi['serverError']!, AuthStatus.error);
+      return false;
+    }
+    return _attempt(() async {
+      final raw = await client.householdInviteOtpVerify(
+        phone: '+91$digits',
+        code: code.trim(),
+        name: name.trim(),
+        password: password,
+      );
+      final expiresAt =
+          DateTime.tryParse((raw['expires_at'] ?? '').toString()) ??
+          DateTime.now().add(const Duration(days: 30));
+      return AuthSession(
+        accessToken: (raw['access_token'] ?? '').toString(),
+        refreshToken: (raw['refresh_token'] ?? '').toString(),
+        expiresAt: expiresAt,
+        role: (raw['role'] ?? 'user').toString(),
+      );
+    }, isRegister: false);
   }
 
   Future<bool> _attempt(

@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import 'orders_controller.dart';
 
 /// Shows the rating sheet for [order] (auto or manual entry point).
@@ -77,9 +78,8 @@ class _RatingSheetState extends State<RatingSheet> {
       return;
     }
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(ordersStringsHi['rateAgain']!)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(ordersStringsHi['rateAgain']!)));
   }
 
   void _complaint() {
@@ -97,92 +97,94 @@ class _RatingSheetState extends State<RatingSheet> {
     return PopScope(
       canPop: !_busy && !_ratedSuccess,
       child: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          AppSpacing.lg,
-          AppSpacing.xl,
-          AppSpacing.xl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              ordersStringsHi['rateTitle']!,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.xl,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                ordersStringsHi['rateTitle']!,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.ink,
+                ),
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 4,
-              children: [
-                for (var i = 1; i <= 5; i++)
-                  IconButton(
-                    iconSize: 36,
-                    constraints: const BoxConstraints(
-                      minWidth: ShodashaTheme.minTarget,
-                      minHeight: ShodashaTheme.minTarget,
-                    ),
-                    tooltip: '$i / 5',
-                    onPressed: alreadyRated
-                        ? null
-                        : () {
-                            HapticFeedback.selectionClick();
-                            setState(() => _stars = i);
-                          },
-                    icon: AnimatedScale(
-                      scale: !MediaQuery.disableAnimationsOf(context) &&
-                              i == _stars
-                          ? 1.15
-                          : 1.0,
-                      duration: const Duration(milliseconds: 180),
-                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                      child: Icon(
-                        i <= _stars ? Icons.star : Icons.star_border,
-                        color: i <= _stars
-                            ? ShodashaTheme.solarDark
-                            : ShodashaTheme.muted,
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 4,
+                children: [
+                  for (var i = 1; i <= 5; i++)
+                    IconButton(
+                      iconSize: 36,
+                      constraints: const BoxConstraints(
+                        minWidth: ShodashaTheme.minTarget,
+                        minHeight: ShodashaTheme.minTarget,
+                      ),
+                      tooltip: '$i / 5',
+                      onPressed: alreadyRated
+                          ? null
+                          : () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _stars = i);
+                            },
+                      icon: AnimatedScale(
+                        scale:
+                            !MediaQuery.disableAnimationsOf(context) &&
+                                i == _stars
+                            ? 1.15
+                            : 1.0,
+                        duration: const Duration(milliseconds: 180),
+                        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                        child: Icon(
+                          i <= _stars ? Icons.star : Icons.star_border,
+                          color: i <= _stars
+                              ? ShodashaTheme.solarDark
+                              : ShodashaTheme.muted,
+                        ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            AppButton(
-              label: ordersStringsHi['rateSubmit']!,
-              kind: AppButtonKind.primary,
-              busy: _busy,
-              success: _ratedSuccess,
-              busyLabel: 'Submitting…',
-              successLabel: 'Thanks!',
-              onPressed: (alreadyRated || _stars < 1 || _busy || _ratedSuccess)
-                  ? null
-                  : _submit,
-            ),
-            if (widget.onSupport != null &&
-                ((alreadyRated && (widget.order.stars ?? 0) <= 3) ||
-                    (!alreadyRated && _stars > 0 && _stars <= 3))) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Center(
-                child: TextButton(
-                  onPressed: (_busy || _ratedSuccess) ? null : _complaint,
-                  style: TextButton.styleFrom(
-                    foregroundColor: ShodashaTheme.blue, // link only
-                    minimumSize: const Size(48, ShodashaTheme.minTarget),
-                  ),
-                  child: Text(ordersStringsHi['complaintShortcut']!),
-                ),
+                ],
               ),
+              const SizedBox(height: AppSpacing.sm),
+              AppButton(
+                label: ordersStringsHi['rateSubmit']!,
+                kind: AppButtonKind.primary,
+                busy: _busy,
+                success: _ratedSuccess,
+                busyLabel: 'Submitting…',
+                successLabel: 'Thanks!',
+                onPressed:
+                    (alreadyRated || _stars < 1 || _busy || _ratedSuccess)
+                    ? null
+                    : _submit,
+              ),
+              if (widget.onSupport != null &&
+                  ((alreadyRated && (widget.order.stars ?? 0) <= 3) ||
+                      (!alreadyRated && _stars > 0 && _stars <= 3))) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Center(
+                  child: TextButton(
+                    onPressed: (_busy || _ratedSuccess) ? null : _complaint,
+                    style: TextButton.styleFrom(
+                      foregroundColor: ShodashaTheme.blue, // link only
+                      minimumSize: const Size(48, ShodashaTheme.minTarget),
+                    ),
+                    child: Text(ordersStringsHi['complaintShortcut']!),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }

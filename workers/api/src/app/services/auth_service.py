@@ -434,14 +434,141 @@ class AuthService(AuthStaffMixin):
 
     # -- profile ---------------------------------------------------------------
 
+    async def household_invite_otp_start(self, phone: str, ip: str = "unknown") -> dict:
+        """Scoped OTP start for invited household members.
+
+        Anti-enumeration: returns identical 200 masked payload whether a valid
+        pending invite exists or not, only sending an SMS when a pending_invite
+        actually matches.
+        """
+        from app.adapters.sms import get_sms_provider  # noqa: PLC0415
+        from app.repositories.household_repo import HouseholdRepo  # noqa: PLC0415
+        from app.repositories.otp_repo import OtpRepo  # noqa: PLC0415
+
+        phone_n = normalize_phone(phone or "")
+        await self._limit_checks([
+            (f"hh-otp:phone:{phone_n}", *OTP_START_PHONE_LIMIT),
+            (f"hh-otp:ip:{ip or 'unknown'}", *OTP_START_IP_LIMIT),
+        ])
+        pending = await HouseholdRepo(self._conn).get_valid_pending_invite_by_phone(phone_n)
+        if pending is not None:
+            code = "".join(secrets.choice("0123456789") for _ in range(OTP_CODE_LEN))
+            await OtpRepo(self._conn).issue(
+                phone=phone_n,
+                code_hash=hash_token(code),
+                ttl_min=OTP_TTL_MIN,
+            )
+            get_sms_provider().send_otp(phone_n, code)
+        return {
+            "sent_to_masked": mask_phone(phone_n),
+            "resend_after_s": RESEND_AFTER_S,
+            "channel": "sms",
+        }
+
+    async def household_invite_otp_verify(
+        self,
+        *,
+        phone: str,
+        code: str,
+        name: str,
+        password: str,
+        device_id: str,
+        device: dict | None = None,
+        ip: str = "unknown",
+    ) -> dict:
+        """Verify household invite OTP + require mandatory password setup.
+
+        Creates or links the actor's user row while keeping the invite in
+        ``pending_invite`` until the user explicitly taps Accept or Decline.
+        """
+        from app.repositories.household_repo import HouseholdRepo  # noqa: PLC0415
+        from app.repositories.otp_repo import OtpRepo  # noqa: PLC0415
+
+        if not (device_id or "").strip():
+            raise ValidationError("Device id required.", {"device": "id"})
+        clean_name = (name or "").strip()
+        if not clean_name or len(clean_name) > 100:
+            raise ValidationError("Enter your name (1-100 characters).", {"name": name})
+        clean_password = validate_password(password)
+        phone_n = normalize_phone(phone or "")
+        await self._limit_checks([
+            (f"hh-otp-verify:device:{device_id}", *OTP_VERIFY_DEVICE_LIMIT),
+            (f"hh-otp-verify:ip:{ip or 'unknown'}", *REGISTER_IP_LIMIT),
+        ])
+        outcome = await OtpRepo(self._conn).consume(
+            phone=phone_n,
+            code_hash=hash_token((code or "").strip()),
+            max_attempts=OTP_MAX_ATTEMPTS,
+        )
+        if outcome == "expired":
+            raise ValidationError("Code expired. Please resend.", {"otp_code": "expired"})
+        if outcome == "locked":
+            raise RateLimitedError("Too many wrong attempts. Resend a new code.", {})
+        if outcome != "ok":
+            raise ValidationError("Wrong code. Try again.", {"otp_code": "mismatch"})
+
+        hrepo = HouseholdRepo(self._conn)
+        pending = await hrepo.get_valid_pending_invite_by_phone(phone_n)
+        if pending is None:
+            raise ValidationError("No active household invite found for this number.", {"phone": mask_phone(phone_n)})
+
+        pw_hash = await hash_password(clean_password)
+        existing = await self._users.find_by_phone(phone_n)
+        if existing is not None:
+            if existing.get("role") != "user":
+                raise ValidationError("Wrong code. Try again.", {"otp_code": "mismatch"})
+            uid = str(existing["id"])
+            await self._users.set_password(uid, pw_hash)
+            await self._users.update_profile(uid, name=clean_name)
+            user = await self._users.find_by_id(uid)
+            assert user is not None
+        else:
+            user = await self._users.create_register_user(
+                user_id=new_uuid7(),
+                phone=phone_n,
+                name=clean_name,
+                password_hash=pw_hash,
+                created_via="household_invite",
+            )
+
+        with WRITE_LOCK:
+            await self._conn.execute(
+                "UPDATE household_members SET member_user_id = ?, updated_at = ? WHERE id = ?",
+                (str(user["id"]), _now().isoformat(), str(pending["id"])),
+            )
+            self._conn.commit()
+        session = await self._issue_session(user, device_id, device)
+        session["pending_invite"] = {
+            "id": str(pending["id"]),
+            "household_id": str(pending["household_id"]),
+            "head_name": pending.get("head_name") or "Household Head",
+            "role": str(pending["role"]),
+            "expires_at": str(pending["invite_expires_at"]),
+        }
+        return session
+
     async def me(self, user_id: str) -> dict:
+        from app.services.household_service import HouseholdService  # noqa: PLC0415
+
         user = await self._users.find_by_id(user_id)
         if user is None:
             raise NotFoundError("User not found.", {"id": user_id})
+        try:
+            hh = await HouseholdService(self._conn).summary_for_actor(user_id)
+        except Exception:  # pre-050 DBs
+            hh = None
+        entity_uid = str((hh or {}).get("entity_user_id") or user_id)
+        hh_role = str((hh or {}).get("role") or "head")
+        ledger_sum = (
+            await _ledger(self._conn, entity_uid)
+            if hh_role == "head"
+            else {"held": 0, "deposit_paid": 0, "deposit_refunded": 0, "dues": 0}
+        )
         out = {
             "user": _public_user(user),
-            "addresses_count": await _count(self._conn, "addresses", "user_id", user_id),
-            "ledger_summary": await _ledger(self._conn, user_id),
+            "addresses_count": await _count(self._conn, "addresses", "user_id", entity_uid) if hh_role in ("head", "manager") else 0,
+            "ledger_summary": ledger_sum,
+            "household": hh,
         }
         restrictions = restrictions_for(user)
         if restrictions is not None:

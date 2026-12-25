@@ -37,7 +37,10 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Step 1 shows Monthly bill · Cash on delivery badge; tap Continue to reach Step 2
-        expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+        expect(
+          find.textContaining('Monthly bill · Cash on delivery'),
+          findsOneWidget,
+        );
         await tester.ensureVisible(find.text('Continue'));
         await tester.tap(find.text('Continue'));
         await tester.pumpAndSettle();
@@ -48,7 +51,9 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.textContaining('20L water jars are reusable assets delivered without advance deposit'),
+          find.textContaining(
+            '20L water jars are reusable assets delivered without advance deposit',
+          ),
           findsOneWidget,
         );
 
@@ -73,80 +78,84 @@ void main() {
       },
     );
 
-    testWidgets('donor profile screen provides entry point to Privacy Policy & Terms', (
-      WidgetTester tester,
-    ) async {
-      final auth = AuthController(
-        api: _StubAuthApi(),
-        store: InMemorySessionStore(),
-        deviceId: 'test-device',
-      );
-      final profile = ProfileController(api: _FakeDamageApi());
-      final address = AddressController(api: _FakeDamageApi());
+    testWidgets(
+      'donor profile screen provides entry point to Privacy Policy & Terms',
+      (WidgetTester tester) async {
+        final auth = AuthController(
+          api: _StubAuthApi(),
+          store: InMemorySessionStore(),
+          deviceId: 'test-device',
+        );
+        final profile = ProfileController(api: _FakeDamageApi());
+        final address = AddressController(api: _FakeDamageApi());
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          home: DonorProfileScreen(
-            auth: auth,
-            controller: profile,
-            addressController: address,
-            orderCount: 4,
-            onOpenWallet: () {},
-            onOpenNotifications: () {},
-            onOpenSupport: () {},
-            onOpenSubscriptions: () {},
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildShodashaTheme(),
+            home: DonorProfileScreen(
+              auth: auth,
+              controller: profile,
+              addressController: address,
+              orderCount: 4,
+              onOpenWallet: () {},
+              onOpenNotifications: () {},
+              onOpenSupport: () {},
+              onOpenSubscriptions: () {},
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.text('Privacy Policy & Terms'),
-        200,
-      );
-      expect(find.text('Privacy Policy & Terms'), findsOneWidget);
-      expect(
-        find.text('DPDP Act 2023 · Data security · Grievance'),
-        findsOneWidget,
-      );
+        await tester.scrollUntilVisible(
+          find.text('Privacy Policy & Terms'),
+          200,
+        );
+        expect(find.text('Privacy Policy & Terms'), findsOneWidget);
+        expect(
+          find.text('DPDP Act 2023 · Data security · Grievance'),
+          findsOneWidget,
+        );
 
-      await tester.tap(find.text('Privacy Policy & Terms'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('Privacy Policy & Terms'));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
-    });
+        expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
+      },
+    );
 
-    testWidgets('login screen provides interactive link to Terms & Privacy Policy', (
-      WidgetTester tester,
-    ) async {
-      tester.view.physicalSize = const Size(360, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+    testWidgets(
+      'login screen provides interactive link to Terms & Privacy Policy',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = const Size(360, 900);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      final auth = AuthController(
-        api: _StubAuthApi(),
-        store: InMemorySessionStore(),
-        deviceId: 'test-device',
-      );
+        final auth = AuthController(
+          api: _StubAuthApi(),
+          store: InMemorySessionStore(),
+          deviceId: 'test-device',
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          home: DonorLoginScreen(controller: auth),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildShodashaTheme(),
+            home: DonorLoginScreen(controller: auth),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.textContaining('Terms & Privacy Policy'));
-      expect(find.textContaining('Terms & Privacy Policy'), findsOneWidget);
+        await tester.ensureVisible(
+          find.textContaining('Terms & Privacy Policy'),
+        );
+        expect(find.textContaining('Terms & Privacy Policy'), findsOneWidget);
 
-      await tester.tap(find.textContaining('Terms & Privacy Policy'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('Terms & Privacy Policy'));
+        await tester.pumpAndSettle();
 
-      expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
-    });
+        expect(find.byType(PrivacyPolicyScreen), findsOneWidget);
+      },
+    );
   });
 }
 
@@ -186,10 +195,7 @@ class _FakeDamageApi extends ApiClient {
     String? idempotencyKey,
   }) async {
     createCalls++;
-    return {
-      'id': 'sub-test-1',
-      'status': 'active',
-    };
+    return {'id': 'sub-test-1', 'status': 'active'};
   }
 
   @override

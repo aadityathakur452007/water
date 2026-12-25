@@ -343,6 +343,43 @@ export function UserDetail() {
         </CardContent>
       </Card>
 
+      {data.household && (data.household.role !== "head" || (data.household.members?.length ?? 0) > 0) ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Household RBAC</CardTitle>
+            <CardDescription>
+              {data.household.role === "head"
+                ? `Head of household (${(data.household.members?.length ?? 0) + 1} / 5 phones)`
+                : `Role: ${data.household.role} · Billing entity: ${data.household.head_name ?? data.household.entity_user_id}`}
+            </CardDescription>
+          </CardHeader>
+          {data.household.members && data.household.members.length > 0 ? (
+            <CardContent className="px-0 pb-2">
+              <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
+                <TableHeader className="[&_tr]:border-t">
+                  <TableRow>
+                    <TableHead className="py-3">Member</TableHead>
+                    <TableHead className="py-3">Phone</TableHead>
+                    <TableHead className="py-3">Role</TableHead>
+                    <TableHead className="py-3">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.household.members.map((m) => (
+                    <TableRow key={m.id} className="border-border/60">
+                      <TableCell className="px-3 py-3 font-medium text-sm">{m.name || "Pending"}</TableCell>
+                      <TableCell className="px-3 py-3 text-sm tabular-nums">{phoneMasked(m.phone)}</TableCell>
+                      <TableCell className="px-3 py-3 text-sm">{m.role}</TableCell>
+                      <TableCell className="px-3 py-3 text-sm">{m.status}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          ) : null}
+        </Card>
+      ) : null}
+
       <Card>
         <CardHeader>
           <CardTitle>Recent orders</CardTitle>
@@ -356,6 +393,7 @@ export function UserDetail() {
                 <TableHead className="py-3">Total</TableHead>
                 <TableHead className="py-3">State</TableHead>
                 <TableHead className="py-3">Payment</TableHead>
+                <TableHead className="py-3">Placed by</TableHead>
                 <TableHead className="py-3">Placed</TableHead>
               </TableRow>
             </TableHeader>
@@ -367,12 +405,15 @@ export function UserDetail() {
                     <TableCell className="px-3 py-3 text-sm tabular-nums">{rupees(o.total)}</TableCell>
                     <TableCell className="px-3 py-3 text-sm">{o.state}</TableCell>
                     <TableCell className="px-3 py-3 text-sm">{o.payment_status}</TableCell>
+                    <TableCell className="px-3 py-3 text-muted-foreground text-sm">
+                      {o.actor_name ?? o.actor_user_id ?? "Head"}
+                    </TableCell>
                     <TableCell className="px-3 py-3 text-muted-foreground text-sm">{dateTime(o.created_at)}</TableCell>
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={5} className="h-20 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="h-20 text-center text-muted-foreground">
                     No orders yet.
                   </TableCell>
                 </TableRow>

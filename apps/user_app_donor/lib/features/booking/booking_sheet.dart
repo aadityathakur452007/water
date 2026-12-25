@@ -20,8 +20,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
+
 import '../../shared/audio/confirm_sound.dart';
 import '../addresses/address_screen.dart';
 import 'booking_controller.dart';
@@ -925,8 +927,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                               skyBlue: true,
                               busy: busy,
                               success: _orderSuccess,
-                              busyLabel: _isOnce ? 'Ordering…' : 'Starting plan…',
-                              successLabel: _isOnce ? 'Order placed' : 'Plan started',
+                              busyLabel: _isOnce
+                                  ? 'Ordering…'
+                                  : 'Starting plan…',
+                              successLabel: _isOnce
+                                  ? 'Order placed'
+                                  : 'Plan started',
                               successHaptic: false,
                               onPressed: _canPay(busy) ? _pay : null,
                             ),
@@ -1047,7 +1053,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             ),
             child: const Row(
               children: [
-                Icon(Icons.payments_outlined, size: 18, color: Color(0xFF15803D)),
+                Icon(
+                  Icons.payments_outlined,
+                  size: 18,
+                  color: Color(0xFF15803D),
+                ),
                 SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1069,7 +1079,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 c.duesPaise > kCodCapPaise
                     ? 'Pending dues exceed Rs 2,000. Open Wallet and tap Pay dues so your rider can collect cash first.'
                     : 'Cash on delivery orders are capped at Rs 2,000 per order. Reduce jars to continue.',
-                style: const TextStyle(color: ShodashaTheme.danger, fontSize: 13),
+                style: const TextStyle(
+                  color: ShodashaTheme.danger,
+                  fontSize: 13,
+                ),
               ),
             ),
         ] else
@@ -1210,8 +1223,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     final d = DateTime.tryParse(_slotDate);
     final now = DateTime.now();
     final isToday =
-        d != null && d.year == now.year && d.month == now.month && d.day == now.day;
-    final isTomorrow = d != null &&
+        d != null &&
+        d.year == now.year &&
+        d.month == now.month &&
+        d.day == now.day;
+    final isTomorrow =
+        d != null &&
         (() {
           final t = now.add(const Duration(days: 1));
           return d.year == t.year && d.month == t.month && d.day == t.day;
@@ -1221,8 +1238,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     if (isToday) {
       helperText = "Delivered during today's morning route (7 AM – 12 PM)";
     } else if (isTomorrow && isAfterTodayCutoff()) {
-      helperText =
-          "Today's delivery cutoff is closed. Your order will arrive tomorrow morning.";
+      helperText = "Today's delivery cutoff is closed. Your order will arrive tomorrow morning.";
     } else {
       helperText = "Delivered during morning route (7 AM – 12 PM)";
     }
@@ -1359,9 +1375,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     final canStep = _placed == null && _phase != _Phase.paying;
     final displayTotal = c.serverTotalPaise;
     final hasFreshTotal =
-        displayTotal != null &&
-        !_quoteLoading &&
-        c.currentHash == c.frozenHash;
+        displayTotal != null && !_quoteLoading && c.currentHash == c.frozenHash;
     final waterDisplay = c.serverWaterPaise ?? (displayTotal ?? 0);
 
     if (_quoteError.isNotEmpty && displayTotal == null && !_quoteLoading) {
@@ -1435,17 +1449,26 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       Text(
                         'Water ${rupeesLabel(waterDisplay)} + Deposit '
                         '${rupeesLabel(c.serverDepositPaise ?? 0)}',
-                        style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: ShodashaTheme.muted,
+                        ),
                       )
                     else if (hasFreshTotal)
                       Text(
                         'Water ${rupeesLabel(waterDisplay)} · Pay cash on delivery',
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF475569),
+                        ),
                       )
                     else
                       Text(
                         '$activeQty × 20L Water Container · Pay cash on delivery',
-                        style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569)),
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xFF475569),
+                        ),
                       ),
                     const SizedBox(height: 3),
                     if (hasFreshTotal)
@@ -1466,16 +1489,17 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                               duration: const Duration(milliseconds: 180),
                               switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
                               switchOutCurve: Curves.easeOut,
-                              transitionBuilder: (child, anim) => FadeTransition(
-                                opacity: anim,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: const Offset(0, 0.45),
-                                    end: Offset.zero,
-                                  ).animate(anim),
-                                  child: child,
-                                ),
-                              ),
+                              transitionBuilder: (child, anim) =>
+                                  FadeTransition(
+                                    opacity: anim,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0, 0.45),
+                                        end: Offset.zero,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
                               child: Text(
                                 rupeesLabel(displayTotal),
                                 key: ValueKey('total-$displayTotal-$activeQty'),
@@ -1522,7 +1546,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       onPressed: canStep && activeQty > 1
                           ? () => stepActive(-1)
                           : null,
-                      icon: const Icon(Icons.remove, size: 18, color: ShodashaTheme.blue),
+                      icon: const Icon(
+                        Icons.remove,
+                        size: 18,
+                        color: ShodashaTheme.blue,
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -1564,7 +1592,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       onPressed: canStep && activeQty < kStepperMax
                           ? () => stepActive(1)
                           : null,
-                      icon: const Icon(Icons.add, size: 18, color: ShodashaTheme.blue),
+                      icon: const Icon(
+                        Icons.add,
+                        size: 18,
+                        color: ShodashaTheme.blue,
+                      ),
                     ),
                   ],
                 ),
@@ -1676,13 +1708,9 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _agreedToDamage
-            ? Color(0xFFEFF6FF)
-            : ShodashaTheme.surface,
+        color: _agreedToDamage ? Color(0xFFEFF6FF) : ShodashaTheme.surface,
         border: Border.all(
-          color: _agreedToDamage
-              ? ShodashaTheme.blue
-              : ShodashaTheme.border,
+          color: _agreedToDamage ? ShodashaTheme.blue : ShodashaTheme.border,
           width: _agreedToDamage ? 1.5 : 1.0,
         ),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
@@ -1746,7 +1774,8 @@ String _slotDateLabel(String isoDate) {
   final isToday =
       d.year == now.year && d.month == now.month && d.day == now.day;
   final tomorrow = now.add(const Duration(days: 1));
-  final isTomorrow = d.year == tomorrow.year &&
+  final isTomorrow =
+      d.year == tomorrow.year &&
       d.month == tomorrow.month &&
       d.day == tomorrow.day;
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1761,4 +1790,3 @@ String _slotDateLabel(String isoDate) {
 /// Date-only equality (no collection helpers).
 bool Function(DateTime) isSameDayCompat(DateTime a) =>
     (DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-

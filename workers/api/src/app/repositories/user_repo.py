@@ -194,18 +194,29 @@ class UserRepo:
             return await self.find_by_id(user_id)  # type: ignore[return-value]
 
     async def create_register_user(self, *, user_id: str, phone: str, name: str,
-                               email: str = "", password_hash: str) -> dict:
+                               email: str = "", password_hash: str,
+                               created_via: str = "app") -> dict:
         """Name+email+phone+password onboarding: role=user, kyc_status=unverified."""
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+
+        u_cols = await table_cols(self._conn, "users")
         with WRITE_LOCK:
-            # Migration 026 is a hard prerequisite for password auth. Do not
-            # silently create an unusable account on a stale database.
-            await self._conn.execute(
-                "INSERT INTO users(id, phone, name, email, password_hash,"
-                " password_updated_at, role, language, kyc_status, suspended,"
-                " created_at) VALUES (?, ?, ?, ?, ?, ?, 'user', 'hi',"
-                " 'unverified', 0, ?)",
-                (user_id, phone, name, email, password_hash, _now(), _now()),
-            )
+            if "created_via" in u_cols:
+                await self._conn.execute(
+                    "INSERT INTO users(id, phone, name, email, password_hash,"
+                    " password_updated_at, role, language, kyc_status, suspended,"
+                    " created_via, created_at) VALUES (?, ?, ?, ?, ?, ?, 'user', 'hi',"
+                    " 'unverified', 0, ?, ?)",
+                    (user_id, phone, name, email, password_hash, _now(), created_via, _now()),
+                )
+            else:
+                await self._conn.execute(
+                    "INSERT INTO users(id, phone, name, email, password_hash,"
+                    " password_updated_at, role, language, kyc_status, suspended,"
+                    " created_at) VALUES (?, ?, ?, ?, ?, ?, 'user', 'hi',"
+                    " 'unverified', 0, ?)",
+                    (user_id, phone, name, email, password_hash, _now(), _now()),
+                )
             self._conn.commit()
             result = await self.find_by_id(user_id)
             assert result is not None

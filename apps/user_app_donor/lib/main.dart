@@ -12,13 +12,16 @@ import 'package:material_ui/material_ui.dart';
 import 'core/api_client.dart';
 import 'features/auth/auth_api_impl.dart';
 import 'core/payment_config.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import 'features/addresses/address_screen.dart';
 import 'features/addresses/selected_address_store.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/auth/auth_gate.dart';
 import 'features/booking/booking_controller.dart';
+import 'features/household/household.dart';
 import 'features/orders/orders_controller.dart';
 import 'features/profile/profile_controller.dart';
 import 'features/shell/donor_shell.dart';
@@ -54,10 +57,7 @@ Future<void> main() async {
               const Text(
                 'Please go back or reopen the screen to try again.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: ShodashaTheme.muted,
-                ),
+                style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
               ),
             ],
           ),
@@ -83,6 +83,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
   late final SelectedAddressStore _selectedStore;
   late final OrdersController _orders;
   late final ProfileController _profile;
+  late final HouseholdController _household;
   late final String _deviceId;
 
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
@@ -116,10 +117,12 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
       deviceId: _deviceId,
       accessTokenGetter: () => _auth.session?.accessToken,
       onUnauthorized: () => _auth.recoverSession(),
+      onHouseholdForbidden: () => unawaited(_household.load(silent: true)),
     );
     _auth = AuthController(
       api: ApiBackedAuthApi(_api),
       store: SecureSessionStore(),
+      rawApi: _api,
       deviceId: _deviceId,
     );
     _booking = BookingController();
@@ -132,6 +135,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
     );
     _orders = OrdersController(repo: ApiBackedOrdersRepository(_api));
     _profile = ProfileController(api: _api);
+    _household = HouseholdController(api: _api);
     _auth.addListener(_onAuthBoundaryChanged);
     if (mounted) setState(() => _ready = true);
   }
@@ -151,6 +155,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
     _addresses.reset();
     _orders.reset();
     _profile.reset();
+    _household.reset();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _navigatorKey.currentState?.popUntil((route) => route.isFirst);
     });
@@ -164,6 +169,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
     _selectedStore.dispose();
     _orders.dispose();
     _profile.dispose();
+    _household.dispose();
     _auth.dispose();
     super.dispose();
   }
@@ -183,14 +189,13 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
       theme: buildShodashaTheme(),
       scrollBehavior: const _AppleBouncingScrollBehavior(),
       builder: (context, child) {
-        final clamped = MediaQuery.textScalerOf(context).scale(1.0).clamp(0.85, 1.35);
+        final clamped = MediaQuery.textScalerOf(context)
+            .scale(1.0)
+            .clamp(0.85, 1.35);
         return MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(clamped),
-          ),
-          child: ShodashaGlassHost(
-            child: child ?? const SizedBox.shrink(),
-          ),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(clamped)),
+          child: ShodashaGlassHost(child: child ?? const SizedBox.shrink()),
         );
       },
       home: AuthGate(
@@ -202,6 +207,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
           addresses: _addresses,
           orders: _orders,
           profile: _profile,
+          household: _household,
           razorpayKeyId: kRazorpayKeyId,
         ),
       ),
@@ -214,8 +220,6 @@ class _AppleBouncingScrollBehavior extends MaterialScrollBehavior {
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
-    return const BouncingScrollPhysics(
-      parent: AlwaysScrollableScrollPhysics(),
-    );
+    return const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
   }
 }

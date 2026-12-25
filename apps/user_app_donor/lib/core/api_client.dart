@@ -47,6 +47,7 @@ class ApiClient {
     this.accessTokenGetter,
     this.deviceId = 'unknown-device',
     this.onUnauthorized,
+    this.onHouseholdForbidden,
     this.readCacheTtl = const Duration(seconds: 300),
     this.readCacheMaxAge = const Duration(minutes: 20),
   }) : _http = client ?? http.Client(),
@@ -87,12 +88,18 @@ class ApiClient {
   int _activeBaseIdx = 0;
   String? _d1Bookmark;
 
-  static List<String> _buildBaseList(String primary, List<String>? customFallbacks) {
+  static List<String> _buildBaseList(
+    String primary,
+    List<String>? customFallbacks,
+  ) {
     final out = <String>[primary];
     final uri = Uri.tryParse(primary);
     final host = (uri?.host ?? '').toLowerCase();
     final isLoopback =
-        host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2' || host == '::1';
+        host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '10.0.2.2' ||
+        host == '::1';
     if (customFallbacks != null) {
       for (final f in customFallbacks) {
         if (f.isNotEmpty && !out.contains(f)) out.add(f);
@@ -125,6 +132,10 @@ class ApiClient {
   /// authed endpoint itself (that would recurse), and the client never calls
   /// it a second time for the same request.
   final Future<bool> Function()? onUnauthorized;
+
+  /// Fired when the server rejects a customer action with `403 HOUSEHOLD_FORBIDDEN`
+  /// so the shell can refresh the actor's household role/UI without logging out.
+  final VoidCallback? onHouseholdForbidden;
 
   /// In-flight GET dedupe (single-flight): two callers, one socket.
   /// Cleanup uses then/onError (never whenComplete): whenComplete mints a
@@ -305,15 +316,13 @@ class ApiClient {
       // No stale entry to fall back on: retry transient 5xx/NETWORK (cold
       // isolate) instead of surfacing the first failure. With a stale entry
       // the single attempt + stale fallback below stays the fast path.
-      final value =
-          (await send(
-                'GET',
-                path,
-                query: query,
-                authed: authed,
-                maxAttempts: cached == null ? 3 : 1,
-              ))
-              as Map<String, dynamic>;
+      final value = (await send(
+        'GET',
+        path,
+        query: query,
+        authed: authed,
+        maxAttempts: cached == null ? 3 : 1,
+      )) as Map<String, dynamic>;
       final now = DateTime.now();
       _readCache.removeWhere(
         (_, entry) => now.difference(entry.storedAt) > readCacheMaxAge,
@@ -373,6 +382,10 @@ class ApiClient {
           timeout: timeout,
         );
       } on ApiException catch (e) {
+        if (e.statusCode == 403 && e.code == 'HOUSEHOLD_FORBIDDEN') {
+          onHouseholdForbidden?.call();
+          rethrow;
+        }
         // Only an authed call proves the session may be recoverable. A 401
         // from login/refresh is bad credentials, never a refresh trigger.
         // One transparent retry at most: if the retried request is still
@@ -508,17 +521,15 @@ class ApiClient {
   /// Unauthed and never retried automatically: rotation is not replay-safe.
   Future<Map<String, dynamic>> refreshSession({
     required String refreshToken,
-  }) async =>
-      (await send(
-            'POST',
-            '/auth/refresh',
-            body: {
-              'refresh_token': refreshToken,
-              'device': {'id': deviceId},
-            },
-            authed: false,
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/auth/refresh',
+    body: {
+      'refresh_token': refreshToken,
+      'device': {'id': deviceId},
+    },
+    authed: false,
+  )) as Map<String, dynamic>;
 
   // ── Addresses (§4.3) ──────────────────────────────────────────────────────
   // NOTE (ADR-051 port): every typed method awaits [send] then casts the
@@ -551,24 +562,20 @@ class ApiClient {
     String id,
     String holdFrom,
     String holdTo,
-  ) async =>
-      (await send(
-            'POST',
-            '/subscriptions/$id/pause',
-            body: {'hold_from': holdFrom, 'hold_to': holdTo},
-          ))
-          as Map<String, dynamic>;
+  ) async => (await send(
+    'POST',
+    '/subscriptions/$id/pause',
+    body: {'hold_from': holdFrom, 'hold_to': holdTo},
+  )) as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> resumeSubscription(
     String id,
     String preferredDate,
-  ) async =>
-      (await send(
-            'POST',
-            '/subscriptions/$id/resume',
-            body: {'preferred_date': preferredDate},
-          ))
-          as Map<String, dynamic>;
+  ) async => (await send(
+    'POST',
+    '/subscriptions/$id/resume',
+    body: {'preferred_date': preferredDate},
+  )) as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> skipSubscriptionDay(
     String id,
@@ -581,13 +588,11 @@ class ApiClient {
     required String id,
     String reason = '',
     String upiId = '',
-  }) async =>
-      (await send(
-            'POST',
-            '/subscriptions/$id/cancel',
-            body: {'reason': reason, 'upi_id': upiId},
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/subscriptions/$id/cancel',
+    body: {'reason': reason, 'upi_id': upiId},
+  )) as Map<String, dynamic>;
 
   // ── Ledger / returns (§4.6) ───────────────────────────────────────────────
   Future<Map<String, dynamic>> ledgerMe() async =>
@@ -602,17 +607,15 @@ class ApiClient {
     int? amountPaise,
     String? note,
     required String idempotencyKey,
-  }) async =>
-      (await send(
-            'POST',
-            '/billing/dues/request',
-            body: {
-              'amount_paise': ?amountPaise,
-              if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-            },
-            idempotencyKey: idempotencyKey,
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/billing/dues/request',
+    body: {
+      'amount_paise': ?amountPaise,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    },
+    idempotencyKey: idempotencyKey,
+  )) as Map<String, dynamic>;
 
   /// POST /account/deletion-request → schedules deletion in 20 days (055);
   /// a fresh login before purge_after cancels it server-side.
@@ -640,17 +643,11 @@ class ApiClient {
     required String orderId,
     required String reasonCode,
     required String text,
-  }) async =>
-      (await send(
-            'POST',
-            '/complaints',
-            body: {
-              'order_id': orderId,
-              'reason_code': reasonCode,
-              'text': text,
-            },
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/complaints',
+    body: {'order_id': orderId, 'reason_code': reasonCode, 'text': text},
+  )) as Map<String, dynamic>;
 
   Future<List<dynamic>> listComplaints() async {
     final res = await send('GET', '/complaints');
@@ -703,21 +700,19 @@ class ApiClient {
     required int empties,
     required String addressId,
     required String windowStart,
-  }) async =>
-      (await send(
-            'POST',
-            '/quotes',
-            // Pure server-side compute (no writes): replay-safe, so a cold
-            // 5xx retries instead of failing the first checkout.
-            retryPost: true,
-            body: {
-              'items': items,
-              'e': empties,
-              'address_id': addressId,
-              'window_start': windowStart,
-            },
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/quotes',
+    // Pure server-side compute (no writes): replay-safe, so a cold
+    // 5xx retries instead of failing the first checkout.
+    retryPost: true,
+    body: {
+      'items': items,
+      'e': empties,
+      'address_id': addressId,
+      'window_start': windowStart,
+    },
+  )) as Map<String, dynamic>;
 
   /// POST /subscriptions/estimate {qty, sku_mix} → first-cycle server
   /// amount (water + once-only deposit). Pure read — the sheet shows
@@ -726,19 +721,13 @@ class ApiClient {
     required int qty,
     required String skuMix,
     String scheduleType = 'daily',
-  }) async =>
-      (await send(
-            'POST',
-            '/subscriptions/estimate',
-            // Pure read server-side (no writes): replay-safe retry.
-            retryPost: true,
-            body: {
-              'qty': qty,
-              'sku_mix': skuMix,
-              'schedule_type': scheduleType,
-            },
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/subscriptions/estimate',
+    // Pure read server-side (no writes): replay-safe retry.
+    retryPost: true,
+    body: {'qty': qty, 'sku_mix': skuMix, 'schedule_type': scheduleType},
+  )) as Map<String, dynamic>;
 
   /// POST /orders {items, e, address_id, window_start, quote_hash,
   /// quote_total, quote_rate_version, quote_expires_at, payment_mode}
@@ -754,24 +743,22 @@ class ApiClient {
     required String quoteExpiresAt,
     required String paymentMode,
     required String idempotencyKey,
-  }) async =>
-      (await send(
-            'POST',
-            '/orders',
-            body: {
-              'items': items,
-              'e': empties,
-              'address_id': addressId,
-              'window_start': windowStart,
-              'quote_hash': quoteHash,
-              'quote_total': quoteTotal,
-              'quote_rate_version': quoteRateVersion,
-              'quote_expires_at': quoteExpiresAt,
-              'payment_mode': paymentMode,
-            },
-            idempotencyKey: idempotencyKey,
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/orders',
+    body: {
+      'items': items,
+      'e': empties,
+      'address_id': addressId,
+      'window_start': windowStart,
+      'quote_hash': quoteHash,
+      'quote_total': quoteTotal,
+      'quote_rate_version': quoteRateVersion,
+      'quote_expires_at': quoteExpiresAt,
+      'payment_mode': paymentMode,
+    },
+    idempotencyKey: idempotencyKey,
+  )) as Map<String, dynamic>;
 
   /// GET /orders/{id} → order + tracker + bill (verify paid status here,
   /// never trust the client-side gateway callback alone).
@@ -785,27 +772,21 @@ class ApiClient {
 
   /// GET /orders/summary?days= → {days_7, days_30, all_time, daily_series}.
   Future<Map<String, dynamic>> orderSummary({int days = 30}) async =>
-      (await send(
-            'GET',
-            '/orders/summary',
-            query: {'days': '$days'},
-          ))
+      (await send('GET', '/orders/summary', query: {'days': '$days'}))
           as Map<String, dynamic>;
 
   /// GET /orders?limit=&cursor= → {data:[OrderOut], next_cursor}.
   Future<Map<String, dynamic>> listOrders({
     String? cursor,
     int limit = 25,
-  }) async =>
-      (await send(
-            'GET',
-            '/orders',
-            query: {
-              'limit': '$limit',
-              ...?cursor == null ? null : {'cursor': cursor},
-            },
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'GET',
+    '/orders',
+    query: {
+      'limit': '$limit',
+      ...?cursor == null ? null : {'cursor': cursor},
+    },
+  )) as Map<String, dynamic>;
 
   /// GET /orders/{id} → OrderDetailOut (tracker + rider {name,call} + bill).
   Future<Map<String, dynamic>> getOrderFull(String id) async =>
@@ -818,14 +799,12 @@ class ApiClient {
     String id,
     String reason,
     String idemKey,
-  ) async =>
-      (await send(
-            'POST',
-            '/orders/$id/cancel',
-            body: {'reason': reason},
-            idempotencyKey: idemKey,
-          ))
-          as Map<String, dynamic>;
+  ) async => (await send(
+    'POST',
+    '/orders/$id/cancel',
+    body: {'reason': reason},
+    idempotencyKey: idemKey,
+  )) as Map<String, dynamic>;
 
   /// POST /orders/{id}/reschedule {window_start} → OrderOut.
   /// Key sent (replay-safe on retry) though the server currently ignores it.
@@ -833,14 +812,12 @@ class ApiClient {
     String id,
     String windowStart,
     String idemKey,
-  ) async =>
-      (await send(
-            'POST',
-            '/orders/$id/reschedule',
-            body: {'window_start': windowStart},
-            idempotencyKey: idemKey,
-          ))
-          as Map<String, dynamic>;
+  ) async => (await send(
+    'POST',
+    '/orders/$id/reschedule',
+    body: {'window_start': windowStart},
+    idempotencyKey: idemKey,
+  )) as Map<String, dynamic>;
 
   /// POST /orders/{id}/confirm-delivery {received, cash_paid, notes, reschedule_today} → OrderDetailOut.
   Future<Map<String, dynamic>> confirmDeliveryApi(
@@ -849,18 +826,16 @@ class ApiClient {
     bool cashPaid = true,
     String notes = '',
     bool rescheduleToday = false,
-  }) async =>
-      (await send(
-            'POST',
-            '/orders/$id/confirm-delivery',
-            body: {
-              'received': received,
-              'cash_paid': cashPaid,
-              'notes': notes,
-              'reschedule_today': rescheduleToday,
-            },
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/orders/$id/confirm-delivery',
+    body: {
+      'received': received,
+      'cash_paid': cashPaid,
+      'notes': notes,
+      'reschedule_today': rescheduleToday,
+    },
+  )) as Map<String, dynamic>;
 
   /// POST /orders/{id}/rating {stars} → {order_id, stars,
   /// complaint_shortcut}. Endpoint verified live in
@@ -905,23 +880,21 @@ class ApiClient {
     String billingMode = 'per_delivery',
     String paymentMethod = 'cod',
     String? idempotencyKey,
-  }) async =>
-      (await send(
-            'POST',
-            '/subscriptions',
-            body: {
-              'address_id': addressId,
-              'qty': qty,
-              'sku_mix': skuMix,
-              'window': window,
-              'schedule_type': scheduleType,
-              'recurrence': recurrence,
-              'billing_mode': billingMode,
-              'payment_method': paymentMethod,
-            },
-            idempotencyKey: idempotencyKey,
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/subscriptions',
+    body: {
+      'address_id': addressId,
+      'qty': qty,
+      'sku_mix': skuMix,
+      'window': window,
+      'schedule_type': scheduleType,
+      'recurrence': recurrence,
+      'billing_mode': billingMode,
+      'payment_method': paymentMethod,
+    },
+    idempotencyKey: idempotencyKey,
+  )) as Map<String, dynamic>;
 
   /// POST /payments/subscription-intent {subscription_id} + Idempotency-Key
   /// → {charge, link, provider_ref}. One prepaid top-up; retries replay the
@@ -929,14 +902,12 @@ class ApiClient {
   Future<Map<String, dynamic>> subscriptionIntent({
     required String subscriptionId,
     required String idempotencyKey,
-  }) async =>
-      (await send(
-            'POST',
-            '/payments/subscription-intent',
-            body: {'subscription_id': subscriptionId},
-            idempotencyKey: idempotencyKey,
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/payments/subscription-intent',
+    body: {'subscription_id': subscriptionId},
+    idempotencyKey: idempotencyKey,
+  )) as Map<String, dynamic>;
 
   // ── UPI intent (§4.4 — Razorpay order for the in-app gateway) ─────────────
   /// POST /payments/upi-intent {order_id} + Idempotency-Key →
@@ -944,14 +915,12 @@ class ApiClient {
   Future<Map<String, dynamic>> upiIntent({
     required String orderId,
     required String idempotencyKey,
-  }) async =>
-      (await send(
-            'POST',
-            '/payments/upi-intent',
-            body: {'order_id': orderId},
-            idempotencyKey: idempotencyKey,
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/payments/upi-intent',
+    body: {'order_id': orderId},
+    idempotencyKey: idempotencyKey,
+  )) as Map<String, dynamic>;
 
   /// POST /devices {device_id, fcm_token, platform} → token registered
   /// for order/dispatch updates (015 client half; server send deferred).
@@ -975,13 +944,12 @@ class ApiClient {
   /// {daily_limit, used_today, remaining, subscription_today, ordered_today, pending_request}.
   Future<Map<String, dynamic>> dailyAllowance({String? addressId}) async =>
       (await send(
-            'GET',
-            '/orders/daily-allowance',
-            query: addressId == null || addressId.isEmpty
-                ? null
-                : {'address_id': addressId},
-          ))
-          as Map<String, dynamic>;
+        'GET',
+        '/orders/daily-allowance',
+        query: addressId == null || addressId.isEmpty
+            ? null
+            : {'address_id': addressId},
+      )) as Map<String, dynamic>;
 
   /// POST /orders/extra-requests {address_id, requested_qty, note} →
   /// {id, status, requested_qty, ...}.
@@ -989,17 +957,15 @@ class ApiClient {
     required String addressId,
     required int requestedQty,
     String note = '',
-  }) async =>
-      (await send(
-            'POST',
-            '/orders/extra-requests',
-            body: {
-              'address_id': addressId,
-              'requested_qty': requestedQty,
-              'note': note,
-            },
-          ))
-          as Map<String, dynamic>;
+  }) async => (await send(
+    'POST',
+    '/orders/extra-requests',
+    body: {
+      'address_id': addressId,
+      'requested_qty': requestedQty,
+      'note': note,
+    },
+  )) as Map<String, dynamic>;
 
   /// GET /orders/{order_id}/tracking → live delivery status + rider freshness.
   Future<Map<String, dynamic>> getOrderTracking(String orderId) async =>
@@ -1039,6 +1005,77 @@ class ApiClient {
       '${d.year.toString().padLeft(4, '0')}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
+
+  // ── Household RBAC ────────────────────────────────────────────────────────
+  Future<Map<String, dynamic>> getHousehold() async =>
+      (await send('GET', '/household')) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createHouseholdInvite({
+    required String phone,
+    required String role,
+  }) async => (await send(
+    'POST',
+    '/household/invites',
+    body: {'phone': phone, 'role': role},
+  )) as Map<String, dynamic>;
+
+  Future<void> cancelHouseholdInvite(String inviteId) async {
+    await send('DELETE', '/household/invites/$inviteId');
+  }
+
+  Future<void> changeHouseholdMemberRole({
+    required String memberId,
+    required String role,
+  }) async {
+    await send(
+      'PATCH',
+      '/household/members/$memberId/role',
+      body: {'role': role},
+    );
+  }
+
+  Future<void> removeHouseholdMember(String memberId) async {
+    await send('DELETE', '/household/members/$memberId');
+  }
+
+  Future<void> leaveHousehold() async {
+    await send('POST', '/household/leave');
+  }
+
+  Future<Map<String, dynamic>> acceptHouseholdInvite(String inviteId) async =>
+      (await send('POST', '/household/invites/$inviteId/accept'))
+          as Map<String, dynamic>;
+
+  Future<void> declineHouseholdInvite(String inviteId) async {
+    await send('POST', '/household/invites/$inviteId/decline');
+  }
+
+  Future<Map<String, dynamic>> householdInviteOtpStart({
+    required String phone,
+  }) async => (await send(
+    'POST',
+    '/auth/household-invite/otp/start',
+    body: {'phone': phone},
+    authed: false,
+  )) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> householdInviteOtpVerify({
+    required String phone,
+    required String code,
+    required String name,
+    required String password,
+  }) async => (await send(
+    'POST',
+    '/auth/household-invite/otp/verify',
+    body: {
+      'phone': phone,
+      'code': code,
+      'name': name,
+      'password': password,
+      'device': {'id': deviceId},
+    },
+    authed: false,
+  )) as Map<String, dynamic>;
 }
 
 class _ReadCacheEntry {

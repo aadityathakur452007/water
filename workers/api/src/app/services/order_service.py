@@ -173,7 +173,17 @@ class OrderService:
 
     # -- create -----------------------------------------------------------
 
-    async def create(self, user_id: str, payload: dict, idempotency_key: str) -> dict:
+    async def create(
+        self,
+        user_id: str,
+        payload: dict,
+        idempotency_key: str,
+        *,
+        actor_id: str | None = None,
+        actor_role: str | None = None,
+    ) -> dict:
+        act_uid = actor_id or user_id
+        act_role = actor_role or "user"
         if not idempotency_key or not str(idempotency_key).strip():
             raise ValidationError(message="Idempotency-Key header required.", details={})
         scoped = f"{CREATE_ENDPOINT}:{idempotency_key}"
@@ -320,6 +330,7 @@ class OrderService:
         window_end = self._window_end(str(payload.get("window_start", "")))
         order = {
             "user_id": user_id,
+            "actor_user_id": act_uid,
             "address_id": payload["address_id"],
             "items": items,
             "n": n,
@@ -336,7 +347,8 @@ class OrderService:
             "quote_rate_version": current_rv,
             "platform_margin_paise": platform_margin_paise,
             "vendor_buy_paise": vendor_buy_paise,
-            "_actor": user_id,
+            "_actor": act_uid,
+            "_actor_role": act_role,
             "delivery_otp": delivery_code.mint(),
         }
         if addr_snapshot:
@@ -344,7 +356,7 @@ class OrderService:
         try:
             created = await self.orders.insert(
                 order,
-                {"customer_id": user_id, "actor": user_id, "reason": "order deposit"},
+                {"customer_id": user_id, "actor": act_uid, "reason": "order deposit"},
             )
             try:
                 from app.services.dispatch_service import auto_assign_trusted_vendor  # noqa: PLC0415
@@ -470,7 +482,10 @@ class OrderService:
             "events": events,
         }
 
-    async def reissue_delivery_code(self, user_id: str, order_id: str) -> dict:
+    async def reissue_delivery_code(
+        self, user_id: str, order_id: str, *, actor_id: str | None = None
+    ) -> dict:
+        act_uid = actor_id or user_id
         """Owner reissue for expired/locked/unavailable, max 3/order/24h.
 
         The rate limit lives in ``delivery_code_reissues``: the insert, the
@@ -552,7 +567,7 @@ class OrderService:
                     ),
                 ]
                 stmts.extend(await build_audit_stmt(
-                    self.orders._conn, actor=user_id, actor_role="user",
+                    self.orders._conn, actor=act_uid, actor_role="user",
                     action="order.delivery_code_reissue", entity="orders",
                     entity_id=order_id, before=current, after="active",
                     guard=guard,
@@ -594,7 +609,18 @@ class OrderService:
 
     # -- cancel (§10 matrix) ----------------------------------------------
 
-    async def cancel(self, user_id: str, order_id: str, reason: str, idempotency_key: str) -> dict:
+    async def cancel(
+        self,
+        user_id: str,
+        order_id: str,
+        reason: str,
+        idempotency_key: str,
+        *,
+        actor_id: str | None = None,
+        actor_role: str | None = None,
+    ) -> dict:
+        act_uid = actor_id or user_id
+        act_role = actor_role or "user"
         if not idempotency_key or not str(idempotency_key).strip():
             raise ValidationError(message="Idempotency-Key header required.", details={})
         order = await self.orders.find_owned(order_id, user_id)
@@ -622,7 +648,7 @@ class OrderService:
                 message="Delivered orders cannot be cancelled. Please raise a complaint.",
                 details={"from": state, "to": "cancelled"},
             )
-        outcome = await self.orders.cancel_settle(order_id, {"id": user_id, "role": "user"})
+        outcome = await self.orders.cancel_settle(order_id, {"id": act_uid, "role": act_role})
         await self._idem_put(user_id, scoped, order_id, phash, outcome)
         return outcome
 
@@ -651,9 +677,15 @@ class OrderService:
         cash_paid: bool = True,
         notes: str = "",
         reschedule_today: bool = False,
+        *,
+        actor_id: str | None = None,
+        actor_role: str | None = None,
     ) -> dict:
         """Customer self-confirmation for deliveries (forgotten OTP fallback / stale recovery)."""
         import uuid
+
+        act_uid = actor_id or user_id
+        act_role = actor_role or "user"
 
         order = await self.orders.find_owned(order_id, user_id)
         if order is None:
@@ -676,7 +708,7 @@ class OrderService:
                         (new_start, order_id),
                     )
                     await self.orders._event(
-                        order_id, state, state, user_id, "user",
+                        order_id, state, state, act_uid, act_role,
                         "stale order rescheduled to today morning by customer"
                     )
                     self.orders._conn.commit()
@@ -720,7 +752,7 @@ class OrderService:
                 customer_id=user_id,
                 d_held=delivered_qty,
                 ref=f"order:{order_id}",
-                actor=user_id,
+                actor=act_uid,
                 reason="customer self-confirmed delivery (+jar custody)",
                 commit=False,
             )
@@ -750,14 +782,14 @@ class OrderService:
                             customer_id=user_id,
                             d_dues=total_amount,
                             ref=f"order:{order_id}",
-                            actor=user_id,
+                            actor=act_uid,
                             reason="unpaid doorstep cash added to dues on self-confirmation",
                             commit=False,
                         )
 
             # 5. Incident event log
             await self.orders._event(
-                order_id, state, "delivered", user_id, "user",
+                order_id, state, "delivered", act_uid, act_role,
                 f"delivered: customer self-attestation without rider OTP (cash_paid={cash_paid}, notes={notes})"
             )
             self.orders._conn.commit()
@@ -766,8 +798,18 @@ class OrderService:
 
     # -- reschedule (pre-dispatch only) ------------------------------------
 
-    async def reschedule(self, user_id: str, order_id: str, window_start: str,
-                     idempotency_key: str = "") -> dict:
+    async def reschedule(
+        self,
+        user_id: str,
+        order_id: str,
+        window_start: str,
+        idempotency_key: str = "",
+        *,
+        actor_id: str | None = None,
+        actor_role: str | None = None,
+    ) -> dict:
+        act_uid = actor_id or user_id
+        act_role = actor_role or "user"
         order = await self.orders.find_owned(order_id, user_id)
         if order is None:
             raise NotFoundError(message="Order not found.", details={"id": order_id})
@@ -789,12 +831,22 @@ class OrderService:
                         details={"order_id": order_id})
                 return json.loads(existing["result"])
         out = await self.orders.update_window(
-            order_id, window_start, self._window_end(window_start), {"id": user_id, "role": "user"})
+            order_id, window_start, self._window_end(window_start), {"id": act_uid, "role": act_role})
         if key:
             await self._idem_put(user_id, scoped, order_id, phash, out)
         return out
 
-    async def set_instructions(self, user_id: str, order_id: str, note: str) -> dict:
+    async def set_instructions(
+        self,
+        user_id: str,
+        order_id: str,
+        note: str,
+        *,
+        actor_id: str | None = None,
+        actor_role: str | None = None,
+    ) -> dict:
+        act_uid = actor_id or user_id
+        act_role = actor_role or "user"
         """Owner delivery note: pre-dispatch states only, ≤500 chars."""
         order = await self.orders.find_owned(order_id, user_id)
         if order is None:
@@ -815,7 +867,7 @@ class OrderService:
         if "instructions" not in cols:
             raise ValidationError(message="Instructions need migration 016 applied.", details={})
         return await self.orders.update_instructions(
-            order_id, text, {"id": user_id, "role": "user"})
+            order_id, text, {"id": act_uid, "role": act_role})
 
     async def tracking(self, user_id: str, order_id: str) -> dict:
         """Status-only tracking resource (no bill/ledger): state + tracker +

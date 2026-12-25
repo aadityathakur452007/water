@@ -21,8 +21,10 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../../core/constants/app_constants.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
+
 import '../../shared/ui/app_banner.dart';
 import 'support_controller.dart';
 
@@ -48,8 +50,7 @@ class SupportOrder {
 const List<({String question, String answer})> _faqs = [
   (
     question: 'How do I schedule a delivery?',
-    answer:
-        'Pick an available slot on the Home screen before you place your order.',
+    answer: 'Pick an available slot on the Home screen before you place your order.',
   ),
   (
     question: 'How do jar returns work?',
@@ -137,9 +138,8 @@ class _SupportScreenState extends State<SupportScreen> {
     }
     if (ok || !mounted) return;
     unawaited(
-      Clipboard.setData(
-        ClipboardData(text: AppConstants.kSupportPhone),
-      ).then<void>((_) {}, onError: (_) {}),
+      Clipboard.setData(ClipboardData(text: AppConstants.kSupportPhone))
+          .then<void>((_) {}, onError: (_) {}),
     );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('WhatsApp did not open — number copied.')),
@@ -159,9 +159,8 @@ class _SupportScreenState extends State<SupportScreen> {
     }
     if (ok || !mounted) return;
     unawaited(
-      Clipboard.setData(
-        ClipboardData(text: AppConstants.kSupportPhone),
-      ).then<void>((_) {}, onError: (_) {}),
+      Clipboard.setData(ClipboardData(text: AppConstants.kSupportPhone))
+          .then<void>((_) {}, onError: (_) {}),
     );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Call did not open — number copied.')),
@@ -229,9 +228,9 @@ class _SupportScreenState extends State<SupportScreen> {
                                 _ComplaintsSection(controller: _controller),
                           ),
                           const SectionHeader(title: 'Common questions'),
-                  for (final faq in _faqs)
-                    _Faq(question: faq.question, answer: faq.answer),
-                ],
+                          for (final faq in _faqs)
+                            _Faq(question: faq.question, answer: faq.answer),
+                        ],
                       ),
                     ),
                   ),
@@ -801,9 +800,8 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
     if (id.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: id));
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Order ID copied.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Order ID copied.')));
   }
 
   @override
@@ -863,9 +861,8 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
       }
       return;
     }
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(supportStrings[error] ?? error)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(supportStrings[error] ?? error)));
   }
 
   @override
@@ -970,16 +967,14 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                           selectedColor: Color(0xFFEFF6FF),
                           backgroundColor: ShodashaTheme.bg,
                           side: BorderSide(
-                            color:
-                                _orderCtrl.text.trim() == widget.orders[i].id
+                            color: _orderCtrl.text.trim() == widget.orders[i].id
                                 ? ShodashaTheme.blue
                                 : ShodashaTheme.border,
                           ),
                           labelStyle: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color:
-                                _orderCtrl.text.trim() == widget.orders[i].id
+                            color: _orderCtrl.text.trim() == widget.orders[i].id
                                 ? ShodashaTheme.blue
                                 : ShodashaTheme.ink,
                           ),

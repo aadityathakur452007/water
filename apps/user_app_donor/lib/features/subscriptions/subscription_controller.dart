@@ -317,8 +317,11 @@ class SubscriptionEntry {
     }
 
     final addressId = (j['address_id'] ?? '').toString();
-    final rawSchedule = (j['schedule_type'] ?? 'daily').toString().toLowerCase();
-    final rawBillingStatus = (j['billing_status'] ?? (canceled ? 'canceled' : 'active')).toString();
+    final rawSchedule = (j['schedule_type'] ?? 'daily')
+        .toString()
+        .toLowerCase();
+    final rawBillingStatus =
+        (j['billing_status'] ?? (canceled ? 'canceled' : 'active')).toString();
     return SubscriptionEntry(
       id: (j['id'] ?? '').toString(),
       addressLabel: addressLabels[addressId] ?? subStrings['addressFallback']!,

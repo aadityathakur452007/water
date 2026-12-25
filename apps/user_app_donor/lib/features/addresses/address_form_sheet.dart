@@ -56,8 +56,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
       _serviceState = _ServiceCheck.unknown;
     } else {
       // Pick next available tag slot
-      final existingLabels =
-          widget.controller.items.map((i) => i.label).toSet();
+      final existingLabels = widget.controller.items
+          .map((i) => i.label)
+          .toSet();
       if (!existingLabels.contains('Home')) {
         _selectedTag = 'Home';
       } else if (!existingLabels.contains('Work')) {
@@ -105,8 +106,8 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
       _serviceState = serviceable == false
           ? _ServiceCheck.notServiceable
           : serviceable == true
-              ? _ServiceCheck.serviceable
-              : _ServiceCheck.unknown;
+          ? _ServiceCheck.serviceable
+          : _ServiceCheck.unknown;
     });
   }
 
@@ -136,7 +137,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     final house = _house.text.trim();
     final street = _street.text.trim();
     final fullAddress = '$house, $street';
-    final landmark = _landmark.text.trim().isEmpty ? null : _landmark.text.trim();
+    final landmark = _landmark.text.trim().isEmpty
+        ? null
+        : _landmark.text.trim();
     final pincode = _pincode.text.trim();
 
     String label = _selectedTag;
@@ -192,13 +195,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected
-                ? Color(0xFFEFF6FF)
-                : ShodashaTheme.surface,
+            color: selected ? Color(0xFFEFF6FF) : ShodashaTheme.surface,
             border: Border.all(
-              color: selected
-                  ? ShodashaTheme.blue
-                  : ShodashaTheme.border,
+              color: selected ? ShodashaTheme.blue : ShodashaTheme.border,
               width: selected ? 1.5 : 1,
             ),
             borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
@@ -209,9 +208,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               Icon(
                 icon,
                 size: 17,
-                color: selected
-                    ? ShodashaTheme.blue
-                    : ShodashaTheme.muted,
+                color: selected ? ShodashaTheme.blue : ShodashaTheme.muted,
               ),
               const SizedBox(width: 6),
               Text(
@@ -219,9 +216,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected
-                      ? ShodashaTheme.blue
-                      : ShodashaTheme.ink,
+                  color: selected ? ShodashaTheme.blue : ShodashaTheme.ink,
                 ),
               ),
             ],
@@ -236,238 +231,264 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     return PopScope(
       canPop: !_busy && !_saved,
       child: Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.sm,
-            AppSpacing.lg,
-            AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Sheet Drag Handle
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: ShodashaTheme.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-
-              // Title Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _isNew
-                              ? addressStrings['addTitle']!
-                              : addressStrings['editTitle']!,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Deliveries in India · Max 3 saved addresses',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: ShodashaTheme.muted,
-                          ),
-                        ),
-                      ],
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              AppSpacing.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Sheet Drag Handle
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: ShodashaTheme.border,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 22),
-                    color: ShodashaTheme.muted,
-                    onPressed: (_busy || _saved)
-                        ? null
-                        : () => Navigator.of(context).pop(false),
+                ),
+
+                // Title Header
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _isNew
+                                ? addressStrings['addTitle']!
+                                : addressStrings['editTitle']!,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Deliveries in India · Max 3 saved addresses',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: ShodashaTheme.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 22),
+                      color: ShodashaTheme.muted,
+                      onPressed: (_busy || _saved)
+                          ? null
+                          : () => Navigator.of(context).pop(false),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                // Deliver To Tag Selector
+                const Text(
+                  'Deliver to',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  children: [
+                    _buildTagButton('Home', Icons.home_rounded),
+                    const SizedBox(width: AppSpacing.sm),
+                    _buildTagButton('Work', Icons.apartment_rounded),
+                    const SizedBox(width: AppSpacing.sm),
+                    _buildTagButton('Other', Icons.place_rounded),
+                  ],
+                ),
+
+                if (_selectedTag == 'Other') ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: _customLabel,
+                    autocorrect: false,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    style: const TextStyle(fontSize: 15),
+                    decoration: InputDecoration(
+                      labelText: 'Custom Label (e.g. Parents, Gym)',
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(
+                          ShodashaTheme.radiusSm,
+                        ),
+                      ),
+                    ),
                   ),
                 ],
-              ),
-              const SizedBox(height: AppSpacing.md),
 
-              // Deliver To Tag Selector
-              const Text(
-                'Deliver to',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Row(
-                children: [
-                  _buildTagButton('Home', Icons.home_rounded),
-                  const SizedBox(width: AppSpacing.sm),
-                  _buildTagButton('Work', Icons.apartment_rounded),
-                  const SizedBox(width: AppSpacing.sm),
-                  _buildTagButton('Other', Icons.place_rounded),
-                ],
-              ),
+                const SizedBox(height: AppSpacing.md),
 
-              if (_selectedTag == 'Other') ...[
-                const SizedBox(height: AppSpacing.sm),
+                // House / Flat No.
                 TextField(
-                  controller: _customLabel,
+                  controller: _house,
+                  focusNode: _houseFocus,
+                  autocorrect: false,
+                  textInputAction: TextInputAction.next,
+                  style: const TextStyle(fontSize: 15),
+                  decoration: InputDecoration(
+                    labelText: addressStrings['house'],
+                    hintText: 'e.g. Flat 402, 4th Floor / House 12',
+                    prefixIcon: const Icon(
+                      Icons.door_front_door_outlined,
+                      size: 20,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(
+                        ShodashaTheme.radiusSm,
+                      ),
+                    ),
+                    errorText: _touched && !_houseOk
+                        ? addressStrings['errHouse']
+                        : null,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+
+                // Apartment / Street / Locality
+                TextField(
+                  controller: _street,
+                  focusNode: _streetFocus,
                   autocorrect: false,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                   style: const TextStyle(fontSize: 15),
                   decoration: InputDecoration(
-                    labelText: 'Custom Label (e.g. Parents, Gym)',
+                    labelText: addressStrings['addressLine'],
+                    hintText: 'e.g. Royal Palms, Arera Colony',
+                    prefixIcon: const Icon(
+                      Icons.location_city_outlined,
+                      size: 20,
+                    ),
                     contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 12),
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
                     border: OutlineInputBorder(
-                      borderRadius:
-                          BorderRadius.circular(ShodashaTheme.radiusSm),
-                    ),
-                  ),
-                ),
-              ],
-
-              const SizedBox(height: AppSpacing.md),
-
-              // House / Flat No.
-              TextField(
-                controller: _house,
-                focusNode: _houseFocus,
-                autocorrect: false,
-                textInputAction: TextInputAction.next,
-                style: const TextStyle(fontSize: 15),
-                decoration: InputDecoration(
-                  labelText: addressStrings['house'],
-                  hintText: 'e.g. Flat 402, 4th Floor / House 12',
-                  prefixIcon: const Icon(Icons.door_front_door_outlined, size: 20),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  ),
-                  errorText: _touched && !_houseOk
-                      ? addressStrings['errHouse']
-                      : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-
-              // Apartment / Street / Locality
-              TextField(
-                controller: _street,
-                focusNode: _streetFocus,
-                autocorrect: false,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                style: const TextStyle(fontSize: 15),
-                decoration: InputDecoration(
-                  labelText: addressStrings['addressLine'],
-                  hintText: 'e.g. Royal Palms, Arera Colony',
-                  prefixIcon: const Icon(Icons.location_city_outlined, size: 20),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  ),
-                  errorText: _touched && !_streetOk
-                      ? addressStrings['errLine']
-                      : null,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-
-              // Pincode & Landmark Row
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: TextField(
-                      controller: _pincode,
-                      focusNode: _pincodeFocus,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      maxLength: 6,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      style: const TextStyle(fontSize: 15),
-                      decoration: InputDecoration(
-                        labelText: addressStrings['pincode'],
-                        hintText: 'e.g. 462016',
-                        counterText: '',
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 14),
-                        border: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(ShodashaTheme.radiusSm),
-                        ),
-                        errorText: _touched && !_pinOk
-                            ? addressStrings['errPincode']
-                            : null,
+                      borderRadius: BorderRadius.circular(
+                        ShodashaTheme.radiusSm,
                       ),
-                      onChanged: (val) {
-                        setState(() {});
-                        _checkPincodeService(val);
-                      },
                     ),
+                    errorText: _touched && !_streetOk
+                        ? addressStrings['errLine']
+                        : null,
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    flex: 6,
-                    child: TextField(
-                      controller: _landmark,
-                      autocorrect: false,
-                      textInputAction: TextInputAction.done,
-                      onSubmitted: (_) {
-                        if (!_busy) _save();
-                      },
-                      style: const TextStyle(fontSize: 15),
-                      decoration: InputDecoration(
-                        labelText: addressStrings['landmark'],
-                        hintText: 'e.g. Opp. Apollo Pharmacy',
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 14),
-                        border: OutlineInputBorder(
-                          borderRadius:
-                              BorderRadius.circular(ShodashaTheme.radiusSm),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+
+                // Pincode & Landmark Row
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: TextField(
+                        controller: _pincode,
+                        focusNode: _pincodeFocus,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        maxLength: 6,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: const TextStyle(fontSize: 15),
+                        decoration: InputDecoration(
+                          labelText: addressStrings['pincode'],
+                          hintText: 'e.g. 462016',
+                          counterText: '',
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(
+                              ShodashaTheme.radiusSm,
+                            ),
+                          ),
+                          errorText: _touched && !_pinOk
+                              ? addressStrings['errPincode']
+                              : null,
+                        ),
+                        onChanged: (val) {
+                          setState(() {});
+                          _checkPincodeService(val);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      flex: 6,
+                      child: TextField(
+                        controller: _landmark,
+                        autocorrect: false,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) {
+                          if (!_busy) _save();
+                        },
+                        style: const TextStyle(fontSize: 15),
+                        decoration: InputDecoration(
+                          labelText: addressStrings['landmark'],
+                          hintText: 'e.g. Opp. Apollo Pharmacy',
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 14,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(
+                              ShodashaTheme.radiusSm,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-
-              // Serviceability feedback
-              AnimatedSize(
-                duration: Duration(
-                  milliseconds:
-                      MediaQuery.disableAnimationsOf(context) ? 0 : 180,
+                  ],
                 ),
-                curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                alignment: Alignment.centerLeft,
-                child: switch (_serviceState) {
-                  _ServiceCheck.checking => Padding(
+
+                // Serviceability feedback
+                AnimatedSize(
+                  duration: Duration(
+                    milliseconds: MediaQuery.disableAnimationsOf(context)
+                        ? 0
+                        : 180,
+                  ),
+                  curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                  alignment: Alignment.centerLeft,
+                  child: switch (_serviceState) {
+                    _ServiceCheck.checking => Padding(
                       padding: const EdgeInsets.only(top: 4, bottom: 4),
                       child: Row(
                         children: [
@@ -487,7 +508,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                         ],
                       ),
                     ),
-                  _ServiceCheck.serviceable => Padding(
+                    _ServiceCheck.serviceable => Padding(
                       padding: const EdgeInsets.only(top: 4, bottom: 4),
                       child: Text(
                         addressStrings['serviceYes']!,
@@ -498,7 +519,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                         ),
                       ),
                     ),
-                  _ServiceCheck.notServiceable => Padding(
+                    _ServiceCheck.notServiceable => Padding(
                       padding: const EdgeInsets.only(top: 4, bottom: 4),
                       child: Text(
                         addressStrings['serviceNo']!,
@@ -509,104 +530,106 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                         ),
                       ),
                     ),
-                  _ => const SizedBox.shrink(),
-                },
-              ),
-
-              const SizedBox(height: AppSpacing.sm),
-
-              // Water Logistics: Lift Available Container
-              Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md, vertical: 8),
-                decoration: BoxDecoration(
-                  color: ShodashaTheme.surface,
-                  border: Border.all(color: ShodashaTheme.border),
-                  borderRadius:
-                      BorderRadius.circular(ShodashaTheme.radiusSm),
+                    _ => const SizedBox.shrink(),
+                  },
                 ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: Color(0xFFEFF6FF),
-                        borderRadius:
-                            BorderRadius.circular(ShodashaTheme.radiusSm),
-                      ),
-                      child: const Icon(
-                        Icons.elevator_outlined,
-                        size: 20,
-                        color: ShodashaTheme.blue,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            addressStrings['lift']!,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
-                          Text(
-                            addressStrings['liftHelper']!,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: ShodashaTheme.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Switch.adaptive(
-                      value: _lift,
-                      activeTrackColor: ShodashaTheme.blue,
-                      onChanged: (v) => setState(() => _lift = v),
-                    ),
-                  ],
-                ),
-              ),
 
-              const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.sm),
 
-              if (_saveError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _saveError!,
-                    style: const TextStyle(
-                      color: ShodashaTheme.danger,
-                      fontSize: 13,
-                    ),
+                // Water Logistics: Lift Available Container
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ShodashaTheme.surface,
+                    border: Border.all(color: ShodashaTheme.border),
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Color(0xFFEFF6FF),
+                          borderRadius: BorderRadius.circular(
+                            ShodashaTheme.radiusSm,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.elevator_outlined,
+                          size: 20,
+                          color: ShodashaTheme.blue,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              addressStrings['lift']!,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: ShodashaTheme.ink,
+                              ),
+                            ),
+                            Text(
+                              addressStrings['liftHelper']!,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: ShodashaTheme.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: _lift,
+                        activeTrackColor: ShodashaTheme.blue,
+                        onChanged: (v) => setState(() => _lift = v),
+                      ),
+                    ],
                   ),
                 ),
 
-              const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: AppSpacing.sm),
 
-              // Save CTA
-              AppButton(
-                label: _isNew
-                    ? addressStrings['save']!
-                    : addressStrings['update']!,
-                kind: AppButtonKind.primary,
-                skyBlue: true,
-                height: 48,
-                busy: _busy,
-                success: _saved,
-                busyLabel: addressStrings['saving']!,
-                successLabel: _isNew ? 'Address saved' : 'Address updated',
-                onPressed: (_busy || _saved) ? null : _save,
-              ),
-            ],
+                if (_saveError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _saveError!,
+                      style: const TextStyle(
+                        color: ShodashaTheme.danger,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+
+                const SizedBox(height: AppSpacing.lg),
+
+                // Save CTA
+                AppButton(
+                  label: _isNew
+                      ? addressStrings['save']!
+                      : addressStrings['update']!,
+                  kind: AppButtonKind.primary,
+                  skyBlue: true,
+                  height: 48,
+                  busy: _busy,
+                  success: _saved,
+                  busyLabel: addressStrings['saving']!,
+                  successLabel: _isNew ? 'Address saved' : 'Address updated',
+                  onPressed: (_busy || _saved) ? null : _save,
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }

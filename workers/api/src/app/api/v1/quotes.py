@@ -31,6 +31,8 @@ async def create_quote(
     conn=Depends(get_db_conn),
     user: dict | None = Depends(get_optional_user),
 ) -> QuoteOut:
+    from app.api.auth_deps import HouseholdForbiddenError  # noqa: PLC0415
+    from app.core.http_utils import entity_id as _eid, household_role as _hrole  # noqa: PLC0415
     from app.repositories.customer_rate_repo import (  # noqa: PLC0415
         default_vendor_pricing,
         resolve_customer_pricing,
@@ -40,7 +42,12 @@ async def create_quote(
     s = get_settings()
     deposit_paid = 0
     if isinstance(user, dict):
-        uid = str(user.get("id") or "")
+        if str(user.get("role") or "") == "user" and _hrole(user) not in ("head", "manager"):
+            raise HouseholdForbiddenError(
+                message="Your household role does not permit creating quotes.",
+                details={"role": _hrole(user), "required": ["head", "manager"]},
+            )
+        uid = _eid(user)
         resolved = await resolve_customer_pricing(conn, uid)
         eff_rates = {
             "container": int(resolved["sell_paise"]),

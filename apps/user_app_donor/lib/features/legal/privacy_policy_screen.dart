@@ -9,7 +9,11 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/api_client.dart';
 
 class PrivacyPolicyScreen extends StatelessWidget {
-  const PrivacyPolicyScreen({super.key, this.onRequestDeletion, this.onDeleted});
+  const PrivacyPolicyScreen({
+    super.key,
+    this.onRequestDeletion,
+    this.onDeleted,
+  });
 
   /// Signed-in request action (055). Null on the signed-out login entry point,
   /// where the sheet falls back to the Grievance Cell email path.
@@ -387,8 +391,18 @@ class _AccountDeletionSheetState extends State<_AccountDeletionSheet> {
   String? _scheduledFor;
 
   static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
 
   String _fmtDate(Object? raw) {
@@ -411,7 +425,10 @@ class _AccountDeletionSheetState extends State<_AccountDeletionSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(
-        () => _error = friendlyErrorText(e, fallback: 'Could not schedule deletion. Try again.'),
+        () => _error = friendlyErrorText(
+          e,
+          fallback: 'Could not schedule deletion. Try again.',
+        ),
       );
     } finally {
       if (mounted) setState(() => _busy = false);

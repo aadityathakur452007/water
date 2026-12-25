@@ -16,10 +16,7 @@ class _DoubleBezelCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: outerTint,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: Colors.white,
-          width: 1,
-        ),
+        border: Border.all(color: Colors.white, width: 1),
       ),
       child: Container(
         padding: const EdgeInsets.all(14),
@@ -141,12 +138,11 @@ class _SemanticAlertCard extends StatelessWidget {
     final gradientColors = isError
         ? const [Color(0xFFFEF2F2), Color(0xFFFFFFFF)]
         : const [Color(0xFFE0F2FE), Color(0xFFFFFFFF)];
-    final borderColor =
-        isError ? const Color(0xFFFECACA) : const Color(0xFFBAE6FD);
-    final iconBg =
-        isError ? const Color(0xFFFEE2E2) : ShodashaTheme.greenTint;
-    final iconColor =
-        isError ? ShodashaTheme.danger : ShodashaTheme.greenDark;
+    final borderColor = isError
+        ? const Color(0xFFFECACA)
+        : const Color(0xFFBAE6FD);
+    final iconBg = isError ? const Color(0xFFFEE2E2) : ShodashaTheme.greenTint;
+    final iconColor = isError ? ShodashaTheme.danger : ShodashaTheme.greenDark;
     final titleColor = isError ? ShodashaTheme.danger : ShodashaTheme.ink;
     final bodyColor = isError ? ShodashaTheme.danger : ShodashaTheme.muted;
     final icon = isError
@@ -207,8 +203,9 @@ class _SemanticAlertCard extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13,
                       height: 1.4,
-                      fontWeight:
-                          title == null ? FontWeight.w600 : FontWeight.w400,
+                      fontWeight: title == null
+                          ? FontWeight.w600
+                          : FontWeight.w400,
                       color: bodyColor,
                     ),
                   ),
@@ -252,9 +249,7 @@ class _SignedOutNote extends StatelessWidget {
         if (onSignIn != null)
           TextButton(
             onPressed: onSignIn,
-            style: TextButton.styleFrom(
-              foregroundColor: ShodashaTheme.blue,
-            ),
+            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
             child: const Text('Sign in'),
           ),
       ],

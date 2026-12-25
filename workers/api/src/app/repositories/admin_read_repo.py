@@ -284,13 +284,56 @@ class AdminReadRepo:
                 (user_id, user_id, user_id, user_id, user_id, user_id, user_id, user_id, user_id, user_id),
             )
         ).fetchone() or {}
+        o_cols = await order_columns(self._conn) if "order_columns" in globals() else set()
+        try:
+            from app.db_schema import order_columns as _oc  # noqa: PLC0415
+
+            o_cols = await _oc(self._conn)
+        except Exception:
+            o_cols = set()
+        actor_sel = (
+            ", o.actor_user_id, (SELECT au.name FROM users au WHERE au.id = o.actor_user_id) AS actor_name"
+            if "actor_user_id" in o_cols
+            else ", NULL AS actor_user_id, NULL AS actor_name"
+        )
         recent = (
             await self._conn.execute(
-                "SELECT id, total, state, payment_status, created_at FROM orders"
-                " WHERE user_id = ? ORDER BY created_at DESC LIMIT 10",
+                f"SELECT o.id, o.total, o.state, o.payment_status, o.created_at{actor_sel}"  # noqa: S608
+                " FROM orders o WHERE o.user_id = ? ORDER BY o.created_at DESC LIMIT 10",
                 (user_id,),
             )
         ).fetchall()
+        household_info = None
+        try:
+            from app.repositories.household_repo import HouseholdRepo  # noqa: PLC0415
+            from app.services.household_service import HouseholdService  # noqa: PLC0415
+
+            hh_summary = await HouseholdService(self._conn).summary_for_actor(user_id)
+            if hh_summary is not None:
+                hh_own = await HouseholdRepo(self._conn).get_household_by_head(user_id)
+                members = (
+                    await HouseholdRepo(self._conn).list_members(str(hh_own["id"]))
+                    if hh_own is not None
+                    else []
+                )
+                household_info = {
+                    **hh_summary,
+                    "members": [
+                        {
+                            "id": str(m["id"]),
+                            "member_user_id": m.get("member_user_id"),
+                            "name": m.get("member_name") or "",
+                            "phone": str(m["invited_phone"]),
+                            "role": str(m["role"]),
+                            "status": str(m["status"]),
+                            "created_at": m.get("created_at"),
+                            "accepted_at": m.get("accepted_at"),
+                        }
+                        for m in members
+                    ],
+                }
+        except Exception:
+            household_info = None
         held = agg.get("held")
         ledger_present = held is not None
         from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
@@ -312,6 +355,7 @@ class AdminReadRepo:
             "devices": int(agg.get("devices") or 0),
             "open_strikes": int(agg.get("open_strikes") or 0),
             "recent_orders": [dict(r) for r in recent],
+            "household": household_info,
         }
 
     async def vendor_detail(self, vendor_id: str) -> dict | None:

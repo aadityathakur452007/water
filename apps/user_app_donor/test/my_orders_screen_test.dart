@@ -35,41 +35,40 @@ void main() {
     },
   );
 
-  testWidgets(
-    'orders screen shows Active and Past sections when both exist',
-    (tester) async {
-      final repo = StubOrdersRepository([
-        Order(
-          id: 'active-order-1',
-          state: OrderState.dispatched,
-          windowStart: DateTime(2026, 10, 31, 10),
-          itemSummary: '1 × 20L refill',
-          totalPaise: 2800,
-        ),
-        Order(
-          id: 'past-order-2',
-          state: OrderState.delivered,
-          windowStart: DateTime(2026, 10, 20, 9),
-          itemSummary: '2 × 20L refill',
-          totalPaise: 5600,
-        ),
-      ]);
-      final controller = OrdersController(repo: repo);
+  testWidgets('orders screen shows Active and Past sections when both exist', (
+    tester,
+  ) async {
+    final repo = StubOrdersRepository([
+      Order(
+        id: 'active-order-1',
+        state: OrderState.dispatched,
+        windowStart: DateTime(2026, 10, 31, 10),
+        itemSummary: '1 × 20L refill',
+        totalPaise: 2800,
+      ),
+      Order(
+        id: 'past-order-2',
+        state: OrderState.delivered,
+        windowStart: DateTime(2026, 10, 20, 9),
+        itemSummary: '2 × 20L refill',
+        totalPaise: 5600,
+      ),
+    ]);
+    final controller = OrdersController(repo: repo);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          home: DonorOrdersScreen(controller: controller),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildShodashaTheme(),
+        home: DonorOrdersScreen(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(find.text('Active'), findsOneWidget);
-      expect(find.text('Past orders'), findsOneWidget);
-      expect(find.text('1 × 20L refill'), findsOneWidget);
-      expect(find.text('2 × 20L refill'), findsOneWidget);
-    },
-  );
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('Past orders'), findsOneWidget);
+    expect(find.text('1 × 20L refill'), findsOneWidget);
+    expect(find.text('2 × 20L refill'), findsOneWidget);
+  });
 
   testWidgets(
     'orders screen shows clean stale banner on refresh connection issue',

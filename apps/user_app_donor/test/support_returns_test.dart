@@ -14,29 +14,27 @@ class _FakeSupportApi extends ApiClient {
 }
 
 void main() {
-  testWidgets('SupportScreen renders complaints section before common questions', (tester) async {
-    final api = _FakeSupportApi();
+  testWidgets(
+    'SupportScreen renders complaints section before common questions',
+    (tester) async {
+      final api = _FakeSupportApi();
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SupportScreen(api: api),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(MaterialApp(home: SupportScreen(api: api)));
+      await tester.pumpAndSettle();
 
-    // Verify both sections are rendered
-    final complaintsFinder = find.text('Complaints');
-    final faqsFinder = find.text('Common questions');
-    expect(complaintsFinder, findsOneWidget);
-    expect(faqsFinder, findsOneWidget);
+      // Verify both sections are rendered
+      final complaintsFinder = find.text('Complaints');
+      final faqsFinder = find.text('Common questions');
+      expect(complaintsFinder, findsOneWidget);
+      expect(faqsFinder, findsOneWidget);
 
-    // Verify Complaints section is elevated above Common questions
-    final complaintsTop = tester.getTopLeft(complaintsFinder).dy;
-    final faqsTop = tester.getTopLeft(faqsFinder).dy;
-    expect(complaintsTop, lessThan(faqsTop));
+      // Verify Complaints section is elevated above Common questions
+      final complaintsTop = tester.getTopLeft(complaintsFinder).dy;
+      final faqsTop = tester.getTopLeft(faqsFinder).dy;
+      expect(complaintsTop, lessThan(faqsTop));
 
-    // Verify complaint entry card is present above FAQs
-    expect(find.text('Raise a complaint'), findsOneWidget);
-  });
+      // Verify complaint entry card is present above FAQs
+      expect(find.text('Raise a complaint'), findsOneWidget);
+    },
+  );
 }
-

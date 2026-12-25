@@ -97,9 +97,30 @@ export type UserPricingInfo = {
   vendor_customer_margin_paise: number | null;
 };
 
+export type HouseholdMemberRow = {
+  id: string;
+  member_user_id?: string | null;
+  name?: string;
+  phone: string;
+  role: "manager" | "receiver" | string;
+  status: string;
+  created_at?: string | null;
+  accepted_at?: string | null;
+};
+
+export type UserHouseholdInfo = {
+  household_id?: string | null;
+  role: "head" | "manager" | "receiver" | "pending_invite" | string;
+  entity_user_id: string;
+  head_name?: string | null;
+  member_count?: number | null;
+  members?: HouseholdMemberRow[];
+};
+
 export type UserDetail = {
   user: UserRow;
   pricing?: UserPricingInfo;
+  household?: UserHouseholdInfo | null;
   orders_count: number;
   spend_paise: number;
   last_order_at: string | null;
@@ -113,6 +134,8 @@ export type UserDetail = {
     state: string;
     payment_status: string;
     created_at: string;
+    actor_user_id?: string | null;
+    actor_name?: string | null;
   }>;
 };
 

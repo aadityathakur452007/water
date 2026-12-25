@@ -38,9 +38,7 @@ void main() {
       expect(subStrings['cancelNoRefund'], contains('No refund is due'));
     });
 
-    testWidgets('monthly postpaid sends COD and creates plan', (
-      tester,
-    ) async {
+    testWidgets('monthly postpaid sends COD and creates plan', (tester) async {
       final api = _BuilderApi();
       await tester.pumpWidget(
         MaterialApp(
@@ -58,12 +56,18 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Monthly bill · Cash on delivery'), findsOneWidget);
+      expect(
+        find.textContaining('Monthly bill · Cash on delivery'),
+        findsOneWidget,
+      );
       await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Cash on Delivery at month end'), findsWidgets);
+      expect(
+        find.textContaining('Cash on Delivery at month end'),
+        findsWidgets,
+      );
 
       await tester.ensureVisible(find.byType(Checkbox));
       await tester.tap(find.byType(Checkbox));

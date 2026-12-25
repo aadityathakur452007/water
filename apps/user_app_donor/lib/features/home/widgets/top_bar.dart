@@ -58,75 +58,72 @@ class DonorTopBar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
       child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.88),
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(
-                      color: Colors.white,
-                      width: 1,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.88),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: Colors.white, width: 1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Image.asset(
-                    'assets/logo.png',
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.water_drop_rounded,
-                      color: ShodashaTheme.blue,
-                      size: 20,
-                    ),
+                  ],
+                ),
+                child: Image.asset(
+                  'assets/logo.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.water_drop_rounded,
+                    color: ShodashaTheme.blue,
+                    size: 20,
                   ),
                 ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Shodasha',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 26,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                      color: ShodashaTheme.ink,
-                    ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Shodasha',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 26,
+                    height: 1.2,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                    color: ShodashaTheme.ink,
                   ),
                 ),
-                WaterBubbleIconButton(
-                  icon: Icons.notifications_outlined,
-                  tooltip: 'Notifications',
-                  onPressed: onNotifications,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _AddressGlassCapsule(
-              hasAddress: hasAddress,
-              addressTag: trimmedLabel,
-              addressTitle: addressTitle,
-              addressSubtitle: addressSubtitle,
-              addressLoading: addressLoading,
-              addressError: addressError,
-              onTap: addressError
-                  ? (onRetryAddress ?? onAddressTap)
-                  : onAddressTap,
-            ),
-          ],
-        ),
+              ),
+              WaterBubbleIconButton(
+                icon: Icons.notifications_outlined,
+                tooltip: 'Notifications',
+                onPressed: onNotifications,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          _AddressGlassCapsule(
+            hasAddress: hasAddress,
+            addressTag: trimmedLabel,
+            addressTitle: addressTitle,
+            addressSubtitle: addressSubtitle,
+            addressLoading: addressLoading,
+            addressError: addressError,
+            onTap: addressError
+                ? (onRetryAddress ?? onAddressTap)
+                : onAddressTap,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -166,13 +163,8 @@ class _AddressGlassCapsule extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(18),
           child: Container(
-            constraints: const BoxConstraints(
-              minHeight: 52,
-            ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 8,
-            ),
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.82),
               borderRadius: BorderRadius.circular(18),
@@ -244,7 +236,9 @@ class _AddressGlassCapsule extends StatelessWidget {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                                color: ShodashaTheme.blue.withValues(
+                                  alpha: 0.12,
+                                ),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(

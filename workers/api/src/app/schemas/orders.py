@@ -45,20 +45,21 @@ class OrderIn(BaseModel):
 class OrderOut(BaseModel):
     id: str
     user_id: str
+    actor_user_id: str | None = None
     address_id: str
     items: list[dict]
     n: int
     e: int
-    water_bill: int
-    deposit_due: int
-    cap_charge: int
-    total: int
-    payment_mode: str
-    payment_status: str
+    water_bill: int | None = None
+    deposit_due: int | None = None
+    cap_charge: int | None = None
+    total: int | None = None
+    payment_mode: str | None = None
+    payment_status: str | None = None
     state: str
     window_start: str
     window_end: str = ""
-    quote_hash: str
+    quote_hash: str | None = None
     quote_rate_version: str
     created_at: str
     delivery_otp: str | None = None

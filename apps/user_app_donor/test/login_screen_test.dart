@@ -121,10 +121,7 @@ void main() {
     await tester.tap(signIn);
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Enter a valid 10-digit mobile number'),
-      findsOneWidget,
-    );
+    expect(find.text('Enter a valid 10-digit mobile number'), findsOneWidget);
     expect(find.text('Enter your password.'), findsOneWidget);
     expect(controller.isAuthenticated, isFalse);
   });
@@ -217,23 +214,24 @@ void main() {
     },
   );
 
-  testWidgets('hero renders 3D delivery hero asset and water delivery tagline', (
-    tester,
-  ) async {
-    final controller = _controller(_StubAuthApi());
-    addTearDown(controller.dispose);
+  testWidgets(
+    'hero renders 3D delivery hero asset and water delivery tagline',
+    (tester) async {
+      final controller = _controller(_StubAuthApi());
+      addTearDown(controller.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp(home: DonorLoginScreen(controller: controller)),
-    );
+      await tester.pumpWidget(
+        MaterialApp(home: DonorLoginScreen(controller: controller)),
+      );
 
-    expect(
-      find.text('Pure 20L water, delivered to your doorstep'),
-      findsOneWidget,
-    );
-    expect(find.text('Morning doorstep delivery'), findsOneWidget);
-    expect(find.byType(Image), findsOneWidget);
-  });
+      expect(
+        find.text('Pure 20L water, delivered to your doorstep'),
+        findsOneWidget,
+      );
+      expect(find.text('Morning doorstep delivery'), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+    },
+  );
 }
 
 AuthController _controller(_StubAuthApi api) => AuthController(

@@ -159,9 +159,7 @@ class _DuesStrip extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            hasRequest
-                ? Icons.check_circle_outline
-                : Icons.payments_outlined,
+            hasRequest ? Icons.check_circle_outline : Icons.payments_outlined,
             size: 20,
             color: hasRequest ? const Color(0xFF15803D) : ShodashaTheme.blue,
           ),
@@ -171,7 +169,9 @@ class _DuesStrip extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  hasRequest ? 'Cash dues pickup requested' : 'Pending water bill',
+                  hasRequest
+                      ? 'Cash dues pickup requested'
+                      : 'Pending water bill',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -228,9 +228,7 @@ class _DuesStrip extends StatelessWidget {
           else if (onCancelRequest != null)
             OutlinedButton(
               onPressed: busy ? null : onCancelRequest,
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(88, 44),
-              ),
+              style: OutlinedButton.styleFrom(minimumSize: const Size(88, 44)),
               child: const Text('Cancel'),
             ),
         ],
@@ -299,6 +297,8 @@ class _PlanCard extends StatelessWidget {
   const _PlanCard({
     required this.sub,
     required this.busy,
+    this.canManage = true,
+    this.canSkip = true,
     required this.onTopUp,
     required this.onPause,
     required this.onResume,
@@ -308,6 +308,8 @@ class _PlanCard extends StatelessWidget {
 
   final SubscriptionEntry sub;
   final bool busy;
+  final bool canManage;
+  final bool canSkip;
   final VoidCallback onTopUp;
   final VoidCallback onPause;
   final VoidCallback onResume;
@@ -369,10 +371,7 @@ class _PlanCard extends StatelessWidget {
             ),
           ),
           if (sub.unitRatePaise != null && sub.unitRatePaise! > 0)
-            _MoneyRow(
-              label: 'Rate per jar',
-              paise: sub.unitRatePaise!,
-            ),
+            _MoneyRow(label: 'Rate per jar', paise: sub.unitRatePaise!),
           if (sub.window.isNotEmpty)
             Text(
               '${subStrings['windowLabel']}: ${sub.window}',
@@ -384,7 +383,8 @@ class _PlanCard extends StatelessWidget {
             ),
           _DetailRow(label: subStrings['billing']!, value: _billingLabel),
           _DetailRow(label: subStrings['payment']!, value: _paymentLabel),
-          if (sub.lifecycle == SubscriptionLifecycle.active && next != null) ...[
+          if (sub.lifecycle == SubscriptionLifecycle.active &&
+              next != null) ...[
             const SizedBox(height: 2),
             Row(
               children: [
@@ -403,7 +403,8 @@ class _PlanCard extends StatelessWidget {
               ],
             ),
           ],
-          if (sub.todayDeliveryOtp != null && sub.todayDeliveryOtp!.isNotEmpty) ...[
+          if (sub.todayDeliveryOtp != null &&
+              sub.todayDeliveryOtp!.isNotEmpty) ...[
             const SizedBox(height: 10),
             Container(
               width: double.infinity,
@@ -418,7 +419,11 @@ class _PlanCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(Icons.pin_rounded, size: 16, color: ShodashaTheme.blue),
+                      const Icon(
+                        Icons.pin_rounded,
+                        size: 16,
+                        color: ShodashaTheme.blue,
+                      ),
                       const SizedBox(width: 6),
                       const Expanded(
                         child: Text(
@@ -432,7 +437,10 @@ class _PlanCard extends StatelessWidget {
                       ),
                       if (sub.todayOrderState != null)
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: ShodashaTheme.surface,
                             borderRadius: BorderRadius.circular(4),
@@ -499,10 +507,7 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 8),
             const Text(
               "Today's delivery OTP appears here once your morning order is scheduled.",
-              style: TextStyle(
-                fontSize: 12,
-                color: ShodashaTheme.muted,
-              ),
+              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
             ),
           ],
           if (sub.paused)
@@ -511,11 +516,14 @@ class _PlanCard extends StatelessWidget {
               child: Builder(
                 builder: (_) {
                   final parsedHoldTo = DateTime.tryParse(sub.holdTo ?? '');
-                  final isIndefinite = parsedHoldTo != null &&
+                  final isIndefinite =
+                      parsedHoldTo != null &&
                       parsedHoldTo.difference(DateTime.now()).inDays > 180;
                   final text = isIndefinite
                       ? 'Paused indefinitely (tap Resume anytime)'
-                      : (holdTo != null ? '${subStrings['pausedUntil']} $holdTo' : 'Paused');
+                      : (holdTo != null
+                            ? '${subStrings['pausedUntil']} $holdTo'
+                            : 'Paused');
                   return Text(
                     text,
                     style: const TextStyle(
@@ -579,7 +587,7 @@ class _PlanCard extends StatelessWidget {
               ),
             ),
           ],
-          if (!sub.canceled) ...[
+          if (!sub.canceled && (canManage || canSkip)) ...[
             if (due != null && due > 0) ...[
               const SizedBox(height: 6),
               _MoneyRow(label: subStrings['dueToday']!, paise: due),
@@ -602,79 +610,95 @@ class _PlanCard extends StatelessWidget {
                     runSpacing: 4,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      if (sub.isPrepaid)
+                      if (canManage && sub.isPrepaid)
                         TextButton.icon(
                           onPressed: busy ? null : onTopUp,
                           style: TextButton.styleFrom(
                             foregroundColor: ShodashaTheme.blue,
-                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                            minimumSize: const Size(
+                              48,
+                              ShodashaTheme.minTarget,
+                            ),
                           ),
                           icon: const Icon(Icons.add_card, size: 16),
                           label: Text(subStrings['addTopUp']!),
                         ),
-                      if (sub.lifecycle == SubscriptionLifecycle.paused)
+                      if (canManage &&
+                          sub.lifecycle == SubscriptionLifecycle.paused)
                         TextButton(
                           onPressed: busy ? null : onResume,
                           style: TextButton.styleFrom(
                             foregroundColor: ShodashaTheme.blue,
-                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                            minimumSize: const Size(
+                              48,
+                              ShodashaTheme.minTarget,
+                            ),
                           ),
                           child: Text(subStrings['resume']!),
                         )
-                      else if (sub.lifecycle == SubscriptionLifecycle.active)
+                      else if (canManage &&
+                          sub.lifecycle == SubscriptionLifecycle.active)
                         TextButton(
                           onPressed: busy ? null : onPause,
                           style: TextButton.styleFrom(
                             foregroundColor: ShodashaTheme.blue,
-                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                            minimumSize: const Size(
+                              48,
+                              ShodashaTheme.minTarget,
+                            ),
                           ),
                           child: Text(subStrings['pause']!),
                         ),
-                      if (sub.lifecycle == SubscriptionLifecycle.active)
+                      if (canSkip &&
+                          sub.lifecycle == SubscriptionLifecycle.active)
                         TextButton(
                           onPressed: busy ? null : onSkip,
                           style: TextButton.styleFrom(
                             foregroundColor: ShodashaTheme.blue,
-                            minimumSize: const Size(48, ShodashaTheme.minTarget),
+                            minimumSize: const Size(
+                              48,
+                              ShodashaTheme.minTarget,
+                            ),
                           ),
                           child: Text(subStrings['skipToday']!),
                         ),
                     ],
                   ),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: 'More options',
-                  icon: const Icon(
-                    Icons.more_vert_rounded,
-                    color: ShodashaTheme.muted,
-                    size: 20,
-                  ),
-                  onSelected: (value) {
-                    if (value == 'cancel' && !busy) onCancel();
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'cancel',
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.cancel_outlined,
-                            size: 18,
-                            color: ShodashaTheme.danger,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            subStrings['cancel']!,
-                            style: const TextStyle(
-                              color: ShodashaTheme.danger,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+                if (canManage)
+                  PopupMenuButton<String>(
+                    tooltip: 'More options',
+                    icon: const Icon(
+                      Icons.more_vert_rounded,
+                      color: ShodashaTheme.muted,
+                      size: 20,
                     ),
-                  ],
-                ),
+                    onSelected: (value) {
+                      if (value == 'cancel' && !busy) onCancel();
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'cancel',
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.cancel_outlined,
+                              size: 18,
+                              color: ShodashaTheme.danger,
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              subStrings['cancel']!,
+                              style: const TextStyle(
+                                color: ShodashaTheme.danger,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
               ],
             ),
           ],

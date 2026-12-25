@@ -52,17 +52,20 @@ void main() {
       expect(entry.isPrepaid, isFalse);
     });
 
-    testWidgets('displays Today\'s delivery OTP and rider name from today_order', (
-      tester,
-    ) async {
-      final api = _OtpScreenApi();
-      await tester.pumpWidget(MaterialApp(home: SubscriptionScreen(api: api)));
-      await tester.pumpAndSettle();
+    testWidgets(
+      'displays Today\'s delivery OTP and rider name from today_order',
+      (tester) async {
+        final api = _OtpScreenApi();
+        await tester.pumpWidget(
+          MaterialApp(home: SubscriptionScreen(api: api)),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text("Today's delivery OTP"), findsOneWidget);
-      expect(find.text('4821'), findsOneWidget);
-      expect(find.text('Raju Rider'), findsOneWidget);
-    });
+        expect(find.text("Today's delivery OTP"), findsOneWidget);
+        expect(find.text('4821'), findsOneWidget);
+        expect(find.text('Raju Rider'), findsOneWidget);
+      },
+    );
   });
 }
 

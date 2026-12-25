@@ -6,8 +6,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart';
+
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
@@ -149,7 +151,9 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                       final banners = <Widget>[
                         if (orderError != null)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
+                            ),
                             child: AppBanner.stale(
                               message: orderError,
                               onRetry: _refresh,
@@ -157,7 +161,9 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                           ),
                         if (_error != null)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.sm,
+                            ),
                             child: AppBanner.stale(
                               message: _error!,
                               onRetry: _refresh,
@@ -174,7 +180,9 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                       if (notes.isEmpty && banners.isEmpty && loading) {
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: AppStateView.loading(message: 'Loading updates'),
+                          child: AppStateView.loading(
+                            message: 'Loading updates',
+                          ),
                         );
                       }
                       return RefreshIndicator(
@@ -188,26 +196,27 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                               24,
                               MediaQuery.viewPaddingOf(context).bottom + 24,
                             ),
-              children: [
-                ...banners,
-                if (banners.isNotEmpty) const SizedBox(height: AppSpacing.xs),
-                if (notes.isEmpty && banners.isEmpty)
-                  AppStateView.empty(
-                    title: 'No updates yet',
-                    message: 'Order and subscription updates will appear here.',
-                    icon: Icons.notifications_none_rounded,
-                  )
-                else
-                  for (final note in notes)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _NoteTile(note: note),
-                    ),
-                const SizedBox(height: 16),
-              ],
-              ),
-            ),
-          );
+                            children: [
+                              ...banners,
+                              if (banners.isNotEmpty)
+                                const SizedBox(height: AppSpacing.xs),
+                              if (notes.isEmpty && banners.isEmpty)
+                                AppStateView.empty(
+                                  title: 'No updates yet',
+                                  message: 'Order and subscription updates will appear here.',
+                                  icon: Icons.notifications_none_rounded,
+                                )
+                              else
+                                for (final note in notes)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 8),
+                                    child: _NoteTile(note: note),
+                                  ),
+                              const SizedBox(height: 16),
+                            ],
+                          ),
+                        ),
+                      );
                     },
                   ),
                 ),

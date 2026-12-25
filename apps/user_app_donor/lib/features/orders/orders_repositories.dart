@@ -557,4 +557,3 @@ class _DayAgg {
   int jars = 0;
   int orders = 0;
 }
-

@@ -9,10 +9,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response
 
-from app.api.auth_deps import require_role
+from app.api.auth_deps import require_household_scope, require_role
 from app.api.deps import get_db_conn
 from app.core.errors import ConflictError, get_trace_id
-from app.core.http_utils import user_id as _uid
+from app.core.http_utils import entity_id as _eid, user_id as _uid
 from app.core.worker_env import current_env, env_get
 from app.repositories.session_repo import SessionRepo
 from app.repositories.tracking_repo import TrackingRepo
@@ -39,7 +39,7 @@ customer_tracking_router = APIRouter(tags=["customer-tracking"])
 _rider = require_role("rider")
 _vendor = require_role("vendor")
 _admin = require_role("admin")
-_customer = require_role("user")
+_customer = require_household_scope("head", "manager", "receiver", active_only=False)
 
 # Per-isolate HTTP fallback rate limiter (30 req/min per key)
 _HTTP_LIMIT_WINDOW_S = 60.0
@@ -77,10 +77,13 @@ async def _auth_ws_bearer(conn, token: str, allowed_roles: set[str]) -> dict[str
     su = await SessionRepo(conn).find_session_user_by_access_hash(hashlib.sha256(token.encode()).hexdigest())
     if su is None or su.get("revoked_at") is not None or is_expired(su.get("expires_at", "")):
         return None
-    if su.get("role") not in allowed_roles or bool(su.get("suspended")):
+    if su.get("role") not in allowed_roles or bool(su.get("suspended")) or bool(su.get("head_suspended")):
         return None
+    uid = str(su["user_id"])
+    if su.get("role") == "user" and su.get("member_role") in ("manager", "receiver") and su.get("member_head_user_id"):
+        uid = str(su["member_head_user_id"])
     return {
-        "id": su["user_id"],
+        "id": uid,
         "role": su["role"],
         "name": su.get("name"),
         "phone": su.get("phone"),
@@ -386,7 +389,7 @@ async def get_customer_order_tracking(
     conn=Depends(get_db_conn),
     user=Depends(_customer),
 ):
-    uid = _uid(user)
+    uid = _eid(user)
     _enforce_http_rate(f"cust_track:{uid}")
     return await TrackingService(conn).get_customer_order_tracking(
         uid, order_id, do_namespace=_do_namespace(request)
@@ -400,12 +403,13 @@ async def issue_customer_order_ws_ticket(
     conn=Depends(get_db_conn),
     user=Depends(_customer),
 ):
-    uid = _uid(user)
+    uid = _eid(user)
     _enforce_http_rate(f"cust_ticket:{uid}")
     snap = await TrackingService(conn).get_customer_order_tracking(
         uid, order_id, do_namespace=_do_namespace(request)
     )
-    ticket = mint_ws_ticket(user, ttl_s=60, vendor_id=snap.get("vendor_id"), order_id=order_id)
+    ticket_user = {**user, "id": uid}
+    ticket = mint_ws_ticket(ticket_user, ttl_s=60, vendor_id=snap.get("vendor_id"), order_id=order_id)
     return {**ticket, "ws_origin": env_get("TRACK_WS_ORIGIN") or "", "shard_id": snap["shard_id"]}
 
 

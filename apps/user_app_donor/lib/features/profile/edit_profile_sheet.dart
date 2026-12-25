@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import 'profile_controller.dart';
 
 class EditProfileSheet extends StatefulWidget {
@@ -194,7 +195,11 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                 labelText: 'Mobile number',
                 helperText: 'Account phone number is locked',
                 prefixIcon: Icon(Icons.phone_outlined),
-                suffixIcon: Icon(Icons.lock_outline, size: 18, color: ShodashaTheme.muted),
+                suffixIcon: Icon(
+                  Icons.lock_outline,
+                  size: 18,
+                  color: ShodashaTheme.muted,
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.md),

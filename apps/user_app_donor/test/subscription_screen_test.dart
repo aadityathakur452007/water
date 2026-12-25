@@ -43,27 +43,31 @@ class _ActiveSubsApi extends ApiClient {
 }
 
 void main() {
-  testWidgets('empty state renders AppButton with primary styling for build plan', (tester) async {
+  testWidgets(
+    'empty state renders AppButton with primary styling for build plan',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: SubscriptionScreen(api: _EmptySubsApi())),
+      );
+      await tester.pumpAndSettle();
+
+      // Verify empty state is rendered
+      expect(find.text(subStrings['emptyTitle']!), findsOneWidget);
+
+      // Verify AppButton is rendered for build plan
+      final buttonFinder = find.widgetWithText(
+        AppButton,
+        subStrings['buildPlan']!,
+      );
+      expect(buttonFinder, findsOneWidget);
+    },
+  );
+
+  testWidgets('plan card renders kebab menu with cancel option', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        home: SubscriptionScreen(api: _EmptySubsApi()),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Verify empty state is rendered
-    expect(find.text(subStrings['emptyTitle']!), findsOneWidget);
-
-    // Verify AppButton is rendered for build plan
-    final buttonFinder = find.widgetWithText(AppButton, subStrings['buildPlan']!);
-    expect(buttonFinder, findsOneWidget);
-  });
-
-  testWidgets('plan card renders kebab menu with cancel option', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SubscriptionScreen(api: _ActiveSubsApi()),
-      ),
+      MaterialApp(home: SubscriptionScreen(api: _ActiveSubsApi())),
     );
     await tester.pumpAndSettle();
 
@@ -78,21 +82,22 @@ void main() {
     expect(find.text(subStrings['cancel']!), findsOneWidget);
   });
 
-  testWidgets('canceled plan still shows branded AppGradientButton for Build a plan', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SubscriptionScreen(api: _CanceledSubsApi()),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'canceled plan still shows branded AppGradientButton for Build a plan',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: SubscriptionScreen(api: _CanceledSubsApi())),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text(subStrings['canceled']!), findsOneWidget);
-    expect(
-      find.widgetWithText(AppGradientButton, subStrings['buildPlan']!),
-      findsOneWidget,
-    );
-    expect(find.byType(OutlinedButton), findsNothing);
-  });
+      expect(find.text(subStrings['canceled']!), findsOneWidget);
+      expect(
+        find.widgetWithText(AppGradientButton, subStrings['buildPlan']!),
+        findsOneWidget,
+      );
+      expect(find.byType(OutlinedButton), findsNothing);
+    },
+  );
 }
 
 class _CanceledSubsApi extends ApiClient {

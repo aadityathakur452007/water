@@ -14,12 +14,15 @@ import sqlite3
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.api.auth_deps import require_active_user
+from app.api.auth_deps import require_household_scope
 from app.api.deps import get_db_conn
+from app.core.db_utils import write_audit
 from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.http_utils import actor_id as _aid, entity_id as _eid
 from app.db import WRITE_LOCK
 
 router = APIRouter(tags=["ratings"])
+_rating_writer = require_household_scope("head", "manager")
 
 
 class AlreadyRatedError(AppError):
@@ -32,9 +35,10 @@ class RatingIn(BaseModel):
 
 
 @router.post("/orders/{order_id}/rating", status_code=201)
-async def rate_order(order_id: str, payload: RatingIn, user=Depends(require_active_user),
+async def rate_order(order_id: str, payload: RatingIn, user=Depends(_rating_writer),
                conn=Depends(get_db_conn)):
-    uid = str(user.get("id"))
+    uid = _eid(user)
+    aid = _aid(user)
     order = (await conn.execute("SELECT id, user_id, state FROM orders WHERE id = ?",
                          (order_id,))).fetchone()
     if order is None or str(order["user_id"]) != uid:
@@ -49,6 +53,10 @@ async def rate_order(order_id: str, payload: RatingIn, user=Depends(require_acti
                 "INSERT INTO ratings(order_id, user_id, stars, created_at)"
                 " VALUES (?, ?, ?, ?)",
                 (order_id, uid, int(payload.stars), now),
+            )
+            await write_audit(
+                conn, actor=aid, actor_role="user", action="order.rated",
+                entity="orders", entity_id=order_id, after=f"stars={int(payload.stars)}",
             )
             conn.commit()
         except sqlite3.IntegrityError as e:

@@ -55,36 +55,36 @@ class AddressEntry {
   /// Wire payload. `formatted` is the server's address text; the extra
   /// fields are the full-format columns the server also stores.
   Map<String, dynamic> toApi() => {
-        'label': label,
-        'type': type == AddrType.home ? 'home' : 'office',
-        'formatted': addressLine,
-        'pincode': pincode,
-        'landmark': landmark,
-        'lift_flag': lift,
-        'lat': (lat == 0) ? 23.2599 : lat,
-        'lng': (lng == 0) ? 77.4126 : lng,
-        'house': house,
-        'street': street,
-        'area': area,
-        'phone': phone.isEmpty ? null : phone,
-      };
+    'label': label,
+    'type': type == AddrType.home ? 'home' : 'office',
+    'formatted': addressLine,
+    'pincode': pincode,
+    'landmark': landmark,
+    'lift_flag': lift,
+    'lat': (lat == 0) ? 23.2599 : lat,
+    'lng': (lng == 0) ? 77.4126 : lng,
+    'house': house,
+    'street': street,
+    'area': area,
+    'phone': phone.isEmpty ? null : phone,
+  };
 
   static AddressEntry fromApi(Map<String, dynamic> j) => AddressEntry(
-        id: (j['id'] ?? '') as String,
-        label: (j['label'] ?? '') as String,
-        type: j['type'] == 'office' ? AddrType.office : AddrType.home,
-        phone: (j['phone'] ?? '') as String,
-        pincode: (j['pincode'] ?? '') as String,
-        addressLine: (j['address_line'] ?? j['formatted'] ?? '') as String,
-        landmark: j['landmark'] as String?,
-        lift: (j['lift_flag'] ?? j['has_lift'] ?? false) as bool,
-        isDefault: (j['is_default'] ?? false) as bool,
-        lat: ((j['lat'] ?? 23.2599) as num).toDouble(),
-        lng: ((j['lng'] ?? 77.4126) as num).toDouble(),
-        house: j['house'] as String?,
-        street: j['street'] as String?,
-        area: j['area'] as String?,
-      );
+    id: (j['id'] ?? '') as String,
+    label: (j['label'] ?? '') as String,
+    type: j['type'] == 'office' ? AddrType.office : AddrType.home,
+    phone: (j['phone'] ?? '') as String,
+    pincode: (j['pincode'] ?? '') as String,
+    addressLine: (j['address_line'] ?? j['formatted'] ?? '') as String,
+    landmark: j['landmark'] as String?,
+    lift: (j['lift_flag'] ?? j['has_lift'] ?? false) as bool,
+    isDefault: (j['is_default'] ?? false) as bool,
+    lat: ((j['lat'] ?? 23.2599) as num).toDouble(),
+    lng: ((j['lng'] ?? 77.4126) as num).toDouble(),
+    house: j['house'] as String?,
+    street: j['street'] as String?,
+    area: j['area'] as String?,
+  );
 }
 
 enum AddrStatus { initial, loading, loaded, error }
@@ -173,8 +173,8 @@ class AddressController extends ChangeNotifier {
       _errorMessage = e.isOffline
           ? addressStrings['offline']
           : e.isServerError
-              ? addressStrings['server']
-              : addressStrings['loadFailed'];
+          ? addressStrings['server']
+          : addressStrings['loadFailed'];
     } catch (_) {
       if (gen != _generation) return;
       _status = AddrStatus.error;
@@ -220,10 +220,10 @@ class AddressController extends ChangeNotifier {
       _errorMessage = e.statusCode == 409
           ? addressStrings['editBlockedBody']
           : e.isOffline
-              ? addressStrings['offline']
-              : e.isServerError
-                  ? addressStrings['server']
-                  : addressStrings['loadFailed'];
+          ? addressStrings['offline']
+          : e.isServerError
+          ? addressStrings['server']
+          : addressStrings['loadFailed'];
       return false;
     } catch (_) {
       if (gen != _generation) return false;
@@ -250,10 +250,10 @@ class AddressController extends ChangeNotifier {
       _errorMessage = e.statusCode == 409
           ? addressStrings['deleteBlockedBody']
           : e.isOffline
-              ? addressStrings['offline']
-              : e.isServerError
-                  ? addressStrings['server']
-                  : addressStrings['loadFailed'];
+          ? addressStrings['offline']
+          : e.isServerError
+          ? addressStrings['server']
+          : addressStrings['loadFailed'];
       return false;
     } catch (_) {
       if (gen != _generation) return false;

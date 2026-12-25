@@ -9,10 +9,8 @@ import 'package:shodasha_donor/features/wallet/widgets/wallet_spend_chart.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 class _PayableDuesSplitApi extends ApiClient {
-  _PayableDuesSplitApi({
-    required this.totalDues,
-    required this.payableDues,
-  }) : super(accessToken: 'test-token');
+  _PayableDuesSplitApi({required this.totalDues, required this.payableDues})
+    : super(accessToken: 'test-token');
 
   final int totalDues;
   final int payableDues;

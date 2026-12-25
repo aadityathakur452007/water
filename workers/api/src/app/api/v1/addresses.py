@@ -18,7 +18,7 @@ from app.api.deps import get_db_conn
 from app.core.errors import NotFoundError
 
 try:  # C1 owns app.api.auth_deps; fallback 401s until it lands.
-    from app.api.auth_deps import get_current_user, require_active_user  # type: ignore
+    from app.api.auth_deps import get_current_user, require_active_user, require_household_scope  # type: ignore
 except ImportError:  # pragma: no cover
 
     async def get_current_user():  # type: ignore
@@ -31,18 +31,22 @@ except ImportError:  # pragma: no cover
 
         raise HTTPException(status_code=401, detail="Unauthorized")
 
+    def require_household_scope(*_roles: str, active_only: bool = True):  # type: ignore
+        return require_active_user if active_only else get_current_user
 
+
+from app.core.http_utils import entity_id as _eid  # noqa: E402
 from app.repositories.address_repo import AddressRepo  # noqa: E402
 from app.schemas.addresses import AddressIn, AddressOut, AddressPatch  # noqa: E402
 from app.services import address_service  # noqa: E402
 
 router = APIRouter(tags=["addresses"])
+_addr_reader = require_household_scope("head", "manager", active_only=False)
+_addr_head = require_household_scope("head")
 
 
 def _user_id(user) -> str:
-    if isinstance(user, dict):
-        return str(user.get("id") or user.get("user_id") or user.get("sub"))
-    return str(getattr(user, "id", getattr(user, "user_id", getattr(user, "sub", user))))
+    return _eid(user)
 
 
 def _to_out(row: dict, needs_pin_confirm: bool = False) -> AddressOut:
@@ -68,13 +72,13 @@ def _to_out(row: dict, needs_pin_confirm: bool = False) -> AddressOut:
 
 
 @router.get("/addresses", response_model=list[AddressOut])
-async def list_addresses(user=Depends(get_current_user), conn=Depends(get_db_conn)):
+async def list_addresses(user=Depends(_addr_reader), conn=Depends(get_db_conn)):
     rows = await AddressRepo(conn).list_by_user(_user_id(user))
     return [_to_out(r) for r in rows]
 
 
 @router.post("/addresses", response_model=AddressOut, status_code=201)
-async def create_address(payload: AddressIn, user=Depends(require_active_user), conn=Depends(get_db_conn)):
+async def create_address(payload: AddressIn, user=Depends(_addr_head), conn=Depends(get_db_conn)):
     address_service.verify_place_id_stub(payload.place_id)
     serviceable = address_service.serviceability(payload.pincode)
     address_service.lookup_zone(payload.pincode, payload.lat, payload.lng)  # STUB -> None
@@ -83,7 +87,7 @@ async def create_address(payload: AddressIn, user=Depends(require_active_user), 
 
 
 @router.patch("/addresses/{addr_id}", response_model=AddressOut)
-async def update_address(addr_id: str, payload: AddressPatch, user=Depends(require_active_user), conn=Depends(get_db_conn)):
+async def update_address(addr_id: str, payload: AddressPatch, user=Depends(_addr_head), conn=Depends(get_db_conn)):
     repo = AddressRepo(conn)
     if await repo.get_owned(addr_id, _user_id(user)) is None:
         raise NotFoundError("Address not found", {"id": addr_id})
@@ -96,7 +100,7 @@ async def update_address(addr_id: str, payload: AddressPatch, user=Depends(requi
 
 
 @router.delete("/addresses/{addr_id}", status_code=204)
-async def delete_address(addr_id: str, user=Depends(require_active_user), conn=Depends(get_db_conn)):
+async def delete_address(addr_id: str, user=Depends(_addr_head), conn=Depends(get_db_conn)):
     ok = await AddressRepo(conn).delete_owned(addr_id, _user_id(user))
     if not ok:
         raise NotFoundError("Address not found", {"id": addr_id})

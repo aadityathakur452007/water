@@ -8,8 +8,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_state_view.dart';
 
@@ -202,23 +204,23 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
             24,
             MediaQuery.viewPaddingOf(context).bottom + 24,
           ),
-        children: [
-          if (_error != null) ...[
-            AppBanner.stale(message: _error!, onRetry: _fetch),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          for (final payment in _payments)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: _PaymentCard(
-                payment: payment,
-                date: _formatDate(payment.dateIso),
+          children: [
+            if (_error != null) ...[
+              AppBanner.stale(message: _error!, onRetry: _fetch),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            for (final payment in _payments)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: _PaymentCard(
+                  payment: payment,
+                  date: _formatDate(payment.dateIso),
+                ),
               ),
-            ),
-          // The server caps /payments/me with no cursor, so we can only show
-          // the newest page. Say so instead of faking a "load more" (P2-8).
-          if (_isCapped) const _CapNote(),
-        ],
+            // The server caps /payments/me with no cursor, so we can only show
+            // the newest page. Say so instead of faking a "load more" (P2-8).
+            if (_isCapped) const _CapNote(),
+          ],
         ),
       ),
     );

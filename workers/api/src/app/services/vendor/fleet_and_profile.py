@@ -542,6 +542,18 @@ class VendorFleetMixin:
                 message="A customer with this mobile number already exists.",
                 details={"phone": phone},
             )
+        try:
+            from app.repositories.household_repo import HouseholdRepo  # noqa: PLC0415
+
+            if await HouseholdRepo(self._conn).has_live_slot_for_phone(phone):
+                raise ConflictError(
+                    message="A customer with this mobile number already exists.",
+                    details={"phone": phone},
+                )
+        except ConflictError:
+            raise
+        except Exception:
+            pass
         customer_id = uuid.uuid4().hex
         is_new = True
         created_via = "vendor"

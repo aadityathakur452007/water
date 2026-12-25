@@ -15,12 +15,16 @@ from typing import Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.api.auth_deps import get_current_user, require_active_user
+from app.api.auth_deps import require_household_scope
 from app.api.deps import get_db_conn
+from app.core.db_utils import write_audit
 from app.core.errors import AppError, ConflictError, NotFoundError
+from app.core.http_utils import actor_id as _aid, entity_id as _eid
 from app.db import WRITE_LOCK
 
 router = APIRouter(tags=["complaints"])
+_support_writer = require_household_scope("head", "manager")
+_support_reader = require_household_scope("head", "manager", active_only=False)
 
 # §14.3 reason-code catalog (v1: words + vendor eyes, NO photos).
 ReasonCode = Literal[
@@ -83,14 +87,15 @@ def _display(row: dict) -> dict:
 
 
 @router.post("/complaints", status_code=201)
-async def create_complaint(payload: ComplaintIn, user=Depends(require_active_user),
+async def create_complaint(payload: ComplaintIn, user=Depends(_support_writer),
                      conn=Depends(get_db_conn)):
     if payload.photos:  # v1 has no object storage — reject loudly, don't swallow
         raise PhotosV2Error(
             message="Photo upload arrives in v2. Describe the issue in words.",
             details={"reason_code": payload.reason_code},
         )
-    uid = str(user.get("id"))
+    uid = _eid(user)
+    aid = _aid(user)
     order = (await conn.execute("SELECT id, user_id FROM orders WHERE id = ?",
                          (payload.order_id,))).fetchone()
     if order is None or str(order["user_id"]) != uid:
@@ -116,6 +121,10 @@ async def create_complaint(payload: ComplaintIn, user=Depends(require_active_use
                 (cid, payload.order_id, uid, payload.reason_code,
                  payload.text.strip(), now),
             )
+            await write_audit(
+                conn, actor=aid, actor_role="user", action="complaint.created",
+                entity="complaints", entity_id=cid, after=f"order={payload.order_id}",
+            )
             conn.commit()
         except Exception:
             conn.rollback()
@@ -125,9 +134,9 @@ async def create_complaint(payload: ComplaintIn, user=Depends(require_active_use
 
 
 @router.get("/complaints")
-async def list_complaints(user=Depends(get_current_user), conn=Depends(get_db_conn)):
+async def list_complaints(user=Depends(_support_reader), conn=Depends(get_db_conn)):
     rows = (await conn.execute(
         "SELECT * FROM complaints WHERE user_id = ? ORDER BY created_at DESC, id DESC",
-        (str(user.get("id")),),
+        (_eid(user),),
     )).fetchall()
     return {"data": [_display(dict(r)) for r in rows]}

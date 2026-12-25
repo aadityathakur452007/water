@@ -185,7 +185,9 @@ class _WalletSpendChartState extends State<WalletSpendChart>
             valueListenable: _activeIdx,
             builder: (context, idx, _) {
               final DailySpendPoint? sel =
-                  (idx != null && idx >= 0 && idx < pts.length) ? pts[idx] : null;
+                  (idx != null && idx >= 0 && idx < pts.length)
+                  ? pts[idx]
+                  : null;
               if (sel != null) {
                 final dayBilled = _billedOf(sel);
                 final parts = <String>[
@@ -213,7 +215,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                             dayBilled == 0
                                 ? 'No deliveries recorded'
                                 : '${formatInr(dayBilled)} billed'
-                                    '${parts.isNotEmpty ? ' · ${parts.join(' · ')}' : ''}',
+                                      '${parts.isNotEmpty ? ' · ${parts.join(' · ')}' : ''}',
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -308,10 +310,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                       ),
                       if (totalDues > 0) ...[
                         const SizedBox(width: 12),
-                        const _LegendDot(
-                          color: _kDueBarColor,
-                          label: 'Due',
-                        ),
+                        const _LegendDot(color: _kDueBarColor, label: 'Due'),
                       ],
                       const Spacer(),
                       if (pts.isNotEmpty)
@@ -364,9 +363,12 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                         builder: (context, _) {
                           final progress = reduceMotion
                               ? 1.0
-                              : const Cubic(0.23, 1.0, 0.32, 1.0).transform(
-                                  _enterCtrl.value,
-                                );
+                              : const Cubic(
+                                  0.23,
+                                  1.0,
+                                  0.32,
+                                  1.0,
+                                ).transform(_enterCtrl.value);
                           return CustomPaint(
                             painter: _WalletBarPainter(
                               points: pts,
@@ -422,11 +424,7 @@ class _WalletSpendChartState extends State<WalletSpendChart>
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({
-    required this.label,
-    required this.bg,
-    required this.fg,
-  });
+  const _StatusPill({required this.label, required this.bg, required this.fg});
 
   final String label;
   final Color bg;
@@ -561,9 +559,7 @@ class _WalletBarPainter extends CustomPainter {
     const radius = Radius.circular(4);
     final usableH = size.height - 10;
 
-    if (selectedIndex != null &&
-        selectedIndex! >= 0 &&
-        selectedIndex! < n) {
+    if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < n) {
       final guideX = selectedIndex! * slotW + slotW / 2;
       final guidePaint = Paint()
         ..color = ShodashaTheme.blue.withValues(alpha: 0.28)
@@ -585,7 +581,10 @@ class _WalletBarPainter extends CustomPainter {
         if (p.cashPaise > 0)
           ((p.cashPaise / maxPaise) * usableH * progress, ShodashaTheme.blue),
         if (p.upiPaise > 0)
-          ((p.upiPaise / maxPaise) * usableH * progress, ShodashaTheme.greenDark),
+          (
+            (p.upiPaise / maxPaise) * usableH * progress,
+            ShodashaTheme.greenDark,
+          ),
         if (p.duesPaise > 0)
           ((p.duesPaise / maxPaise) * usableH * progress, _kDueBarColor),
       ];

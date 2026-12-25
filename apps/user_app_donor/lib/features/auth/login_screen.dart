@@ -14,11 +14,13 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../legal/privacy_policy_screen.dart';
 import 'auth_controller.dart';
 
-enum AuthMode { welcome, signIn, create }
+enum AuthMode { welcome, signIn, create, inviteOtp }
 
 class DonorLoginScreen extends StatefulWidget {
   const DonorLoginScreen({
@@ -41,6 +43,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _otp = TextEditingController();
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
 
@@ -49,6 +52,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   bool _showPassword = false;
   bool _submitting = false;
   bool _attemptedSubmit = false;
+  bool _inviteOtpSent = false;
   String? _localNotice;
   Timer? _rateTimer;
 
@@ -57,7 +61,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   @override
   void initState() {
     super.initState();
-    _mode = widget.initialMode ??
+    _mode =
+        widget.initialMode ??
         (widget.notice != null ? AuthMode.signIn : AuthMode.welcome);
     _shakeCtrl = AnimationController(
       vsync: this,
@@ -80,6 +85,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     _password.removeListener(_onInputChanged);
     _name.dispose();
     _phone.dispose();
+    _otp.dispose();
     _password.dispose();
     _passwordFocus.dispose();
     super.dispose();
@@ -102,6 +108,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     setState(() {
       _mode = mode;
       _attemptedSubmit = false;
+      _inviteOtpSent = false;
+      _otp.clear();
       _localNotice = null;
     });
   }
@@ -124,13 +132,38 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     });
     _auth.clearError();
 
-    final ok = _mode == AuthMode.signIn
-        ? await _auth.login(rawPhone: _phone.text, password: _password.text)
-        : await _auth.register(
-            name: _name.text,
-            rawPhone: _phone.text,
-            password: _password.text,
-          );
+    if (_mode == AuthMode.inviteOtp && !_inviteOtpSent) {
+      final masked = await _auth.requestInviteOtp(rawPhone: _phone.text);
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        if (masked != null) {
+          _inviteOtpSent = true;
+          _localNotice = 'Enter the 6-digit OTP sent to $masked.';
+        }
+      });
+      if (_auth.rateLimitSecondsRemaining > 0) _startRateTimer();
+      return;
+    }
+
+    final ok = switch (_mode) {
+      AuthMode.signIn => await _auth.login(
+        rawPhone: _phone.text,
+        password: _password.text,
+      ),
+      AuthMode.create => await _auth.register(
+        name: _name.text,
+        rawPhone: _phone.text,
+        password: _password.text,
+      ),
+      AuthMode.inviteOtp => await _auth.verifyInviteOtp(
+        rawPhone: _phone.text,
+        code: _otp.text,
+        name: _name.text,
+        password: _password.text,
+      ),
+      AuthMode.welcome => false,
+    };
     if (!mounted) return;
 
     if (ok) {
@@ -199,8 +232,10 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
         top: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final minHeight =
-                (constraints.maxHeight - viewInsets - 16).clamp(0.0, double.infinity);
+            final minHeight = (constraints.maxHeight - viewInsets - 16).clamp(
+              0.0,
+              double.infinity,
+            );
             return SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.only(bottom: viewInsets + 16),
@@ -208,8 +243,9 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                 constraints: BoxConstraints(minHeight: minHeight),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints:
-                        const BoxConstraints(maxWidth: kMaxContentWidth),
+                    constraints: const BoxConstraints(
+                      maxWidth: kMaxContentWidth,
+                    ),
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 220),
                       switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
@@ -407,7 +443,24 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                Center(
+                  child: TextButton(
+                    onPressed: () => _switchMode(AuthMode.inviteOtp),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
+                    child: const Text(
+                      'Have a family invite? Sign in with phone OTP',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.blue,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
                 Center(
                   child: InkWell(
                     onTap: () => PrivacyPolicyScreen.open(context),
@@ -456,11 +509,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFFFFFFFF),
-                Color(0xFFEFF8FF),
-                Color(0xFFFFFFFF),
-              ],
+              colors: [Color(0xFFFFFFFF), Color(0xFFEFF8FF), Color(0xFFFFFFFF)],
               stops: [0.0, 0.22, 0.65],
             ),
           ),
@@ -495,11 +544,23 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
   Widget _formBody() {
     final create = _mode == AuthMode.create;
+    final invite = _mode == AuthMode.inviteOtp;
+    final needsProfileAndPassword = create || (invite && _inviteOtpSent);
+    final title = invite
+        ? 'Accept family invite'
+        : (create ? authStrings['createTitle']! : authStrings['signInTitle']!);
+    final subtitle = invite
+        ? (_inviteOtpSent
+              ? 'Enter the OTP, your name, and set a password to continue.'
+              : 'Enter the mobile number your household Head invited.')
+        : (create
+              ? authStrings['createSubtitle']!
+              : authStrings['signInSubtitle']!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          create ? authStrings['createTitle']! : authStrings['signInTitle']!,
+          title,
           style: const TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
@@ -509,9 +570,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          create
-              ? authStrings['createSubtitle']!
-              : authStrings['signInSubtitle']!,
+          subtitle,
           style: const TextStyle(
             fontSize: 14,
             height: 1.4,
@@ -519,7 +578,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
-        if (create) ...[
+        if (needsProfileAndPassword) ...[
           _label(authStrings['nameLabel']!),
           TextFormField(
             controller: _name,
@@ -550,7 +609,10 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
         _label(authStrings['phoneLabel']!),
         TextFormField(
           controller: _phone,
-          enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
+          enabled:
+              !_submitting &&
+              !(invite && _inviteOtpSent) &&
+              _auth.rateLimitSecondsRemaining <= 0,
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.telephoneNumber],
@@ -567,44 +629,77 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
               ? null
               : authStrings['phoneError'],
         ),
-        const SizedBox(height: AppSpacing.lg),
-        _label(authStrings['passwordLabel']!),
-        TextFormField(
-          controller: _password,
-          focusNode: _passwordFocus,
-          enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
-          obscureText: !_showPassword,
-          textInputAction: TextInputAction.done,
-          autofillHints: [
-            create ? AutofillHints.newPassword : AutofillHints.password,
-          ],
-          style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
-          decoration: _decoration(
-            hint: authStrings['passwordHint']!,
-            icon: Icons.lock_outline,
-            suffix: _visibilityToggle(
-              visible: _showPassword,
-              onTap: () => setState(() => _showPassword = !_showPassword),
+        if (invite && _inviteOtpSent) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _label('6-digit OTP'),
+          TextFormField(
+            controller: _otp,
+            enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            maxLength: 6,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: const TextStyle(
+              fontSize: 16,
+              color: ShodashaTheme.ink,
+              letterSpacing: 3,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
-          ).copyWith(
-            errorStyle: create ? const TextStyle(height: 0, fontSize: 0) : null,
+            decoration: _decoration(
+              hint: '123456',
+              icon: Icons.sms_outlined,
+            ).copyWith(counterText: ''),
+            validator: (value) => (value ?? '').trim().length >= 4
+                ? null
+                : 'Enter the 6-digit OTP',
           ),
-          onFieldSubmitted: (_) => _submit(),
-          validator: (value) {
-            if (create) {
-              return isValidPassword(value ?? '') ? null : '';
-            }
-            return (value ?? '').isEmpty
-                ? authStrings['passwordRequired']
-                : null;
-          },
-        ),
-        if (create) ...[
-          const SizedBox(height: 10),
-          _buildPasswordStrength(),
+        ],
+        if (!invite || _inviteOtpSent) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _label(authStrings['passwordLabel']!),
+          TextFormField(
+            controller: _password,
+            focusNode: _passwordFocus,
+            enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
+            obscureText: !_showPassword,
+            textInputAction: TextInputAction.done,
+            autofillHints: [
+              needsProfileAndPassword
+                  ? AutofillHints.newPassword
+                  : AutofillHints.password,
+            ],
+            style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+            decoration:
+                _decoration(
+                  hint: authStrings['passwordHint']!,
+                  icon: Icons.lock_outline,
+                  suffix: _visibilityToggle(
+                    visible: _showPassword,
+                    onTap: () => setState(() => _showPassword = !_showPassword),
+                  ),
+                ).copyWith(
+                  errorStyle: needsProfileAndPassword
+                      ? const TextStyle(height: 0, fontSize: 0)
+                      : null,
+                ),
+            onFieldSubmitted: (_) => _submit(),
+            validator: (value) {
+              if (needsProfileAndPassword) {
+                return isValidPassword(value ?? '') ? null : '';
+              }
+              return (value ?? '').isEmpty
+                  ? authStrings['passwordRequired']
+                  : null;
+            },
+          ),
+          if (needsProfileAndPassword) ...[
+            const SizedBox(height: 10),
+            _buildPasswordStrength(),
+          ],
         ],
         const SizedBox(height: AppSpacing.sm),
-        if (!create)
+        if (!create && !invite)
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
@@ -626,7 +721,9 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
         const SizedBox(height: AppSpacing.sm),
         _errorPanel(),
         _PrimaryGradientButton(
-          label: create ? authStrings['createGo']! : authStrings['signInGo']!,
+          label: invite
+              ? (_inviteOtpSent ? 'Verify & Continue' : 'Send OTP')
+              : (create ? authStrings['createGo']! : authStrings['signInGo']!),
           busy: _submitting,
           onPressed: _auth.rateLimitSecondsRemaining > 0 ? null : _submit,
         ),
@@ -636,11 +733,17 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             onPressed: _submitting
                 ? null
                 : () => _switchMode(
-                      create ? AuthMode.signIn : AuthMode.create,
-                    ),
+                    invite
+                        ? AuthMode.signIn
+                        : (create ? AuthMode.signIn : AuthMode.create),
+                  ),
             style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
             child: Text(
-              create ? authStrings['alreadyHere']! : authStrings['newHere']!,
+              invite
+                  ? 'Sign in with password instead'
+                  : (create
+                        ? authStrings['alreadyHere']!
+                        : authStrings['newHere']!),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 14,
@@ -650,6 +753,24 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             ),
           ),
         ),
+        if (!invite)
+          Center(
+            child: TextButton(
+              onPressed: _submitting
+                  ? null
+                  : () => _switchMode(AuthMode.inviteOtp),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: const Text(
+                'Have a family invite? Sign in with phone OTP',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.blue,
+                ),
+              ),
+            ),
+          ),
         if (create) ...[
           const SizedBox(height: AppSpacing.xs),
           Center(
@@ -917,9 +1038,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  allMet
-                      ? 'Strong password'
-                      : 'Needs: ${missing.join(' · ')}',
+                  allMet ? 'Strong password' : 'Needs: ${missing.join(' · ')}',
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: allMet || showErr

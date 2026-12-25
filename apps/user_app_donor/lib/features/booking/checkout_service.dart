@@ -18,7 +18,6 @@
 // Money law: the payable total is always the server quote/order total. No
 // client-side total is passed to the gateway or shown as payable.
 
-
 import '../../core/api_client.dart';
 import 'booking_controller.dart';
 

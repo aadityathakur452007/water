@@ -53,7 +53,8 @@ List<CatalogSku> catalogFor(CatalogRates rates) => [
     description:
         '20 litres of lab-tested RO+UV drinking water in a sanitized food-grade '
         '20L container. Return your empty jar with its cap on your next delivery.',
-    tapNote: 'Food-grade 20L jar ready for immediate household or dispenser use.',
+    tapNote:
+        'Food-grade 20L jar ready for immediate household or dispenser use.',
   ),
 ];
 

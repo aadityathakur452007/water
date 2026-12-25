@@ -111,10 +111,7 @@ class AppStateView extends StatelessWidget {
           const _SkeletonBlock(width: double.infinity, height: 72),
           const SizedBox(height: AppSpacing.md),
           for (var i = 0; i < skeletonLines; i++) ...[
-            _SkeletonBlock(
-              width: i.isEven ? double.infinity : 220,
-              height: 12,
-            ),
+            _SkeletonBlock(width: i.isEven ? double.infinity : 220, height: 12),
             const SizedBox(height: AppSpacing.sm),
           ],
         ],
@@ -156,10 +153,7 @@ class AppStateView extends StatelessWidget {
         Container(
           width: ShodashaTheme.minTarget,
           height: ShodashaTheme.minTarget,
-          decoration: BoxDecoration(
-            color: tint,
-            shape: BoxShape.circle,
-          ),
+          decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
           child: Icon(icon, size: 24, color: tone),
         ),
         const SizedBox(height: AppSpacing.md),

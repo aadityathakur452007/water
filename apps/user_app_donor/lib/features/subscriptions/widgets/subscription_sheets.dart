@@ -74,9 +74,8 @@ class _PauseSheetState extends State<_PauseSheet> {
       setState(() => _error = subStrings['errRange']);
       return;
     }
-    Navigator.of(
-      context,
-    ).pop('${ApiClient.dateOnly(_from)}|${ApiClient.dateOnly(_to)}');
+    Navigator.of(context)
+        .pop('${ApiClient.dateOnly(_from)}|${ApiClient.dateOnly(_to)}');
   }
 
   Widget _scenarioChips() => Wrap(
@@ -100,7 +99,9 @@ class _PauseSheetState extends State<_PauseSheet> {
             color: _scenario == s.$1 ? ShodashaTheme.blue : ShodashaTheme.ink,
           ),
           side: BorderSide(
-            color: _scenario == s.$1 ? ShodashaTheme.blue : ShodashaTheme.border,
+            color: _scenario == s.$1
+                ? ShodashaTheme.blue
+                : ShodashaTheme.border,
           ),
           backgroundColor: ShodashaTheme.surface,
           onSelected: (_) => _applyScenario(s.$1),
@@ -119,7 +120,8 @@ class _PauseSheetState extends State<_PauseSheet> {
     } else if (_scenario == 'indefinite') {
       text = 'Deliveries will pause starting tomorrow until you choose to resume. You can restart anytime with 1 tap.';
     } else {
-      text = 'Pause from ${_from.day}/${_from.month} to ${_to.day}/${_to.month}.';
+      text =
+          'Pause from ${_from.day}/${_from.month} to ${_to.day}/${_to.month}.';
     }
     return Container(
       width: double.infinity,

@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_state_view.dart';
+import '../household/household.dart';
 import 'bill_screen.dart';
 import 'order_card.dart';
 import 'orders_controller.dart';
@@ -20,11 +22,13 @@ class DonorOrdersScreen extends StatefulWidget {
   const DonorOrdersScreen({
     super.key,
     required this.controller,
+    this.household,
     this.onSupport,
     this.onStartOrder,
   });
 
   final OrdersController controller;
+  final HouseholdController? household;
   final VoidCallback? onSupport;
   final VoidCallback? onStartOrder;
 
@@ -52,9 +56,8 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
     if (_pushing) return;
     _pushing = true;
     try {
-      await Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute<void>(builder: (_) => page));
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute<void>(builder: (_) => page));
     } finally {
       _pushing = false;
     }
@@ -113,10 +116,11 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   }
 
   String _monthKey(Order o) {
-    final d = (o.windowStart.year > 2000
-            ? o.windowStart
-            : (o.createdAt ?? DateTime.now()))
-        .toLocal();
+    final d =
+        (o.windowStart.year > 2000
+                ? o.windowStart
+                : (o.createdAt ?? DateTime.now()))
+            .toLocal();
     return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
   }
 
@@ -196,9 +200,7 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 24),
                           child: AppStateView.error(
                             isNetwork: c.isOffline,
-                            title: c.isOffline
-                                ? null
-                                : 'Could not load orders',
+                            title: c.isOffline ? null : 'Could not load orders',
                             message: c.errorMessage,
                             onRetry: c.load,
                           ),
@@ -223,112 +225,134 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
-                              _OrderPosSummaryCard(
-                                summary: summary,
-                                range: _range,
-                                onRangeChanged: (r) => setState(() => _range = r),
-                              ),
-                              const SizedBox(height: 16),
-                      if (c.isOffline)
-                        AppBanner.offline(
-                          message:
-                              'New orders may not appear until you reconnect.',
-                          onRetry: c.refresh,
-                        )
-                      else if (c.errorMessage != null)
-                        AppBanner.stale(
-                          message: c.isServerError
-                              ? 'Connection issue · Showing saved orders'
-                              : 'Could not refresh · Showing saved orders',
-                          onRetry: c.load,
-                        ),
-                      if (all.isEmpty) ...[
-                        const SizedBox(height: AppSpacing.lg),
-                        AppStateView.empty(
-                          icon: Icons.receipt_long_outlined,
-                          title: 'No orders yet',
-                          message:
-                              'Your first 20L jar is a few taps away. Every '
-                              'delivery shows up here with live status.',
-                          actionLabel: widget.onStartOrder == null
-                              ? null
-                              : 'Book water',
-                          onAction: widget.onStartOrder,
-                        ),
-                      ] else ...[
-                        if (active.isNotEmpty) ...[
-                          const SectionHeader(
-                            title: 'Active',
-                            padding: EdgeInsets.only(
-                              top: AppSpacing.xs,
-                              bottom: AppSpacing.sm,
-                            ),
+                              if (widget.household?.state.canOrder ?? true) ...[
+                                _OrderPosSummaryCard(
+                                  summary: summary,
+                                  range: _range,
+                                  onRangeChanged: (r) =>
+                                      setState(() => _range = r),
+                                ),
+                                const SizedBox(height: 16),
+                              ] else ...[
+                                CapabilityLockedBanner(
+                                  title: 'Today\'s deliveries',
+                                  message:
+                                      householdStrings['ordersReceiverLocked']!,
+                                  roleLabel:
+                                      widget.household!.state.role.displayLabel,
+                                ),
+                                const SizedBox(height: 16),
+                              ],
+                              if (c.isOffline)
+                                AppBanner.offline(
+                                  message: 'New orders may not appear until you reconnect.',
+                                  onRetry: c.refresh,
+                                )
+                              else if (c.errorMessage != null)
+                                AppBanner.stale(
+                                  message: c.isServerError
+                                      ? 'Connection issue · Showing saved orders'
+                                      : 'Could not refresh · Showing saved orders',
+                                  onRetry: c.load,
+                                ),
+                              if (all.isEmpty) ...[
+                                const SizedBox(height: AppSpacing.lg),
+                                AppStateView.empty(
+                                  icon: Icons.receipt_long_outlined,
+                                  title:
+                                      (widget.household?.state.canOrder ?? true)
+                                      ? 'No orders yet'
+                                      : 'No deliveries today',
+                                  message:
+                                      (widget.household?.state.canOrder ?? true)
+                                      ? 'Your first 20L jar is a few taps away. Every '
+                                            'delivery shows up here with live status.'
+                                      : 'Today\'s doorstep delivery status and OTP will appear here.',
+                                  actionLabel:
+                                      (widget.household?.state.canOrder ?? true)
+                                      ? (widget.onStartOrder == null
+                                            ? null
+                                            : 'Book water')
+                                      : null,
+                                  onAction: widget.onStartOrder,
+                                ),
+                              ] else ...[
+                                if (active.isNotEmpty) ...[
+                                  const SectionHeader(
+                                    title: 'Active',
+                                    padding: EdgeInsets.only(
+                                      top: AppSpacing.xs,
+                                      bottom: AppSpacing.sm,
+                                    ),
+                                  ),
+                                  ...active.map(_card),
+                                ],
+                                if (groups.isNotEmpty) ...[
+                                  const SectionHeader(title: 'Past orders'),
+                                  for (var i = 0; i < groups.length; i++)
+                                    _MonthAccordion(
+                                      group: groups[i],
+                                      expanded:
+                                          (i == 0 &&
+                                              !_expandedMonths.contains(
+                                                'collapsed:${groups[i].key}',
+                                              )) ||
+                                          _expandedMonths.contains(
+                                            groups[i].key,
+                                          ),
+                                      onToggle: () {
+                                        HapticFeedback.selectionClick();
+                                        setState(() {
+                                          final k = groups[i].key;
+                                          if (i == 0) {
+                                            final ck = 'collapsed:$k';
+                                            if (!_expandedMonths.remove(ck)) {
+                                              _expandedMonths.add(ck);
+                                            }
+                                          } else {
+                                            if (!_expandedMonths.remove(k)) {
+                                              _expandedMonths.add(k);
+                                            }
+                                          }
+                                        });
+                                      },
+                                      expandedOrderIds: _expandedOrderIds,
+                                      onToggleOrder: (id) {
+                                        HapticFeedback.selectionClick();
+                                        setState(() {
+                                          if (!_expandedOrderIds.remove(id)) {
+                                            _expandedOrderIds.add(id);
+                                          }
+                                        });
+                                      },
+                                      onBill: _bill,
+                                      onSupport: widget.onSupport,
+                                    ),
+                                ],
+                              ],
+                              if (c.hasMore) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                AppButton(
+                                  label: 'Load older orders',
+                                  kind: AppButtonKind.secondary,
+                                  busy: c.loadingMore,
+                                  busyLabel: 'Loading…',
+                                  onPressed: c.loadingMore ? null : c.loadMore,
+                                ),
+                              ],
+                              if (c.loadMoreFailed) ...[
+                                const SizedBox(height: AppSpacing.sm),
+                                AppBanner.stale(
+                                  message:
+                                      c.loadMoreError ??
+                                      'Could not load more orders.',
+                                  onRetry: c.retryLoadMore,
+                                ),
+                              ],
+                            ],
                           ),
-                          ...active.map(_card),
-                        ],
-                        if (groups.isNotEmpty) ...[
-                          const SectionHeader(title: 'Past orders'),
-                          for (var i = 0; i < groups.length; i++)
-                            _MonthAccordion(
-                              group: groups[i],
-                              expanded:
-                                  (i == 0 &&
-                                      !_expandedMonths.contains(
-                                        'collapsed:${groups[i].key}',
-                                      )) ||
-                                  _expandedMonths.contains(groups[i].key),
-                              onToggle: () {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  final k = groups[i].key;
-                                  if (i == 0) {
-                                    final ck = 'collapsed:$k';
-                                    if (!_expandedMonths.remove(ck)) {
-                                      _expandedMonths.add(ck);
-                                    }
-                                  } else {
-                                    if (!_expandedMonths.remove(k)) {
-                                      _expandedMonths.add(k);
-                                    }
-                                  }
-                                });
-                              },
-                              expandedOrderIds: _expandedOrderIds,
-                              onToggleOrder: (id) {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  if (!_expandedOrderIds.remove(id)) {
-                                    _expandedOrderIds.add(id);
-                                  }
-                                });
-                              },
-                              onBill: _bill,
-                              onSupport: widget.onSupport,
-                            ),
-                        ],
-                      ],
-                      if (c.hasMore) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        AppButton(
-                          label: 'Load older orders',
-                          kind: AppButtonKind.secondary,
-                          busy: c.loadingMore,
-                          busyLabel: 'Loading…',
-                          onPressed: c.loadingMore ? null : c.loadMore,
                         ),
-                      ],
-                      if (c.loadMoreFailed) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppBanner.stale(
-                          message:
-                              c.loadMoreError ?? 'Could not load more orders.',
-                          onRetry: c.retryLoadMore,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              );
+                      );
                     },
                   ),
                 ),
@@ -479,7 +503,8 @@ class _OrderPosSummaryCard extends StatelessWidget {
             runSpacing: 6,
             children: [
               _MiniStatChip(
-                label: '${b.orders} ${b.orders == 1 ? 'delivery' : 'deliveries'}',
+                label:
+                    '${b.orders} ${b.orders == 1 ? 'delivery' : 'deliveries'}',
               ),
               if (b.cashPaise > 0)
                 _MiniStatChip(label: 'Cash ${formatInr(b.cashPaise)}'),
@@ -716,10 +741,11 @@ class _CompactPastOrderRow extends StatelessWidget {
   }
 
   String get _shortDate {
-    final d = (order.windowStart.year > 2000
-            ? order.windowStart
-            : (order.createdAt ?? DateTime.now()))
-        .toLocal();
+    final d =
+        (order.windowStart.year > 2000
+                ? order.windowStart
+                : (order.createdAt ?? DateTime.now()))
+            .toLocal();
     return '${d.day} ${kShortMonths[d.month - 1]}';
   }
 

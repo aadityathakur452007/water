@@ -98,6 +98,48 @@ def _service(conn=Depends(get_db_conn), verifier=Depends(get_verifier)) -> AuthS
     return AuthService(conn, verifier)
 
 
+class HouseholdInviteOtpStartIn(BaseModel):
+    phone: str = Field(min_length=10, max_length=16,
+                       pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
+
+
+class HouseholdInviteOtpVerifyIn(BaseModel):
+    phone: str = Field(min_length=10, max_length=16,
+                       pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
+    code: str = Field(min_length=4, max_length=12)
+    name: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=8, max_length=128)
+    device: DeviceIn
+
+
+@customer_router.post("/auth/household-invite/otp/start")
+async def household_invite_otp_start(
+    payload: HouseholdInviteOtpStartIn,
+    request: Request,
+    svc: AuthService = Depends(_service),
+):
+    """Scoped household invite OTP start (anti-enumeration 200)."""
+    return await svc.household_invite_otp_start(payload.phone, ip=client_ip(request))
+
+
+@customer_router.post("/auth/household-invite/otp/verify")
+async def household_invite_otp_verify(
+    payload: HouseholdInviteOtpVerifyIn,
+    request: Request,
+    svc: AuthService = Depends(_service),
+):
+    """Verify household invite OTP + mandatory password setup."""
+    return await svc.household_invite_otp_verify(
+        phone=payload.phone,
+        code=payload.code,
+        name=payload.name,
+        password=payload.password,
+        device_id=payload.device.id,
+        device=payload.device.model_dump(),
+        ip=client_ip(request),
+    )
+
+
 @customer_router.post("/auth/otp/start")
 async def otp_start():
     """Retired customer OTP door (034). Kept as an explicit 410, not a 404."""

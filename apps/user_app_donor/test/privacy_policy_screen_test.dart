@@ -39,10 +39,7 @@ void main() {
       find.text('2. Data Storage & Security Safeguards'),
       200,
     );
-    expect(
-      find.text('2. Data Storage & Security Safeguards'),
-      findsOneWidget,
-    );
+    expect(find.text('2. Data Storage & Security Safeguards'), findsOneWidget);
     expect(find.text('AES-256 · TLS 1.3'), findsOneWidget);
 
     // 3. Breach & Incident Response
@@ -50,10 +47,7 @@ void main() {
       find.text('3. Data Breach & Incident Response'),
       200,
     );
-    expect(
-      find.text('3. Data Breach & Incident Response'),
-      findsOneWidget,
-    );
+    expect(find.text('3. Data Breach & Incident Response'), findsOneWidget);
     expect(find.text('CERT-IN & DPDP ACT SEC 8(6)'), findsOneWidget);
 
     // 4. ₹650 Jar Terms
@@ -61,30 +55,21 @@ void main() {
       find.text('4. ₹650 Reusable Jar Asset Terms'),
       200,
     );
-    expect(
-      find.text('4. ₹650 Reusable Jar Asset Terms'),
-      findsOneWidget,
-    );
+    expect(find.text('4. ₹650 Reusable Jar Asset Terms'), findsOneWidget);
 
     // 5. User Rights
     await tester.scrollUntilVisible(
       find.text('5. Your Rights as a Data Principal'),
       200,
     );
-    expect(
-      find.text('5. Your Rights as a Data Principal'),
-      findsOneWidget,
-    );
+    expect(find.text('5. Your Rights as a Data Principal'), findsOneWidget);
 
     // 6. Grievance Officer
     await tester.scrollUntilVisible(
       find.text('6. Grievance Redressal Officer'),
       200,
     );
-    expect(
-      find.text('6. Grievance Redressal Officer'),
-      findsOneWidget,
-    );
+    expect(find.text('6. Grievance Redressal Officer'), findsOneWidget);
     expect(find.text('STATUTORY REDRESSAL'), findsOneWidget);
 
     // 7. Account deletion action
