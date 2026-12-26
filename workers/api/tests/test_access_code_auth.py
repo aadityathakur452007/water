@@ -275,7 +275,9 @@ def test_register_login_otp_retired_and_admin_reset():
     me = client.get("/v1/auth/me",
                     headers={"Authorization": f"Bearer {login.json()['access_token']}"})
     assert me.status_code == 200
-    assert "password" not in me.text.lower()
+    # WS-H1: /auth/me legitimately carries must_change_password (bool flag);
+    # the invariant is no password hash/material leaks.
+    assert "password_hash" not in me.text.lower()
     # Admin reset revokes every session and flips the credential.
     _session(raw, "aa", "admin", "tok-admin")
     uid = me.json()["user"]["id"]

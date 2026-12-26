@@ -60,9 +60,11 @@ def test_empty_order_rejected_at_boundary():
         QuoteIn(items=[{"sku": "container", "qty": 0}], e=0, address_id="a1", window_start="w")
 
 
-def test_empties_above_total_rejected_at_boundary():
-    with pytest.raises(ValidationError):
-        QuoteIn(items=[{"sku": "container", "qty": 2}], e=3, address_id="a1", window_start="w")
+def test_empties_above_total_allowed_by_schema():
+    # WS-H2 (REQ-A11): schema no longer caps e<=n; custody bound (e<=held)
+    # is enforced at service level (see test_empties_held_bounds.py).
+    q = QuoteIn(items=[{"sku": "container", "qty": 2}], e=3, address_id="a1", window_start="w")
+    assert q.e == 3
 
 
 def test_quote_hash_stable_and_sensitive():
@@ -107,11 +109,11 @@ def test_router_empty_order_400():
     assert r.json()["error"]["code"] == "VALIDATION"
 
 
-def test_router_empties_above_total_400():
+def test_router_empties_anon_forced_zero():
+    # WS-H2 (REQ-A11): anonymous quotes force e=0 instead of rejecting.
     c = _client()
     r = c.post("/v1/quotes", json=_quote_payload() | {"e": 3})
-    assert r.status_code == 400
-    assert r.json()["error"]["code"] == "VALIDATION"
+    assert r.status_code == 200, r.text
 
 
 def test_router_over_limit_422():
