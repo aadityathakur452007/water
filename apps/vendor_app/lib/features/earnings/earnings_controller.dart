@@ -64,8 +64,7 @@ class DailyAnalyticsPoint {
             (j['vendor_own_collected_paise'] as num?)?.toInt() ?? 0,
         vendorShodashaSharePaise:
             (j['vendor_shodasha_share_paise'] as num?)?.toInt() ?? 0,
-        shodashaMarginPaise:
-            (j['shodasha_margin_paise'] as num?)?.toInt() ?? 0,
+        shodashaMarginPaise: (j['shodasha_margin_paise'] as num?)?.toInt() ?? 0,
         vendorNetPaise: (j['vendor_net_paise'] as num?)?.toInt() ?? 0,
       );
 }
@@ -183,7 +182,8 @@ class VendorAnalyticsData {
       newPrevWindow: (c['new_prev_window'] as num?)?.toInt() ?? 0,
       newVendorInWindow: (c['new_vendor_in_window'] as num?)?.toInt() ?? 0,
       newAppInWindow: (c['new_app_in_window'] as num?)?.toInt() ?? 0,
-      counterAndGuestPaise: (m['counter_and_guest_paise'] as num?)?.toInt() ?? 0,
+      counterAndGuestPaise:
+          (m['counter_and_guest_paise'] as num?)?.toInt() ?? 0,
       subscriptionPaise: (m['subscription_paise'] as num?)?.toInt() ?? 0,
       appOrderPaise: (m['app_order_paise'] as num?)?.toInt() ?? 0,
       dailySeries: series,
@@ -235,6 +235,8 @@ class EarningsController extends ChangeNotifier {
   int _selectedDays = 7;
   bool _analyticsLoading = false;
   VendorAnalyticsData? _analytics;
+  List<Map<String, dynamic>> _riderDeclarations = const [];
+  List<Map<String, dynamic>> _vendorDeclarations = const [];
 
   EarningsState get state => _state;
   String? get error => _error;
@@ -263,6 +265,8 @@ class EarningsController extends ChangeNotifier {
   int get selectedDays => _selectedDays;
   bool get analyticsLoading => _analyticsLoading;
   VendorAnalyticsData? get analytics => _analytics;
+  List<Map<String, dynamic>> get riderDeclarations => _riderDeclarations;
+  List<Map<String, dynamic>> get vendorDeclarations => _vendorDeclarations;
 
   Future<void> setWindowDays(int days) async {
     if (_selectedDays == days && _analytics != null) return;
@@ -286,7 +290,10 @@ class EarningsController extends ChangeNotifier {
     try {
       final results = await Future.wait([
         _api.earnings(shift: shift),
-        _api.vendorAnalytics(days: _selectedDays).catchError((_) => <String, dynamic>{}),
+        _api
+            .vendorAnalytics(days: _selectedDays)
+            .catchError((_) => <String, dynamic>{}),
+        _api.cashDeclarations().catchError((_) => <String, dynamic>{}),
       ]);
       final raw = results[0];
       _stopsDone = (raw['stops_done'] as num?)?.toInt() ?? 0;
@@ -320,6 +327,17 @@ class EarningsController extends ChangeNotifier {
       if (parsed != null) {
         _analytics = parsed;
       }
+      final declRaw = results[2];
+      _riderDeclarations =
+          ((declRaw['rider_declarations'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+      _vendorDeclarations =
+          ((declRaw['vendor_declarations'] as List?) ?? const [])
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
       _state = EarningsState.loaded;
     } on ApiException catch (e) {
       if (e.isNetwork) {
@@ -331,5 +349,39 @@ class EarningsController extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  Future<String?> reviewRiderDeclaration(
+    String declarationId, {
+    required String action,
+    String note = '',
+  }) async {
+    try {
+      await _api.reviewRiderCashDeclaration(
+        declarationId: declarationId,
+        action: action,
+        note: note,
+      );
+      await load();
+      return null;
+    } on ApiException catch (e) {
+      return friendlyErrorText(e, fallback: 'Could not update declaration.');
+    }
+  }
+
+  Future<String?> submitDayCloseDeclaration({
+    required int declaredPaise,
+    String note = '',
+  }) async {
+    try {
+      await _api.submitVendorCashDeclaration(
+        declaredPaise: declaredPaise,
+        note: note,
+      );
+      await load();
+      return null;
+    } on ApiException catch (e) {
+      return friendlyErrorText(e, fallback: 'Could not submit declaration.');
+    }
   }
 }

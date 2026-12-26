@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/components/ui/toast";
 import { errorMessage, useAdminQuery, useInvalidateAdmin } from "@/hooks/use-admin-api";
-import type { ReconResponse } from "@/lib/admin-types";
+import type { CashDeclarationRow, ReconResponse } from "@/lib/admin-types";
 import { num, rupees } from "@/lib/money";
 import { adminPostServer } from "@/server/admin-api";
 
@@ -34,7 +34,9 @@ function istTodayIso(): string {
 
 function FinancePage() {
   const { data: reco } = useAdminQuery<ReconResponse>("/v1/admin/reconciliation");
+  const { data: declarations } = useAdminQuery<{ data: CashDeclarationRow[] }>("/v1/admin/cash-declarations");
   const rows = reco?.routes ?? [];
+  const declRows = declarations?.data ?? [];
   const duesCollections = reco?.dues_collections ?? [];
   const duesCollectedToday = reco?.dues_cash_collected_today ?? 0;
   const platformMarginToday = reco?.platform_margin_today_paise ?? 0;
@@ -43,8 +45,24 @@ function FinancePage() {
   const invalidate = useInvalidateAdmin();
   const [day, setDay] = React.useState(istTodayIso);
   const [busy, setBusy] = React.useState(false);
+  const [reviewingId, setReviewingId] = React.useState<string | null>(null);
   const [confirmClose, setConfirmClose] = React.useState(false);
   const [closed, setClosed] = React.useState<Record<string, number | string | boolean> | null>(null);
+
+  async function reviewDeclaration(id: string, action: "confirm" | "dispute") {
+    setReviewingId(id);
+    try {
+      await adminPostServer({
+        data: { path: `/v1/admin/cash-declarations/${id}/review`, body: { action } },
+      });
+      toast.add({ title: action === "confirm" ? "Declaration confirmed" : "Declaration disputed" });
+      invalidate("/v1/admin");
+    } catch (err) {
+      toast.add({ title: "Review failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setReviewingId(null);
+    }
+  }
 
   async function closeDay() {
     setBusy(true);
@@ -213,6 +231,94 @@ function FinancePage() {
                 <TableRow>
                   <TableCell colSpan={6} className="h-16 text-center text-muted-foreground">
                     No cash dues collected today.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Cash custody declarations</CardTitle>
+          <CardDescription>
+            Day-close &amp; shift cash variance watch (F8). Tally-only — physical handover still clears cash-in-hand on
+            Dispatch Custody.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-0 pb-2">
+          <Table className="**:data-[slot='table-cell']:px-4 **:data-[slot='table-head']:px-4">
+            <TableHeader className="[&_tr]:border-t">
+              <TableRow>
+                <TableHead className="py-3">Partner</TableHead>
+                <TableHead className="py-3">Vendor</TableHead>
+                <TableHead className="py-3">System</TableHead>
+                <TableHead className="py-3">Declared</TableHead>
+                <TableHead className="py-3">Variance</TableHead>
+                <TableHead className="py-3">Status</TableHead>
+                <TableHead className="py-3 text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {declRows.length ? (
+                declRows.map((d) => {
+                  const v = d.variance_paise;
+                  const varText =
+                    v === 0 ? "Exact" : v < 0 ? `Short ${rupees(Math.abs(v))}` : `Excess ${rupees(v)}`;
+                  return (
+                    <TableRow key={d.id} className="border-border/60">
+                      <TableCell className="px-3 py-3 font-medium text-sm">
+                        {d.actor_name || d.actor_id}
+                        <span className="block font-normal text-muted-foreground text-xs">{d.actor_role}</span>
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-sm text-muted-foreground">
+                        {d.vendor_name || d.vendor_id}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-sm tabular-nums">{rupees(d.system_total_paise)}</TableCell>
+                      <TableCell className="px-3 py-3 text-sm tabular-nums">{rupees(d.declared_paise)}</TableCell>
+                      <TableCell
+                        className={`px-3 py-3 text-sm font-medium tabular-nums ${
+                          v < 0 ? "text-rose-600" : v === 0 ? "text-emerald-600" : "text-sky-600"
+                        }`}
+                      >
+                        {varText}
+                        {d.note ? (
+                          <span className="block font-normal text-muted-foreground text-xs">{d.note}</span>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="px-3 py-3 text-sm capitalize">{d.status}</TableCell>
+                      <TableCell className="px-3 py-3 text-right">
+                        {d.status === "submitted" ? (
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={reviewingId === d.id}
+                              onClick={() => void reviewDeclaration(d.id, "confirm")}
+                            >
+                              Confirm
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              disabled={reviewingId === d.id}
+                              onClick={() => void reviewDeclaration(d.id, "dispute")}
+                            >
+                              Dispute
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground text-xs">{d.confirmer_name || "Reviewed"}</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={7} className="h-16 text-center text-muted-foreground">
+                    No cash declarations submitted yet.
                   </TableCell>
                 </TableRow>
               )}

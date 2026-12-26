@@ -289,6 +289,48 @@ async def custody_confirm(payload: CustodyConfirmIn, conn=Depends(get_db_conn), 
     return {"vendor_id": payload.vendor_id, "confirmed": int(payload.amount), "in_hand": after}
 
 
+class AdminDeclarationReviewIn(BaseModel):
+    action: str = Field(pattern=r"^(confirm|dispute)$")
+    note: str = Field(default="", max_length=500)
+
+
+@router.get("/admin/cash-declarations")
+async def admin_cash_declarations(
+    actor_role: str | None = Query(default=None, pattern=r"^(vendor|rider)$"),
+    vendor_id: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=200),
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+    rows = await DuesCollectionService(conn).list_cash_declarations(
+        vendor_id=(vendor_id or "").strip() or None,
+        actor_role=actor_role,
+        limit=limit,
+    )
+    return {"data": rows}
+
+
+@router.post("/admin/cash-declarations/{declaration_id}/review")
+async def admin_review_cash_declaration(
+    declaration_id: str,
+    payload: AdminDeclarationReviewIn,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+    decl = await DuesCollectionService(conn).review_cash_declaration(
+        declaration_id=declaration_id,
+        reviewer_id=_uid(user),
+        reviewer_role="admin",
+        action=payload.action,
+        note=payload.note,
+    )
+    return {"declaration": decl}
+
+
 class RecoCloseIn(BaseModel):
     route: str = Field(default="")
     date: str = Field(default="")

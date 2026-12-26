@@ -8,11 +8,23 @@ from app.services.vendor._common import (
 )
 
 class VendorDutyMixin:
-    async def duty(self, vendor_id: str, on: bool) -> dict:
+    async def duty(
+        self,
+        vendor_id: str,
+        on: bool,
+        *,
+        declared_paise: int | None = None,
+        note: str = "",
+    ) -> dict:
         from app.services.dispatch_service import ensure_profile
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
 
-        await ensure_profile(self._conn, vendor_id)
+        prof = await ensure_profile(self._conn, vendor_id)
         since = _now()
+        dcs = DuesCollectionService(self._conn)
+        if not on and declared_paise is not None:
+            await dcs.ensure_cash_declarations_table()
+        declaration: dict | None = None
         with WRITE_LOCK:
             try:
                 if on:
@@ -22,6 +34,19 @@ class VendorDutyMixin:
                         (since, vendor_id),
                     )
                 else:
+                    if declared_paise is not None:
+                        in_hand_now = int(prof.get("in_hand") or 0)
+                        duty_ref = str(prof.get("duty_on") or since[:10])
+                        declaration = await dcs.submit_cash_declaration(
+                            actor_id=vendor_id,
+                            actor_role="vendor",
+                            vendor_id=vendor_id,
+                            duty_ref=duty_ref,
+                            system_total_paise=in_hand_now,
+                            declared_paise=int(declared_paise),
+                            note=note,
+                            commit=False,
+                        )
                     await self._conn.execute(
                         "UPDATE vendor_profile SET on_duty = 0, duty_off = ?"
                         " WHERE user_id = ?",
@@ -49,7 +74,10 @@ class VendorDutyMixin:
                 except Exception:
                     self._conn.rollback()
                     raise
-        return {"vendor_id": vendor_id, "duty_on": bool(on), "since": since, "repooled": repooled}
+        out: dict = {"vendor_id": vendor_id, "duty_on": bool(on), "since": since, "repooled": repooled}
+        if declaration is not None:
+            out["declaration"] = declaration
+        return out
 
     async def is_on_duty(self, vendor_id: str) -> bool:
         from app.services.dispatch_service import ensure_profile
@@ -129,3 +157,63 @@ class VendorDutyMixin:
             (vendor_id,),
         )).fetchall()
         return [dict(r) for r in rows]
+
+    async def submit_cash_declaration(
+        self,
+        vendor_id: str,
+        *,
+        declared_paise: int,
+        note: str = "",
+    ) -> dict:
+        from app.services.dispatch_service import ensure_profile
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+        prof = await ensure_profile(self._conn, vendor_id)
+        sys_total = int(prof.get("in_hand") or 0)
+        duty_ref = str(prof.get("duty_on") or _now()[:10])
+        decl = await DuesCollectionService(self._conn).submit_cash_declaration(
+            actor_id=vendor_id,
+            actor_role="vendor",
+            vendor_id=vendor_id,
+            duty_ref=duty_ref,
+            system_total_paise=sys_total,
+            declared_paise=declared_paise,
+            note=note,
+        )
+        return {"declaration": decl}
+
+    async def list_cash_declarations(self, vendor_id: str, limit: int = 50) -> dict:
+        from app.services.dispatch_service import ensure_profile
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+        prof = await ensure_profile(self._conn, vendor_id)
+        dcs = DuesCollectionService(self._conn)
+        rows = await dcs.list_cash_declarations(vendor_id=vendor_id, limit=limit)
+        rider_rows = [r for r in rows if str(r.get("actor_role")) == "rider"]
+        vendor_rows = [r for r in rows if str(r.get("actor_role")) == "vendor"]
+        return {
+            "in_hand_paise": int(prof.get("in_hand") or 0),
+            "rider_declarations": rider_rows,
+            "vendor_declarations": vendor_rows,
+        }
+
+    async def review_rider_cash_declaration(
+        self,
+        vendor_id: str,
+        declaration_id: str,
+        *,
+        action: str,
+        note: str = "",
+    ) -> dict:
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+        decl = await DuesCollectionService(self._conn).review_cash_declaration(
+            declaration_id=declaration_id,
+            reviewer_id=vendor_id,
+            reviewer_role="vendor",
+            action=action,
+            note=note,
+            required_vendor_id=vendor_id,
+            required_actor_role="rider",
+        )
+        return {"declaration": decl}

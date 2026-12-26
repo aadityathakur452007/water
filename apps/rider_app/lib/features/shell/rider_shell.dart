@@ -349,6 +349,30 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             dutyState: _dutyState,
             summary: _summary,
             onToggleDuty: _toggleDuty,
+            onDutyChanged: (status) async {
+              if (!mounted) return;
+              setState(() => _dutyStatus = status);
+              if (status == 'on_duty') {
+                try {
+                  await widget.api.setTrackingSession('start');
+                } catch (_) {}
+                _startPolling();
+                await _loadRoute(silent: true);
+              } else {
+                try {
+                  await widget.api.setTrackingSession('stop');
+                } catch (_) {}
+                await _tracking.stopTracking(
+                  targetState: RiderTrackingState.trackingStopped,
+                );
+                if (!mounted) return;
+                showAppToast(
+                  this.context,
+                  'Cash declared · You are now off duty',
+                  tone: AppToastTone.info,
+                );
+              }
+            },
             tracking: _tracking,
             onLogout: () async {
               await _tracking.stopTracking();

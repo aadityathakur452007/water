@@ -27,6 +27,8 @@ def _svc(conn) -> VendorService:
 
 class DutyIn(BaseModel):
     on: bool
+    declared_paise: int | None = Field(default=None, ge=0, le=100_000_000)
+    note: str = Field(default="", max_length=500)
 
 
 class TripleIn(BaseModel):
@@ -118,7 +120,12 @@ class SlotsIn(BaseModel):
 
 @router.post("/vendor/duty")
 async def set_duty(payload: DutyIn, conn=Depends(get_db_conn), user=Depends(_vendor)):
-    return await _svc(conn).duty(_uid(user), payload.on)
+    return await _svc(conn).duty(
+        _uid(user),
+        payload.on,
+        declared_paise=payload.declared_paise,
+        note=payload.note,
+    )
 
 
 @router.get("/vendor/routes/today")
@@ -448,6 +455,24 @@ class RiderCreateIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     phone: str = Field(min_length=10, max_length=16,
                        pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
+    monthly_pay_paise: int | None = Field(default=None, ge=0, le=100_000_000)
+    per_stop_fee_paise: int = Field(default=0, ge=0, le=1_000_000)
+
+
+class RiderUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    monthly_pay_paise: int | None = Field(default=None, ge=0, le=100_000_000)
+    per_stop_fee_paise: int | None = Field(default=None, ge=0, le=1_000_000)
+
+
+class VendorCashDeclarationIn(BaseModel):
+    declared_paise: int = Field(ge=0, le=100_000_000)
+    note: str = Field(default="", max_length=500)
+
+
+class CashDeclarationReviewIn(BaseModel):
+    action: str = Field(pattern=r"^(confirm|dispute)$")
+    note: str = Field(default="", max_length=500)
 
 
 class AssignRiderIn(BaseModel):
@@ -457,13 +482,68 @@ class AssignRiderIn(BaseModel):
 @router.post("/vendor/riders", status_code=201)
 async def create_vendor_rider(payload: RiderCreateIn, conn=Depends(get_db_conn), user=Depends(_vendor)):
     """Vendor onboards a delivery rider under their agency."""
-    return await _svc(conn).create_rider(_uid(user), payload.name, payload.phone)
+    return await _svc(conn).create_rider(
+        _uid(user),
+        payload.name,
+        payload.phone,
+        monthly_pay_paise=payload.monthly_pay_paise,
+        per_stop_fee_paise=payload.per_stop_fee_paise,
+    )
 
 
 @router.get("/vendor/riders")
 async def list_vendor_riders(conn=Depends(get_db_conn), user=Depends(_vendor)):
     """List all riders working under this vendor agency."""
     return {"data": await _svc(conn).list_riders(_uid(user))}
+
+
+@router.patch("/vendor/riders/{rider_id}")
+async def update_vendor_rider(
+    rider_id: str,
+    payload: RiderUpdateIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    """Update a rider's name and pay rates (monthly pay / per-stop fee)."""
+    fields = {k: getattr(payload, k) for k in payload.model_fields_set}
+    return await _svc(conn).update_rider(_uid(user), rider_id, fields=fields)
+
+
+@router.get("/vendor/cash-declarations")
+async def list_vendor_cash_declarations(
+    limit: int = Query(default=50, ge=1, le=200),
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).list_cash_declarations(_uid(user), limit=limit)
+
+
+@router.post("/vendor/cash-declarations", status_code=201)
+async def submit_vendor_cash_declaration(
+    payload: VendorCashDeclarationIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).submit_cash_declaration(
+        _uid(user),
+        declared_paise=payload.declared_paise,
+        note=payload.note,
+    )
+
+
+@router.post("/vendor/cash-declarations/{declaration_id}/review")
+async def review_rider_cash_declaration(
+    declaration_id: str,
+    payload: CashDeclarationReviewIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).review_rider_cash_declaration(
+        _uid(user),
+        declaration_id,
+        action=payload.action,
+        note=payload.note,
+    )
 
 
 @router.post("/vendor/riders/{rider_id}/code")

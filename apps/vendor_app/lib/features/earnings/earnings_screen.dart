@@ -44,6 +44,13 @@ class _EarningsScreenState extends State<EarningsScreen> {
     }
   }
 
+  Future<void> _openDayCloseDeclarationSheet(EarningsController c) async {
+    await showAppSheet<void>(
+      context: context,
+      builder: (_) => _DayCloseDeclarationSheet(controller: c),
+    );
+  }
+
   @override
   void dispose() {
     widget.controller.removeListener(_onChange);
@@ -106,7 +113,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  c.error ?? vtr('कमाई लोड नहीं हुई', 'Could not load earnings'),
+                  c.error ??
+                      vtr('कमाई लोड नहीं हुई', 'Could not load earnings'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 15,
@@ -178,7 +186,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
                   children: [
                     Builder(
                       builder: (context) {
-                        final netWindowPaise = (a != null && a.vendorNetEarningsPaise > 0)
+                        final netWindowPaise =
+                            (a != null && a.vendorNetEarningsPaise > 0)
                             ? a.vendorNetEarningsPaise
                             : (c.vendorNetTodayPaise > 0
                                   ? c.vendorNetTodayPaise
@@ -186,7 +195,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
                         final marginWindowPaise = a != null
                             ? a.shodashaMarginPaise
                             : c.shodashaMarginTodayPaise;
-                        final headlineLabel = (a != null && a.vendorNetEarningsPaise > 0)
+                        final headlineLabel =
+                            (a != null && a.vendorNetEarningsPaise > 0)
                             ? 'Your net earnings (${a.windowDays}d)'
                             : 'Your net earnings';
                         return Row(
@@ -305,17 +315,20 @@ class _EarningsScreenState extends State<EarningsScreen> {
                         const Divider(height: 1, color: ShodashaTheme.border),
                         const SizedBox(height: 10),
                         _KVRow(
-                          label: 'Shodasha share (${a.shodashaJars} jars · ₹23/jar)',
+                          label:
+                              'Shodasha share (${a.shodashaJars} jars · ₹23/jar)',
                           value: rupees(a.vendorShodashaSharePaise),
                         ),
                         const SizedBox(height: 6),
                         _KVRow(
-                          label: 'Your customer sales (${a.vendorOwnJars} jars)',
+                          label:
+                              'Your customer sales (${a.vendorOwnJars} jars)',
                           value: rupees(a.vendorOwnCollectedPaise),
                         ),
                         const SizedBox(height: 6),
                         _KVRow(
-                          label: 'Shodasha margin payable (${a.shodashaJars} jars · ₹7/jar)',
+                          label:
+                              'Shodasha margin payable (${a.shodashaJars} jars · ₹7/jar)',
                           value: rupees(a.shodashaMarginPaise),
                           valueColor: ShodashaTheme.warningDark,
                         ),
@@ -513,9 +526,177 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       value: rupees(c.upiTotal),
                       valueColor: ShodashaTheme.successDark,
                     ),
+                    const SizedBox(height: 14),
+                    AppButton(
+                      label: 'Declare Day-Close Cash',
+                      kind: AppButtonKind.secondary,
+                      icon: Icons.fact_check_outlined,
+                      onPressed: () => _openDayCloseDeclarationSheet(c),
+                    ),
+                    if (c.vendorDeclarations.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      () {
+                        final latest = c.vendorDeclarations.first;
+                        final vVar =
+                            (latest['variance_paise'] as num?)?.toInt() ?? 0;
+                        final st = (latest['status'] ?? 'submitted').toString();
+                        return Text(
+                          'Last close: ${rupees((latest['declared_paise'] as num?)?.toInt() ?? 0)} (${vVar == 0 ? 'exact' : '${vVar > 0 ? '+' : '-'}${rupees(vVar.abs())}'} · $st)',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: ShodashaTheme.muted,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        );
+                      }(),
+                    ],
                   ],
                 ),
               ),
+
+              if (c.riderDeclarations.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                const Text(
+                  'Rider cash declarations',
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w500,
+                    color: ShodashaTheme.ink,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _LedgerCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < c.riderDeclarations.length; i++) ...[
+                        if (i > 0)
+                          const Divider(
+                            height: 18,
+                            color: ShodashaTheme.border,
+                          ),
+                        () {
+                          final d = c.riderDeclarations[i];
+                          final did = (d['id'] ?? '').toString();
+                          final actorName = (d['actor_name'] ?? 'Rider')
+                              .toString();
+                          final sysP =
+                              (d['system_total_paise'] as num?)?.toInt() ?? 0;
+                          final decP =
+                              (d['declared_paise'] as num?)?.toInt() ?? 0;
+                          final varP =
+                              (d['variance_paise'] as num?)?.toInt() ?? 0;
+                          final st = (d['status'] ?? 'submitted').toString();
+                          final noteText = (d['note'] ?? '').toString().trim();
+                          final varLabel = varP == 0
+                              ? 'Exact'
+                              : varP < 0
+                              ? 'Short ${rupees(varP.abs())}'
+                              : 'Excess ${rupees(varP)}';
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      actorName.isNotEmpty
+                                          ? actorName
+                                          : 'Rider',
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: ShodashaTheme.ink,
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    st == 'submitted'
+                                        ? varLabel
+                                        : '${st.toUpperCase()} · $varLabel',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: st == 'disputed' || varP < 0
+                                          ? ShodashaTheme.dangerDark
+                                          : st == 'confirmed' || varP == 0
+                                          ? ShodashaTheme.successDark
+                                          : ShodashaTheme.blueDark,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'System ${rupees(sysP)} · Declared ${rupees(decP)}${noteText.isNotEmpty ? ' • $noteText' : ''}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: ShodashaTheme.muted,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                              if (st == 'submitted') ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: AppButton(
+                                        label: 'Confirm',
+                                        kind: AppButtonKind.money,
+                                        icon:
+                                            Icons.check_circle_outline_rounded,
+                                        onPressed: () async {
+                                          final msg = await c
+                                              .reviewRiderDeclaration(
+                                                did,
+                                                action: 'confirm',
+                                              );
+                                          if (msg != null && mounted) {
+                                            showAppToast(
+                                              context,
+                                              msg,
+                                              tone: AppToastTone.error,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: AppButton(
+                                        label: 'Dispute',
+                                        kind: AppButtonKind.danger,
+                                        icon: Icons.flag_outlined,
+                                        onPressed: () async {
+                                          final msg = await c
+                                              .reviewRiderDeclaration(
+                                                did,
+                                                action: 'dispute',
+                                              );
+                                          if (msg != null && mounted) {
+                                            showAppToast(
+                                              context,
+                                              msg,
+                                              tone: AppToastTone.error,
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ],
+                          );
+                        }(),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
 
               if (c.flaggedStops > 0) ...[
                 const SizedBox(height: 12),
@@ -557,7 +738,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 const SizedBox(height: 12),
                 Text(
                   c.note!,
-                  style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: ShodashaTheme.muted,
+                  ),
                 ),
               ],
             ],
@@ -919,9 +1103,7 @@ class _InteractiveCollectionCardState
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Text(
-                    pts.isEmpty
-                        ? 'No collections recorded in this window'
-                        : 'Tap or drag any bar, or pick a date to see Shodasha vs Own split',
+                    pts.isEmpty ? 'No collections recorded in this window' : 'Tap or drag any bar, or pick a date to see Shodasha vs Own split',
                     style: const TextStyle(
                       fontSize: 12,
                       color: ShodashaTheme.muted,
@@ -1028,21 +1210,12 @@ class _InteractiveCollectionCardState
                   return GestureDetector(
                     key: const ValueKey('vendor_analytics_chart_canvas'),
                     behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => _pickAtDx(
-                      d.localPosition.dx,
-                      width,
-                      toggleSame: true,
-                    ),
-                    onHorizontalDragStart: (d) => _pickAtDx(
-                      d.localPosition.dx,
-                      width,
-                      toggleSame: false,
-                    ),
-                    onHorizontalDragUpdate: (d) => _pickAtDx(
-                      d.localPosition.dx,
-                      width,
-                      toggleSame: false,
-                    ),
+                    onTapDown: (d) =>
+                        _pickAtDx(d.localPosition.dx, width, toggleSame: true),
+                    onHorizontalDragStart: (d) =>
+                        _pickAtDx(d.localPosition.dx, width, toggleSame: false),
+                    onHorizontalDragUpdate: (d) =>
+                        _pickAtDx(d.localPosition.dx, width, toggleSame: false),
                     child: ValueListenableBuilder<int?>(
                       valueListenable: _selectedIdx,
                       builder: (context, activeIdx, _) => CustomPaint(
@@ -1122,9 +1295,7 @@ class _BarPainter extends CustomPainter {
     final barW = math.max(3.5, math.min(20.0, slotW * 0.56));
     final usableH = size.height - 8;
 
-    if (selectedIndex != null &&
-        selectedIndex! >= 0 &&
-        selectedIndex! < n) {
+    if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < n) {
       final gx = selectedIndex! * slotW + slotW / 2;
       canvas.drawLine(
         Offset(gx, 0),
@@ -1174,4 +1345,132 @@ class _BarPainter extends CustomPainter {
       oldDelegate.points != points ||
       oldDelegate.maxPaise != maxPaise ||
       oldDelegate.selectedIndex != selectedIndex;
+}
+
+class _DayCloseDeclarationSheet extends StatefulWidget {
+  const _DayCloseDeclarationSheet({required this.controller});
+
+  final EarningsController controller;
+
+  @override
+  State<_DayCloseDeclarationSheet> createState() =>
+      _DayCloseDeclarationSheetState();
+}
+
+class _DayCloseDeclarationSheetState extends State<_DayCloseDeclarationSheet> {
+  late final TextEditingController _cashCtrl;
+  final _noteCtrl = TextEditingController();
+  String? _err;
+  bool _busy = false;
+  bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cashCtrl = TextEditingController(
+      text: '${widget.controller.inHand ~/ 100}',
+    );
+  }
+
+  @override
+  void dispose() {
+    _cashCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final parsed = int.tryParse(_cashCtrl.text.trim());
+    if (parsed == null || parsed < 0) {
+      setState(() => _err = 'Enter a valid rupee amount');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    final resErr = await widget.controller.submitDayCloseDeclaration(
+      declaredPaise: parsed * 100,
+      note: _noteCtrl.text.trim(),
+    );
+    if (!mounted) return;
+    if (resErr != null) {
+      setState(() {
+        _busy = false;
+        _err = resErr;
+      });
+    } else {
+      setState(() {
+        _busy = false;
+        _saved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inHand = widget.controller.inHand;
+    final rs = int.tryParse(_cashCtrl.text.trim()) ?? 0;
+    final sysRs = inHand ~/ 100;
+    final diffRs = rs - sysRs;
+    final diffLabel = diffRs == 0
+        ? 'Exact match'
+        : diffRs < 0
+        ? 'Short ₹${diffRs.abs()}'
+        : 'Excess ₹$diffRs';
+
+    return AppSheet(
+      title: 'Day-close cash declaration',
+      onClose: (_busy || _saved) ? null : () => Navigator.of(context).pop(),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'System cash in hand: ${rupees(inHand)} ($diffLabel). Tally-only — custody balance only updates when admin confirms handover.',
+            style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _cashCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() => _err = null),
+            decoration: const InputDecoration(
+              labelText: 'Cash counted for handover (₹)',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _noteCtrl,
+            decoration: const InputDecoration(labelText: 'Note (optional)'),
+          ),
+          if (_err != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _err!,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.danger,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          AppGradientButton(
+            label: 'Submit Declaration',
+            icon: Icons.verified_rounded,
+            busy: _busy,
+            success: _saved,
+            busyLabel: 'Submitting…',
+            successLabel: 'Declared',
+            enabled: !_busy && !_saved,
+            onTap: _submit,
+          ),
+        ],
+      ),
+    );
+  }
 }

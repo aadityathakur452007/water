@@ -8,7 +8,7 @@ import sqlite3
 from typing import Any
 
 from app.adapters.firebase import UnauthError
-from app.core.errors import AppError, NotFoundError, ValidationError
+from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
 from app.core.time_utils import ist_today_iso as _today
 from app.repositories.payment_repo import PayloadMismatchError
 from app.services.vendor_service import VendorService
@@ -89,37 +89,202 @@ class RiderService:
             "duty_status": prof.get("duty_status", "on_duty"),
             "duty_on": prof.get("duty_on"),
             "duty_off": prof.get("duty_off"),
+            "pending_cash_declaration": bool(prof.get("pending_duty_ref")),
+            "pending_system_total_paise": int(prof.get("pending_system_total_paise") or 0),
         }
 
     async def set_duty(self, rider_id: str, new_status: str) -> dict:
         from app.core.state_machines import validate_rider_duty_transition
         from app.db import WRITE_LOCK
         from app.db_schema import rider_profile_columns
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
         from app.services.tracking_service import local_shard_hub
 
         rider = await self._get_rider(rider_id)
         prof = await self.ensure_rider_profile(rider_id)
         current = prof.get("duty_status", "on_duty")
         validate_rider_duty_transition(current, new_status)
-        now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
+
         rp_cols = await rider_profile_columns(self._conn)
+        has_pending_cols = (
+            "pending_duty_ref" in rp_cols and "pending_system_total_paise" in rp_cols
+        )
+        dcs = DuesCollectionService(self._conn)
+
+        if new_status == "on_duty" and prof.get("pending_duty_ref"):
+            err = ConflictError(
+                "Submit your cash declaration from the previous shift before starting duty.",
+                details={
+                    "duty_ref": prof.get("pending_duty_ref"),
+                    "system_total_paise": int(prof.get("pending_system_total_paise") or 0),
+                },
+            )
+            err.code = "DECLARATION_REQUIRED"
+            raise err
+
+        pending_ref: str | None = None
+        pending_sys = 0
+        if new_status == "off_duty" and has_pending_cols:
+            duty_ref = str(prof.get("duty_on") or _today())
+            already_declared = await dcs.has_declaration_for_ref(rider_id, "rider", duty_ref)
+            if not already_declared:
+                sys_cash = await dcs.rider_shift_cash_total(rider_id, prof.get("duty_on"))
+                if sys_cash > 0:
+                    pending_ref = duty_ref
+                    pending_sys = sys_cash
+
+        now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
         armed_sql = ", tracking_armed = ?" if "tracking_armed" in rp_cols else ""
         armed_val = (1 if new_status == "on_duty" else 0,) if "tracking_armed" in rp_cols else ()
+        pend_sql = (
+            ", pending_duty_ref = ?, pending_system_total_paise = ?"
+            if has_pending_cols
+            else ""
+        )
+        pend_val = (
+            ((None, 0) if new_status == "on_duty" else (pending_ref, pending_sys))
+            if has_pending_cols
+            else ()
+        )
         with WRITE_LOCK:
             if new_status == "on_duty":
                 await self._conn.execute(
-                    f"UPDATE rider_profile SET duty_status = ?, duty_on = ?, duty_off = NULL{armed_sql}, updated_at = ? WHERE user_id = ?",  # noqa: S608
-                    (new_status, now_iso, *armed_val, now_iso, rider_id),
+                    f"UPDATE rider_profile SET duty_status = ?, duty_on = ?, duty_off = NULL{armed_sql}{pend_sql}, updated_at = ? WHERE user_id = ?",  # noqa: S608
+                    (new_status, now_iso, *armed_val, *pend_val, now_iso, rider_id),
                 )
             else:
                 await self._conn.execute(
-                    f"UPDATE rider_profile SET duty_status = ?, duty_off = ?{armed_sql}, updated_at = ? WHERE user_id = ?",  # noqa: S608
-                    (new_status, now_iso, *armed_val, now_iso, rider_id),
+                    f"UPDATE rider_profile SET duty_status = ?, duty_off = ?{armed_sql}{pend_sql}, updated_at = ? WHERE user_id = ?",  # noqa: S608
+                    (new_status, now_iso, *armed_val, *pend_val, now_iso, rider_id),
                 )
             self._conn.commit()
         if new_status != "on_duty" and rider.get("assigned_vendor_id"):
             await local_shard_hub().mark_ended(rider_id, str(rider["assigned_vendor_id"]))
         return await self.get_duty(rider_id)
+
+    async def cash_declaration_preview(self, rider_id: str) -> dict:
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+
+        rider = await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        dcs = DuesCollectionService(self._conn)
+        pending_ref = prof.get("pending_duty_ref")
+        if pending_ref:
+            duty_ref = str(pending_ref)
+            sys_total = int(prof.get("pending_system_total_paise") or 0)
+            pending = True
+        else:
+            duty_ref = str(prof.get("duty_on") or _today())
+            sys_total = await dcs.rider_shift_cash_total(rider_id, prof.get("duty_on"))
+            pending = False
+        recent = await dcs.list_cash_declarations(actor_id=rider_id, actor_role="rider", limit=5)
+        return {
+            "duty_ref": duty_ref,
+            "duty_status": prof.get("duty_status", "on_duty"),
+            "vendor_id": rider.get("assigned_vendor_id"),
+            "system_total_paise": sys_total,
+            "pending_declaration": pending,
+            "recent": recent,
+        }
+
+    async def submit_cash_declaration(
+        self,
+        rider_id: str,
+        *,
+        declared_paise: int,
+        note: str = "",
+        duty_off: bool = True,
+    ) -> dict:
+        from app.db import WRITE_LOCK
+        from app.db_schema import rider_profile_columns
+        from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
+        from app.services.tracking_service import local_shard_hub
+
+        rider = await self._get_rider(rider_id)
+        vendor_id = str(rider.get("assigned_vendor_id") or "").strip()
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+        prof = await self.ensure_rider_profile(rider_id)
+        dcs = DuesCollectionService(self._conn)
+        await dcs.ensure_cash_declarations_table()
+
+        pending_ref = prof.get("pending_duty_ref")
+        if pending_ref:
+            duty_ref = str(pending_ref)
+            sys_total = int(prof.get("pending_system_total_paise") or 0)
+        else:
+            duty_ref = str(prof.get("duty_on") or _today())
+            sys_total = await dcs.rider_shift_cash_total(rider_id, prof.get("duty_on"))
+
+        rp_cols = await rider_profile_columns(self._conn)
+        has_pending_cols = (
+            "pending_duty_ref" in rp_cols and "pending_system_total_paise" in rp_cols
+        )
+        now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
+        transition_off = bool(duty_off and prof.get("duty_status") == "on_duty")
+
+        with WRITE_LOCK:
+            decl = await dcs.submit_cash_declaration(
+                actor_id=rider_id,
+                actor_role="rider",
+                vendor_id=vendor_id,
+                duty_ref=duty_ref,
+                system_total_paise=sys_total,
+                declared_paise=declared_paise,
+                note=note,
+                commit=False,
+            )
+            sets = ["updated_at = ?"]
+            vals: list[object] = [now_iso]
+            if has_pending_cols:
+                sets.extend(["pending_duty_ref = NULL", "pending_system_total_paise = 0"])
+            if transition_off:
+                sets.extend(["duty_status = 'off_duty'", "duty_off = ?"])
+                vals.append(now_iso)
+                if "tracking_armed" in rp_cols:
+                    sets.append("tracking_armed = 0")
+            vals.append(rider_id)
+            await self._conn.execute(
+                f"UPDATE rider_profile SET {', '.join(sets)} WHERE user_id = ?",  # noqa: S608
+                tuple(vals),
+            )
+            self._conn.commit()
+        if transition_off:
+            await local_shard_hub().mark_ended(rider_id, vendor_id)
+        return {
+            "declaration": decl,
+            "duty": await self.get_duty(rider_id),
+        }
+
+    async def earnings(self, rider_id: str) -> dict:
+        await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        today = _today()
+        month_prefix = f"{today[:7]}%"
+        rows = (await self._conn.execute(
+            "SELECT COALESCE(r.date, substr(s.synced_at, 1, 10)) AS stop_day"
+            " FROM stops s JOIN routes r ON r.id = s.route_id"
+            " WHERE s.rider_id = ? AND s.status = 'done'"
+            " AND (r.date LIKE ? OR substr(COALESCE(s.synced_at, ''), 1, 10) LIKE ?)",
+            (rider_id, month_prefix, month_prefix),
+        )).fetchall()
+        stops_month = len(rows)
+        stops_today = sum(1 for row in rows if str(row["stop_day"] or "") == today)
+        monthly_raw = prof.get("monthly_pay_paise")
+        monthly_pay = int(monthly_raw) if monthly_raw is not None else None
+        per_stop_fee = max(0, int(prof.get("per_stop_fee_paise") or 0))
+        return {
+            "rider_id": rider_id,
+            "date": today,
+            "month": today[:7],
+            "stops_today": stops_today,
+            "stops_month": stops_month,
+            "monthly_pay_paise": monthly_pay,
+            "per_stop_fee_paise": per_stop_fee,
+            "estimated_today_paise": stops_today * per_stop_fee,
+            "estimated_month_paise": stops_month * per_stop_fee,
+            "is_estimate": True,
+        }
 
     async def routes_today(self, rider_id: str, date: str | None = None) -> dict:
         rider = await self._get_rider(rider_id)

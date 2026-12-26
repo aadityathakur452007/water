@@ -17,6 +17,7 @@ class ShiftScreen extends StatefulWidget {
     required this.summary,
     required this.onToggleDuty,
     required this.onLogout,
+    this.onDutyChanged,
     this.tracking,
   });
 
@@ -26,6 +27,7 @@ class ShiftScreen extends StatefulWidget {
   final Map<String, dynamic> summary;
   final Future<void> Function() onToggleDuty;
   final VoidCallback onLogout;
+  final Future<void> Function(String status)? onDutyChanged;
   final RiderTrackingController? tracking;
 
   @override
@@ -35,6 +37,45 @@ class ShiftScreen extends StatefulWidget {
 class _ShiftScreenState extends State<ShiftScreen> {
   bool _loggingOut = false;
   bool _loggedOut = false;
+  bool _pendingDeclaration = false;
+  int _pendingSystemPaise = 0;
+  Map<String, dynamic>? _earnings;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadExtras();
+  }
+
+  @override
+  void didUpdateWidget(covariant ShiftScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dutyStatus != widget.dutyStatus ||
+        oldWidget.summary != widget.summary) {
+      _loadExtras();
+    }
+  }
+
+  Future<void> _loadExtras() async {
+    try {
+      final preview = await widget.api.getCashDeclarationPreview();
+      if (mounted) {
+        setState(() {
+          _pendingDeclaration = preview['pending_declaration'] == true;
+          _pendingSystemPaise =
+              (preview['system_total_paise'] as num?)?.toInt() ?? 0;
+        });
+      }
+    } catch (_) {
+      // Best-effort refresh; UI remains responsive in offline/test mocks.
+    }
+    try {
+      final earn = await widget.api.getRiderEarnings();
+      if (mounted) {
+        setState(() => _earnings = earn);
+      }
+    } catch (_) {}
+  }
 
   Future<void> _confirmDutyChange(BuildContext context) async {
     if (widget.dutyState == DutyToggleState.updating ||
@@ -43,16 +84,42 @@ class _ShiftScreenState extends State<ShiftScreen> {
       return;
     }
     if (widget.dutyStatus == 'on_duty') {
-      final ok = await showConfirmSheet(
+      final ok = await showAppSheet<bool>(
         context: context,
-        title: 'Go off duty?',
-        message: 'You will pause delivery actions until you switch back on duty.',
-        confirmLabel: 'Go Off Duty',
-        cancelLabel: 'Stay On Duty',
+        builder: (_) => _RiderCashDeclarationSheet(
+          api: widget.api,
+          dutyOff: true,
+          fallbackSystemPaise:
+              (widget.summary['cash_collected_today'] as num?)?.toInt() ?? 0,
+        ),
       );
-      if (ok != true) return;
+      if (ok != true || !mounted) return;
+      if (widget.onDutyChanged != null) {
+        await widget.onDutyChanged!('off_duty');
+      } else {
+        await widget.onToggleDuty();
+      }
+      await _loadExtras();
+      return;
+    }
+
+    if (_pendingDeclaration) {
+      final resolved = await showAppSheet<bool>(
+        context: context,
+        builder: (_) => _RiderCashDeclarationSheet(
+          api: widget.api,
+          dutyOff: false,
+          fallbackSystemPaise: _pendingSystemPaise,
+        ),
+      );
+      if (resolved != true || !mounted) return;
+      setState(() {
+        _pendingDeclaration = false;
+        _pendingSystemPaise = 0;
+      });
     }
     await widget.onToggleDuty();
+    await _loadExtras();
   }
 
   Future<void> _confirmLogout(BuildContext context) async {
@@ -88,7 +155,13 @@ class _ShiftScreenState extends State<ShiftScreen> {
     final total = widget.summary['total'] as int? ?? 0;
     final delivered = widget.summary['delivered'] as int? ?? 0;
     final pending = widget.summary['pending'] as int? ?? 0;
-    final cashCollectedPaise = widget.summary['cash_collected_today'] as int? ?? 0;
+    final cashCollectedPaise =
+        widget.summary['cash_collected_today'] as int? ?? 0;
+    final monthlyPayPaise = (_earnings?['monthly_pay_paise'] as num?)?.toInt();
+    final perStopFeePaise =
+        (_earnings?['per_stop_fee_paise'] as num?)?.toInt() ?? 0;
+    final showEarnings =
+        _earnings != null && (perStopFeePaise > 0 || monthlyPayPaise != null);
 
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
@@ -117,6 +190,46 @@ class _ShiftScreenState extends State<ShiftScreen> {
                             64 + MediaQuery.viewPaddingOf(context).bottom + 24,
                           ),
                           children: [
+                            if (_pendingDeclaration) ...[
+                              Container(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                decoration: BoxDecoration(
+                                  color: ShodashaTheme.warningTint,
+                                  borderRadius: BorderRadius.circular(
+                                    ShodashaTheme.radiusSm,
+                                  ),
+                                  border: Border.all(
+                                    color: ShodashaTheme.warning.withValues(
+                                      alpha: 0.4,
+                                    ),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.payments_outlined,
+                                      size: 18,
+                                      color: ShodashaTheme.warningDark,
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        'Cash declaration required: declare shift cash (₹${(_pendingSystemPaise / 100).round()}) before starting your next shift.',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: ShodashaTheme.warningDark,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                            ],
                             LiquidGlassCard(
                               tinted: true,
                               child: Column(
@@ -127,7 +240,8 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                       LiquidGlassIcon(
                                         icon: isOnDuty
                                             ? Icons.two_wheeler_rounded
-                                            : Icons.pause_circle_outline_rounded,
+                                            : Icons
+                                                  .pause_circle_outline_rounded,
                                         color: isOnDuty
                                             ? ShodashaTheme.blue
                                             : ShodashaTheme.warning,
@@ -139,9 +253,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              isOnDuty
-                                                  ? 'On duty'
-                                                  : 'Off duty',
+                                              isOnDuty ? 'On duty' : 'Off duty',
                                               style: const TextStyle(
                                                 fontSize: 17,
                                                 fontWeight: FontWeight.w700,
@@ -234,7 +346,8 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                       ),
                                       const SizedBox(width: 8),
                                       DewFlow(
-                                        value: (cashCollectedPaise / 100).round(),
+                                        value: (cashCollectedPaise / 100)
+                                            .round(),
                                         format: (v) => '₹$v',
                                         style: const TextStyle(
                                           fontSize: 18,
@@ -250,6 +363,13 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                 ],
                               ),
                             ),
+
+                            if (showEarnings) ...[
+                              const SectionHeader(
+                                title: 'Earnings (Estimated)',
+                              ),
+                              _RiderEarningsCard(earnings: _earnings!),
+                            ],
 
                             const SectionHeader(title: 'Account'),
                             LiquidGlassCard(
@@ -302,8 +422,9 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                         ? null
                                         : () => PrivacyPolicyScreen.open(
                                             context,
-                                            onRequestDeletion:
-                                                widget.api.requestAccountDeletion,
+                                            onRequestDeletion: widget
+                                                .api
+                                                .requestAccountDeletion,
                                             onDeleted: widget.onLogout,
                                           ),
                                   ),
@@ -339,11 +460,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
 }
 
 class _StatCell extends StatelessWidget {
-  const _StatCell({
-    required this.label,
-    required this.value,
-    this.accent,
-  });
+  const _StatCell({required this.label, required this.value, this.accent});
 
   final String label;
   final String value;
@@ -373,6 +490,326 @@ class _StatCell extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _RiderEarningsCard extends StatelessWidget {
+  const _RiderEarningsCard({required this.earnings});
+
+  final Map<String, dynamic> earnings;
+
+  @override
+  Widget build(BuildContext context) {
+    final stopsToday = (earnings['stops_today'] as num?)?.toInt() ?? 0;
+    final stopsMonth = (earnings['stops_month'] as num?)?.toInt() ?? 0;
+    final monthlyPay = (earnings['monthly_pay_paise'] as num?)?.toInt();
+    final perStopFee = (earnings['per_stop_fee_paise'] as num?)?.toInt() ?? 0;
+    final estToday = (earnings['estimated_today_paise'] as num?)?.toInt() ?? 0;
+    final estMonth = (earnings['estimated_month_paise'] as num?)?.toInt() ?? 0;
+
+    return LiquidGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const LiquidGlassIcon(
+                icon: Icons.account_balance_wallet_outlined,
+                color: ShodashaTheme.blue,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Estimated pay',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                    Text(
+                      monthlyPay != null && perStopFee > 0
+                          ? '₹${monthlyPay ~/ 100}/mo base + ₹${perStopFee ~/ 100}/stop'
+                          : perStopFee > 0
+                          ? '₹${perStopFee ~/ 100} per delivered stop'
+                          : '₹${(monthlyPay ?? 0) ~/ 100}/mo fixed retainer',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: ShodashaTheme.muted,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.blueTint,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Estimate',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.blueDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (perStopFee > 0) ...[
+            const Divider(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: _StatCell(
+                    label: 'Today ($stopsToday stops)',
+                    value: '₹${(estToday / 100).round()}',
+                    accent: ShodashaTheme.blueDark,
+                  ),
+                ),
+                Expanded(
+                  child: _StatCell(
+                    label: 'This month ($stopsMonth)',
+                    value: '₹${(estMonth / 100).round()}',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _RiderCashDeclarationSheet extends StatefulWidget {
+  const _RiderCashDeclarationSheet({
+    required this.api,
+    required this.dutyOff,
+    required this.fallbackSystemPaise,
+  });
+
+  final ApiClient api;
+  final bool dutyOff;
+  final int fallbackSystemPaise;
+
+  @override
+  State<_RiderCashDeclarationSheet> createState() =>
+      _RiderCashDeclarationSheetState();
+}
+
+class _RiderCashDeclarationSheetState
+    extends State<_RiderCashDeclarationSheet> {
+  late final TextEditingController _cashController;
+  final _noteController = TextEditingController();
+  late int _systemPaise = widget.fallbackSystemPaise;
+  bool _loadingPreview = true;
+  bool _submitting = false;
+  bool _submitted = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _cashController = TextEditingController(
+      text: '${(widget.fallbackSystemPaise / 100).round()}',
+    );
+    _fetchPreview();
+  }
+
+  Future<void> _fetchPreview() async {
+    try {
+      final p = await widget.api.getCashDeclarationPreview();
+      final sys = (p['system_total_paise'] as num?)?.toInt();
+      if (mounted && sys != null) {
+        setState(() {
+          _systemPaise = sys;
+          _cashController.text = '${(sys / 100).round()}';
+        });
+      }
+    } catch (_) {
+      // Fall back to passed shift summary if preview unavailable.
+    } finally {
+      if (mounted) setState(() => _loadingPreview = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _cashController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting || _submitted) return;
+    final rs = int.tryParse(_cashController.text.trim());
+    if (rs == null || rs < 0) {
+      setState(() => _error = 'Enter a valid whole rupee amount (0 or more).');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.api.submitCashDeclaration(
+        declaredPaise: rs * 100,
+        note: _noteController.text.trim(),
+        dutyOff: widget.dutyOff,
+      );
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _submitted = true;
+        });
+        Navigator.of(context).pop(true);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = friendlyErrorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = _submitting;
+    final declaredRs = int.tryParse(_cashController.text.trim()) ?? 0;
+    final sysRs = (_systemPaise / 100).round();
+    final varianceRs = declaredRs - sysRs;
+    final varianceLabel = varianceRs == 0
+        ? 'Exact match'
+        : varianceRs < 0
+        ? 'Short ₹${varianceRs.abs()}'
+        : 'Excess ₹$varianceRs';
+    final varianceColor = varianceRs == 0
+        ? ShodashaTheme.successDark
+        : varianceRs < 0
+        ? ShodashaTheme.dangerDark
+        : ShodashaTheme.blueDark;
+    final varianceBg = varianceRs == 0
+        ? ShodashaTheme.successTint
+        : varianceRs < 0
+        ? ShodashaTheme.dangerTint
+        : ShodashaTheme.blueTint;
+
+    return AppSheet(
+      title: widget.dutyOff ? 'Shift cash declaration' : 'Declare missed shift',
+      onClose: busy ? null : () => Navigator.of(context).pop(false),
+      footer: AppGradientButton(
+        label: widget.dutyOff ? 'Submit & Go Off Duty' : 'Submit Declaration',
+        icon: Icons.verified_rounded,
+        busy: busy,
+        success: _submitted,
+        busyLabel: 'Submitting…',
+        successLabel: 'Declared',
+        onTap: busy ? null : _submit,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Enter the physical cash you are handing over from this shift. Declarations log variance without changing customer balances.',
+            style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.bg,
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              border: Border.all(color: ShodashaTheme.border),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'System cash this shift',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: ShodashaTheme.muted,
+                  ),
+                ),
+                Text(
+                  _loadingPreview ? '…' : '₹$sysRs',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _cashController,
+            enabled: !busy,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() => _error = null),
+            decoration: InputDecoration(
+              labelText: 'Cash counted (₹)',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              ),
+              suffixIcon: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Chip(
+                  backgroundColor: varianceBg,
+                  label: Text(
+                    varianceLabel,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: varianceColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _noteController,
+            enabled: !busy,
+            maxLines: 2,
+            maxLength: 200,
+            decoration: InputDecoration(
+              labelText: 'Note (optional)',
+              hintText: 'Explain variance if any',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              ),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _error!,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: ShodashaTheme.dangerDark,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

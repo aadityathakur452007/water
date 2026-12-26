@@ -1303,11 +1303,25 @@ class VendorFleetMixin:
                 "SELECT * FROM quality_incidents WHERE id = ?", (incident_id,))).fetchone()
             return dict(fresh)
 
-    async def create_rider(self, vendor_id: str, name: str, phone: str) -> dict:
+    async def create_rider(
+        self,
+        vendor_id: str,
+        name: str,
+        phone: str,
+        *,
+        monthly_pay_paise: int | None = None,
+        per_stop_fee_paise: int = 0,
+    ) -> dict:
+        from app.db_schema import rider_profile_columns  # noqa: PLC0415
         from app.services.auth_service import normalize_phone  # noqa: PLC0415
 
         phone_n = normalize_phone(phone)
         now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
+        rp_cols = await rider_profile_columns(self._conn)
+        has_pay_cols = (
+            "monthly_pay_paise" in rp_cols and "per_stop_fee_paise" in rp_cols
+        )
+        fee = max(0, int(per_stop_fee_paise or 0))
         with WRITE_LOCK:
             existing = (await self._conn.execute(
                 "SELECT id, phone, name, role, assigned_vendor_id FROM users WHERE phone = ?",
@@ -1339,10 +1353,88 @@ class VendorFleetMixin:
                     "VALUES (?, ?, ?, 'rider', ?, 0, ?)",
                     (rider_id, phone_n, name.strip(), vendor_id, now_iso),
                 )
+            if has_pay_cols:
+                await self._conn.execute(
+                    "INSERT INTO rider_profile(user_id, duty_status, monthly_pay_paise, per_stop_fee_paise, updated_at)"
+                    " VALUES (?, 'on_duty', ?, ?, ?)"
+                    " ON CONFLICT(user_id) DO UPDATE SET"
+                    " monthly_pay_paise = excluded.monthly_pay_paise,"
+                    " per_stop_fee_paise = excluded.per_stop_fee_paise,"
+                    " updated_at = excluded.updated_at",
+                    (rider_id, monthly_pay_paise, fee, now_iso),
+                )
             self._conn.commit()
-        rider = {"id": rider_id, "name": name.strip(), "phone": phone_n,
-                 "vendor_id": vendor_id}
+        rider = {
+            "id": rider_id,
+            "name": name.strip(),
+            "phone": phone_n,
+            "vendor_id": vendor_id,
+            "monthly_pay_paise": monthly_pay_paise,
+            "per_stop_fee_paise": fee,
+        }
         return {**rider, **await self._issue_rider_code(vendor_id, rider_id)}
+
+    async def update_rider(
+        self,
+        vendor_id: str,
+        rider_id: str,
+        *,
+        fields: dict[str, object],
+    ) -> dict:
+        from app.db_schema import rider_profile_columns  # noqa: PLC0415
+
+        owned = (await self._conn.execute(
+            "SELECT id, phone, name, role, assigned_vendor_id, suspended FROM users"
+            " WHERE id = ? AND role = 'rider' AND assigned_vendor_id = ?",
+            (rider_id, vendor_id),
+        )).fetchone()
+        if owned is None:
+            raise NotFoundError("Rider not found.", {"id": rider_id})
+        now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
+        rp_cols = await rider_profile_columns(self._conn)
+        has_pay_cols = (
+            "monthly_pay_paise" in rp_cols and "per_stop_fee_paise" in rp_cols
+        )
+        with WRITE_LOCK:
+            if "name" in fields and str(fields["name"] or "").strip():
+                await self._conn.execute(
+                    "UPDATE users SET name = ? WHERE id = ?",
+                    (str(fields["name"]).strip(), rider_id),
+                )
+            if has_pay_cols and (
+                "monthly_pay_paise" in fields or "per_stop_fee_paise" in fields
+            ):
+                cur_rp = (await self._conn.execute(
+                    "SELECT monthly_pay_paise, per_stop_fee_paise FROM rider_profile WHERE user_id = ?",
+                    (rider_id,),
+                )).fetchone()
+                cur_monthly = cur_rp["monthly_pay_paise"] if cur_rp else None
+                cur_fee = int(cur_rp["per_stop_fee_paise"] or 0) if cur_rp else 0
+                next_monthly = (
+                    fields["monthly_pay_paise"]
+                    if "monthly_pay_paise" in fields
+                    else cur_monthly
+                )
+                next_fee = (
+                    max(0, int(fields["per_stop_fee_paise"] or 0))
+                    if "per_stop_fee_paise" in fields
+                    else cur_fee
+                )
+                await self._conn.execute(
+                    "INSERT INTO rider_profile(user_id, duty_status, monthly_pay_paise, per_stop_fee_paise, updated_at)"
+                    " VALUES (?, 'on_duty', ?, ?, ?)"
+                    " ON CONFLICT(user_id) DO UPDATE SET"
+                    " monthly_pay_paise = excluded.monthly_pay_paise,"
+                    " per_stop_fee_paise = excluded.per_stop_fee_paise,"
+                    " updated_at = excluded.updated_at",
+                    (rider_id, next_monthly, next_fee, now_iso),
+                )
+            self._conn.commit()
+        riders = await self.list_riders(vendor_id)
+        for r in riders:
+            if r["id"] == rider_id:
+                return r
+        return dict(owned)
 
     async def _issue_rider_code(self, vendor_id: str, rider_id: str) -> dict:
         """Mint the rider's sign-in code, replacing any live one.
@@ -1382,10 +1474,34 @@ class VendorFleetMixin:
         return {"id": rider_id, **await self._issue_rider_code(vendor_id, rider_id)}
 
     async def list_riders(self, vendor_id: str) -> list[dict]:
+        from app.db_schema import rider_profile_columns  # noqa: PLC0415
+
+        rp_cols = await rider_profile_columns(self._conn)
+        has_rp = "duty_status" in rp_cols
+        has_pay = "monthly_pay_paise" in rp_cols and "per_stop_fee_paise" in rp_cols
+        duty_expr = "COALESCE(rp.duty_status, 'on_duty') AS duty_status" if has_rp else "'on_duty' AS duty_status"
+        pay_expr = (
+            ", rp.monthly_pay_paise, COALESCE(rp.per_stop_fee_paise, 0) AS per_stop_fee_paise"
+            if has_pay
+            else ", NULL AS monthly_pay_paise, 0 AS per_stop_fee_paise"
+        )
+        rp_join = " LEFT JOIN rider_profile rp ON rp.user_id = u.id" if has_rp else ""
+        today = _today()
         rows = (await self._conn.execute(
-            "SELECT id, phone, name, role, assigned_vendor_id, suspended FROM users "
-            "WHERE assigned_vendor_id = ? AND role = 'rider' ORDER BY created_at DESC",
-            (vendor_id,),
+            f"SELECT u.id, u.phone, u.name, u.role, u.assigned_vendor_id, u.suspended,"  # noqa: S608
+            f" {duty_expr}{pay_expr},"
+            " COALESCE(st.active_stops, 0) AS active_stops"
+            " FROM users u"
+            f"{rp_join}"
+            " LEFT JOIN ("
+            "   SELECT s.rider_id, COUNT(*) AS active_stops"
+            "   FROM stops s JOIN routes r ON r.id = s.route_id"
+            "   WHERE r.vendor_id = ? AND r.date = ? AND s.status = 'pending' AND s.rider_id IS NOT NULL"
+            "   GROUP BY s.rider_id"
+            " ) st ON st.rider_id = u.id"
+            " WHERE u.assigned_vendor_id = ? AND u.role = 'rider'"
+            " ORDER BY u.created_at DESC",
+            (vendor_id, today, vendor_id),
         )).fetchall()
         return [dict(r) for r in rows]
 

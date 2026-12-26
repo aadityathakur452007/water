@@ -378,8 +378,20 @@ class ApiClient {
   // ── Vendor ops (§4.7) ────────────────────────────────────────────────
   // NOTE: each method awaits [send] then casts the VALUE — never cast the
   // Future itself (`as Future<Map>` is a runtime type error in Dart).
-  Future<Map<String, dynamic>> setDuty(bool on) async {
-    final raw = await send('POST', '/vendor/duty', body: {'on': on});
+  Future<Map<String, dynamic>> setDuty(
+    bool on, {
+    int? declaredPaise,
+    String note = '',
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/duty',
+      body: {
+        'on': on,
+        'declared_paise': ?declaredPaise,
+        if (note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
     return (raw as Map<String, dynamic>);
   }
 
@@ -722,11 +734,68 @@ class ApiClient {
   Future<Map<String, dynamic>> createRider({
     required String name,
     required String phone,
+    int? monthlyPayPaise,
+    int perStopFeePaise = 0,
   }) async {
     final raw = await send(
       'POST',
       '/vendor/riders',
-      body: {'name': name, 'phone': phone},
+      body: {
+        'name': name,
+        'phone': phone,
+        'monthly_pay_paise': ?monthlyPayPaise,
+        'per_stop_fee_paise': perStopFeePaise,
+      },
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> updateRider({
+    required String riderId,
+    String? name,
+    int? monthlyPayPaise,
+    bool includeMonthlyPay = false,
+    int? perStopFeePaise,
+  }) async {
+    final body = <String, dynamic>{
+      'name': ?name,
+      if (includeMonthlyPay) 'monthly_pay_paise': monthlyPayPaise,
+      'per_stop_fee_paise': ?perStopFeePaise,
+    };
+    final raw = await send('PATCH', '/vendor/riders/$riderId', body: body);
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> cashDeclarations({int limit = 50}) async {
+    final raw = await send(
+      'GET',
+      '/vendor/cash-declarations',
+      query: {'limit': '$limit'},
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> submitVendorCashDeclaration({
+    required int declaredPaise,
+    String note = '',
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/cash-declarations',
+      body: {'declared_paise': declaredPaise, 'note': note.trim()},
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> reviewRiderCashDeclaration({
+    required String declarationId,
+    required String action,
+    String note = '',
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/cash-declarations/$declarationId/review',
+      body: {'action': action, 'note': note.trim()},
     );
     return (raw as Map<String, dynamic>);
   }

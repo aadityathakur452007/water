@@ -374,6 +374,35 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> getCashDeclarationPreview() async {
+    final url = Uri.parse('$_activeBase/v1/rider/cash-declaration/preview');
+    return _sendAuthed((headers) => _client.get(url, headers: headers));
+  }
+
+  Future<Map<String, dynamic>> submitCashDeclaration({
+    required int declaredPaise,
+    String note = '',
+    bool dutyOff = true,
+  }) async {
+    final url = Uri.parse('$_activeBase/v1/rider/cash-declaration');
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'declared_paise': declaredPaise,
+          'note': note.trim(),
+          'duty_off': dutyOff,
+        }),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getRiderEarnings() async {
+    final url = Uri.parse('$_activeBase/v1/rider/earnings');
+    return _sendAuthed((headers) => _client.get(url, headers: headers));
+  }
+
   Future<Map<String, dynamic>> getTodayRoute() async {
     final url = Uri.parse('$_activeBase/v1/rider/routes/today');
     return _sendAuthed((headers) => _client.get(url, headers: headers));

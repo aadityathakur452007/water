@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import '../tracking/fleet_map_sheet.dart';
 import '../tracking/rider_live_card.dart';
@@ -74,6 +76,8 @@ class _RidersScreenState extends State<RidersScreen> {
   void _openAddRiderSheet() {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final monthlyCtrl = TextEditingController();
+    final feeCtrl = TextEditingController();
     String? formError;
     bool busy = false;
     bool saved = false;
@@ -84,139 +88,188 @@ class _RidersScreenState extends State<RidersScreen> {
         builder: (ctx, setModalState) => PopScope(
           canPop: !busy && !saved,
           child: AppSheet(
-          title: vtr('नया राइडर जोड़ें', 'Add delivery rider'),
-          onClose: (busy || saved) ? null : () => Navigator.of(ctx).pop(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                vtr(
-                  'राइडर इस मोबाइल नंबर और 6-अंकीय कोड से राइडर ऐप में लॉगिन करेगा।',
-                  'Rider logs in to the Rider App using this mobile number and the 6-digit sign-in code.',
-                ),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: ShodashaTheme.muted,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: nameCtrl,
-                textInputAction: TextInputAction.next,
-                decoration: InputDecoration(
-                  labelText: vtr('राइडर का नाम', 'Rider full name'),
-                  hintText: 'e.g. Ramesh Kumar',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                maxLength: 10,
-                autocorrect: false,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                style: const TextStyle(
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-                decoration: InputDecoration(
-                  labelText: vtr(
-                    'मोबाइल नंबर (10 अंक)',
-                    'Mobile number (10 digits)',
-                  ),
-                  hintText: 'e.g. 9876543210',
-                  counterText: '',
-                  prefixText: '+91 ',
-                ),
-              ),
-              if (formError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
+            title: vtr('नया राइडर जोड़ें', 'Add delivery rider'),
+            onClose: (busy || saved) ? null : () => Navigator.of(ctx).pop(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  formError!,
+                  vtr(
+                    'राइडर इस मोबाइल नंबर और 6-अंकीय कोड से राइडर ऐप में लॉगिन करेगा।',
+                    'Rider logs in to the Rider App using this mobile number and the 6-digit sign-in code.',
+                  ),
                   style: const TextStyle(
-                    fontSize: 12.5,
-                    color: ShodashaTheme.danger,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    color: ShodashaTheme.muted,
                   ),
                 ),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              AppGradientButton(
-                label: vtr('राइडर रजिस्टर करें', 'Register rider'),
-                icon: Icons.person_add_alt_1_rounded,
-                busy: busy,
-                success: saved,
-                busyLabel: 'Saving…',
-                successLabel: 'Registered',
-                enabled: !busy && !saved,
-                onTap: () async {
-                  final name = nameCtrl.text.trim();
-                  final phone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-                  if (name.length < 2) {
-                    setModalState(
-                      () => formError = 'Enter a valid rider name',
-                    );
-                    return;
-                  }
-                  if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
-                    setModalState(
-                      () => formError =
-                          'Enter a valid 10-digit phone number (starting 6–9)',
-                    );
-                    return;
-                  }
-                  setModalState(() {
-                    busy = true;
-                    formError = null;
-                  });
-                  try {
-                    final rider = await widget.api!.createRider(
-                      name: name,
-                      phone: phone,
-                    );
-                    if (ctx.mounted) {
-                      setModalState(() {
-                        busy = false;
-                        saved = true;
-                      });
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: nameCtrl,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: vtr('राइडर का नाम', 'Rider full name'),
+                    hintText: 'e.g. Ramesh Kumar',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  maxLength: 10,
+                  autocorrect: false,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(10),
+                  ],
+                  style: const TextStyle(
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                  decoration: InputDecoration(
+                    labelText: vtr(
+                      'मोबाइल नंबर (10 अंक)',
+                      'Mobile number (10 digits)',
+                    ),
+                    hintText: 'e.g. 9876543210',
+                    counterText: '',
+                    prefixText: '+91 ',
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: monthlyCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: const TextStyle(
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Monthly pay (₹)',
+                          hintText: 'Optional',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: TextField(
+                        controller: feeCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: const TextStyle(
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Per-stop fee (₹)',
+                          hintText: '0',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (formError != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    formError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: ShodashaTheme.danger,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                AppGradientButton(
+                  label: vtr('राइडर रजिस्टर करें', 'Register rider'),
+                  icon: Icons.person_add_alt_1_rounded,
+                  busy: busy,
+                  success: saved,
+                  busyLabel: 'Saving…',
+                  successLabel: 'Registered',
+                  enabled: !busy && !saved,
+                  onTap: () async {
+                    final name = nameCtrl.text.trim();
+                    final phone = phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
+                    if (name.length < 2) {
+                      setModalState(
+                        () => formError = 'Enter a valid rider name',
+                      );
+                      return;
                     }
-                    await Future<void>.delayed(
-                      const Duration(milliseconds: 480),
-                    );
-                    if (ctx.mounted) {
-                      Navigator.of(ctx).pop();
+                    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone)) {
+                      setModalState(
+                        () => formError = 'Enter a valid 10-digit phone number (starting 6–9)',
+                      );
+                      return;
                     }
-                    if (mounted) {
-                      _loadRiders();
-                      final code = rider['access_code'] as String?;
-                      if (code != null) {
-                        await _showCodeSheet(name, phone, code);
+                    setModalState(() {
+                      busy = true;
+                      formError = null;
+                    });
+                    try {
+                      final mText = monthlyCtrl.text.trim();
+                      final fText = feeCtrl.text.trim();
+                      final monthlyPaise = mText.isEmpty
+                          ? null
+                          : (int.parse(mText) * 100);
+                      final feePaise = fText.isEmpty
+                          ? 0
+                          : (int.parse(fText) * 100);
+                      final rider = await widget.api!.createRider(
+                        name: name,
+                        phone: phone,
+                        monthlyPayPaise: monthlyPaise,
+                        perStopFeePaise: feePaise,
+                      );
+                      if (ctx.mounted) {
+                        setModalState(() {
+                          busy = false;
+                          saved = true;
+                        });
+                      }
+                      await Future<void>.delayed(
+                        const Duration(milliseconds: 480),
+                      );
+                      if (ctx.mounted) {
+                        Navigator.of(ctx).pop();
+                      }
+                      if (mounted) {
+                        _loadRiders();
+                        final code = rider['access_code'] as String?;
+                        if (code != null) {
+                          await _showCodeSheet(name, phone, code);
+                        }
+                      }
+                    } catch (e) {
+                      if (ctx.mounted) {
+                        setModalState(() {
+                          busy = false;
+                          formError = e.toString().replaceFirst(
+                            'Exception: ',
+                            '',
+                          );
+                        });
                       }
                     }
-                  } catch (e) {
-                    if (ctx.mounted) {
-                      setModalState(() {
-                        busy = false;
-                        formError = e.toString().replaceFirst(
-                          'Exception: ',
-                          '',
-                        );
-                      });
-                    }
-                  }
-                },
-              ),
-            ],
-          ),
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
     ).whenComplete(() {
       nameCtrl.dispose();
       phoneCtrl.dispose();
+      monthlyCtrl.dispose();
+      feeCtrl.dispose();
     });
   }
 
@@ -308,6 +361,17 @@ class _RidersScreenState extends State<RidersScreen> {
           tone: AppToastTone.error,
         );
       }
+    }
+  }
+
+  Future<void> _openEditRiderSheet(Map<String, dynamic> r) async {
+    if (widget.api == null) return;
+    final saved = await showAppSheet<bool>(
+      context: context,
+      builder: (_) => _EditRiderSheet(api: widget.api!, rider: r),
+    );
+    if (saved == true && mounted) {
+      _loadRiders();
     }
   }
 
@@ -424,7 +488,10 @@ class _RidersScreenState extends State<RidersScreen> {
                   iconSize: 28,
                 ),
                 const SizedBox(height: AppSpacing.md),
-                Text(_error ?? 'Could not load riders', textAlign: TextAlign.center),
+                Text(
+                  _error ?? 'Could not load riders',
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 AppButton(
                   label: 'Retry',
@@ -553,7 +620,8 @@ class _RidersScreenState extends State<RidersScreen> {
                     ),
                   )
                 else
-                  for (final r in _riders) _riderTile(Map<String, dynamic>.from(r as Map)),
+                  for (final r in _riders)
+                    _riderTile(Map<String, dynamic>.from(r as Map)),
               ],
             ),
           ),
@@ -605,7 +673,10 @@ class _RidersScreenState extends State<RidersScreen> {
                 ),
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: isSuspended
                         ? ShodashaTheme.border
@@ -629,44 +700,224 @@ class _RidersScreenState extends State<RidersScreen> {
                 ],
               ],
             ),
-          subtitle: Text(
-            live != null ? '$phone · ${live.ageLabel}' : phone,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontFeatures: [FontFeature.tabularFigures()],
-              color: ShodashaTheme.muted,
+            subtitle: () {
+              final monthly = (r['monthly_pay_paise'] as num?)?.toInt();
+              final fee = (r['per_stop_fee_paise'] as num?)?.toInt() ?? 0;
+              final payParts = <String>[
+                if (monthly != null) '₹${monthly ~/ 100}/mo',
+                if (fee > 0) '₹${fee ~/ 100}/stop',
+              ];
+              final base = live != null ? '$phone · ${live.ageLabel}' : phone;
+              final subText = payParts.isEmpty
+                  ? base
+                  : '$base · ${payParts.join(' + ')}';
+              return Text(
+                subText,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                  color: ShodashaTheme.muted,
+                ),
+              );
+            }(),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: 'Edit rider & pay',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: () => _openEditRiderSheet(r),
+                ),
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: vtr('नया साइन-इन कोड', 'New sign-in code'),
+                  icon: const Icon(Icons.key_rounded, size: 20),
+                  onPressed: () => _reissueCode(r),
+                ),
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: ShodashaTheme.minTarget,
+                    minHeight: ShodashaTheme.minTarget,
+                  ),
+                  tooltip: vtr('राइडर हटाएं', 'Delete Rider'),
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 20,
+                    color: ShodashaTheme.danger,
+                  ),
+                  onPressed: () => _deleteRider(r),
+                ),
+              ],
             ),
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                constraints: const BoxConstraints(
-                  minWidth: ShodashaTheme.minTarget,
-                  minHeight: ShodashaTheme.minTarget,
-                ),
-                tooltip: vtr('नया साइन-इन कोड', 'New sign-in code'),
-                icon: const Icon(Icons.key_rounded, size: 20),
-                onPressed: () => _reissueCode(r),
-              ),
-              IconButton(
-                constraints: const BoxConstraints(
-                  minWidth: ShodashaTheme.minTarget,
-                  minHeight: ShodashaTheme.minTarget,
-                ),
-                tooltip: vtr('राइडर हटाएं', 'Delete Rider'),
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 20,
-                  color: ShodashaTheme.danger,
-                ),
-                onPressed: () => _deleteRider(r),
-              ),
-            ],
           ),
         ),
       ),
-    ),
+    );
+  }
+}
+
+class _EditRiderSheet extends StatefulWidget {
+  const _EditRiderSheet({required this.api, required this.rider});
+
+  final ApiClient api;
+  final Map<String, dynamic> rider;
+
+  @override
+  State<_EditRiderSheet> createState() => _EditRiderSheetState();
+}
+
+class _EditRiderSheetState extends State<_EditRiderSheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _monthlyCtrl;
+  late final TextEditingController _feeCtrl;
+  String? _formError;
+  bool _busy = false;
+  bool _saved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(
+      text: widget.rider['name']?.toString() ?? '',
+    );
+    final mInit = (widget.rider['monthly_pay_paise'] as num?)?.toInt();
+    final fInit = (widget.rider['per_stop_fee_paise'] as num?)?.toInt() ?? 0;
+    _monthlyCtrl = TextEditingController(
+      text: mInit != null ? '${mInit ~/ 100}' : '',
+    );
+    _feeCtrl = TextEditingController(text: fInit > 0 ? '${fInit ~/ 100}' : '0');
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _monthlyCtrl.dispose();
+    _feeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _nameCtrl.text.trim();
+    if (name.length < 2) {
+      setState(() => _formError = 'Enter a valid rider name');
+      return;
+    }
+    final mText = _monthlyCtrl.text.trim();
+    final fText = _feeCtrl.text.trim();
+    final monthlyPaise = mText.isEmpty ? null : (int.parse(mText) * 100);
+    final feePaise = fText.isEmpty ? 0 : (int.parse(fText) * 100);
+    setState(() {
+      _busy = true;
+      _formError = null;
+    });
+    try {
+      final rid = (widget.rider['id'] ?? widget.rider['rider_id'] ?? '')
+          .toString();
+      await widget.api.updateRider(
+        riderId: rid,
+        name: name,
+        monthlyPayPaise: monthlyPaise,
+        includeMonthlyPay: true,
+        perStopFeePaise: feePaise,
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _saved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _formError = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_busy && !_saved,
+      child: AppSheet(
+        title: 'Edit rider & pay',
+        onClose: (_busy || _saved) ? null : () => Navigator.of(context).pop(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: 'Rider full name'),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _monthlyCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Monthly pay (₹)',
+                      hintText: 'Blank for none',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: TextField(
+                    controller: _feeCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: const TextStyle(
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Per-stop fee (₹)',
+                      hintText: '0',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_formError != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _formError!,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: ShodashaTheme.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            AppGradientButton(
+              label: 'Save rider',
+              icon: Icons.check_rounded,
+              busy: _busy,
+              success: _saved,
+              busyLabel: 'Saving…',
+              successLabel: 'Saved',
+              enabled: !_busy && !_saved,
+              onTap: _submit,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

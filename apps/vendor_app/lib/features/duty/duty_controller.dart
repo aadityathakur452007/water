@@ -79,17 +79,20 @@ class DutyController extends ChangeNotifier {
     final stops = (route['stops'] as List?) ?? const [];
     _stopsToday = stops.length;
     final loading = route['loading'] as Map<String, dynamic>?;
-    _jarsAllocated =
-        (loading?['take_fulls'] as num?)?.toInt() ?? stops.length;
+    _jarsAllocated = (loading?['take_fulls'] as num?)?.toInt() ?? stops.length;
   }
 
-  Future<bool> setDuty(bool on) async {
+  Future<bool> setDuty(bool on, {int? declaredPaise, String note = ''}) async {
     if (_updating) return false;
     _updating = true;
     _error = null;
     notifyListeners();
     try {
-      final raw = await _api.setDuty(on);
+      final raw = await _api.setDuty(
+        on,
+        declaredPaise: declaredPaise,
+        note: note,
+      );
       _onDuty = (raw['duty_on'] as bool?) ?? on;
       _since = raw['since'] as String?;
       // Phase 2 response carries the repool count — surface it on the

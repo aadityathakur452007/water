@@ -383,3 +383,22 @@ export type ComplaintRow = {
 };
 
 export type VendorOption = { id: string; name: string | null; phone: string | null };
+
+export type CashDeclarationRow = {
+  id: string;
+  actor_id: string;
+  actor_name?: string;
+  actor_role: "vendor" | "rider";
+  vendor_id: string;
+  vendor_name?: string;
+  duty_ref: string;
+  system_total_paise: number;
+  declared_paise: number;
+  variance_paise: number;
+  note: string;
+  status: "submitted" | "confirmed" | "disputed";
+  confirmed_by?: string | null;
+  confirmer_name?: string;
+  confirmed_at?: string | null;
+  created_at: string;
+};

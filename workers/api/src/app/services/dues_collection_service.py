@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as _dt
 import hmac
+import json as _json
 import secrets
 
 from app.core.db_utils import write_audit
@@ -667,3 +669,324 @@ class DuesCollectionService:
             "remaining_dues_paise": dues_after,
             "verified_with_code": bool(verified_with_code),
         }
+
+    # -- F8 Cash Custody Declarations (tally-only, never mutates in_hand) -----
+
+    async def ensure_cash_declarations_table(self) -> None:
+        rows = (await self._conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cash_declarations'"
+        )).fetchall()
+        if rows:
+            return
+        with WRITE_LOCK:
+            await self._conn.execute(
+                "CREATE TABLE IF NOT EXISTS cash_declarations ("
+                " id TEXT PRIMARY KEY,"
+                " actor_id TEXT NOT NULL REFERENCES users(id),"
+                " actor_role TEXT NOT NULL,"
+                " vendor_id TEXT NOT NULL REFERENCES users(id),"
+                " duty_ref TEXT NOT NULL,"
+                " system_total_paise INTEGER NOT NULL,"
+                " declared_paise INTEGER NOT NULL,"
+                " variance_paise INTEGER NOT NULL,"
+                " note TEXT NOT NULL DEFAULT '',"
+                " status TEXT NOT NULL DEFAULT 'submitted',"
+                " confirmed_by TEXT REFERENCES users(id),"
+                " confirmed_at TEXT,"
+                " created_at TEXT NOT NULL"
+                ")"
+            )
+            await self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_cash_declarations_vendor_role_time"
+                " ON cash_declarations(vendor_id, actor_role, created_at DESC)"
+            )
+            await self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_cash_declarations_actor_time"
+                " ON cash_declarations(actor_id, created_at DESC)"
+            )
+            self._conn.commit()
+        reset_schema_cache()
+
+    @staticmethod
+    def _parse_iso_utc(raw: str | None) -> _dt.datetime | None:
+        s = (raw or "").strip()
+        if not s:
+            return None
+        if s.endswith("Z"):
+            s = f"{s[:-1]}+00:00"
+        try:
+            dt = _dt.datetime.fromisoformat(s)
+        except ValueError:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=_dt.timezone.utc)
+        return dt.astimezone(_dt.timezone.utc)
+
+    async def rider_shift_cash_total(self, rider_id: str, since_iso: str | None) -> int:
+        """Sum delivery + dues + counter cash physically collected by rider since shift start."""
+        today_ist = ist_today_iso()
+        shift_dt = self._parse_iso_utc(since_iso)
+        if shift_dt is None:
+            ist_tz = _dt.timezone(_dt.timedelta(hours=5, minutes=30))
+            shift_dt = _dt.datetime.strptime(today_ist, "%Y-%m-%d").replace(tzinfo=ist_tz).astimezone(_dt.timezone.utc)
+            floor_ist_day = today_ist
+        else:
+            ist_tz = _dt.timezone(_dt.timedelta(hours=5, minutes=30))
+            floor_ist_day = min(today_ist, shift_dt.astimezone(ist_tz).date().isoformat())
+
+        total = 0
+        stop_rows = (await self._conn.execute(
+            "SELECT s.triple, s.synced_at, r.date FROM stops s JOIN routes r ON r.id = s.route_id"
+            " WHERE s.rider_id = ? AND s.status = 'done' AND (r.date >= ? OR substr(COALESCE(s.synced_at, ''), 1, 10) >= ?)",
+            (rider_id, floor_ist_day, floor_ist_day),
+        )).fetchall()
+        for sr in stop_rows:
+            ts = self._parse_iso_utc(sr["synced_at"])
+            if ts is not None:
+                if ts < shift_dt:
+                    continue
+            elif str(sr["date"] or "") < floor_ist_day:
+                continue
+            try:
+                t = _json.loads(sr["triple"]) if sr["triple"] else {}
+            except (ValueError, TypeError):
+                t = {}
+            pod = t.get("pod") if isinstance(t.get("pod"), dict) else {}
+            total += max(0, int(pod.get("cash") or t.get("cash") or 0))
+
+        dues_rows = (await self._conn.execute(
+            "SELECT amount_paise, created_at FROM dues_cash_receipts"
+            " WHERE actor_id = ? AND actor_role = 'rider' AND sale_date >= ?",
+            (rider_id, floor_ist_day),
+        )).fetchall()
+        for dr in dues_rows:
+            ts = self._parse_iso_utc(dr["created_at"])
+            if ts is None or ts >= shift_dt:
+                total += max(0, int(dr["amount_paise"] or 0))
+
+        try:
+            vcs_rows = (await self._conn.execute(
+                "SELECT cash_paise, created_at FROM vendor_counter_sales"
+                " WHERE recorded_by_user_id = ? AND recorded_by_role = 'rider' AND sale_date >= ?",
+                (rider_id, floor_ist_day),
+            )).fetchall()
+            for vr in vcs_rows:
+                ts = self._parse_iso_utc(vr["created_at"])
+                if ts is None or ts >= shift_dt:
+                    total += max(0, int(vr["cash_paise"] or 0))
+        except Exception:
+            pass
+        return total
+
+    async def has_declaration_for_ref(self, actor_id: str, actor_role: str, duty_ref: str) -> bool:
+        await self.ensure_cash_declarations_table()
+        row = (await self._conn.execute(
+            "SELECT 1 FROM cash_declarations WHERE actor_id = ? AND actor_role = ? AND duty_ref = ? LIMIT 1",
+            (actor_id, actor_role, duty_ref),
+        )).fetchone()
+        return row is not None
+
+    async def submit_cash_declaration(
+        self,
+        *,
+        actor_id: str,
+        actor_role: str,
+        vendor_id: str,
+        duty_ref: str,
+        system_total_paise: int,
+        declared_paise: int,
+        note: str = "",
+        commit: bool = True,
+    ) -> dict:
+        await self.ensure_cash_declarations_table()
+        if declared_paise < 0:
+            raise ValidationError("Declared amount cannot be negative.", {"declared_paise": declared_paise})
+        decl_id = new_uuid7()
+        now = utc_now_iso()
+        variance = int(declared_paise) - int(system_total_paise)
+        clean_note = (note or "").strip()[:500]
+        if commit:
+            with WRITE_LOCK:
+                await self._insert_declaration_locked(
+                    decl_id=decl_id,
+                    actor_id=actor_id,
+                    actor_role=actor_role,
+                    vendor_id=vendor_id,
+                    duty_ref=duty_ref,
+                    system_total_paise=int(system_total_paise),
+                    declared_paise=int(declared_paise),
+                    variance_paise=variance,
+                    note=clean_note,
+                    now=now,
+                )
+                self._conn.commit()
+        else:
+            await self._insert_declaration_locked(
+                decl_id=decl_id,
+                actor_id=actor_id,
+                actor_role=actor_role,
+                vendor_id=vendor_id,
+                duty_ref=duty_ref,
+                system_total_paise=int(system_total_paise),
+                declared_paise=int(declared_paise),
+                variance_paise=variance,
+                note=clean_note,
+                now=now,
+            )
+        row = (await self._conn.execute(
+            "SELECT d.*, COALESCE(u.name, '') AS actor_name, COALESCE(v.name, '') AS vendor_name"
+            " FROM cash_declarations d"
+            " LEFT JOIN users u ON u.id = d.actor_id"
+            " LEFT JOIN users v ON v.id = d.vendor_id"
+            " WHERE d.id = ?",
+            (decl_id,),
+        )).fetchone()
+        return dict(row) if row else {
+            "id": decl_id,
+            "actor_id": actor_id,
+            "actor_role": actor_role,
+            "vendor_id": vendor_id,
+            "duty_ref": duty_ref,
+            "system_total_paise": int(system_total_paise),
+            "declared_paise": int(declared_paise),
+            "variance_paise": variance,
+            "note": clean_note,
+            "status": "submitted",
+            "created_at": now,
+        }
+
+    async def _insert_declaration_locked(
+        self,
+        *,
+        decl_id: str,
+        actor_id: str,
+        actor_role: str,
+        vendor_id: str,
+        duty_ref: str,
+        system_total_paise: int,
+        declared_paise: int,
+        variance_paise: int,
+        note: str,
+        now: str,
+    ) -> None:
+        await self._conn.execute(
+            "INSERT INTO cash_declarations("
+            " id, actor_id, actor_role, vendor_id, duty_ref,"
+            " system_total_paise, declared_paise, variance_paise,"
+            " note, status, created_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)",
+            (
+                decl_id,
+                actor_id,
+                actor_role,
+                vendor_id,
+                duty_ref,
+                system_total_paise,
+                declared_paise,
+                variance_paise,
+                note,
+                now,
+            ),
+        )
+        await write_audit(
+            self._conn,
+            actor=actor_id,
+            actor_role=actor_role,
+            action=f"{actor_role}.cash_declaration",
+            entity="cash_declarations",
+            entity_id=decl_id,
+            after=f"system={system_total_paise},declared={declared_paise},variance={variance_paise}",
+        )
+
+    async def list_cash_declarations(
+        self,
+        *,
+        vendor_id: str | None = None,
+        actor_id: str | None = None,
+        actor_role: str | None = None,
+        limit: int = 50,
+    ) -> list[dict]:
+        await self.ensure_cash_declarations_table()
+        clauses: list[str] = []
+        args: list[object] = []
+        if vendor_id:
+            clauses.append("d.vendor_id = ?")
+            args.append(vendor_id)
+        if actor_id:
+            clauses.append("d.actor_id = ?")
+            args.append(actor_id)
+        if actor_role:
+            clauses.append("d.actor_role = ?")
+            args.append(actor_role)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        args.append(max(1, min(200, int(limit))))
+        rows = (await self._conn.execute(
+            f"SELECT d.*, COALESCE(u.name, '') AS actor_name, COALESCE(v.name, '') AS vendor_name,"  # noqa: S608
+            " COALESCE(c.name, '') AS confirmer_name"
+            " FROM cash_declarations d"
+            " LEFT JOIN users u ON u.id = d.actor_id"
+            " LEFT JOIN users v ON v.id = d.vendor_id"
+            " LEFT JOIN users c ON c.id = d.confirmed_by"
+            f" {where} ORDER BY d.created_at DESC LIMIT ?",
+            tuple(args),
+        )).fetchall()
+        return [dict(r) for r in rows]
+
+    async def review_cash_declaration(
+        self,
+        *,
+        declaration_id: str,
+        reviewer_id: str,
+        reviewer_role: str,
+        action: str,
+        note: str = "",
+        required_vendor_id: str | None = None,
+        required_actor_role: str | None = None,
+    ) -> dict:
+        await self.ensure_cash_declarations_table()
+        if action not in ("confirm", "dispute"):
+            raise ValidationError("Action must be 'confirm' or 'dispute'.", {"action": action})
+        row = (await self._conn.execute(
+            "SELECT * FROM cash_declarations WHERE id = ?",
+            (declaration_id,),
+        )).fetchone()
+        if row is None:
+            raise NotFoundError("Cash declaration not found.", {"id": declaration_id})
+        if required_vendor_id and str(row["vendor_id"]) != required_vendor_id:
+            raise NotFoundError("Cash declaration not found.", {"id": declaration_id})
+        if required_actor_role and str(row["actor_role"]) != required_actor_role:
+            raise ValidationError(
+                "You cannot review this declaration type.",
+                {"actor_role": row["actor_role"]},
+            )
+        new_status = "confirmed" if action == "confirm" else "disputed"
+        now = utc_now_iso()
+        clean_note = (note or "").strip()[:500]
+        with WRITE_LOCK:
+            await self._conn.execute(
+                "UPDATE cash_declarations SET status = ?, confirmed_by = ?, confirmed_at = ?,"
+                " note = CASE WHEN ? != '' THEN ? ELSE note END WHERE id = ?",
+                (new_status, reviewer_id, now, clean_note, clean_note, declaration_id),
+            )
+            await write_audit(
+                self._conn,
+                actor=reviewer_id,
+                actor_role=reviewer_role,
+                action=f"{reviewer_role}.cash_declaration.{new_status}",
+                entity="cash_declarations",
+                entity_id=declaration_id,
+                before=str(row["status"]),
+                after=new_status,
+            )
+            self._conn.commit()
+        fresh = (await self._conn.execute(
+            "SELECT d.*, COALESCE(u.name, '') AS actor_name, COALESCE(v.name, '') AS vendor_name,"
+            " COALESCE(c.name, '') AS confirmer_name"
+            " FROM cash_declarations d"
+            " LEFT JOIN users u ON u.id = d.actor_id"
+            " LEFT JOIN users v ON v.id = d.vendor_id"
+            " LEFT JOIN users c ON c.id = d.confirmed_by"
+            " WHERE d.id = ?",
+            (declaration_id,),
+        )).fetchone()
+        return dict(fresh) if fresh else {"id": declaration_id, "status": new_status}

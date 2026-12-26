@@ -46,6 +46,12 @@ class RiderFailIn(BaseModel):
     note: str = Field(default="", max_length=500)
 
 
+class RiderCashDeclarationIn(BaseModel):
+    declared_paise: int = Field(ge=0, le=100_000_000)
+    note: str = Field(default="", max_length=500)
+    duty_off: bool = True
+
+
 class RiderCancelIn(BaseModel):
     cancel_otp: str = Field(min_length=4, max_length=8, pattern=r"^\d{4,8}$")
     reason: str = Field(default="CUSTOMER_UNREACHABLE", max_length=200)
@@ -234,5 +240,35 @@ async def rider_sync_outbox(
         _uid(user),
         [i.model_dump() for i in payload.items],
     )
+
+
+@router.get("/rider/cash-declaration/preview")
+async def rider_cash_declaration_preview(
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).cash_declaration_preview(_uid(user))
+
+
+@router.post("/rider/cash-declaration", status_code=201)
+async def rider_submit_cash_declaration(
+    payload: RiderCashDeclarationIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).submit_cash_declaration(
+        _uid(user),
+        declared_paise=payload.declared_paise,
+        note=payload.note,
+        duty_off=payload.duty_off,
+    )
+
+
+@router.get("/rider/earnings")
+async def rider_earnings(
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).earnings(_uid(user))
 
 

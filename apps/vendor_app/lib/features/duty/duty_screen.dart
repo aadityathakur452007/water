@@ -1,19 +1,18 @@
 // Duty screen: emerald glass on/off switch, capacity meters, and rarely-used Stockout SOS.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import 'duty_controller.dart';
 
 class DutyScreen extends StatefulWidget {
-  const DutyScreen({
-    super.key,
-    required this.controller,
-    this.api,
-  });
+  const DutyScreen({super.key, required this.controller, this.api});
 
   final DutyController controller;
   final ApiClient? api;
@@ -24,6 +23,16 @@ class DutyScreen extends StatefulWidget {
 
 class _DutyScreenState extends State<DutyScreen> {
   final ScrollController _scrollCtrl = ScrollController();
+
+  Future<(int, String)?> _promptDayClose(
+    BuildContext context, {
+    required int inHandPaise,
+  }) {
+    return showAppSheet<(int, String)?>(
+      context: context,
+      builder: (_) => _DutyOffCloseSheet(inHandPaise: inHandPaise),
+    );
+  }
 
   @override
   void initState() {
@@ -102,11 +111,7 @@ class _DutyScreenState extends State<DutyScreen> {
         }
       } catch (e) {
         if (mounted) {
-          showAppToast(
-            context,
-            'Report failed: $e',
-            tone: AppToastTone.error,
-          );
+          showAppToast(context, 'Report failed: $e', tone: AppToastTone.error);
         }
       }
     }
@@ -126,10 +131,7 @@ class _DutyScreenState extends State<DutyScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                VendorPageHeader(
-                  title: vtr('ड्यूटी', 'Duty'),
-                  showBack: true,
-                ),
+                VendorPageHeader(title: vtr('ड्यूटी', 'Duty'), showBack: true),
                 Expanded(child: _body(c)),
               ],
             ),
@@ -231,19 +233,22 @@ class _DutyScreenState extends State<DutyScreen> {
                         onChanged: c.updating
                             ? (_) {}
                             : (v) async {
+                                int? declaredPaise;
+                                String closeNote = '';
                                 if (!v && c.onDuty) {
-                                  final ok = await showConfirmSheet(
-                                    context: context,
-                                    title: 'Turn off duty?',
-                                    message:
-                                        'Remaining pending stops for today will be paused and repooled. Are you sure?',
-                                    confirmLabel: 'Yes, turn off',
-                                    cancelLabel: 'Keep on duty',
-                                    destructive: true,
+                                  final decl = await _promptDayClose(
+                                    context,
+                                    inHandPaise: c.cashInHand,
                                   );
-                                  if (ok != true || !mounted) return;
+                                  if (decl == null || !mounted) return;
+                                  declaredPaise = decl.$1;
+                                  closeNote = decl.$2;
                                 }
-                                final changed = await c.setDuty(v);
+                                final changed = await c.setDuty(
+                                  v,
+                                  declaredPaise: declaredPaise,
+                                  note: closeNote,
+                                );
                                 if (!changed && mounted && c.error != null) {
                                   showAppToast(
                                     context,
@@ -325,6 +330,103 @@ class _DutyScreenState extends State<DutyScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _DutyOffCloseSheet extends StatefulWidget {
+  const _DutyOffCloseSheet({required this.inHandPaise});
+
+  final int inHandPaise;
+
+  @override
+  State<_DutyOffCloseSheet> createState() => _DutyOffCloseSheetState();
+}
+
+class _DutyOffCloseSheetState extends State<_DutyOffCloseSheet> {
+  late final TextEditingController _cashCtrl;
+  final _noteCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _cashCtrl = TextEditingController(text: '${widget.inHandPaise ~/ 100}');
+  }
+
+  @override
+  void dispose() {
+    _cashCtrl.dispose();
+    _noteCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final countedRs = int.tryParse(_cashCtrl.text.trim()) ?? 0;
+    final sysRs = widget.inHandPaise ~/ 100;
+    final diffRs = countedRs - sysRs;
+    final diffLabel = diffRs == 0
+        ? 'Exact match'
+        : diffRs < 0
+        ? 'Short ₹${diffRs.abs()}'
+        : 'Excess ₹$diffRs';
+
+    return AppSheet(
+      title: 'Turn off duty?',
+      onClose: () => Navigator.of(context).pop(null),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Remaining pending stops for today will be paused and repooled. Declare your physical cash count against agency cash in hand.',
+            style: TextStyle(
+              fontSize: 13.5,
+              height: 1.45,
+              color: ShodashaTheme.inkSecondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'System cash in hand: ${rupees(widget.inHandPaise)} · $diffLabel',
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.ink,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _cashCtrl,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Day-close cash counted (₹)',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _noteCtrl,
+            decoration: const InputDecoration(labelText: 'Note (optional)'),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            label: 'Yes, turn off',
+            kind: AppButtonKind.danger,
+            onPressed: () {
+              final rs = int.tryParse(_cashCtrl.text.trim()) ?? 0;
+              Navigator.of(context).pop((rs * 100, _noteCtrl.text.trim()));
+            },
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(null),
+            child: const Text('Keep on duty'),
+          ),
+        ],
       ),
     );
   }
