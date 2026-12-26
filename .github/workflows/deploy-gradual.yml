@@ -8,7 +8,7 @@ on:
     inputs:
       target:
         type: choice
-        options: [gateway3-drill, gateways, primaries, all, admin]
+        options: [gateway3-drill, gateways, primaries, standbys, all, admin]
         default: gateway3-drill
       bake_5_minutes:
         type: string
@@ -89,6 +89,12 @@ jobs:
               bash scripts/gradual_deploy.sh wrangler.gateway.jsonc water-gateway /gateway/health https://water-gateway.adityathakur452007.workers.dev $S5 $S25 $S50
               bash scripts/gradual_deploy.sh wrangler.gateway-standby.jsonc water-gateway-2 /gateway/health https://water-gateway-2.adityathakur452007.workers.dev $S5 $S25 $S50
               bash scripts/gradual_deploy.sh wrangler.gateway-edge.jsonc water-gateway-3 /gateway/health https://water-gateway-3.adityathakur452007.workers.dev $S5 $S25 $S50 ;;
+            standbys)
+              bash scripts/gradual_deploy.sh wrangler.standby.jsonc water-2 /health https://water-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.vendor-standby.jsonc water-vendor-2 /health https://water-vendor-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.rider-standby.jsonc water-rider-2 /health https://water-rider-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.admin-standby.jsonc water-admin-2 /health https://water-admin-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.track.jsonc water-track /health https://water-track.adityathakur452007.workers.dev $S5 $S25 $S50 ;;
             primaries)
               EXTRA_GATE_URL="https://water.adityathakur452007.workers.dev/v1/catalog" \
                 bash scripts/gradual_deploy.sh wrangler.jsonc water /health https://water.adityathakur452007.workers.dev $S5 $S25 $S50
