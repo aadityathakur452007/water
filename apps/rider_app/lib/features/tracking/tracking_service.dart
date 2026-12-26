@@ -33,7 +33,7 @@ class _RiderForegroundTaskHandler extends TaskHandler {
         intervalDuration: const Duration(seconds: 10),
       ),
     ).listen((pos) {
-      FlutterForegroundTask.sendDataToMainIsolate({
+      FlutterForegroundTask.sendDataToMain({
         'lat': pos.latitude,
         'lng': pos.longitude,
         'accuracy_m': pos.accuracy,

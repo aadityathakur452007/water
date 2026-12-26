@@ -122,7 +122,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Suresh Kumar'), findsOneWidget);
+    // Selected rider name shows on both the map label chip and the bottom card.
+    expect(find.text('Suresh Kumar'), findsNWidgets(2));
     expect(find.byType(RiderFreshnessBadge), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.list_alt_rounded));

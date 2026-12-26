@@ -5,7 +5,7 @@ import { ArrowUpRight, Gauge, MapPin, Navigation, Phone, ShieldAlert, Truck } fr
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { FRESHNESS_META } from "../config/constants";
+import { FRESHNESS_META, TRACKING_REASON_LABELS } from "../config/constants";
 import type { LiveRider } from "../model/types";
 
 export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
@@ -33,6 +33,11 @@ export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
           </div>
           <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
         </div>
+        {rider.tracking_reason ? (
+          <CardDescription className="pt-2">
+            {TRACKING_REASON_LABELS[rider.tracking_reason] ?? rider.tracking_reason}
+          </CardDescription>
+        ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-3 pt-4 text-sm">
         <div className="flex items-start justify-between gap-2">
@@ -55,7 +60,9 @@ export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
           value={
             rider.has_location && rider.lat != null && rider.lng != null
               ? `${rider.lat.toFixed(5)}, ${rider.lng.toFixed(5)}`
-              : "No GPS fix yet"
+              : rider.tracking_reason
+                ? (TRACKING_REASON_LABELS[rider.tracking_reason] ?? rider.tracking_reason)
+                : "No GPS fix yet"
           }
           mono
         />

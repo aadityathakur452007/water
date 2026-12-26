@@ -321,6 +321,40 @@ class TrackingShardDO(DurableObject):
                     server.send(json.dumps({"type": "snapshot", "riders": riders}))
                 except Exception:
                     pass
+            elif role == "user" and order_id:
+                rider = next(
+                    (v for v in self._mem.values() if v.get("active_order_id") == order_id),
+                    None,
+                )
+                try:
+                    if rider is not None:
+                        server.send(json.dumps({
+                            "type": "order_snapshot",
+                            "order_id": order_id,
+                            "rider_assigned": True,
+                            "freshness": "live",
+                            "age_seconds": 0,
+                            "server_ts": rider.get("server_ts") or utc_now_iso(),
+                            "tracking_active": True,
+                            "lat": rider.get("lat"),
+                            "lng": rider.get("lng"),
+                            "heading_deg": rider.get("heading_deg"),
+                            "speed_mps": rider.get("speed_mps"),
+                            "accuracy_m": rider.get("accuracy_m"),
+                            "is_mock": bool(rider.get("is_mock")),
+                        }))
+                    else:
+                        server.send(json.dumps({
+                            "type": "order_snapshot",
+                            "order_id": order_id,
+                            "rider_assigned": False,
+                            "freshness": "idle",
+                            "age_seconds": None,
+                            "server_ts": utc_now_iso(),
+                            "tracking_active": False,
+                        }))
+                except Exception:
+                    pass
             return Response(None, status=101, webSocket=client)
 
         if path == "/internal/snapshot":

@@ -111,13 +111,18 @@ class RiderTrackingSnapshot {
     }
     if (blockReason != null && blockReason!.isNotEmpty) {
       return switch (blockReason) {
-        'outside_window' =>
-          'Outside morning window ($windowStartIst–$windowEndIst IST).',
+        'outside_window' || 'outside_shift_window' =>
+          'Outside tracking hours ($windowStartIst–$windowEndIst IST). GPS starts when deliveries are assigned.',
         'no_active_stops' => 'Waiting for delivery stops to be assigned.',
-        'not_armed' => 'Tap Start Duty when ready for your morning shift.',
-        'off_duty' => 'You are off duty. Location sharing is paused.',
-        'disabled_by_admin' => 'Tracking paused by operations admin.',
-        _ => blockReason!,
+        'not_armed' || 'shift_not_started' =>
+          'Tap Start Duty to begin location sharing for today\'s deliveries.',
+        'off_duty' || 'rider_off_duty' =>
+          'You are off duty. Location sharing is paused.',
+        'disabled_by_admin' || 'tracking_disabled_by_admin' =>
+          'Tracking paused by operations admin.',
+        'unassigned_vendor' =>
+          'No vendor assigned yet. Contact your vendor office.',
+        _ => 'Tracking runs only during active deliveries.',
       };
     }
     return 'Tracking runs only during active deliveries.';

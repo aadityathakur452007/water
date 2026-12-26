@@ -27,6 +27,7 @@ export type LiveRider = {
   freshness: RiderFreshness;
   age_seconds: number | null;
   has_location: boolean;
+  tracking_reason: string | null;
 };
 
 export type LiveCounts = {

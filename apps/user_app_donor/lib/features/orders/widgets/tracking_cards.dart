@@ -389,11 +389,15 @@ class _RiderCard extends StatelessWidget {
     required this.onCall,
     this.liveFreshness,
     this.liveAgeSeconds,
+    this.liveLat,
+    this.liveLng,
   });
   final Order order;
   final VoidCallback onCall;
   final String? liveFreshness;
   final int? liveAgeSeconds;
+  final double? liveLat;
+  final double? liveLng;
 
   String? get _freshnessText {
     if (liveFreshness == 'live') {
@@ -411,6 +415,10 @@ class _RiderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final liveLabel = _freshnessText;
+    final showMap =
+        liveLat != null &&
+        liveLng != null &&
+        (liveFreshness == 'live' || liveFreshness == 'stale');
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -418,8 +426,54 @@ class _RiderCard extends StatelessWidget {
         border: Border.all(color: ShodashaTheme.border),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (showMap) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+              child: SizedBox(
+                height: 150,
+                child: FlutterMap(
+                  key: ValueKey('rider-pin-$liveLat,$liveLng'),
+                  options: MapOptions(
+                    initialCenter: LatLng(liveLat!, liveLng!),
+                    initialZoom: 15,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.shodasha.shodasha_donor',
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: LatLng(liveLat!, liveLng!),
+                          width: 40,
+                          height: 40,
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              color: ShodashaTheme.blue,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.two_wheeler_rounded,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          Row(
+            children: [
           // Donor tile grammar: tinted icon chip + label/name stack.
           Container(
             padding: const EdgeInsets.all(AppSpacing.sm),
@@ -487,6 +541,8 @@ class _RiderCard extends StatelessWidget {
                 child: Text(ordersStringsHi['callRider']!),
               ),
             ),
+            ],
+          ),
         ],
       ),
     );
