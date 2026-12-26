@@ -19,6 +19,11 @@ class _FakeApiClient extends ApiClient {
     int? fullsGiven,
     int cash = 0,
     bool unpaidToday = false,
+    int damagedEmpties = 0,
+    int capsMissing = 0,
+    String? emptyCondition,
+    bool? sealOk,
+    String? idempotencyKey,
   }) {
     final c = completeCompleter;
     if (c != null) return c.future;
@@ -48,15 +53,18 @@ void main() {
       expect(resolveHandoverMode(stop), equals(HandoverMode.monthEndDues));
     });
 
-    test('standard COD with amount_due > 0 resolves to HandoverMode.standardCod', () {
-      final stop = {
-        'is_subscription': false,
-        'is_monthly_dues': false,
-        'amount_due': 2800,
-        'payment_mode': 'cod',
-      };
-      expect(resolveHandoverMode(stop), equals(HandoverMode.standardCod));
-    });
+    test(
+      'standard COD with amount_due > 0 resolves to HandoverMode.standardCod',
+      () {
+        final stop = {
+          'is_subscription': false,
+          'is_monthly_dues': false,
+          'amount_due': 2800,
+          'payment_mode': 'cod',
+        };
+        expect(resolveHandoverMode(stop), equals(HandoverMode.standardCod));
+      },
+    );
 
     test('prepaid UPI resolves to HandoverMode.prepaid', () {
       final stop = {
@@ -94,40 +102,45 @@ void main() {
   });
 
   group('PodSheet UI Mode Rendering', () {
-    testWidgets('daily subscription renders monthly banner and hides cash collection checkbox', (tester) async {
-      final stop = {
-        'id': 'stop-sub-1',
-        'customer_name': 'Aaditya',
-        'customer_phone': '+919713710316',
-        'quantity': 1,
-        'empties_expected': 1,
-        'is_subscription': true,
-        'is_monthly_dues': false,
-        'amount_due': 0,
-        'payment_mode': 'cod',
-        'address': {'formatted': 'E-8 Arera Colony', 'has_lift': true},
-      };
+    testWidgets(
+      'daily subscription renders monthly banner and hides cash collection checkbox',
+      (tester) async {
+        final stop = {
+          'id': 'stop-sub-1',
+          'customer_name': 'Aaditya',
+          'customer_phone': '+919713710316',
+          'quantity': 1,
+          'empties_expected': 1,
+          'is_subscription': true,
+          'is_monthly_dues': false,
+          'amount_due': 0,
+          'payment_mode': 'cod',
+          'address': {'formatted': 'E-8 Arera Colony', 'has_lift': true},
+        };
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PodSheet(
-              stop: stop,
-              api: _FakeApiClient(),
-              onSuccess: () {},
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PodSheet(
+                stop: stop,
+                api: _FakeApiClient(),
+                onSuccess: () {},
+              ),
             ),
           ),
-        ),
-      );
+        );
 
-      // Verify monthly plan banner is displayed
-      expect(find.text('Monthly plan · ₹0 due today'), findsOneWidget);
+        // Verify monthly plan banner is displayed
+        expect(find.text('Monthly plan · ₹0 due today'), findsOneWidget);
 
-      // Verify cash collection checkbox is NOT present
-      expect(find.byType(Checkbox), findsNothing);
-    });
+        // Verify cash collection checkbox is NOT present
+        expect(find.byType(Checkbox), findsNothing);
+      },
+    );
 
-    testWidgets('month-end dues renders cash received field without tags', (tester) async {
+    testWidgets('month-end dues renders cash received field without tags', (
+      tester,
+    ) async {
       final stop = {
         'id': 'stop-dues-1',
         'customer_name': 'Aaditya',
@@ -144,11 +157,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: PodSheet(
-              stop: stop,
-              api: _FakeApiClient(),
-              onSuccess: () {},
-            ),
+            body: PodSheet(stop: stop, api: _FakeApiClient(), onSuccess: () {}),
           ),
         ),
       );
@@ -163,65 +172,74 @@ void main() {
       final cashField = find.widgetWithText(TextField, 'Cash received (₹)');
       await tester.enterText(cashField, '9999');
       await tester.pump();
-      expect(find.text('Cannot exceed ₹584 (due + ₹500 advance)'), findsOneWidget);
+      expect(
+        find.text('Cannot exceed ₹584 (due + ₹500 advance)'),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('F3 repeat pilot shows Verifying -> pops at 0ms dwell on success', (tester) async {
-      final api = _FakeApiClient()
-        ..completeCompleter = Completer<Map<String, dynamic>>();
-      var succeeded = false;
-      final stop = {
-        'id': 'stop-pod-1',
-        'customer_name': 'Aaditya',
-        'customer_phone': '+919713710316',
-        'quantity': 1,
-        'empties_expected': 1,
-        'is_subscription': true,
-        'is_monthly_dues': false,
-        'amount_due': 0,
-        'payment_mode': 'cod',
-        'address': {'formatted': 'E-8 Arera Colony', 'has_lift': true},
-      };
+    testWidgets(
+      'F3 repeat pilot shows Verifying -> pops at 0ms dwell on success',
+      (tester) async {
+        final api = _FakeApiClient()
+          ..completeCompleter = Completer<Map<String, dynamic>>();
+        var succeeded = false;
+        final stop = {
+          'id': 'stop-pod-1',
+          'customer_name': 'Aaditya',
+          'customer_phone': '+919713710316',
+          'quantity': 1,
+          'empties_expected': 1,
+          'is_subscription': true,
+          'is_monthly_dues': false,
+          'amount_due': 0,
+          'payment_mode': 'cod',
+          'address': {'formatted': 'E-8 Arera Colony', 'has_lift': true},
+        };
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (ctx) => TextButton(
-                onPressed: () {
-                  showModalBottomSheet<void>(
-                    context: ctx,
-                    isScrollControlled: true,
-                    builder: (_) => PodSheet(
-                      stop: stop,
-                      api: api,
-                      onSuccess: () => succeeded = true,
-                    ),
-                  );
-                },
-                child: const Text('open'),
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => TextButton(
+                  onPressed: () {
+                    showModalBottomSheet<void>(
+                      context: ctx,
+                      isScrollControlled: true,
+                      builder: (_) => PodSheet(
+                        stop: stop,
+                        api: api,
+                        onSuccess: () => succeeded = true,
+                      ),
+                    );
+                  },
+                  child: const Text('open'),
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField).first, '1234');
-      await tester.tap(find.text('Verify & Complete'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 180));
+        await tester.enterText(find.byType(TextField).first, '1234');
+        await tester.tap(find.text('Verify & Complete'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 180));
 
-      expect(find.text('Verifying…'), findsOneWidget);
-      expect(succeeded, isFalse);
+        expect(find.text('Verifying…'), findsOneWidget);
+        expect(succeeded, isFalse);
 
-      api.completeCompleter!.complete({'status': 'delivered', 'stop_id': 'stop-pod-1'});
-      await tester.pumpAndSettle();
+        api.completeCompleter!.complete({
+          'status': 'delivered',
+          'stop_id': 'stop-pod-1',
+        });
+        await tester.pumpAndSettle();
 
-      expect(succeeded, isTrue);
-      expect(find.byType(PodSheet), findsNothing);
-    });
+        expect(succeeded, isTrue);
+        expect(find.byType(PodSheet), findsNothing);
+      },
+    );
   });
 }

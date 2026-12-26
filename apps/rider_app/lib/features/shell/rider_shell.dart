@@ -9,6 +9,7 @@ import '../customers/rider_customers_screen.dart';
 import '../delivery/delivery_screen.dart';
 import '../money/rider_money_screen.dart';
 import '../shift/shift_screen.dart';
+import '../sync/rider_sync_controller.dart';
 import '../tracking/permission_primer_sheet.dart';
 import '../tracking/tracking_service.dart';
 import '../tracking/tracking_state.dart';
@@ -46,6 +47,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
   int _dutyEpoch = 0;
   bool _startupPrimerShown = false;
   late final RiderTrackingController _tracking;
+  late final RiderSyncController _sync;
 
   @override
   void initState() {
@@ -54,6 +56,8 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       api: widget.api,
       enableHardwarePlugins: widget.enableLocationHardware,
     );
+    _sync = RiderSyncController(api: widget.api);
+    unawaited(_sync.load());
     _tracking.onSyncSignal = _onRemoteSync;
     WidgetsBinding.instance.addObserver(this);
     _loadRoute();
@@ -104,6 +108,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
     _pollTimer?.cancel();
     _tracking.onSyncSignal = null;
     _tracking.dispose();
+    _sync.dispose();
     super.dispose();
   }
 
@@ -143,10 +148,17 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
     }
 
     try {
-      final data = await widget.api.getTodayRoute();
+      var data = await widget.api.getTodayRoute();
+      var dutyStatus = (data['duty_status'] as String?) ?? 'on_duty';
+      if (dutyStatus == 'on_duty' && _sync.queue.isNotEmpty) {
+        final flushed = await _sync.syncNow();
+        if (flushed) {
+          data = await widget.api.getTodayRoute();
+          dutyStatus = (data['duty_status'] as String?) ?? 'on_duty';
+        }
+      }
       final stopsRaw = data['stops'] as List<dynamic>? ?? [];
       final summaryRaw = data['summary'] as Map<String, dynamic>? ?? {};
-      final dutyStatus = (data['duty_status'] as String?) ?? 'on_duty';
       final stops = stopsRaw
           .map((s) => Map<String, dynamic>.from(s as Map))
           .toList();
@@ -293,6 +305,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             errorMessage: _errorMessage,
             onRefresh: _loadRoute,
             tracking: _tracking,
+            syncController: _sync,
             onOpenShift: () => setState(() {
               _mountedTabs.add(3);
               _selectedIndex = 3;
@@ -339,6 +352,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
             tracking: _tracking,
             onLogout: () async {
               await _tracking.stopTracking();
+              await _sync.clearAll();
               widget.onLogout();
             },
           ),

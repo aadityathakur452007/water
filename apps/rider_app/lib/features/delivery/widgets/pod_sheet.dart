@@ -2,32 +2,40 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/api_client.dart';
+import '../../sync/rider_sync_controller.dart';
 
 part 'handover_mode.dart';
 
-enum _PodSheetMode { handover, cancel }
+enum _PodSheetMode { handover, fail, cancel }
 
 enum _PodSubmitState { idle, submitting, success }
 
-/// Doorstep Handover & Stop Cancellation sheet with explicit state machines.
+/// Doorstep Handover, Failure & Stop Cancellation sheet with explicit state machines.
 class PodSheet extends StatefulWidget {
   const PodSheet({
     super.key,
     required this.stop,
     required this.api,
     required this.onSuccess,
+    this.syncController,
+    this.onFailed,
     this.onCancelled,
+    this.onQueuedOffline,
     this.onSuccessDetail,
   });
 
   final Map<String, dynamic> stop;
   final ApiClient api;
   final VoidCallback onSuccess;
+  final RiderSyncController? syncController;
+  final VoidCallback? onFailed;
   final VoidCallback? onCancelled;
+  final VoidCallback? onQueuedOffline;
   final void Function(int cashPaise, int empties)? onSuccessDetail;
 
   @override
@@ -38,23 +46,32 @@ class _PodSheetState extends State<PodSheet> {
   final _otpController = TextEditingController();
   final _cancelOtpController = TextEditingController();
   final _cashController = TextEditingController();
+  final _failNoteController = TextEditingController();
+  late final String _idemKey = newIdempotencyKey();
   late int _emptiesCount;
-  late final int _maxEmpties;
   late int _fullsCount;
   late final int _expectedQty;
+  late final int _maxEmpties;
+  int _damagedEmpties = 0;
+  String _emptyCondition = 'cracked';
+  int _capsMissing = 0;
+  bool _sealOk = true;
   late final int _maxCashRs;
   _PodSheetMode _sheetMode = _PodSheetMode.handover;
   _PodSubmitState _submitState = _PodSubmitState.idle;
+  String _failReason = 'CUSTOMER_UNREACHABLE';
   String _cancelReason = 'CUSTOMER_UNREACHABLE';
   String? _errorMessage;
 
   bool get _isOfflineCustomer => widget.stop['is_offline_customer'] == true;
+  int get _maxCapsMissing => math.max(0, _emptiesCount - _damagedEmpties);
 
   @override
   void initState() {
     super.initState();
-    final qty =
-        widget.stop['quantity'] is int ? widget.stop['quantity'] as int : 1;
+    final qty = widget.stop['quantity'] is int
+        ? widget.stop['quantity'] as int
+        : 1;
     _expectedQty = qty < 0 ? 0 : qty;
     _fullsCount = _expectedQty;
     final jarsHeld = widget.stop['jars_held'] as int?;
@@ -80,6 +97,7 @@ class _PodSheetState extends State<PodSheet> {
     _otpController.dispose();
     _cancelOtpController.dispose();
     _cashController.dispose();
+    _failNoteController.dispose();
     super.dispose();
   }
 
@@ -128,12 +146,65 @@ class _PodSheetState extends State<PodSheet> {
         emptiesCount: _emptiesCount,
         fullsGiven: _fullsCount,
         cash: cashPaise,
+        damagedEmpties: _damagedEmpties,
+        capsMissing: _capsMissing,
+        emptyCondition: _damagedEmpties > 0 ? _emptyCondition : null,
+        sealOk: _sealOk,
+        idempotencyKey: _idemKey,
       );
       if (mounted) {
         setState(() => _submitState = _PodSubmitState.success);
         Navigator.of(context).pop();
         widget.onSuccess();
         widget.onSuccessDetail?.call(cashPaise, _emptiesCount);
+      }
+    } catch (e) {
+      if (e is ApiException && e.isNetwork && widget.syncController != null) {
+        await widget.syncController!.enqueuePod(
+          stopId: widget.stop['id'].toString(),
+          idempotencyKey: _idemKey,
+          cashAmountPaise: cashPaise,
+          pod: {
+            'delivery_otp': otp,
+            'empties_count': _emptiesCount,
+            'cash': cashPaise,
+            'fulls_given': _fullsCount,
+            'damaged_empties': _damagedEmpties,
+            'caps_missing': _capsMissing,
+            if (_damagedEmpties > 0) 'empty_condition': _emptyCondition,
+            'seal_ok': _sealOk,
+          },
+        );
+        if (mounted) {
+          Navigator.of(context).pop();
+          widget.onQueuedOffline?.call();
+        }
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _submitState = _PodSubmitState.idle;
+          _errorMessage = friendlyErrorText(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _submitFail() async {
+    if (_submitState == _PodSubmitState.submitting) return;
+    setState(() {
+      _submitState = _PodSubmitState.submitting;
+      _errorMessage = null;
+    });
+    try {
+      await widget.api.failDelivery(
+        stopId: widget.stop['id'].toString(),
+        reasonCode: _failReason,
+        note: _failNoteController.text.trim(),
+      );
+      if (mounted) {
+        Navigator.of(context).pop();
+        widget.onFailed?.call();
       }
     } catch (e) {
       if (mounted) {
@@ -187,42 +258,60 @@ class _PodSheetState extends State<PodSheet> {
     final succeeded = _submitState == _PodSubmitState.success;
 
     return AppSheet(
-      title: _sheetMode == _PodSheetMode.handover
-          ? 'Doorstep handover'
-          : 'Cancel stop',
+      title: switch (_sheetMode) {
+        _PodSheetMode.handover => 'Doorstep handover',
+        _PodSheetMode.fail => 'Mark stop failed',
+        _PodSheetMode.cancel => 'Cancel stop',
+      },
       onClose: (busy || succeeded) ? null : () => Navigator.of(context).pop(),
-      footer: _sheetMode == _PodSheetMode.handover
-          ? AppGradientButton(
-              label: 'Verify & Complete',
-              icon: Icons.verified_rounded,
-              busy: busy,
-              success: succeeded,
-              busyLabel: 'Verifying…',
-              successLabel: 'Verified',
-              onTap: (busy || succeeded) ? null : _submitHandover,
-            )
-          : AppButton(
-              label: 'Confirm Cancel',
-              kind: AppButtonKind.danger,
-              busy: busy,
-              busyLabel: 'Cancelling…',
-              onPressed: busy ? null : _submitCancel,
-            ),
+      footer: switch (_sheetMode) {
+        _PodSheetMode.handover => AppGradientButton(
+          label: 'Verify & Complete',
+          icon: Icons.verified_rounded,
+          busy: busy,
+          success: succeeded,
+          busyLabel: 'Verifying…',
+          successLabel: 'Verified',
+          onTap: (busy || succeeded) ? null : _submitHandover,
+        ),
+        _PodSheetMode.fail => AppButton(
+          label: 'Confirm Failed',
+          kind: AppButtonKind.danger,
+          busy: busy,
+          busyLabel: 'Saving…',
+          onPressed: busy ? null : _submitFail,
+        ),
+        _PodSheetMode.cancel => AppButton(
+          label: 'Confirm Cancel',
+          kind: AppButtonKind.danger,
+          busy: busy,
+          busyLabel: 'Cancelling…',
+          onPressed: busy ? null : _submitCancel,
+        ),
+      },
       child: AnimatedSwitcher(
         duration: reduceMotion ? Duration.zero : AppMotion.normal,
         switchInCurve: AppMotion.easeOut,
         switchOutCurve: AppMotion.easeOut,
-        child: _sheetMode == _PodSheetMode.handover
-            ? _buildHandoverView(busy: busy, reduceMotion: reduceMotion)
-            : _buildCancelView(busy: busy, reduceMotion: reduceMotion),
+        child: switch (_sheetMode) {
+          _PodSheetMode.handover => _buildHandoverView(
+            busy: busy,
+            reduceMotion: reduceMotion,
+          ),
+          _PodSheetMode.fail => _buildFailView(
+            busy: busy,
+            reduceMotion: reduceMotion,
+          ),
+          _PodSheetMode.cancel => _buildCancelView(
+            busy: busy,
+            reduceMotion: reduceMotion,
+          ),
+        },
       ),
     );
   }
 
-  Widget _buildHandoverView({
-    required bool busy,
-    required bool reduceMotion,
-  }) {
+  Widget _buildHandoverView({required bool busy, required bool reduceMotion}) {
     final stop = widget.stop;
     final customerName = stop['customer_name']?.toString() ?? 'Customer';
     final phone = stop['customer_phone']?.toString() ?? '';
@@ -402,7 +491,10 @@ class _PodSheetState extends State<PodSheet> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
+                borderSide: const BorderSide(
+                  color: ShodashaTheme.blue,
+                  width: 2,
+                ),
               ),
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
             ),
@@ -521,9 +613,9 @@ class _PodSheetState extends State<PodSheet> {
                       _maxEmpties == 0
                           ? 'No empty jars to collect'
                           : (stop['jars_held'] is int &&
-                                  (stop['jars_held'] as int) > 0)
-                              ? '${stop['jars_held']} with customer • max $_maxEmpties'
-                              : 'Doorstep bottle return (max $_maxEmpties)',
+                                (stop['jars_held'] as int) > 0)
+                          ? '${stop['jars_held']} with customer • max $_maxEmpties'
+                          : 'Doorstep bottle return (max $_maxEmpties)',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: ShodashaTheme.muted,
@@ -543,7 +635,17 @@ class _PodSheetState extends State<PodSheet> {
                     onPressed: !busy && _emptiesCount > 0
                         ? () {
                             HapticFeedback.selectionClick();
-                            setState(() => _emptiesCount--);
+                            setState(() {
+                              _emptiesCount--;
+                              _damagedEmpties = _damagedEmpties.clamp(
+                                0,
+                                _emptiesCount,
+                              );
+                              _capsMissing = _capsMissing.clamp(
+                                0,
+                                _maxCapsMissing,
+                              );
+                            });
                           }
                         : null,
                     icon: const Icon(Icons.remove_circle_outline_rounded),
@@ -681,8 +783,7 @@ class _PodSheetState extends State<PodSheet> {
           const SizedBox(height: AppSpacing.md),
           Builder(
             builder: (context) {
-              final orderDue =
-                  (stop['order_amount_due'] as num?)?.toInt() ?? 0;
+              final orderDue = (stop['order_amount_due'] as num?)?.toInt() ?? 0;
               final pastDues = (stop['past_dues'] as num?)?.toInt() ?? 0;
               final titleText = isMonthlyDues && orderDue > 0 && pastDues > 0
                   ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
@@ -729,7 +830,8 @@ class _PodSheetState extends State<PodSheet> {
                             FilteringTextInputFormatter.digitsOnly,
                             LengthLimitingTextInputFormatter(4),
                           ],
-                          onChanged: (_) => setState(() => _errorMessage = null),
+                          onChanged: (_) =>
+                              setState(() => _errorMessage = null),
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
                             fontFeatures: [FontFeature.tabularFigures()],
@@ -739,7 +841,8 @@ class _PodSheetState extends State<PodSheet> {
                             prefixText: '₹ ',
                             counterText: '',
                             isDense: true,
-                            helperText: 'Max ₹$_maxCashRs (includes ₹500 advance cap)',
+                            helperText:
+                                'Max ₹$_maxCashRs (includes ₹500 advance cap)',
                             errorText: overMax
                                 ? 'Cannot exceed ₹$_maxCashRs (due + ₹500 advance)'
                                 : null,
@@ -764,22 +867,336 @@ class _PodSheetState extends State<PodSheet> {
               : const SizedBox.shrink(),
         ),
         const SizedBox(height: AppSpacing.md),
-        Center(
-          child: TextButton.icon(
-            onPressed: busy
-                ? null
-                : () => setState(() {
+        // Empty jar condition + seal check
+        if (_emptiesCount > 0) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.bg,
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              border: Border.all(color: ShodashaTheme.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Damaged empties',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                          Text(
+                            '₹650/jar billed to dues on damage',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: ShodashaTheme.muted,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          onPressed: !busy && _damagedEmpties > 0
+                              ? () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() {
+                                    _damagedEmpties--;
+                                    _capsMissing = _capsMissing.clamp(
+                                      0,
+                                      _maxCapsMissing,
+                                    );
+                                  });
+                                }
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline_rounded),
+                          color: ShodashaTheme.ink,
+                        ),
+                        SizedBox(
+                          width: 28,
+                          child: Text(
+                            '$_damagedEmpties',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          onPressed: !busy && _damagedEmpties < _emptiesCount
+                              ? () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() {
+                                    _damagedEmpties++;
+                                    _capsMissing = _capsMissing.clamp(
+                                      0,
+                                      _maxCapsMissing,
+                                    );
+                                  });
+                                }
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline_rounded),
+                          color: ShodashaTheme.danger,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                if (_damagedEmpties > 0) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Cracked'),
+                        selected: _emptyCondition == 'cracked',
+                        onSelected: busy
+                            ? null
+                            : (_) =>
+                                  setState(() => _emptyCondition = 'cracked'),
+                      ),
+                      ChoiceChip(
+                        label: const Text('Contaminated'),
+                        selected: _emptyCondition == 'contaminated',
+                        onSelected: busy
+                            ? null
+                            : (_) => setState(
+                                () => _emptyCondition = 'contaminated',
+                              ),
+                      ),
+                    ],
+                  ),
+                ],
+                const Divider(height: AppSpacing.lg),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Caps missing',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
+                            ),
+                          ),
+                          Text(
+                            '₹3/cap on intact empties (max $_maxCapsMissing)',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: ShodashaTheme.muted,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          onPressed: !busy && _capsMissing > 0
+                              ? () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _capsMissing--);
+                                }
+                              : null,
+                          icon: const Icon(Icons.remove_circle_outline_rounded),
+                          color: ShodashaTheme.ink,
+                        ),
+                        SizedBox(
+                          width: 28,
+                          child: Text(
+                            '$_capsMissing',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: ShodashaTheme.ink,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: ShodashaTheme.minTarget,
+                            minHeight: ShodashaTheme.minTarget,
+                          ),
+                          onPressed: !busy && _capsMissing < _maxCapsMissing
+                              ? () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _capsMissing++);
+                                }
+                              : null,
+                          icon: const Icon(Icons.add_circle_outline_rounded),
+                          color: ShodashaTheme.blue,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _sealOk,
+          onChanged: busy ? null : (v) => setState(() => _sealOk = v),
+          title: const Text(
+            'Delivered jar seals intact',
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: ShodashaTheme.ink,
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: AppSpacing.md,
+          children: [
+            TextButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      _sheetMode = _PodSheetMode.fail;
+                      _errorMessage = null;
+                    }),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: ShodashaTheme.warningDark,
+              ),
+              icon: const Icon(Icons.report_problem_outlined, size: 17),
+              label: const Text(
+                'Mark failed',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
                       _sheetMode = _PodSheetMode.cancel;
                       _errorMessage = null;
                     }),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: ShodashaTheme.danger,
+              ),
+              icon: const Icon(Icons.cancel_outlined, size: 17),
+              label: const Text(
+                'Cancel stop instead',
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFailView({required bool busy, required bool reduceMotion}) {
+    const reasons = [
+      ('CUSTOMER_UNREACHABLE', 'Customer unreachable'),
+      ('ADDRESS_NOT_FOUND', 'Address not found'),
+      ('REFUSED', 'Refused'),
+      ('SHOP_CLOSED', 'Shop closed'),
+    ];
+    return Column(
+      key: const ValueKey('fail'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Select why delivery could not be completed. You will stay on this online screen to record the failure.',
+          style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (code, label) in reasons)
+              ChoiceChip(
+                label: Text(label),
+                selected: _failReason == code,
+                onSelected: busy
+                    ? null
+                    : (_) => setState(() => _failReason = code),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _failNoteController,
+          enabled: !busy,
+          maxLines: 2,
+          maxLength: 200,
+          decoration: InputDecoration(
+            labelText: 'Note (optional)',
+            hintText: 'Add landmark or callback note',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: AppMotion.easeOut,
+          child: _errorMessage != null
+              ? _errorBanner(_errorMessage!)
+              : const SizedBox.shrink(),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Center(
+          child: TextButton(
+            onPressed: busy
+                ? null
+                : () => setState(() {
+                    _sheetMode = _PodSheetMode.handover;
+                    _errorMessage = null;
+                  }),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
-              foregroundColor: ShodashaTheme.danger,
+              foregroundColor: ShodashaTheme.muted,
             ),
-            icon: const Icon(Icons.cancel_outlined, size: 17),
-            label: const Text(
-              'Cancel stop instead',
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            child: const Text(
+              'Back to handover',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -787,10 +1204,7 @@ class _PodSheetState extends State<PodSheet> {
     );
   }
 
-  Widget _buildCancelView({
-    required bool busy,
-    required bool reduceMotion,
-  }) {
+  Widget _buildCancelView({required bool busy, required bool reduceMotion}) {
     return Column(
       key: const ValueKey('pod_cancel'),
       mainAxisSize: MainAxisSize.min,
@@ -857,9 +1271,8 @@ class _PodSheetState extends State<PodSheet> {
           ],
           onChanged: busy
               ? null
-              : (v) => setState(
-                    () => _cancelReason = v ?? 'CUSTOMER_UNREACHABLE',
-                  ),
+              : (v) =>
+                    setState(() => _cancelReason = v ?? 'CUSTOMER_UNREACHABLE'),
         ),
         AnimatedSize(
           duration: reduceMotion
@@ -876,9 +1289,9 @@ class _PodSheetState extends State<PodSheet> {
             onPressed: busy
                 ? null
                 : () => setState(() {
-                      _sheetMode = _PodSheetMode.handover;
-                      _errorMessage = null;
-                    }),
+                    _sheetMode = _PodSheetMode.handover;
+                    _errorMessage = null;
+                  }),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
               foregroundColor: ShodashaTheme.muted,

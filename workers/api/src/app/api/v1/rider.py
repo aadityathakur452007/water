@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.api.auth_deps import require_role
 from app.api.deps import get_db_conn
+from app.api.v1.vendor import SyncIn
 from app.services.rider_service import RiderService
 
 router = APIRouter(tags=["rider"])
@@ -220,6 +221,18 @@ async def rider_collect_dues_cash(
         verification_code=(payload.verification_code or "").strip() or None,
         note=payload.note,
         idem_key=(idem or payload.idempotency_key or "").strip() or None,
+    )
+
+
+@router.post("/rider/sync")
+async def rider_sync_outbox(
+    payload: SyncIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).sync_batch(
+        _uid(user),
+        [i.model_dump() for i in payload.items],
     )
 
 

@@ -8,7 +8,7 @@ import sqlite3
 from typing import Any
 
 from app.adapters.firebase import UnauthError
-from app.core.errors import NotFoundError, ValidationError
+from app.core.errors import AppError, NotFoundError, ValidationError
 from app.core.time_utils import ist_today_iso as _today
 from app.repositories.payment_repo import PayloadMismatchError
 from app.services.vendor_service import VendorService
@@ -1056,3 +1056,95 @@ class RiderService:
             note=note,
             idem_key=idem_key,
         )
+
+    async def sync_batch(self, rider_id: str, items: list[dict]) -> dict:
+        """Offline outbox flush for riders. Validates on-duty status and stop
+        ownership (vendor + unassigned-or-self rider), then executes PoD close
+        through `complete_stop` (preserving money caps, dues settlement, and
+        idempotency parity) or delegates triple commits to `VendorService.sync_batch`."""
+        from app.db import WRITE_LOCK
+
+        rider = await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        if prof.get("duty_status") != "on_duty":
+            raise ValidationError(
+                "Rider must be on duty to sync deliveries.",
+                details={"duty_status": prof.get("duty_status")},
+            )
+        vendor_id = str(rider.get("assigned_vendor_id") or "").strip()
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+
+        applied: list[str] = []
+        replayed: list[str] = []
+        rejected: list[dict] = []
+
+        stop_ids = list({
+            str(it.get("stop_id") or "").strip()
+            for it in items
+            if str(it.get("stop_id") or "").strip()
+        })
+        stop_map: dict[str, dict] = {}
+        if stop_ids:
+            ph = ",".join("?" for _ in stop_ids)
+            rows = (
+                await self._conn.execute(
+                    f"SELECT s.id, r.vendor_id, s.rider_id FROM stops s JOIN routes r ON s.route_id = r.id WHERE s.id IN ({ph})",  # noqa: S608
+                    tuple(stop_ids),
+                )
+            ).fetchall()
+            stop_map = {str(r["id"]): dict(r) for r in rows}
+
+        for it in items:
+            sid = str(it.get("stop_id") or "").strip()
+            row = stop_map.get(sid)
+            if (
+                row is None
+                or row["vendor_id"] != vendor_id
+                or (row["rider_id"] is not None and row["rider_id"] != rider_id)
+            ):
+                rejected.append({
+                    "stop_id": sid,
+                    "code": "NOT_FOUND",
+                    "message": "Stop not found.",
+                })
+                continue
+            try:
+                if it.get("pod") is True:
+                    cash_amt = int(it.get("cash") or 0) or int(it.get("cash_amount") or 0)
+                    raw_pod: dict[str, Any] = {
+                        "delivery_otp": str(it.get("delivery_otp") or "").strip(),
+                        "empties_count": int(it.get("empties_count") or 0),
+                        "cash": cash_amt,
+                        "unpaid_today": bool(it.get("unpaid_today", False)),
+                        "fulls_given": it.get("fulls_given"),
+                        "damaged_empties": int(it.get("damaged_empties") or 0),
+                        "caps_missing": int(it.get("caps_missing") or 0),
+                        "empty_condition": it.get("empty_condition"),
+                        "seal_ok": it.get("seal_ok"),
+                        "lat": it.get("lat"),
+                        "lng": it.get("lng"),
+                        "idempotency_key": str(it.get("idempotency_key") or "").strip() or None,
+                    }
+                    pod_payload = {k: v for k, v in raw_pod.items() if v is not None}
+                    out = await self.complete_stop(rider_id, sid, pod_payload)
+                    (replayed if out.get("replay") else applied).append(sid)
+                else:
+                    if row["rider_id"] is None:
+                        with WRITE_LOCK:
+                            await self._conn.execute(
+                                "UPDATE stops SET rider_id = ? WHERE id = ?",
+                                (rider_id, sid),
+                            )
+                            self._conn.commit()
+                    sub = await self._vendor_svc.sync_batch(vendor_id, [it])
+                    applied.extend(sub.get("applied") or [])
+                    replayed.extend(sub.get("replayed") or [])
+                    rejected.extend(sub.get("rejected") or [])
+            except AppError as e:
+                rejected.append({
+                    "stop_id": sid,
+                    "code": e.code,
+                    "message": e.message,
+                })
+        return {"applied": applied, "replayed": replayed, "rejected": rejected}

@@ -4,6 +4,7 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../sync/rider_sync_controller.dart';
 import '../tracking/permission_primer_sheet.dart';
 import '../tracking/tracking_service.dart';
 import 'widgets/pod_sheet.dart';
@@ -25,6 +26,7 @@ class DeliveryScreen extends StatefulWidget {
     required this.errorMessage,
     required this.onRefresh,
     this.tracking,
+    this.syncController,
     this.onOpenShift,
   });
 
@@ -36,6 +38,7 @@ class DeliveryScreen extends StatefulWidget {
   final String? errorMessage;
   final Future<void> Function({bool silent}) onRefresh;
   final RiderTrackingController? tracking;
+  final RiderSyncController? syncController;
   final VoidCallback? onOpenShift;
 
   @override
@@ -44,6 +47,31 @@ class DeliveryScreen extends StatefulWidget {
 
 class _DeliveryScreenState extends State<DeliveryScreen> {
   _DeliveryFilter _filter = _DeliveryFilter.pending;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _matchesQuery(Map<String, dynamic> stop, String q) {
+    if (q.isEmpty) return true;
+    final needle = q.toLowerCase();
+    final name = (stop['customer_name']?.toString() ?? '').toLowerCase();
+    final phone = (stop['customer_phone']?.toString() ?? '').toLowerCase();
+    final addr = (stop['address'] as Map<String, dynamic>?) ?? const {};
+    final formatted = (addr['formatted']?.toString() ?? '').toLowerCase();
+    final landmark = (addr['landmark']?.toString() ?? '').toLowerCase();
+    final seq = (stop['seq']?.toString() ?? '').toLowerCase();
+    return name.contains(needle) ||
+        phone.contains(needle) ||
+        formatted.contains(needle) ||
+        landmark.contains(needle) ||
+        seq == needle ||
+        '#$seq'.contains(needle);
+  }
 
   Future<void> _makeCall(String phone) async {
     final digits = phone.replaceAll(RegExp(r'\D'), '');
@@ -67,9 +95,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       );
     } else if (address.isNotEmpty) {
       final query = Uri.encodeComponent(address);
-      uri = Uri.parse(
-        'https://www.google.com/maps/search/?api=1&query=$query',
-      );
+      uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
     } else {
       return;
     }
@@ -96,6 +122,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       builder: (_) => PodSheet(
         stop: stop,
         api: widget.api,
+        syncController: widget.syncController,
         onSuccessDetail: (cashPaise, emptiesCollected) {
           showAppToast(
             context,
@@ -108,12 +135,19 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         onSuccess: () {
           widget.onRefresh(silent: false);
         },
-        onCancelled: () {
+        onFailed: () {
+          showAppToast(context, 'Stop marked failed', tone: AppToastTone.info);
+          widget.onRefresh(silent: false);
+        },
+        onQueuedOffline: () {
           showAppToast(
             context,
-            'Stop cancelled',
+            'Saved offline — will sync automatically when signal returns',
             tone: AppToastTone.info,
           );
+        },
+        onCancelled: () {
+          showAppToast(context, 'Stop cancelled', tone: AppToastTone.info);
           widget.onRefresh(silent: false);
         },
       ),
@@ -126,13 +160,16 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     final total = widget.summary['total'] as int? ?? 0;
     final delivered = widget.summary['delivered'] as int? ?? 0;
     final pending = widget.summary['pending'] as int? ?? 0;
-    final closedCount =
-        widget.stops.where((s) => s['status'] != 'pending').length;
+    final closedCount = widget.stops
+        .where((s) => s['status'] != 'pending')
+        .length;
     final isOnDuty = widget.dutyStatus == 'on_duty';
 
     final visibleStops = widget.stops.where((s) {
-      if (_filter == _DeliveryFilter.pending) return s['status'] == 'pending';
-      return s['status'] != 'pending';
+      final matchesTab = _filter == _DeliveryFilter.pending
+          ? s['status'] == 'pending'
+          : s['status'] != 'pending';
+      return matchesTab && _matchesQuery(s, _searchQuery);
     }).toList();
 
     return Scaffold(
@@ -164,6 +201,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       TrackingStatusPill(
                         tracking: widget.tracking!,
                         onTap: widget.onOpenShift,
+                      ),
+                    if (widget.syncController != null)
+                      _SyncOutboxBanner(
+                        syncController: widget.syncController!,
+                        onSynced: () => widget.onRefresh(silent: false),
                       ),
                     Expanded(
                       child: _buildBody(
@@ -351,7 +393,43 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
+
+            // Stop Search Bar
+            if (widget.stops.isNotEmpty) ...[
+              TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Search name, phone, address, #seq',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: _searchQuery.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        )
+                      : null,
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                    borderSide: const BorderSide(color: ShodashaTheme.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                    borderSide: const BorderSide(color: ShodashaTheme.border),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ] else
+              const SizedBox(height: AppSpacing.xs),
 
             if (visibleStops.isEmpty)
               Padding(
@@ -363,9 +441,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       LiquidGlassIcon(
                         icon: widget.stops.isEmpty
                             ? Icons.local_shipping_outlined
+                            : _searchQuery.isNotEmpty
+                            ? Icons.search_off_rounded
                             : _filter == _DeliveryFilter.pending
-                                ? Icons.check_circle_outline_rounded
-                                : Icons.inbox_outlined,
+                            ? Icons.check_circle_outline_rounded
+                            : Icons.inbox_outlined,
                         size: 48,
                         iconSize: 24,
                       ),
@@ -373,9 +453,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       Text(
                         widget.stops.isEmpty
                             ? 'No stops assigned yet'
+                            : _searchQuery.isNotEmpty
+                            ? 'No stops match "$_searchQuery"'
                             : _filter == _DeliveryFilter.pending
-                                ? 'All deliveries completed for today'
-                                : 'No completed deliveries yet',
+                            ? 'All deliveries completed for today'
+                            : 'No completed deliveries yet',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           fontSize: 16,
@@ -440,7 +522,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   style: TextStyle(
                     fontSize: 16.5,
                     fontWeight: FontWeight.w700,
-                    color: isDelivered ? ShodashaTheme.muted : ShodashaTheme.ink,
+                    color: isDelivered
+                        ? ShodashaTheme.muted
+                        : ShodashaTheme.ink,
                   ),
                 ),
               ),
@@ -489,10 +573,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               'Landmark: $landmark',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                color: ShodashaTheme.muted,
-              ),
+              style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -515,63 +596,73 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   fg: ShodashaTheme.muted,
                   icon: Icons.verified_user_outlined,
                 ),
+              if (widget.syncController?.hasPendingStop(
+                    stop['id']?.toString() ?? '',
+                  ) ??
+                  false)
+                const _Badge(
+                  label: 'Queued offline',
+                  bg: ShodashaTheme.warningTint,
+                  fg: ShodashaTheme.warningDark,
+                  icon: Icons.cloud_upload_outlined,
+                ),
               switch (resolveHandoverMode(stop)) {
                 HandoverMode.dailySubscription => _Badge(
-                    label: stop['is_advance_paid'] == true
-                        ? 'Advance Paid · ₹0'
-                        : 'Monthly Plan · ₹0',
-                    bg: ShodashaTheme.blueTint,
-                    fg: ShodashaTheme.blueDark,
-                    icon: Icons.calendar_month_rounded,
-                  ),
+                  label: stop['is_advance_paid'] == true
+                      ? 'Advance Paid · ₹0'
+                      : 'Monthly Plan · ₹0',
+                  bg: ShodashaTheme.blueTint,
+                  fg: ShodashaTheme.blueDark,
+                  icon: Icons.calendar_month_rounded,
+                ),
                 HandoverMode.monthEndDues => () {
-                    final orderDue =
-                        (stop['order_amount_due'] as num?)?.toInt() ?? 0;
-                    final pastDues =
-                        (stop['past_dues'] as num?)?.toInt() ?? amountDue;
-                    final lbl = orderDue > 0 && pastDues > 0
-                        ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
-                        : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
-                    return _Badge(
-                      label: lbl,
-                      bg: ShodashaTheme.warningTint,
-                      fg: ShodashaTheme.warningDark,
-                      icon: Icons.payments_rounded,
-                    );
-                  }(),
-                HandoverMode.standardCod => _Badge(
-                    label:
-                        'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
+                  final orderDue =
+                      (stop['order_amount_due'] as num?)?.toInt() ?? 0;
+                  final pastDues =
+                      (stop['past_dues'] as num?)?.toInt() ?? amountDue;
+                  final lbl = orderDue > 0 && pastDues > 0
+                      ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
+                      : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
+                  return _Badge(
+                    label: lbl,
                     bg: ShodashaTheme.warningTint,
                     fg: ShodashaTheme.warningDark,
                     icon: Icons.payments_rounded,
-                  ),
+                  );
+                }(),
+                HandoverMode.standardCod => _Badge(
+                  label:
+                      'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
+                  bg: ShodashaTheme.warningTint,
+                  fg: ShodashaTheme.warningDark,
+                  icon: Icons.payments_rounded,
+                ),
                 HandoverMode.unpaidUdhaar => const _Badge(
-                    label: 'Unpaid today (Udhaar)',
-                    bg: ShodashaTheme.warningTint,
-                    fg: ShodashaTheme.warningDark,
-                    icon: Icons.receipt_long_rounded,
-                  ),
+                  label: 'Unpaid today (Udhaar)',
+                  bg: ShodashaTheme.warningTint,
+                  fg: ShodashaTheme.warningDark,
+                  icon: Icons.receipt_long_rounded,
+                ),
                 HandoverMode.paidCash => () {
-                    final cashAmt =
-                        (stop['cash_collected'] as num?)?.toInt() ??
-                            (stop['order_amount'] as num?)?.toInt() ??
-                            0;
-                    return _Badge(
-                      label: cashAmt > 0
-                          ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
-                          : 'Paid in Cash',
-                      bg: ShodashaTheme.successTint,
-                      fg: ShodashaTheme.successDark,
-                      icon: Icons.payments_rounded,
-                    );
-                  }(),
-                HandoverMode.prepaid => const _Badge(
-                    label: 'Paid Online (₹0 Cash)',
+                  final cashAmt =
+                      (stop['cash_collected'] as num?)?.toInt() ??
+                      (stop['order_amount'] as num?)?.toInt() ??
+                      0;
+                  return _Badge(
+                    label: cashAmt > 0
+                        ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
+                        : 'Paid in Cash',
                     bg: ShodashaTheme.successTint,
                     fg: ShodashaTheme.successDark,
-                    icon: Icons.check_circle_outline_rounded,
-                  ),
+                    icon: Icons.payments_rounded,
+                  );
+                }(),
+                HandoverMode.prepaid => const _Badge(
+                  label: 'Paid Online (₹0 Cash)',
+                  bg: ShodashaTheme.successTint,
+                  fg: ShodashaTheme.successDark,
+                  icon: Icons.check_circle_outline_rounded,
+                ),
               },
             ],
           ),
@@ -667,6 +758,134 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _SyncOutboxBanner extends StatelessWidget {
+  const _SyncOutboxBanner({
+    required this.syncController,
+    required this.onSynced,
+  });
+
+  final RiderSyncController syncController;
+  final VoidCallback onSynced;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: syncController,
+      builder: (context, _) {
+        final pending = syncController.queue.length;
+        final rejected = syncController.rejected;
+        final result = syncController.result;
+        if (pending == 0 && rejected.isEmpty && result == null) {
+          return const SizedBox.shrink();
+        }
+        final hasError =
+            rejected.isNotEmpty ||
+            syncController.tone == RiderSyncTone.serverError ||
+            syncController.tone == RiderSyncTone.networkError;
+        final bg = hasError
+            ? ShodashaTheme.dangerTint
+            : ShodashaTheme.warningTint;
+        final fg = hasError
+            ? ShodashaTheme.dangerDark
+            : ShodashaTheme.warningDark;
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+              border: Border.all(color: fg.withValues(alpha: 0.25)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      pending > 0
+                          ? Icons.cloud_upload_outlined
+                          : Icons.sync_problem_rounded,
+                      size: 18,
+                      color: fg,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        pending > 0
+                            ? '$pending delivery pending sync'
+                            : (result ?? '${rejected.length} sync rejected'),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: fg,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    if (pending > 0)
+                      TextButton(
+                        onPressed: syncController.syncing
+                            ? null
+                            : () async {
+                                final ok = await syncController.syncNow();
+                                if (ok) onSynced();
+                              },
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 40),
+                          foregroundColor: fg,
+                        ),
+                        child: Text(
+                          syncController.syncing ? 'Syncing…' : 'Sync now',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      )
+                    else if (result != null && rejected.isEmpty)
+                      IconButton(
+                        tooltip: 'Dismiss',
+                        onPressed: syncController.clearResult,
+                        icon: Icon(Icons.close_rounded, size: 18, color: fg),
+                      ),
+                  ],
+                ),
+                for (final r in rejected) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${r['stop_id']}: ${r['message'] ?? r['code']}'
+                          '${r['cash_warning'] != null ? ' • ${r['cash_warning']}' : ''}',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: fg,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => syncController.discardRejected(
+                          (r['stop_id'] ?? '').toString(),
+                        ),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 36),
+                          foregroundColor: fg,
+                        ),
+                        child: const Text('Dismiss'),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

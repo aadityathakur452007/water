@@ -4,6 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**WS-F1 RIDER HANDOVER PARITY, FAIL MODE UI, STOP SEARCH & OFFLINE OUTBOX (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-323 — Task 6a of `growth-deposit-ops-expansion`):**
+- **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending commit instruction):**
+  - Added `POST /v1/rider/sync` (`rider.py`) reusing `SyncIn` (`vendor.py`) + `RiderService.sync_batch()` (`rider_service.py`) validating on-duty status, vendor assignment, and batched `stops JOIN routes` ownership (`vendor_id` & `rider_id is None or rider_id == rider_id`), executing `pod: true` closes via `complete_stop` with canonical `RiderPodIn`-aligned payload construction so live-timeout-then-sync replays share identical idempotency hashes.
+  - Added `RiderSyncController` (`apps/rider_app/lib/features/sync/rider_sync_controller.dart`) using `rider.outbox.v1` / `rider.outbox.rejected.v1` in `SharedPreferences` and terminal-code quarantine, plus `ApiClient.syncBatch` and extended `completeDelivery` (`damagedEmpties`, `capsMissing`, `emptyCondition`, `sealOk`, `idempotencyKey`).
+  - Updated `PodSheet` (`pod_sheet.dart`) with damaged-empties stepper + `cracked`/`contaminated` chips (`₹650/jar` preview), missing-caps stepper clamped to `empties - damaged` (`₹3/cap` preview), `SwitchListTile` seal toggle (preserving `Checkbox`-free cash derive UI), automatic offline queueing on `e.isNetwork`, and `_PodSheetMode.fail` UI (`Mark failed`) calling `failDelivery()` online-only.
+  - Updated `DeliveryScreen` (`delivery_screen.dart`) and `RiderShell` (`rider_shell.dart`) with in-place stop search (name, phone, address, `#seq`), pending-sync outbox banner + `Queued offline` stop badges, auto-flush on on-duty route refresh, and outbox wipe on logout.
+  - **Verification:** `workers/api`: `uv run pytest -q tests/test_rider_sync_outbox.py` (`3 passed`), full `uv run pytest -q` (`670 passed, 1 skipped`); `apps/rider_app`: `dart format --output=none --set-exit-if-changed lib test` (`0 changed`), `flutter analyze` (`No issues found!`), `flutter test` (`24 passed`).
+
 **WS-E REFERRAL PROGRAM — SIGNUP CAPTURE, FIRST-DELIVERY ₹30 ADVANCE CREDIT & WALLET SURFACE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-322 — Task 5 of `growth-deposit-ops-expansion`):**
 - **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending commit instruction):**
   - Added migration `053_referrals.sql` (`users.referred_by_user_id`, `referral_credits(referee_id UNIQUE, ...)`, `idx_referral_credits_referrer`).

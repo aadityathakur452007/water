@@ -52,12 +52,18 @@ class ApiClient {
   String? _d1Bookmark;
   final http.Client _client;
 
-  static List<String> _buildBaseList(String primary, List<String>? customFallbacks) {
+  static List<String> _buildBaseList(
+    String primary,
+    List<String>? customFallbacks,
+  ) {
     final out = <String>[primary];
     final uri = Uri.tryParse(primary);
     final host = (uri?.host ?? '').toLowerCase();
     final isLoopback =
-        host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2' || host == '::1';
+        host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '10.0.2.2' ||
+        host == '::1';
     if (customFallbacks != null) {
       for (final f in customFallbacks) {
         if (f.isNotEmpty && !out.contains(f)) out.add(f);
@@ -439,19 +445,48 @@ class ApiClient {
     int cash = 0,
     bool unpaidToday = false,
     int? fullsGiven,
+    int damagedEmpties = 0,
+    int capsMissing = 0,
+    String? emptyCondition,
+    bool? sealOk,
+    String? idempotencyKey,
   }) async {
     final url = Uri.parse('$_activeBase/v1/rider/stops/$stopId/complete');
     return _sendAuthed(
       (headers) => _client.post(
         url,
-        headers: headers,
+        headers: {
+          ...headers,
+          if (idempotencyKey != null && idempotencyKey.isNotEmpty)
+            'Idempotency-Key': idempotencyKey,
+        },
         body: jsonEncode({
           'delivery_otp': deliveryOtp.trim(),
           'empties_count': emptiesCount,
           'cash': cash,
           if (unpaidToday) 'unpaid_today': true,
           'fulls_given': ?fullsGiven,
+          'damaged_empties': damagedEmpties,
+          'caps_missing': capsMissing,
+          if (emptyCondition != null && emptyCondition.isNotEmpty)
+            'empty_condition': emptyCondition,
+          'seal_ok': ?sealOk,
+          if (idempotencyKey != null && idempotencyKey.isNotEmpty)
+            'idempotency_key': idempotencyKey,
         }),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> syncBatch(
+    List<Map<String, dynamic>> items,
+  ) async {
+    final url = Uri.parse('$_activeBase/v1/rider/sync');
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({'items': items}),
       ),
     );
   }
