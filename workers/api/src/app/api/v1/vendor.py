@@ -225,8 +225,9 @@ class VendorAddCustomerIn(BaseModel):
     opening_held: int = Field(default=0, ge=0, le=50)
     opening_dues_paise: int = Field(default=0, ge=0, le=500000)
     start_subscription: bool = False
+    is_office: bool = False
     schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate)$")
-    sub_qty: int = Field(default=1, ge=1, le=10)
+    sub_qty: int = Field(default=1, ge=1, le=100)
     sub_sku_mix: str = Field(default="container", max_length=24)
     billing_cycle: str = Field(default="monthly", max_length=16)
     initial_paid_days: int = Field(default=0, ge=0, le=365)
@@ -295,7 +296,7 @@ async def vendor_record_payment_days(customer_id: str, payload: PaymentDaysIn,
 
 class SubscriptionUpsertIn(BaseModel):
     status: str = Field(default="active", pattern=r"^(active|paused|canceled|cancelled)$")
-    qty: int = Field(default=1, ge=1, le=20)
+    qty: int = Field(default=1, ge=1, le=100)
     schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate)$")
     sku_mix: str = Field(default="container", max_length=24)
     billing_cycle: str = Field(default="monthly", pattern=r"^(daily|weekly|15_days|monthly)$")
@@ -491,6 +492,28 @@ class DecideExtraRequestIn(BaseModel):
 
 class DailyLimitIn(BaseModel):
     daily_jar_limit: int = Field(ge=1, le=100)
+
+
+class OfficeTagIn(BaseModel):
+    is_office: bool
+
+
+@router.patch("/vendor/customers/{customer_id}/office")
+async def set_customer_office(
+    customer_id: str,
+    payload: OfficeTagIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    """Mark or unmark an assigned customer as an office account."""
+    from app.repositories.jar_limit_repo import JarLimitRepo
+
+    return await JarLimitRepo(conn).set_office_flag(
+        customer_id,
+        payload.is_office,
+        vendor_id=_uid(user),
+        actor_id=_uid(user),
+    )
 
 
 @router.get("/vendor/extra-requests")

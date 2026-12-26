@@ -66,6 +66,8 @@ export type UserRow = {
   margin_paise?: number | null;
   vendor_customer_margin_paise?: number | null;
   is_offline_customer?: boolean | number;
+  is_office?: boolean | number;
+  daily_jar_limit?: number;
   created_via?: "app" | "vendor" | string;
   created_by_vendor_id?: string | null;
   created_by_vendor_name?: string | null;

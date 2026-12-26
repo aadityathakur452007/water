@@ -152,13 +152,16 @@ class PaymentService:
         )
         if order.get("payment_mode") != "upi":
             raise ValidationError(message="Order cannot be switched to COD.", details={})
-        if int(order["total"]) > COD_MAX_PAISE:
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
+        is_office, _ = await JarLimitRepo(self.payments._conn).get_office_and_limit(user_id)
+        if not is_office and int(order["total"]) > COD_MAX_PAISE:
             raise CodNotAllowedError(
                 message="Cash on Delivery is available only up to Rs 2,000 per order.",
                 details={"total": int(order["total"]), "max": COD_MAX_PAISE},
             )
         led = await self.ledger.get(user_id)
-        if int(led.get("dues", 0)) > COD_MAX_PAISE:
+        if not is_office and int(led.get("dues", 0)) > COD_MAX_PAISE:
             raise CodNotAllowedError(
                 message="Cash on Delivery is unavailable with dues over Rs 2,000. "
                         "Pay your dues first.",

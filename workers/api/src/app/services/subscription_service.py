@@ -48,10 +48,18 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         container deposit unless the wallet already holds one. Pure read —
         the sheet shows this on Pay instead of client math.
         """
-        from app.repositories.ledger_repo import LedgerRepo  # noqa: PLC0415 (lazy, light)
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+        from app.repositories.ledger_repo import LedgerRepo  # noqa: PLC0415
         from app.services import pricing  # noqa: PLC0415 (leaf module, no cycle)
 
         q = max(0, int(qty or 0))
+        is_office, daily_limit = await JarLimitRepo(self._conn).get_office_and_limit(user_id)
+        eff_max = min(100, max(1, daily_limit)) if is_office else MAX_PLAN_JARS
+        if q > eff_max:
+            raise SubValidationError(
+                message=f"Maximum {eff_max} jars per plan. Reduce the quantity.",
+                details={"qty": q, "max": eff_max},
+            )
         sku_in = str(sku_mix or "container").strip().lower()
         if sku_in == "refill":
             raise SubValidationError(
@@ -86,13 +94,17 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
     # -- create / list ----------------------------------------------------
 
     async def create(self, user_id: str, payload: dict, idempotency_key: str = "") -> dict:
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
         qty = int(payload.get("qty", 0))
         if qty < 1:
             raise SubValidationError(message="Quantity must be >= 1.", details={})
-        if qty > MAX_PLAN_JARS:
+        is_office, daily_limit = await JarLimitRepo(self._conn).get_office_and_limit(user_id)
+        eff_max = min(100, max(1, daily_limit)) if is_office else MAX_PLAN_JARS
+        if qty > eff_max:
             raise SubValidationError(
-                message="Maximum 10 jars per plan. Reduce the quantity.",
-                details={"qty": qty, "max": MAX_PLAN_JARS})
+                message=f"Maximum {eff_max} jars per plan. Reduce the quantity.",
+                details={"qty": qty, "max": eff_max})
         address_id = str(payload.get("address_id") or "").strip()
         if not address_id:
             raise SubValidationError(message="address_id required.", details={})
@@ -186,17 +198,30 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
         }
         with WRITE_LOCK:
             try:
-                await self._conn.execute(
-                    "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                    " next_run, schedule_type, recurrence, payment_method, billing_mode,"
-                    " billing_status, credit_balance_paise,"
-                    " tier, discount_pct, perks, status, hold_from, hold_to)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0,"
-                    " NULL, NULL, NULL, 'active', NULL, NULL)",
-                    (sub["id"], user_id, address_id, qty, sub["sku_mix"], sub["window"],
-                     next_run, schedule, recurrence, sub["payment_method"], sub["billing_mode"],
-                     sub["billing_status"]),
-                )
+                if "created_at" in sub_cols:
+                    await self._conn.execute(
+                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
+                        " next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                        " billing_status, credit_balance_paise,"
+                        " tier, discount_pct, perks, status, hold_from, hold_to, created_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0,"
+                        " NULL, NULL, NULL, 'active', NULL, NULL, ?)",
+                        (sub["id"], user_id, address_id, qty, sub["sku_mix"], sub["window"],
+                         next_run, schedule, recurrence, sub["payment_method"], sub["billing_mode"],
+                         sub["billing_status"], _now().isoformat()),
+                    )
+                else:
+                    await self._conn.execute(
+                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
+                        " next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                        " billing_status, credit_balance_paise,"
+                        " tier, discount_pct, perks, status, hold_from, hold_to)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0,"
+                        " NULL, NULL, NULL, 'active', NULL, NULL)",
+                        (sub["id"], user_id, address_id, qty, sub["sku_mix"], sub["window"],
+                         next_run, schedule, recurrence, sub["payment_method"], sub["billing_mode"],
+                         sub["billing_status"]),
+                    )
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()

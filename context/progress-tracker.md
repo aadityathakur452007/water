@@ -4,6 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**WS-C OFFICE ACCOUNTS, DYNAMIC JAR CAPS, COD BYPASS & MONTHLY BILL DUE DATE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-320 — Task 3 of `growth-deposit-ops-expansion`):**
+- **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending commit instruction):**
+  - Added migration `052_office_flag.sql` (`users.is_office`, `subscriptions.created_at`, `idx_users_is_office`).
+  - Added `JarLimitRepo.get_office_and_limit()`, `set_office_flag()` (entity-head scoped, vendor ownership + audit), `monthly_bill_status()` (plan-start anchor day clamped to month-end, warn-only `is_overdue`), and exposed `is_office` in `get_daily_allowance()`, `/auth/me`, `/ledger/me`, `today_customers()`, and `AdminReadRepo` (`users_page`/`user_detail`).
+  - Raised DTO `qty`/`sub_qty` ceilings to `le=100` across `orders.py`, `catalog.py`, `subscriptions.py`, `vendor.py`, `admin/users.py`; enforced server-side limits (one-time `/quotes` & `order_service` cap at `max(10, daily_jar_limit)` to keep approved extra-jar requests working; `SubscriptionService` & vendor sub upsert cap at `daily_jar_limit` when `is_office`, else `10`/`20`). Skipped `COD_MAX_PAISE` caps in `order_service.py` and `payment_service.py:switch_to_cod` when `is_office` is true.
+  - Added `PATCH /v1/vendor/customers/{id}/office` and `PATCH /v1/admin/users/{id}/office` (no customer self-tag path).
+  - Updated clients: `user_app_donor` (`BookingController` dynamic `effectiveStepperMax` + `isOffice` COD/held bypass, `PlanBuilderSheet` office qty cap from `daily-allowance`, `DonorWalletScreen` Office badge + monthly due date + warm warn-only overdue notice), `vendor_app` (`Office account` toggle in Add Customer + Customer Detail sheets, dynamic sub stepper up to `dailyLimit`), and `admin_app` (`Office` badge + `Office / Limit` dialog on `UserDetail`).
+  - **Verification:** `workers/api`: `uv run pytest -q` (`663 passed, 1 skipped`); `user_app_donor`: `dart format` (`0 changed`), `flutter analyze` (`No issues found`), `flutter test` (`161 passed`); `admin_app`: `npx tsc --noEmit` (clean).
+
 **WS-B ADDRESS PINCODE AUTO-ASSIGNMENT, GUEST `/catalog?pincode=`, & UNASSIGNED QUEUE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-319 — Task 2 of `growth-deposit-ops-expansion`):**
 - **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending user commit request):**
   - Replaced `address_service.lookup_zone()` stub with real active-zone stripped CSV pincode matching (backward-compatible default `zones=None`) and added `dispatch_service.lookup_zone_by_pincode()` (reused by `order_zone()`), `deleted_at` tombstone filtering in `least_loaded_vendor()`, and idempotent `assign_customer_by_pincode()` (`WRITE_LOCK`, audit, `invalidate_pricing_cache`, `emit_sync_signal`) that never rebinds already-assigned customers.

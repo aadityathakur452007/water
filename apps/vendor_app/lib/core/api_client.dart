@@ -57,12 +57,18 @@ class ApiClient {
   int _activeBaseIdx = 0;
   String? _d1Bookmark;
 
-  static List<String> _buildBaseList(String primary, List<String>? customFallbacks) {
+  static List<String> _buildBaseList(
+    String primary,
+    List<String>? customFallbacks,
+  ) {
     final out = <String>[primary];
     final uri = Uri.tryParse(primary);
     final host = (uri?.host ?? '').toLowerCase();
     final isLoopback =
-        host == 'localhost' || host == '127.0.0.1' || host == '10.0.2.2' || host == '::1';
+        host == 'localhost' ||
+        host == '127.0.0.1' ||
+        host == '10.0.2.2' ||
+        host == '::1';
     if (customFallbacks != null) {
       for (final f in customFallbacks) {
         if (f.isNotEmpty && !out.contains(f)) out.add(f);
@@ -599,6 +605,7 @@ class ApiClient {
     int openingHeld = 0,
     int openingDuesPaise = 0,
     bool startSubscription = false,
+    bool isOffice = false,
     String scheduleType = 'daily',
     int subQty = 1,
     String subSkuMix = 'container',
@@ -617,6 +624,7 @@ class ApiClient {
         'opening_held': openingHeld,
         'opening_dues_paise': openingDuesPaise,
         'start_subscription': startSubscription,
+        'is_office': isOffice,
         'schedule_type': scheduleType,
         'sub_qty': subQty,
         'sub_sku_mix': subSkuMix,
@@ -795,6 +803,19 @@ class ApiClient {
       'PATCH',
       '/vendor/customers/$customerId/daily-limit',
       body: {'daily_limit': dailyLimit},
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {'ok': true};
+  }
+
+  Future<Map<String, dynamic>> setCustomerOffice({
+    required String customerId,
+    required bool isOffice,
+  }) async {
+    final raw = await send(
+      'PATCH',
+      '/vendor/customers/$customerId/office',
+      body: {'is_office': isOffice},
     );
     if (raw is Map) return Map<String, dynamic>.from(raw);
     return {'ok': true};

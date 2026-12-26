@@ -182,6 +182,14 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       c.paymentMode = PaymentMode.cod;
+      if (widget.api.hasToken) {
+        widget.api
+            .dailyAllowance(addressId: widget.address?.id)
+            .then((res) {
+              if (mounted) c.applyAllowance(res);
+            })
+            .catchError((_) {});
+      }
       if (_isOnce) {
         _loadSlots();
       } else {
@@ -1407,7 +1415,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     }
 
     void stepActive(int delta) {
-      final next = (activeQty + delta).clamp(1, kStepperMax);
+      final next = (activeQty + delta).clamp(1, c.effectiveStepperMax);
       if (next == activeQty) return;
       HapticFeedback.selectionClick();
       c.setContainer(next);
@@ -1589,7 +1597,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       ),
                       padding: EdgeInsets.zero,
                       tooltip: 'Add jar',
-                      onPressed: canStep && activeQty < kStepperMax
+                      onPressed: canStep && activeQty < c.effectiveStepperMax
                           ? () => stepActive(1)
                           : null,
                       icon: const Icon(

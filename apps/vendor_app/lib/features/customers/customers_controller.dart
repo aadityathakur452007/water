@@ -45,6 +45,7 @@ class VendorCustomer {
     this.containerPaise = 0,
     this.hasCustomRate = false,
     this.dailyLimit = 10,
+    this.isOffice = false,
     this.isOfflineCustomer = false,
     this.createdVia = 'app',
     this.isVendorCreated = false,
@@ -74,6 +75,7 @@ class VendorCustomer {
   final int containerPaise;
   final bool hasCustomRate;
   final int dailyLimit;
+  final bool isOffice;
   final bool isOfflineCustomer;
   final String createdVia;
   final bool isVendorCreated;
@@ -113,6 +115,7 @@ class VendorCustomer {
         0,
     hasCustomRate: j['has_custom_rate'] == true,
     dailyLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
+    isOffice: j['is_office'] == true,
     isOfflineCustomer: j['is_offline_customer'] == true,
     createdVia:
         (j['created_via'] as String?) ??
@@ -198,7 +201,8 @@ class CustomersController extends ChangeNotifier {
       final raw = await _api.vendorCustomers();
       try {
         final prof = await _api.vendorProfile();
-        final dp = (prof['default_container_paise'] as num?)?.toInt() ??
+        final dp =
+            (prof['default_container_paise'] as num?)?.toInt() ??
             (prof['customer_sell_paise'] as num?)?.toInt();
         if (dp != null && dp >= 2000) _defaultContainerPaise = dp;
       } catch (_) {}
@@ -229,6 +233,7 @@ class CustomersController extends ChangeNotifier {
     int openingHeld = 0,
     int openingDuesPaise = 0,
     bool startSubscription = false,
+    bool isOffice = false,
     String scheduleType = 'daily',
     int subQty = 1,
     String subSkuMix = 'container',
@@ -244,6 +249,7 @@ class CustomersController extends ChangeNotifier {
       openingHeld: openingHeld,
       openingDuesPaise: openingDuesPaise,
       startSubscription: startSubscription,
+      isOffice: isOffice,
       scheduleType: scheduleType,
       subQty: subQty,
       subSkuMix: subSkuMix,
@@ -322,6 +328,14 @@ class CustomersController extends ChangeNotifier {
       customerId: customerId,
       dailyLimit: dailyLimit,
     );
+    await load();
+  }
+
+  Future<void> setOfficeFlag({
+    required String customerId,
+    required bool isOffice,
+  }) async {
+    await _api.setCustomerOffice(customerId: customerId, isOffice: isOffice);
     await load();
   }
 

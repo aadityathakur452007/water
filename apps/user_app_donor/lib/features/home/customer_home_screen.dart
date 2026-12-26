@@ -123,6 +123,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
     try {
       final addrId = widget.addresses.resolve()?.id;
       final res = await widget.api.dailyAllowance(addressId: addrId);
+      widget.booking.applyAllowance(res);
       if (mounted) setState(() => _allowance = res);
     } catch (_) {}
   }

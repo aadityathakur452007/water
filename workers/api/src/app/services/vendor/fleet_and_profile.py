@@ -303,11 +303,13 @@ class VendorFleetMixin:
         has_origin = "created_via" in user_cols and "created_by_vendor_id" in user_cols
         u_off_sel = ", u.is_offline_customer" if "is_offline_customer" in user_cols else ""
         u_orig_sel = ", u.created_via, u.created_by_vendor_id" if has_origin else ""
+        u_lim_sel = ", u.daily_jar_limit" if "daily_jar_limit" in user_cols else ""
+        u_ofc_sel = ", u.is_office" if "is_office" in user_cols else ""
 
         batch1: list[tuple[str, tuple]] = [
             (
                 f"SELECT s.id AS stop_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp,"
-                f" s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone{u_off_sel}{u_orig_sel}"
+                f" s.status, s.order_id, u.name AS customer_name, u.phone AS customer_phone{u_off_sel}{u_orig_sel}{u_lim_sel}{u_ofc_sel}"
                 " FROM stops s JOIN routes r ON r.id = s.route_id"
                 " LEFT JOIN users u ON u.id = s.customer_id"
                 " WHERE r.vendor_id = ? AND r.date = ? ORDER BY s.seq",
@@ -324,8 +326,10 @@ class VendorFleetMixin:
             pw_sel = ", password_hash" if "password_hash" in user_cols else ""
             off_sel = ", is_offline_customer" if "is_offline_customer" in user_cols else ""
             orig_sel = ", created_via, created_by_vendor_id" if has_origin else ""
+            lim_sel = ", daily_jar_limit" if "daily_jar_limit" in user_cols else ""
+            ofc_sel = ", is_office" if "is_office" in user_cols else ""
             batch1.append((
-                f"SELECT id, name, phone{pw_sel}{off_sel}{orig_sel} FROM users"
+                f"SELECT id, name, phone{pw_sel}{off_sel}{orig_sel}{lim_sel}{ofc_sel} FROM users"
                 f" WHERE assigned_vendor_id = ? AND role = 'user' AND suspended = 0{arch_filter}"
                 " ORDER BY created_at DESC",
                 (vendor_id,),
@@ -355,6 +359,10 @@ class VendorFleetMixin:
                 g["created_via"] = cv
                 g["created_by_vendor_id"] = r["created_by_vendor_id"]
                 g["is_vendor_created"] = cv == "vendor"
+            if "daily_jar_limit" in user_cols:
+                g["daily_jar_limit"] = int(r["daily_jar_limit"] or 10)
+            if "is_office" in user_cols:
+                g["is_office"] = bool(int(r["is_office"] or 0))
             g["stops"].append({"stop_id": r["stop_id"], "seq": r["seq"],
                                "status": r["status"], "order_id": r["order_id"]})
             g["fulls_exp"] += int(r["fulls_exp"] or 0)
@@ -392,6 +400,10 @@ class VendorFleetMixin:
                     entry["created_via"] = cv
                     entry["created_by_vendor_id"] = br["created_by_vendor_id"]
                     entry["is_vendor_created"] = cv == "vendor"
+                if "daily_jar_limit" in user_cols:
+                    entry["daily_jar_limit"] = int(br["daily_jar_limit"] or 10)
+                if "is_office" in user_cols:
+                    entry["is_office"] = bool(int(br["is_office"] or 0))
 
         cids = [cid for cid in grouped if cid]
         held_by_cid: dict[str, int] = {}
@@ -449,6 +461,8 @@ class VendorFleetMixin:
             g.setdefault("created_via", "vendor" if g["is_offline_customer"] else "app")
             g.setdefault("created_by_vendor_id", None)
             g["is_vendor_created"] = g["created_via"] == "vendor"
+            g.setdefault("daily_jar_limit", 10)
+            g.setdefault("is_office", False)
             custom = rates_by_cid.get(cid)
             container_p = custom[1] if (g["is_vendor_created"] and custom) else vendor_sell
             if g["is_vendor_created"]:
@@ -522,10 +536,12 @@ class VendorFleetMixin:
         opening_dues = max(0, min(500000, int(payload.get("opening_dues_paise") or 0)))
 
         start_sub = bool(payload.get("start_subscription"))
+        is_office = bool(payload.get("is_office", False))
         schedule_type = str(payload.get("schedule_type") or "daily").strip().lower()
         if schedule_type not in ("daily", "alternate"):
             schedule_type = "daily"
-        sub_qty = max(1, min(10, int(payload.get("sub_qty") or 1)))
+        sub_cap = 100 if is_office else 10
+        sub_qty = max(1, min(sub_cap, int(payload.get("sub_qty") or 1)))
         sub_sku = "container"
 
         await ensure_rates_table(self._conn)
@@ -598,6 +614,11 @@ class VendorFleetMixin:
                             "UPDATE users SET assigned_vendor_id = ?, name = COALESCE(NULLIF(name, ''), ?) WHERE id = ?",
                             (vendor_id, name, customer_id),
                         )
+                if is_new and "is_office" in user_cols and is_office:
+                    await self._conn.execute(
+                        "UPDATE users SET is_office = 1 WHERE id = ?",
+                        (customer_id,),
+                    )
 
                 if address_text:
                     addr_cols = await table_cols(self._conn, "addresses")
@@ -661,21 +682,24 @@ class VendorFleetMixin:
                         if init_paid_days > 0 else None
                     )
                     sub_cols = await table_cols(self._conn, "subscriptions")
+                    created_col = ", created_at" if "created_at" in sub_cols else ""
+                    created_val = ", ?" if "created_at" in sub_cols else ""
+                    created_arg = (now,) if "created_at" in sub_cols else ()
                     if "billing_cycle" in sub_cols and "paid_through_date" in sub_cols:
                         await self._conn.execute(
-                            "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                            " next_run, schedule_type, recurrence, payment_method, billing_mode,"
-                            " billing_status, credit_balance_paise, status, billing_cycle, paid_through_date, paid_days_count)"
-                            " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active', ?, ?, ?)",
-                            (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type, billing_cycle, paid_through, init_paid_days),
+                            f"INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"  # noqa: S608
+                            f" next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                            f" billing_status, credit_balance_paise, status, billing_cycle, paid_through_date, paid_days_count{created_col})"
+                            f" VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active', ?, ?, ?{created_val})",
+                            (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type, billing_cycle, paid_through, init_paid_days, *created_arg),
                         )
                     else:
                         await self._conn.execute(
-                            "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                            " next_run, schedule_type, recurrence, payment_method, billing_mode,"
-                            " billing_status, credit_balance_paise, status)"
-                            " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active')",
-                            (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type),
+                            f"INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"  # noqa: S608
+                            f" next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                            f" billing_status, credit_balance_paise, status{created_col})"
+                            f" VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active'{created_val})",
+                            (sub_id, customer_id, addr_id, sub_qty, sub_sku, nxt, schedule_type, *created_arg),
                         )
 
                 await write_audit(

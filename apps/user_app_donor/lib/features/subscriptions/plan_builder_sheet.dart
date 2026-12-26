@@ -88,7 +88,8 @@ class PlanBuilderSheet extends StatefulWidget {
 }
 
 class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
-  static const int _maxQty = 10;
+  int _maxQty = 10;
+  bool _isOffice = false;
   static const String _skuMix = 'container';
   static const String _billing = 'monthly_postpaid';
   static const String _payment = 'cod';
@@ -141,9 +142,18 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     try {
       final raw = await widget.api.catalogFresh();
       final parsed = CatalogRates.fromCatalog(raw);
+      Map<String, dynamic>? allow;
+      try {
+        allow = await widget.api.dailyAllowance();
+      } catch (_) {}
       if (!mounted) return;
+      final isOffice = allow?['is_office'] == true;
+      final lim = (allow?['daily_limit'] as num?)?.toInt() ?? 10;
       setState(() {
         _rates = parsed;
+        _isOffice = isOffice;
+        _maxQty = isOffice ? lim.clamp(1, 100) : 10;
+        if (_qty > _maxQty) _qty = _maxQty;
       });
     } catch (_) {}
   }
@@ -651,9 +661,11 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _schedule == _PlanSchedule.alternate
-                            ? 'Delivered every alternate day'
-                            : 'Delivered every morning',
+                        _isOffice && _maxQty > 10
+                            ? '${_schedule == _PlanSchedule.alternate ? 'Alternate day' : 'Daily'} · Office limit $_maxQty jars'
+                            : (_schedule == _PlanSchedule.alternate
+                                  ? 'Delivered every alternate day'
+                                  : 'Delivered every morning'),
                         style: const TextStyle(
                           fontSize: 12,
                           color: ShodashaTheme.muted,

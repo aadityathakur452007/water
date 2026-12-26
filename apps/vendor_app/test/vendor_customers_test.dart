@@ -41,79 +41,103 @@ void main() {
   });
 
   group('Single container & admin rate lock UI', () {
-    testWidgets('AddCustomerSheet hides refill input and offers Daily/Alternate', (
-      tester,
-    ) async {
-      final mock = MockClient((_) async => http.Response('{"customers": []}', 200));
-      final ctrl = CustomersController(api: ApiClient(client: mock, deviceId: 't'));
+    testWidgets(
+      'AddCustomerSheet hides refill input and offers Daily/Alternate',
+      (tester) async {
+        final mock = MockClient(
+          (_) async => http.Response('{"customers": []}', 200),
+        );
+        final ctrl = CustomersController(
+          api: ApiClient(client: mock, deviceId: 't'),
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          builder: (_, child) => ShodashaGlassHost(child: child!),
-          home: Scaffold(
-            body: Builder(
-              builder: (ctx) => ElevatedButton(
-                onPressed: () => showAddCustomerSheet(ctx, ctrl),
-                child: const Text('Open Add'),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildShodashaTheme(),
+            builder: (_, child) => ShodashaGlassHost(child: child!),
+            home: Scaffold(
+              body: Builder(
+                builder: (ctx) => ElevatedButton(
+                  onPressed: () => showAddCustomerSheet(ctx, ctrl),
+                  child: const Text('Open Add'),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.text('Open Add'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('20L Refill (₹)'), findsNothing);
-      expect(find.text('20L Water Container rate (₹)'), findsOneWidget);
-
-      final toggle = find.text('Start monthly COD plan');
-      await tester.ensureVisible(toggle);
-      await tester.tap(toggle);
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.text('Daily'));
-      expect(find.text('Daily'), findsOneWidget);
-      expect(find.text('Alternate'), findsOneWidget);
-    });
-
-    testWidgets('CustomersScreen locks rate edit for Shodasha-acquired customer', (
-      tester,
-    ) async {
-      final mock = MockClient((_) async {
-        return http.Response(
-          jsonEncode({
-            'customers': [
-              {
-                'customer_id': 'app-1',
-                'customer_name': 'App User',
-                'customer_phone': '9826100099',
-                'created_via': 'app',
-                'is_vendor_created': false,
-                'container_paise': 3500,
-                'stops': [],
-              },
-            ],
-          }),
-          200,
         );
+        await tester.tap(find.text('Open Add'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('20L Refill (₹)'), findsNothing);
+        expect(find.text('20L Water Container rate (₹)'), findsOneWidget);
+
+        final toggle = find.text('Start monthly COD plan');
+        await tester.ensureVisible(toggle);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Daily'));
+        expect(find.text('Daily'), findsOneWidget);
+        expect(find.text('Alternate'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'CustomersScreen locks rate edit for Shodasha-acquired customer',
+      (tester) async {
+        final mock = MockClient((_) async {
+          return http.Response(
+            jsonEncode({
+              'customers': [
+                {
+                  'customer_id': 'app-1',
+                  'customer_name': 'App User',
+                  'customer_phone': '9826100099',
+                  'created_via': 'app',
+                  'is_vendor_created': false,
+                  'container_paise': 3500,
+                  'stops': [],
+                },
+              ],
+            }),
+            200,
+          );
+        });
+        final ctrl = CustomersController(
+          api: ApiClient(client: mock, deviceId: 't'),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildShodashaTheme(),
+            builder: (_, child) => ShodashaGlassHost(child: child!),
+            home: CustomersScreen(controller: ctrl),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('App User'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Shodasha price · ₹35/jar · Managed by Admin'),
+          findsOneWidget,
+        );
+        expect(find.text('Save rate'), findsNothing);
+        expect(find.text('Office account'), findsOneWidget);
+      },
+    );
+
+    test('VendorCustomer parses is_office and daily_jar_limit', () {
+      final c = VendorCustomer.fromJson({
+        'customer_id': 'off-1',
+        'customer_name': 'Acme Office',
+        'is_office': true,
+        'daily_jar_limit': 50,
+        'stops': [],
       });
-      final ctrl = CustomersController(api: ApiClient(client: mock, deviceId: 't'));
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          builder: (_, child) => ShodashaGlassHost(child: child!),
-          home: CustomersScreen(controller: ctrl),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('App User'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Shodasha price · ₹35/jar · Managed by Admin'), findsOneWidget);
-      expect(find.text('Save rate'), findsNothing);
+      expect(c.isOffice, isTrue);
+      expect(c.dailyLimit, 50);
     });
   });
 }

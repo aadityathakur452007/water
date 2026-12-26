@@ -1,15 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shodasha_donor/core/api_client.dart';
+import 'package:shodasha_donor/features/booking/booking_controller.dart';
 import 'package:shodasha_donor/features/wallet/donor_wallet_screen.dart';
 
 class _StubWalletApi extends ApiClient {
-  _StubWalletApi({this.held = 0, this.depositPaid = 0, this.dues = 0})
-    : super(accessToken: 'test-token');
+  _StubWalletApi({
+    this.held = 0,
+    this.depositPaid = 0,
+    this.dues = 0,
+    this.isOffice = false,
+    this.dailyJarLimit = 10,
+    this.monthlyDueDate,
+    this.isOverdue = false,
+  }) : super(accessToken: 'test-token');
 
   final int held;
   final int depositPaid;
   final int dues;
+  final bool isOffice;
+  final int dailyJarLimit;
+  final String? monthlyDueDate;
+  final bool isOverdue;
   Map<String, dynamic>? activeRequest;
 
   @override
@@ -19,6 +31,10 @@ class _StubWalletApi extends ApiClient {
     'deposit_refunded': 0,
     'wallet_held': depositPaid,
     'dues': dues,
+    'is_office': isOffice,
+    'daily_jar_limit': dailyJarLimit,
+    if (monthlyDueDate != null) 'monthly_due_date': monthlyDueDate,
+    'is_overdue': isOverdue,
     if (activeRequest != null) 'active_request': activeRequest,
   };
 
@@ -106,4 +122,49 @@ void main() {
       expect(find.text('4 8 2 9'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'office wallet renders Office badge, monthly due date, and warn-only overdue notice',
+    (tester) async {
+      final api = _StubWalletApi(
+        held: 25,
+        dues: 250000,
+        isOffice: true,
+        dailyJarLimit: 50,
+        monthlyDueDate: '2026-02-15',
+        isOverdue: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DonorWalletScreen(api: api, onOpenSubscriptions: () {}),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Office · 50/day'), findsOneWidget);
+      expect(find.text('Running monthly bill'), findsOneWidget);
+      expect(find.text('Monthly due date'), findsOneWidget);
+      expect(find.text('2026-02-15'), findsOneWidget);
+      expect(
+        find.textContaining('Deliveries continue normally'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  test('BookingController allows office jars up to daily_limit and skips ₹2,000 COD cap', () {
+    final c = BookingController();
+    c.applyAllowance({'is_office': true, 'daily_limit': 50});
+    c.applyLedger(dues: 250000, held: 30, depositPaid: 0);
+    c.setContainer(40);
+    c.serverTotalPaise = 160000;
+
+    expect(c.effectiveStepperMax, 50);
+    expect(c.containerQty, 40);
+    expect(c.isTanker, isFalse);
+    expect(c.codAllowed, isTrue);
+  });
 }

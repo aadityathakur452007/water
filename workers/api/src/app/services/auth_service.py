@@ -564,8 +564,18 @@ class AuthService(AuthStaffMixin):
             if hh_role == "head"
             else {"held": 0, "deposit_paid": 0, "deposit_refunded": 0, "dues": 0}
         )
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
+        is_office, daily_limit = (
+            await JarLimitRepo(self._conn).get_office_and_limit(entity_uid)
+            if str(user.get("role") or "") == "user"
+            else (False, 10)
+        )
+        pub = _public_user(user)
+        pub["is_office"] = is_office
+        pub["daily_jar_limit"] = daily_limit
         out = {
-            "user": _public_user(user),
+            "user": pub,
             "addresses_count": await _count(self._conn, "addresses", "user_id", entity_uid) if hh_role in ("head", "manager") else 0,
             "ledger_summary": ledger_sum,
             "household": hh,

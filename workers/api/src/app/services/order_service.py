@@ -267,14 +267,18 @@ class OrderService:
         if expires is None or expires <= _now():
             raise StaleQuoteError(message="Quote expired. Please re-quote.", details={})
 
-        if q["n_total"] > MAX_JARS_PER_ORDER:
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
+        jar_limits = JarLimitRepo(self.orders._conn)
+        is_office, daily_limit = await jar_limits.get_office_and_limit(user_id)
+        eff_max = max(MAX_JARS_PER_ORDER, min(100, daily_limit))
+        if q["n_total"] > eff_max:
             raise OverLimitError(
-                message="Maximum 10 jars per order. For larger (tanker) requirements, please contact support.",
-                details={"n": q["n_total"], "max": MAX_JARS_PER_ORDER},
+                message=f"Maximum {eff_max} jars per order. For larger (tanker) requirements, please contact support.",
+                details={"n": q["n_total"], "max": eff_max},
             )
         if not str(idempotency_key).startswith("sub:"):
-            from app.repositories.jar_limit_repo import JarLimitRepo
-            allowance = await JarLimitRepo(self.orders._conn).get_daily_allowance(
+            allowance = await jar_limits.get_daily_allowance(
                 user_id,
                 payload.get("address_id"),
                 str(payload.get("window_start") or "")[:10] or None,
@@ -293,12 +297,12 @@ class OrderService:
                         "reason": "DAILY_JAR_LIMIT_REACHED",
                     },
                 )
-        if payment_mode == "cod" and int(q["total"]) > COD_MAX_PAISE:
+        if payment_mode == "cod" and not is_office and int(q["total"]) > COD_MAX_PAISE:
             raise CodNotAllowedError(
                 message="Cash on Delivery orders are capped at Rs 2,000 per order.",
                 details={"total": int(q["total"]), "max": COD_MAX_PAISE},
             )
-        if payment_mode == "cod" and int(led_now.get("dues", 0)) > COD_MAX_PAISE:
+        if payment_mode == "cod" and not is_office and int(led_now.get("dues", 0)) > COD_MAX_PAISE:
             raise CodNotAllowedError(
                 message="Pending dues exceed Rs 2,000. Request cash dues pickup in Wallet "
                         "so your rider can collect cash before placing a new order.",

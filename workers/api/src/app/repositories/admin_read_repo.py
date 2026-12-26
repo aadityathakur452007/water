@@ -205,11 +205,13 @@ class AdminReadRepo:
             if has_deleted
             else "NULL AS deleted_at, 0 AS deleted_earnings_paise, 0 AS deleted_orders"
         )
+        ofc_sel = "u.is_office" if "is_office" in u_cols else "0 AS is_office"
+        lim_sel = "u.daily_jar_limit" if "daily_jar_limit" in u_cols else "10 AS daily_jar_limit"
         rows = (
             await self._conn.execute(
                 f"SELECT u.id, u.phone, u.name, u.role, u.kyc_status, u.suspended,"  # noqa: S608
                 f" u.suspended_reason, u.suspended_at, u.created_at, {assigned_sel},"
-                f" {off_sel}, {orig_sel}, {del_sel}, u.rowid AS _rowid"
+                f" {off_sel}, {orig_sel}, {del_sel}, {ofc_sel}, {lim_sel}, u.rowid AS _rowid"
                 f" FROM users u {clause} ORDER BY u.rowid DESC LIMIT ?",
                 (*args, limit + 1),
             )
@@ -288,11 +290,13 @@ class AdminReadRepo:
             if "deleted_at" in u_cols
             else "NULL AS deleted_at, 0 AS deleted_earnings_paise, 0 AS deleted_orders"
         )
+        ofc_sel = "is_office" if "is_office" in u_cols else "0 AS is_office"
+        lim_sel = "daily_jar_limit" if "daily_jar_limit" in u_cols else "10 AS daily_jar_limit"
         user = (
             await self._conn.execute(
                 f"SELECT id, phone, firebase_uid, name, role, language, kyc_status, suspended,"  # noqa: S608
                 f" suspended_reason, suspended_by, suspended_at, created_at, {assigned_sel},"
-                f" {off_sel}, {orig_sel}, {del_sel} FROM users WHERE id = ?",
+                f" {off_sel}, {orig_sel}, {del_sel}, {ofc_sel}, {lim_sel} FROM users WHERE id = ?",
                 (user_id,),
             )
         ).fetchone()

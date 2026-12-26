@@ -395,19 +395,49 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             ],
           ),
         ),
-        if (hasDeposit || ledger.duesPaise > 0 || ledger.advancePaise > 0) ...[
+        if (hasDeposit ||
+            ledger.duesPaise > 0 ||
+            ledger.advancePaise > 0 ||
+            ledger.isOffice ||
+            ledger.monthlyDueDate != null) ...[
           const SizedBox(height: AppSpacing.md),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  hasDeposit ? 'Deposit details' : 'Account summary',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        hasDeposit ? 'Deposit details' : 'Account summary',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: ShodashaTheme.ink,
+                        ),
+                      ),
+                    ),
+                    if (ledger.isOffice)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE0F2FE),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          'Office · ${ledger.dailyJarLimit}/day',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: ShodashaTheme.blueDark,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 if (hasDeposit)
@@ -418,12 +448,45 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     formatInr(ledger.depositRefundedPaise),
                   ),
                 _row(
-                  'Outstanding dues',
+                  ledger.monthlyDueDate != null
+                      ? 'Running monthly bill'
+                      : 'Outstanding dues',
                   formatInr(ledger.duesPaise),
                   emphasis: ledger.duesPaise > 0,
                 ),
+                if (ledger.monthlyDueDate != null)
+                  _row(
+                    'Monthly due date',
+                    ledger.monthlyDueDate!,
+                    emphasis: ledger.isOverdue,
+                  ),
                 if (ledger.advancePaise > 0)
                   _row('Advance credit', formatInr(ledger.advancePaise)),
+                if (ledger.isOverdue && ledger.duesPaise > 0) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(
+                        ShodashaTheme.radiusSm,
+                      ),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: Text(
+                      'Bill due date ${ledger.monthlyDueDate} passed. Deliveries continue normally — tap Pay dues below to schedule cash collection.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF92400E),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

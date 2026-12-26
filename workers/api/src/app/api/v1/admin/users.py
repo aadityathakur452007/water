@@ -35,8 +35,9 @@ class AdminCreateCustomerIn(BaseModel):
     opening_held: int = Field(default=0, ge=0, le=50)
     opening_dues_paise: int = Field(default=0, ge=0, le=500000)
     start_subscription: bool = False
+    is_office: bool = False
     schedule_type: str = Field(default="daily", pattern=r"^(daily|alternate)$")
-    sub_qty: int = Field(default=1, ge=1, le=20)
+    sub_qty: int = Field(default=1, ge=1, le=100)
     sub_sku_mix: str = Field(default="container", max_length=24)
     billing_cycle: str = Field(default="monthly", pattern=r"^(daily|weekly|15_days|monthly)$")
     initial_paid_days: int = Field(default=0, ge=0, le=365)
@@ -100,6 +101,12 @@ async def admin_create_customer(
     customer_id = uuid.uuid4().hex
     is_offline = 1 if payload.created_via == "vendor" else 0
     created_by_vendor = vendor_id if payload.created_via == "vendor" else None
+    sub_cap = 100 if payload.is_office else 20
+    if payload.start_subscription and payload.sub_qty > sub_cap:
+        raise ValidationError(
+            message=f"Subscription qty must be between 1 and {sub_cap}.",
+            details={"sub_qty": payload.sub_qty, "max": sub_cap},
+        )
     sub_id: str | None = None
 
     with WRITE_LOCK:
@@ -118,6 +125,9 @@ async def admin_create_customer(
             if "created_by_vendor_id" in u_cols:
                 cols.append("created_by_vendor_id")
                 vals.append(created_by_vendor)
+            if "is_office" in u_cols:
+                cols.append("is_office")
+                vals.append(1 if payload.is_office else 0)
 
             marks = ",".join("?" for _ in cols)
             await conn.execute(
@@ -160,22 +170,25 @@ async def admin_create_customer(
                     (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=payload.initial_paid_days - 1)).isoformat()
                     if payload.initial_paid_days > 0 else None
                 )
+                created_col = ", created_at" if "created_at" in sub_cols else ""
+                created_val = ", ?" if "created_at" in sub_cols else ""
+                created_arg = (now,) if "created_at" in sub_cols else ()
                 if "billing_cycle" in sub_cols and "paid_through_date" in sub_cols:
                     await conn.execute(
-                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                        " next_run, schedule_type, recurrence, payment_method, billing_mode,"
-                        " billing_status, credit_balance_paise, status, billing_cycle,"
-                        " paid_through_date, paid_days_count)"
-                        " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active', ?, ?, ?)",
+                        f"INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"  # noqa: S608
+                        f" next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                        f" billing_status, credit_balance_paise, status, billing_cycle,"
+                        f" paid_through_date, paid_days_count{created_col})"
+                        f" VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active', 0, 'active', ?, ?, ?{created_val})",
                         (sub_id, customer_id, addr_id, payload.sub_qty, sku_mix, nxt, payload.schedule_type,
-                         payload.billing_cycle, paid_through, payload.initial_paid_days),
+                         payload.billing_cycle, paid_through, payload.initial_paid_days, *created_arg),
                     )
                 else:
                     await conn.execute(
-                        "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                        " next_run, schedule_type, recurrence, payment_method, billing_mode, status)"
-                        " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active')",
-                        (sub_id, customer_id, addr_id, payload.sub_qty, sku_mix, nxt, payload.schedule_type),
+                        f"INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"  # noqa: S608
+                        f" next_run, schedule_type, recurrence, payment_method, billing_mode, status{created_col})"
+                        f" VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', 'monthly_postpaid', 'active'{created_val})",
+                        (sub_id, customer_id, addr_id, payload.sub_qty, sku_mix, nxt, payload.schedule_type, *created_arg),
                     )
 
             await _audit(
@@ -517,6 +530,33 @@ async def admin_set_user_daily_limit(
         customer_id=user_id,
         limit=raw_limit,
     )
+
+
+@router.patch("/admin/users/{user_id}/office")
+async def admin_set_user_office(
+    user_id: str,
+    payload: dict,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    from app.repositories.jar_limit_repo import JarLimitRepo
+
+    raw_flag = payload.get("is_office")
+    if not isinstance(raw_flag, bool):
+        raise ValidationError(message="is_office must be a boolean.")
+    repo = JarLimitRepo(conn)
+    out = await repo.set_office_flag(
+        customer_id=user_id,
+        is_office=raw_flag,
+        actor_id=_uid(user),
+    )
+    if "daily_limit" in payload and payload.get("daily_limit") is not None:
+        raw_limit = payload.get("daily_limit")
+        if isinstance(raw_limit, bool) or not isinstance(raw_limit, int):
+            raise ValidationError(message="daily_limit must be an integer between 1 and 100.")
+        lim_out = await repo.set_daily_limit(customer_id=user_id, limit=raw_limit)
+        out["daily_jar_limit"] = lim_out["daily_jar_limit"]
+    return out
 
 
 @router.post("/admin/users/{user_id}/settle-lost-jars")

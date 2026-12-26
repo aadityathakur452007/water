@@ -75,6 +75,10 @@ export function UserDetail() {
   const [marginMode, setMarginMode] = React.useState<"inherit" | "custom">("inherit");
   const [marginRs, setMarginRs] = React.useState("0");
   const [marginBusy, setMarginBusy] = React.useState(false);
+  const [limitsOpen, setLimitsOpen] = React.useState(false);
+  const [officeFlag, setOfficeFlag] = React.useState(false);
+  const [dailyLimitInput, setDailyLimitInput] = React.useState("10");
+  const [limitsBusy, setLimitsBusy] = React.useState(false);
 
   if (isError) {
     return (
@@ -205,6 +209,38 @@ export function UserDetail() {
     }
   }
 
+  async function submitOfficeAndLimits() {
+    const limitNum = Number(dailyLimitInput.trim());
+    if (!Number.isInteger(limitNum) || limitNum < 1 || limitNum > 100) {
+      toast.add({
+        title: "Invalid daily limit",
+        description: "Daily jar limit must be an integer between 1 and 100.",
+        type: "error",
+      });
+      return;
+    }
+    setLimitsBusy(true);
+    try {
+      await adminPatchServer({
+        data: {
+          path: `/v1/admin/users/${userId}/office`,
+          body: { is_office: officeFlag, daily_limit: limitNum },
+        },
+      });
+      toast.add({
+        title: "Limits updated",
+        description: `${officeFlag ? "Office account" : "Household account"} · daily limit ${limitNum} jars`,
+      });
+      setLimitsOpen(false);
+      invalidate(`/v1/admin/users/${userId}/detail`);
+      invalidate("/v1/admin");
+    } catch (err) {
+      toast.add({ title: "Update failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setLimitsBusy(false);
+    }
+  }
+
   const meta = statusMeta[status];
 
   return (
@@ -222,9 +258,19 @@ export function UserDetail() {
               ? (() => {
                   const ob = originBadgeInfo(u);
                   return (
-                    <Badge variant="outline" className={ob.className}>
-                      {ob.label}
-                    </Badge>
+                    <>
+                      <Badge variant="outline" className={ob.className}>
+                        {ob.label}
+                      </Badge>
+                      {Number(u.is_office ?? 0) !== 0 ? (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                        >
+                          {`Office · ${u.daily_jar_limit ?? 10}/day`}
+                        </Badge>
+                      ) : null}
+                    </>
                   );
                 })()
               : null}
@@ -233,6 +279,19 @@ export function UserDetail() {
             {`${phoneMasked(u.phone)} · joined ${dateTime(u.created_at)}${u.suspended_reason ? ` · ${u.suspended_reason}` : ""}`}
           </CardDescription>
           <CardAction className="flex items-center gap-2">
+            {u.role === "user" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setOfficeFlag(Number(u.is_office ?? 0) !== 0);
+                  setDailyLimitInput(String(u.daily_jar_limit ?? 10));
+                  setLimitsOpen(true);
+                }}
+              >
+                {Number(u.is_office ?? 0) !== 0 ? `Office (${u.daily_jar_limit ?? 10})` : "Office / Limit"}
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               size="sm"
@@ -483,6 +542,53 @@ export function UserDetail() {
         onSelectVendor={setSelectedVendor}
         onSubmit={() => void submitAssignVendor()}
       />
+
+      <Dialog open={limitsOpen} onOpenChange={setLimitsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Office & Daily Limit — {u.name ?? u.id}</DialogTitle>
+            <DialogDescription>
+              Office accounts can create bulk subscriptions above 10 jars (up to their daily limit) and accrue monthly COD dues above ₹2,000.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label>Account type</Label>
+              <Select
+                value={officeFlag ? "office" : "household"}
+                onValueChange={(v) => setOfficeFlag(v === "office")}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="household">Household (plan max 10, ₹2,000 COD cap)</SelectItem>
+                  <SelectItem value="office">Office (bulk limit 1–100, monthly COD dues)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="ud-daily-limit">Daily jar limit (1–100)</Label>
+              <Input
+                id="ud-daily-limit"
+                type="number"
+                min={1}
+                max={100}
+                value={dailyLimitInput}
+                onChange={(e) => setDailyLimitInput(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLimitsOpen(false)}>
+              Cancel
+            </Button>
+            <Button disabled={limitsBusy} onClick={() => void submitOfficeAndLimits()}>
+              {limitsBusy ? "Saving…" : "Save limits"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={marginOpen} onOpenChange={setMarginOpen}>
         <DialogContent>

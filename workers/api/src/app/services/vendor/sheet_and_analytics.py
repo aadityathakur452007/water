@@ -77,9 +77,13 @@ class VendorSheetAnalyticsMixin:
         is_cancel = raw_status in ("canceled", "cancelled")
         db_status = "active" if raw_status == "active" else "paused"
 
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
+        is_office, daily_limit = await JarLimitRepo(self._conn).get_office_and_limit(customer_id)
+        eff_max = min(100, max(1, daily_limit)) if is_office else 20
         qty = int(payload.get("qty") or 1)
-        if qty < 1 or qty > 20:
-            raise ValidationError("Subscription qty must be between 1 and 20.", {"qty": qty})
+        if qty < 1 or qty > eff_max:
+            raise ValidationError(f"Subscription qty must be between 1 and {eff_max}.", {"qty": qty, "max": eff_max})
 
         schedule_type = str(payload.get("schedule_type") or "daily").strip().lower()
         if schedule_type not in ("daily", "alternate"):
@@ -180,24 +184,27 @@ class VendorSheetAnalyticsMixin:
 
                     sub_id = uuid.uuid4().hex
                     nxt = (_dt.date.fromisoformat(today_iso) + _dt.timedelta(days=1)).isoformat()
+                    created_col = ", created_at" if "created_at" in sub_cols else ""
+                    created_val = ", ?" if "created_at" in sub_cols else ""
+                    created_arg = (now,) if "created_at" in sub_cols else ()
                     if "billing_cycle" in sub_cols and "paid_through_date" in sub_cols:
                         await self._conn.execute(
-                            "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                            " next_run, schedule_type, recurrence, payment_method, billing_mode,"
-                            " billing_status, credit_balance_paise, status, billing_cycle,"
-                            " paid_through_date, paid_days_count)"
-                            " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', ?, 'active', 0, ?, ?, ?, ?)",
+                            f"INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"  # noqa: S608
+                            f" next_run, schedule_type, recurrence, payment_method, billing_mode,"
+                            f" billing_status, credit_balance_paise, status, billing_cycle,"
+                            f" paid_through_date, paid_days_count{created_col})"
+                            f" VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', ?, 'active', 0, ?, ?, ?, ?{created_val})",
                             (
                                 sub_id, customer_id, addr_id, qty, sku_mix, nxt, schedule_type,
-                                billing_mode, db_status, billing_cycle, paid_through, paid_days,
+                                billing_mode, db_status, billing_cycle, paid_through, paid_days, *created_arg,
                             ),
                         )
                     else:
                         await self._conn.execute(
-                            "INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"
-                            " next_run, schedule_type, recurrence, payment_method, billing_mode, status)"
-                            " VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', ?, ?)",
-                            (sub_id, customer_id, addr_id, qty, sku_mix, nxt, schedule_type, billing_mode, db_status),
+                            f"INSERT INTO subscriptions(id, user_id, address_id, qty, sku_mix, window,"  # noqa: S608
+                            f" next_run, schedule_type, recurrence, payment_method, billing_mode, status{created_col})"
+                            f" VALUES (?, ?, ?, ?, ?, '', ?, ?, '', 'cod', ?, ?{created_val})",
+                            (sub_id, customer_id, addr_id, qty, sku_mix, nxt, schedule_type, billing_mode, db_status, *created_arg),
                         )
 
                 await write_audit(

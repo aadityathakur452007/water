@@ -24,7 +24,7 @@ class CatalogOut(BaseModel):
 
 class QuoteItemIn(BaseModel):
     sku: SkuId
-    qty: int = Field(ge=0, le=10)
+    qty: int = Field(ge=0, le=100)
 
 
 class QuoteIn(BaseModel):

@@ -138,21 +138,31 @@ async def billing_dues(conn=Depends(get_db_conn), user=Depends(_user_read)):
 # The Flutter ledgerMe() already calls GET /ledger/me — it 404'd before.
 @router.get("/ledger/me")
 async def ledger_me(conn=Depends(get_db_conn), user=Depends(_user_read)):
+    from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
     from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
 
     uid = _eid(user)
     led = await LedgerRepo(conn).get(uid)
     paid = int(led.get("deposit_paid", 0))
     refunded = int(led.get("deposit_refunded", 0))
+    dues_paise = int(led.get("dues", 0))
+    limits = JarLimitRepo(conn)
+    is_office, daily_limit = await limits.get_office_and_limit(uid)
+    bill = await limits.monthly_bill_status(uid, dues_paise)
     status_out = await DuesCollectionService(conn).get_customer_status(uid)
     return {
         "held": int(led.get("held", 0)),
         "deposit_paid": paid,
         "deposit_refunded": refunded,
         "wallet_held": max(0, paid - refunded),
-        "dues": int(led.get("dues", 0)),
+        "dues": dues_paise,
         "advance_paise": int(led.get("advance_paise", 0) or 0),
         "cod_only": True,
+        "is_office": is_office,
+        "daily_jar_limit": daily_limit,
+        "monthly_bill_paise": bill["monthly_bill_paise"],
+        "monthly_due_date": bill["monthly_due_date"],
+        "is_overdue": bill["is_overdue"],
         "active_request": status_out["active_request"],
         "recent_receipt": status_out["recent_receipt"],
     }

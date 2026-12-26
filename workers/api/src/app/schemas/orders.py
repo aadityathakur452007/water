@@ -10,7 +10,7 @@ PaymentMode = Literal["upi", "cod"]
 
 class OrderItemIn(BaseModel):
     sku: SkuId
-    qty: int = Field(ge=0, le=10)
+    qty: int = Field(ge=0, le=100)
 
 
 class OrderIn(BaseModel):

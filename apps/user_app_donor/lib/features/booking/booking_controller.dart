@@ -185,7 +185,9 @@ bool isCodAllowed({
   required int quoteTotalPaise,
   required int duesPaise,
   required int heldJars,
+  bool isOffice = false,
 }) {
+  if (isOffice) return true;
   if (heldJars > kHoldBlockLimit) return false;
   if (duesPaise > kCodCapPaise) return false;
   if (quoteTotalPaise > kCodCapPaise) return false;
@@ -299,6 +301,11 @@ class BookingController extends ChangeNotifier {
   int duesPaise = 0;
   int heldJars = 0;
   int depositPaidPaise = 0;
+  bool isOffice = false;
+  int dailyJarLimit = kMaxHouseholdJars;
+
+  int get effectiveStepperMax =>
+      dailyJarLimit > kStepperMax ? dailyJarLimit : kStepperMax;
 
   /// Wallet already holds safety deposit — display + waive logic.
   bool get walletHoldsDeposit =>
@@ -308,11 +315,29 @@ class BookingController extends ChangeNotifier {
     required int dues,
     required int held,
     required int depositPaid,
+    bool? office,
+    int? dailyLimit,
   }) {
     duesPaise = dues;
     heldJars = held;
     depositPaidPaise = depositPaid;
+    if (office != null) isOffice = office;
+    if (dailyLimit != null && dailyLimit >= 1) {
+      dailyJarLimit = dailyLimit.clamp(1, 100);
+    }
     _clampEmpties();
+    notifyListeners();
+  }
+
+  void applyAllowance(Map<String, dynamic>? allowance) {
+    if (allowance == null) return;
+    if (allowance.containsKey('is_office')) {
+      isOffice = allowance['is_office'] == true;
+    }
+    final lim = (allowance['daily_limit'] as num?)?.toInt();
+    if (lim != null && lim >= 1) {
+      dailyJarLimit = lim.clamp(1, 100);
+    }
     notifyListeners();
   }
 
@@ -370,7 +395,7 @@ class BookingController extends ChangeNotifier {
   }
 
   void setContainer(int v) {
-    containerQty = v.clamp(kStepperMin, kStepperMax);
+    containerQty = v.clamp(kStepperMin, effectiveStepperMax);
     _clampEmpties();
     clearServerQuote();
     refreshIdempotencyKey();
@@ -378,7 +403,7 @@ class BookingController extends ChangeNotifier {
   }
 
   void setEmpties(int v) {
-    emptiesQty = v.clamp(kStepperMin, kStepperMax);
+    emptiesQty = v.clamp(kStepperMin, effectiveStepperMax);
     _clampEmpties();
     clearServerQuote();
     refreshIdempotencyKey();
@@ -424,12 +449,14 @@ class BookingController extends ChangeNotifier {
   /// BOOK NOW enabled iff N ≥ 1 (E ≤ N enforced by clamp).
   bool get canBook => totalJars >= 1;
 
-  /// N 6–10 → confirm dialog before the sheet.
+  /// N 6–max → confirm dialog before the sheet (skipped/scaled for office accounts).
   bool get needsBulkConfirm =>
-      totalJars >= kBulkConfirmMin && totalJars <= kMaxHouseholdJars;
+      !isOffice &&
+      totalJars >= kBulkConfirmMin &&
+      totalJars <= effectiveStepperMax;
 
-  /// N > 10 → tanker sheet; never creates an order.
-  bool get isTanker => totalJars > kMaxHouseholdJars;
+  /// N > allowed limit → tanker sheet; never creates an order.
+  bool get isTanker => totalJars > effectiveStepperMax;
 
   /// Hard block removed: driver collects empty jars during delivery.
   bool get holdBlocked => false;
@@ -441,6 +468,7 @@ class BookingController extends ChangeNotifier {
         quoteTotalPaise: serverTotalPaise!,
         duesPaise: duesPaise,
         heldJars: heldJars,
+        isOffice: isOffice,
       );
 
   bool get serverQuoteExpired {

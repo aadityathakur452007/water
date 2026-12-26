@@ -42,6 +42,7 @@ async def create_quote(
     s = get_settings()
     mr = await db_money_rates(conn)
     deposit_paid = 0
+    eff_max = MAX_JARS_PER_QUOTE
     if isinstance(user, dict):
         if str(user.get("role") or "") == "user" and _hrole(user) not in ("head", "manager"):
             raise HouseholdForbiddenError(
@@ -49,6 +50,11 @@ async def create_quote(
                 details={"role": _hrole(user), "required": ["head", "manager"]},
             )
         uid = _eid(user)
+        if str(user.get("role") or "") == "user":
+            from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
+            _, daily_limit = await JarLimitRepo(conn).get_office_and_limit(uid)
+            eff_max = max(MAX_JARS_PER_QUOTE, min(100, daily_limit))
         resolved = await resolve_customer_pricing(conn, uid)
         eff_rates = {
             "container": int(resolved["sell_paise"]),
@@ -76,10 +82,10 @@ async def create_quote(
         rate_version=pricing.RATE_VERSION,
         deposit_already_paid_paise=deposit_paid,
     )
-    if q["n_total"] > MAX_JARS_PER_QUOTE:
+    if q["n_total"] > eff_max:
         raise OverLimitError(
-            message="Maximum 10 jars per order. For larger (tanker) requirements, please contact support.",
-            details={"n": q["n_total"], "max": MAX_JARS_PER_QUOTE},
+            message=f"Maximum {eff_max} jars per order. For larger (tanker) requirements, please contact support.",
+            details={"n": q["n_total"], "max": eff_max},
         )
     ttl = int(getattr(s, "quote_ttl_minutes", 15))
     return QuoteOut(

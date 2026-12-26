@@ -6,8 +6,10 @@ import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
 import '../../core/cascade.dart';
+
 import 'package:shodasha_core/shodasha_core.dart' hide ApiException;
 import 'package:shodasha_ui/shodasha_ui.dart';
+
 import '../../core/vendor_locale.dart';
 import '../../shared/ui/labeled_jar_stepper.dart';
 import 'customers_controller.dart';
@@ -68,10 +70,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
   void _openDetail(VendorCustomer c) {
     showAppSheet<void>(
       context: context,
-      builder: (_) => _CustomerDetailSheet(
-        customer: c,
-        controller: widget.controller,
-      ),
+      builder: (_) =>
+          _CustomerDetailSheet(customer: c, controller: widget.controller),
     );
   }
 
@@ -104,8 +104,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     autocorrect: false,
                     onChanged: c.setQuery,
                     decoration: InputDecoration(
-                      labelText:
-                          vtr('नाम या फ़ोन से खोजें', 'Search name or phone'),
+                      labelText: vtr(
+                        'नाम या फ़ोन से खोजें',
+                        'Search name or phone',
+                      ),
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     ),
                   ),
@@ -280,8 +282,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         color: ShodashaTheme.surface,
                         shape: RoundedRectangleBorder(
                           side: const BorderSide(color: ShodashaTheme.border),
-                          borderRadius:
-                              BorderRadius.circular(ShodashaTheme.radius),
+                          borderRadius: BorderRadius.circular(
+                            ShodashaTheme.radius,
+                          ),
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
@@ -459,6 +462,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
   bool _rateSaved = false;
   bool _savingLimit = false;
   bool _limitSaved = false;
+  bool _isOffice = false;
+  bool _savingOffice = false;
   String? _rateError;
   String? _limitError;
   String? _deleteError;
@@ -470,6 +475,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       text: '${widget.customer.containerPaise ~/ 100}',
     );
     _limitCtrl = TextEditingController(text: '${widget.customer.dailyLimit}');
+    _isOffice = widget.customer.isOffice;
   }
 
   @override
@@ -522,7 +528,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     if (_savingLimit || _limitSaved) return;
     final limit = int.tryParse(_limitCtrl.text.trim());
     if (limit == null || limit < 1 || limit > 100) {
-      setState(() => _limitError = 'Daily limit must be between 1 and 100 jars');
+      setState(
+        () => _limitError = 'Daily limit must be between 1 and 100 jars',
+      );
       return;
     }
     setState(() {
@@ -546,13 +554,49 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
       if (!mounted) return;
       setState(() {
         _savingLimit = false;
-        _limitError = e.message.isNotEmpty ? e.message : 'Could not update limit';
+        _limitError = e.message.isNotEmpty
+            ? e.message
+            : 'Could not update limit';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _savingLimit = false;
         _limitError = 'Could not update limit';
+      });
+    }
+  }
+
+  Future<void> _toggleOffice(bool next) async {
+    if (_savingOffice) return;
+    final prev = _isOffice;
+    setState(() {
+      _isOffice = next;
+      _savingOffice = true;
+      _limitError = null;
+    });
+    try {
+      await widget.controller.setOfficeFlag(
+        customerId: widget.customer.id,
+        isOffice: next,
+      );
+      if (!mounted) return;
+      setState(() => _savingOffice = false);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isOffice = prev;
+        _savingOffice = false;
+        _limitError = e.message.isNotEmpty
+            ? e.message
+            : 'Could not update office tag';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isOffice = prev;
+        _savingOffice = false;
+        _limitError = 'Could not update office tag';
       });
     }
   }
@@ -728,6 +772,25 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             ),
           ],
           const SizedBox(height: AppSpacing.xl),
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            value: _isOffice,
+            activeTrackColor: ShodashaTheme.blue,
+            title: const Text(
+              'Office account',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: ShodashaTheme.ink,
+              ),
+            ),
+            subtitle: const Text(
+              'Allows bulk plans above 10 jars & monthly dues without ₹2,000 COD cap',
+              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+            ),
+            onChanged: _savingOffice ? null : _toggleOffice,
+          ),
+          const SizedBox(height: AppSpacing.md),
           const Text(
             'Daily jar limit (1 – 100)',
             style: TextStyle(
@@ -875,7 +938,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 AppButton(
-                  label: c.subscriptionStatus == null ? 'Set plan' : 'Edit plan',
+                  label: c.subscriptionStatus == null
+                      ? 'Set plan'
+                      : 'Edit plan',
                   kind: AppButtonKind.primary,
                   icon: Icons.calendar_month_outlined,
                   expand: false,
@@ -900,8 +965,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 : c.paidDaysRemaining > 0
                 ? 'Paid through ${c.paidDaysRemaining} more days'
                 : (c.isOfflineCustomer
-                    ? 'Offline customer (No OTP)'
-                    : 'App customer'),
+                      ? 'Offline customer (No OTP)'
+                      : 'App customer'),
             style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -971,141 +1036,157 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           final cashRs = int.tryParse(cashCtrl.text.trim()) ?? 0;
           final overCap = delivered && paidToday && (cashRs * 100) > maxPaise;
           return AppSheet(
-          title: "Mark today's delivery",
-          onClose: () => Navigator.of(sCtx).pop(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!c.isOfflineCustomer && hasPendingStop) ...[
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: ShodashaTheme.blueTint,
-                    borderRadius: BorderRadius.circular(
-                      ShodashaTheme.radiusSm,
+            title: "Mark today's delivery",
+            onClose: () => Navigator.of(sCtx).pop(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!c.isOfflineCustomer && hasPendingStop) ...[
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: ShodashaTheme.blueTint,
+                      borderRadius: BorderRadius.circular(
+                        ShodashaTheme.radiusSm,
+                      ),
+                    ),
+                    child: const Text(
+                      "App customer has a pending stop today — complete it with their delivery OTP in Today's Route.",
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: ShodashaTheme.blueDark,
+                      ),
                     ),
                   ),
-                  child: const Text(
-                    "App customer has a pending stop today — complete it with their delivery OTP in Today's Route.",
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.blueDark,
-                    ),
-                  ),
-                ),
-              ],
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                value: delivered,
-                title: const Text('Jar delivered today?', style: TextStyle(fontWeight: FontWeight.w600)),
-                onChanged: (v) => setS(() {
-                  delivered = v;
-                  sheetError = null;
-                }),
-              ),
-              if (delivered) ...[
-                LabeledJarStepper(
-                  label: 'Full jars delivered',
-                  value: fulls,
-                  minValue: 1,
-                  onDec: () => setS(() {
-                    fulls--;
-                    cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
-                    sheetError = null;
-                  }),
-                  onInc: () => setS(() {
-                    fulls++;
-                    cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
-                    sheetError = null;
-                  }),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                LabeledJarStepper(
-                  label: 'Empty jars returned',
-                  value: empties,
-                  onDec: () => setS(() => empties--),
-                  onInc: () => setS(() => empties++),
-                ),
-                const SizedBox(height: AppSpacing.xs),
+                ],
                 SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
-                  value: paidToday,
-                  title: const Text('Customer paid today?', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(paidToday ? 'Cash collected today' : 'Add to customer dues (Udhaar)'),
+                  value: delivered,
+                  title: const Text(
+                    'Jar delivered today?',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
                   onChanged: (v) => setS(() {
-                    paidToday = v;
+                    delivered = v;
                     sheetError = null;
                   }),
                 ),
-                if (paidToday)
-                  TextField(
-                    controller: cashCtrl,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => setS(() => sheetError = null),
-                    decoration: InputDecoration(
-                      labelText: 'Cash collected (₹)',
-                      prefixText: '₹ ',
-                      helperText: 'Max ₹${maxPaise ~/ 100} (today + dues)',
-                      errorText: overCap ? 'Cannot exceed ₹${maxPaise ~/ 100}' : null,
+                if (delivered) ...[
+                  LabeledJarStepper(
+                    label: 'Full jars delivered',
+                    value: fulls,
+                    minValue: 1,
+                    onDec: () => setS(() {
+                      fulls--;
+                      cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
+                      sheetError = null;
+                    }),
+                    onInc: () => setS(() {
+                      fulls++;
+                      cashCtrl.text = '${(fulls * c.containerPaise) ~/ 100}';
+                      sheetError = null;
+                    }),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  LabeledJarStepper(
+                    label: 'Empty jars returned',
+                    value: empties,
+                    onDec: () => setS(() => empties--),
+                    onInc: () => setS(() => empties++),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    value: paidToday,
+                    title: const Text(
+                      'Customer paid today?',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(
+                      paidToday
+                          ? 'Cash collected today'
+                          : 'Add to customer dues (Udhaar)',
+                    ),
+                    onChanged: (v) => setS(() {
+                      paidToday = v;
+                      sheetError = null;
+                    }),
+                  ),
+                  if (paidToday)
+                    TextField(
+                      controller: cashCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      onChanged: (_) => setS(() => sheetError = null),
+                      decoration: InputDecoration(
+                        labelText: 'Cash collected (₹)',
+                        prefixText: '₹ ',
+                        helperText: 'Max ₹${maxPaise ~/ 100} (today + dues)',
+                        errorText: overCap
+                            ? 'Cannot exceed ₹${maxPaise ~/ 100}'
+                            : null,
+                      ),
+                    ),
+                ],
+                if (sheetError != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    sheetError!,
+                    style: const TextStyle(
+                      color: ShodashaTheme.danger,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-              ],
-              if (sheetError != null) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  sheetError!,
-                  style: const TextStyle(color: ShodashaTheme.danger, fontSize: 12.5, fontWeight: FontWeight.w600),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                AppGradientButton(
+                  label: 'Save delivery',
+                  busy: busy,
+                  busyLabel: 'Saving…',
+                  enabled: !busy && !overCap,
+                  onTap: () async {
+                    if (overCap) return;
+                    setS(() {
+                      busy = true;
+                      sheetError = null;
+                    });
+                    try {
+                      await widget.controller.markDailyDelivery(
+                        customerId: c.id,
+                        delivered: delivered,
+                        fullsGiven: fulls,
+                        emptiesReturned: empties,
+                        paidToday: paidToday,
+                        cashPaise: paidToday ? cashRs * 100 : 0,
+                      );
+                      if (mounted) {
+                        if (sCtx.mounted) Navigator.of(sCtx).pop();
+                        Navigator.of(context).pop();
+                      }
+                    } on ApiException catch (e) {
+                      if (sCtx.mounted) {
+                        setS(() {
+                          busy = false;
+                          sheetError = e.message;
+                        });
+                      }
+                    } catch (_) {
+                      if (sCtx.mounted) {
+                        setS(() {
+                          busy = false;
+                          sheetError = 'Could not save delivery';
+                        });
+                      }
+                    }
+                  },
                 ),
               ],
-              const SizedBox(height: AppSpacing.lg),
-              AppGradientButton(
-                label: 'Save delivery',
-                busy: busy,
-                busyLabel: 'Saving…',
-                enabled: !busy && !overCap,
-                onTap: () async {
-                  if (overCap) return;
-                  setS(() {
-                    busy = true;
-                    sheetError = null;
-                  });
-                  try {
-                    await widget.controller.markDailyDelivery(
-                      customerId: c.id,
-                      delivered: delivered,
-                      fullsGiven: fulls,
-                      emptiesReturned: empties,
-                      paidToday: paidToday,
-                      cashPaise: paidToday ? cashRs * 100 : 0,
-                    );
-                    if (mounted) {
-                      if (sCtx.mounted) Navigator.of(sCtx).pop();
-                      Navigator.of(context).pop();
-                    }
-                  } on ApiException catch (e) {
-                    if (sCtx.mounted) {
-                      setS(() {
-                        busy = false;
-                        sheetError = e.message;
-                      });
-                    }
-                  } catch (_) {
-                    if (sCtx.mounted) {
-                      setS(() {
-                        busy = false;
-                        sheetError = 'Could not save delivery';
-                      });
-                    }
-                  }
-                },
-              ),
-            ],
-          ),
-        );
+            ),
+          );
         },
       ),
     );
@@ -1117,9 +1198,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     BuildContext ctx,
     VendorCustomer c,
   ) async {
+    final maxSubQty = c.isOffice ? c.dailyLimit.clamp(1, 100) : 20;
     var status = c.subscriptionStatus == 'paused' ? 'paused' : 'active';
-    var qty = c.subscriptionQty.clamp(1, 20);
-    var schedule = c.subscriptionSchedule == 'alternate' ? 'alternate' : 'daily';
+    var qty = c.subscriptionQty.clamp(1, maxSubQty);
+    var schedule = c.subscriptionSchedule == 'alternate'
+        ? 'alternate'
+        : 'daily';
     final billingCycle = c.billingCycle;
     final billingMode = c.billingMode;
     String? sheetError;
@@ -1140,7 +1224,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   const ButtonSegment(value: 'active', label: Text('Active')),
                   const ButtonSegment(value: 'paused', label: Text('Paused')),
                   if (c.subscriptionId != null)
-                    const ButtonSegment(value: 'canceled', label: Text('Cancel')),
+                    const ButtonSegment(
+                      value: 'canceled',
+                      label: Text('Cancel'),
+                    ),
                 ],
                 selected: {status},
                 onSelectionChanged: (v) => setS(() {
@@ -1177,7 +1264,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                       minWidth: ShodashaTheme.minTarget,
                       minHeight: ShodashaTheme.minTarget,
                     ),
-                    onPressed: qty < 20 ? () => setS(() => qty++) : null,
+                    onPressed: qty < maxSubQty ? () => setS(() => qty++) : null,
                     icon: const Icon(Icons.add_circle_outline),
                   ),
                 ],
@@ -1219,8 +1306,7 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                           final confirmed = await showConfirmSheet(
                             context: sCtx,
                             title: 'Cancel subscription?',
-                            message:
-                                'Stop recurring deliveries for ${c.name}?',
+                            message: 'Stop recurring deliveries for ${c.name}?',
                             confirmLabel: 'Yes, cancel plan',
                             cancelLabel: 'Keep plan',
                             destructive: true,
@@ -1365,13 +1451,17 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     );
   }
 
-  Future<void> _confirmDeleteCustomer(BuildContext ctx, VendorCustomer c) async {
+  Future<void> _confirmDeleteCustomer(
+    BuildContext ctx,
+    VendorCustomer c,
+  ) async {
     if (c.duesPaise > 0) {
       final duesRs = c.duesPaise ~/ 100;
       final ok = await showConfirmSheet(
         context: ctx,
         title: 'Collect ₹$duesRs dues first',
-        message: '${c.name} has ₹$duesRs pending dues. Collect cash now before deleting?',
+        message:
+            '${c.name} has ₹$duesRs pending dues. Collect cash now before deleting?',
         confirmLabel: 'Collect ₹$duesRs & Delete',
         destructive: true,
       );
@@ -1381,7 +1471,11 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
         await widget.controller.deleteCustomer(c.id);
         if (mounted) {
           Navigator.of(context).pop();
-          showAppToast(context, 'Collected ₹$duesRs & deleted ${c.name}', tone: AppToastTone.success);
+          showAppToast(
+            context,
+            'Collected ₹$duesRs & deleted ${c.name}',
+            tone: AppToastTone.success,
+          );
         }
       } catch (e) {
         if (mounted) {
@@ -1420,18 +1514,18 @@ class _CustomerOriginBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final (label, bg, fg, border) = customer.isVendorCreated
         ? (customer.isOfflineCustomer
-            ? (
-                'Offline · Added by you',
-                ShodashaTheme.amberTint,
-                ShodashaTheme.warningDark,
-                ShodashaTheme.solarBorder,
-              )
-            : (
-                'Vendor-added · App',
-                ShodashaTheme.blueTint,
-                ShodashaTheme.blueDark,
-                ShodashaTheme.skyWash,
-              ))
+              ? (
+                  'Offline · Added by you',
+                  ShodashaTheme.amberTint,
+                  ShodashaTheme.warningDark,
+                  ShodashaTheme.solarBorder,
+                )
+              : (
+                  'Vendor-added · App',
+                  ShodashaTheme.blueTint,
+                  ShodashaTheme.blueDark,
+                  ShodashaTheme.skyWash,
+                ))
         : (
             'App user',
             ShodashaTheme.bg,

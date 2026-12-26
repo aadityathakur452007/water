@@ -87,6 +87,11 @@ class LedgerSnapshot {
     required this.depositHeldPaise,
     required this.duesPaise,
     this.advancePaise = 0,
+    this.isOffice = false,
+    this.dailyJarLimit = 10,
+    this.monthlyBillPaise = 0,
+    this.monthlyDueDate,
+    this.isOverdue = false,
     this.activeRequest,
     this.recentReceipt,
   });
@@ -109,6 +114,12 @@ class LedgerSnapshot {
   /// Stored advance credit (server `advance_paise`, paise): excess doorstep
   /// cash automatically applied to future charges.
   final int advancePaise;
+
+  final bool isOffice;
+  final int dailyJarLimit;
+  final int monthlyBillPaise;
+  final String? monthlyDueDate;
+  final bool isOverdue;
 
   /// Active cash pickup request if customer tapped Pay dues.
   final DuesPickupRequest? activeRequest;
@@ -138,6 +149,11 @@ class LedgerSnapshot {
     ),
     duesPaise: _int(j['dues'] ?? j['dues_paise'] ?? j['d_dues']),
     advancePaise: _int(j['advance_paise']),
+    isOffice: j['is_office'] == true,
+    dailyJarLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
+    monthlyBillPaise: _int(j['monthly_bill_paise'] ?? j['dues']),
+    monthlyDueDate: j['monthly_due_date'] as String?,
+    isOverdue: j['is_overdue'] == true,
     activeRequest: DuesPickupRequest.fromApi(j['active_request']),
     recentReceipt: DuesCashReceipt.fromApi(j['recent_receipt']),
   );
