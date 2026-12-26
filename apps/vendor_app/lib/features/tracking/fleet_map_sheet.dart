@@ -212,34 +212,70 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                             markers: located.map((r) {
                               final isSel = r.riderId == selected?.riderId;
                               final col = freshnessColor(r.freshness);
-                              return Marker(
-                                point: LatLng(r.lat!, r.lng!),
+                              final pin = Container(
                                 width: isSel ? 46 : 38,
                                 height: isSel ? 46 : 38,
+                                decoration: BoxDecoration(
+                                  color: col,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: isSel ? 3 : 2,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Colors.black26,
+                                      blurRadius: 6,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.two_wheeler_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                              );
+                              return Marker(
+                                point: LatLng(r.lat!, r.lng!),
+                                width: isSel ? 120 : 38,
+                                height: isSel ? 78 : 38,
+                                alignment: Alignment.topCenter,
                                 child: GestureDetector(
                                   onTap: () =>
                                       setState(() => _selectedRiderId = r.riderId),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      color: col,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: Colors.white,
-                                        width: isSel ? 3 : 2,
-                                      ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Colors.black26,
-                                          blurRadius: 6,
-                                          offset: Offset(0, 2),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      pin,
+                                      if (isSel) ...[
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: ShodashaTheme.surface,
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            border: Border.all(
+                                              color: ShodashaTheme.border,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            r.riderName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: ShodashaTheme.ink,
+                                            ),
+                                          ),
                                         ),
                                       ],
-                                    ),
-                                    child: const Icon(
-                                      Icons.two_wheeler_rounded,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
+                                    ],
                                   ),
                                 ),
                               );

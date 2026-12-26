@@ -29,6 +29,8 @@ class VendorLiveRider {
     this.speedMps,
     this.trackingState,
     this.connectivity,
+    this.isMock = false,
+    this.trackingReason,
     this.batteryPct,
     this.lastSeq,
     this.serverTs,
@@ -53,6 +55,8 @@ class VendorLiveRider {
   final double? speedMps;
   final String? trackingState;
   final String? connectivity;
+  final bool isMock;
+  final String? trackingReason;
   final int? batteryPct;
   final int? lastSeq;
   final String? serverTs;
@@ -92,6 +96,8 @@ class VendorLiveRider {
       speedMps: (j['speed_mps'] as num?)?.toDouble(),
       trackingState: j['tracking_state']?.toString(),
       connectivity: j['connectivity']?.toString(),
+      isMock: j['is_mock'] == true || j['is_mock'] == 1,
+      trackingReason: j['tracking_reason']?.toString(),
       batteryPct: (j['battery_pct'] as num?)?.toInt(),
       lastSeq: (j['last_seq'] as num?)?.toInt(),
       serverTs: j['server_ts']?.toString(),
@@ -110,6 +116,8 @@ class VendorLiveRider {
     double? speedMps,
     String? trackingState,
     String? connectivity,
+    bool? isMock,
+    String? trackingReason,
     int? batteryPct,
     int? lastSeq,
     String? serverTs,
@@ -136,6 +144,8 @@ class VendorLiveRider {
       speedMps: speedMps ?? this.speedMps,
       trackingState: trackingState ?? this.trackingState,
       connectivity: connectivity ?? this.connectivity,
+      isMock: isMock ?? this.isMock,
+      trackingReason: trackingReason ?? this.trackingReason,
       batteryPct: batteryPct ?? this.batteryPct,
       lastSeq: lastSeq ?? this.lastSeq,
       serverTs: serverTs ?? this.serverTs,
@@ -150,8 +160,8 @@ class VendorLiveRider {
 class VendorTrackingMapConfig {
   const VendorTrackingMapConfig({
     this.rasterTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    this.staleAfterS = 45,
-    this.offlineAfterS = 180,
+    this.staleAfterS = 120,
+    this.offlineAfterS = 300,
   });
 
   final String rasterTileUrl;
@@ -165,8 +175,8 @@ class VendorTrackingMapConfig {
       rasterTileUrl: rawUrl.isNotEmpty
           ? rawUrl
           : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      staleAfterS: (j['stale_after_s'] as num?)?.toInt() ?? 45,
-      offlineAfterS: (j['offline_after_s'] as num?)?.toInt() ?? 180,
+      staleAfterS: (j['stale_after_s'] as num?)?.toInt() ?? 120,
+      offlineAfterS: (j['offline_after_s'] as num?)?.toInt() ?? 300,
     );
   }
 }
