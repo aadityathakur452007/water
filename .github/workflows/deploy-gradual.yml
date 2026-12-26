@@ -78,6 +78,9 @@ jobs:
           cache-dependency-path: workers/api/package.json
       - name: Install wrangler deps
         run: npm ci || npm install --no-fund --no-audit
+      - name: First deploy water-track-2 (new standby, ADR-332)
+        if: ${{ inputs.target == 'all' || inputs.target == 'standbys' }}
+        run: uv run pywrangler deploy -c wrangler.track-standby.jsonc
       - name: Gradual deploy presets (primaries before standbys)
         run: |
           S5=$(( B5 * 60 )); S25=$(( B25 * 60 )); S50=$(( B50 * 60 ))
