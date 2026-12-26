@@ -442,6 +442,184 @@ class _CustomersScreenState extends State<CustomersScreen> {
   }
 }
 
+class _EditCustomerSheet extends StatefulWidget {
+  const _EditCustomerSheet({
+    required this.customer,
+    required this.controller,
+  });
+
+  final VendorCustomer customer;
+  final CustomersController controller;
+
+  @override
+  State<_EditCustomerSheet> createState() => _EditCustomerSheetState();
+}
+
+class _EditCustomerSheetState extends State<_EditCustomerSheet> {
+  late final TextEditingController _nameCtrl = TextEditingController(
+    text: widget.customer.name,
+  );
+  late final TextEditingController _phoneCtrl = TextEditingController(
+    text: widget.customer.phone ?? '',
+  );
+  late final TextEditingController _addressCtrl = TextEditingController(
+    text: widget.customer.address,
+  );
+  late final TextEditingController _pincodeCtrl = TextEditingController(
+    text: widget.customer.pincode,
+  );
+  bool _saving = false;
+  bool _saved = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _addressCtrl.dispose();
+    _pincodeCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving || _saved) return;
+    final name = _nameCtrl.text.trim();
+    if (name.length < 2) {
+      setState(() => _error = 'Enter a valid customer name.');
+      return;
+    }
+    final pin = _pincodeCtrl.text.trim();
+    if (pin.isNotEmpty &&
+        (pin.length != 6 || int.tryParse(pin) == null || pin.startsWith('0'))) {
+      setState(() => _error = 'Enter a valid 6-digit Indian pincode.');
+      return;
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.controller.editCustomer(
+        customerId: widget.customer.id,
+        name: name,
+        phone: widget.customer.isVendorCreated ? _phoneCtrl.text.trim() : null,
+        address: _addressCtrl.text.trim(),
+        pincode: pin,
+      );
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 480));
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.message.isNotEmpty ? e.message : 'Could not save changes.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Could not save changes.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canEditPhone = widget.customer.isVendorCreated;
+    return AppSheet(
+      title: 'Edit customer',
+      onClose: () => Navigator.of(context).pop(false),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _nameCtrl,
+            textCapitalization: TextCapitalization.words,
+            textInputAction: TextInputAction.next,
+            keyboardType: TextInputType.name,
+            autofillHints: const [AutofillHints.name],
+            autocorrect: false,
+            maxLength: 50,
+            decoration: const InputDecoration(
+              labelText: 'Customer name',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _phoneCtrl,
+            enabled: canEditPhone,
+            keyboardType: TextInputType.phone,
+            autofillHints: const [AutofillHints.telephoneNumber],
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: 'Mobile number',
+              helperText: canEditPhone
+                  ? null
+                  : 'App customer number cannot be edited by vendor',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _addressCtrl,
+            keyboardType: TextInputType.streetAddress,
+            autofillHints: const [AutofillHints.fullStreetAddress],
+            textInputAction: TextInputAction.next,
+            maxLength: 300,
+            decoration: const InputDecoration(
+              labelText: 'Delivery address',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _pincodeCtrl,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 6,
+            onSubmitted: (_) => _submit(),
+            decoration: const InputDecoration(
+              labelText: 'Pincode',
+              counterText: '',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              _error!,
+              style: const TextStyle(
+                color: ShodashaTheme.danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            label: 'Save changes',
+            kind: AppButtonKind.primary,
+            busy: _saving,
+            success: _saved,
+            busyLabel: 'Saving…',
+            successLabel: 'Saved',
+            onPressed: (_saving || _saved) ? null : _submit,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CustomerDetailSheet extends StatefulWidget {
   const _CustomerDetailSheet({
     required this.customer,
@@ -601,9 +779,27 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     }
   }
 
+  Future<void> _openEditCustomer() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final updated = await showAppSheet<bool>(
+      context: context,
+      builder: (_) => _EditCustomerSheet(
+        customer: widget.customer,
+        controller: widget.controller,
+      ),
+    );
+    if (updated == true && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.customer;
+    final addrLine = [
+      if (c.address.trim().isNotEmpty) c.address.trim(),
+      if (c.pincode.trim().isNotEmpty) c.pincode.trim(),
+    ].join(' · ');
     return AppSheet(
       title: c.name,
       onClose: () => Navigator.of(context).pop(),
@@ -627,14 +823,34 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 _CustomerOriginBadge(customer: c),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.xs),
           ] else ...[
             Align(
               alignment: Alignment.centerLeft,
               child: _CustomerOriginBadge(customer: c),
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.xs),
           ],
+          if (addrLine.isNotEmpty) ...[
+            Text(
+              addrLine,
+              style: const TextStyle(
+                color: ShodashaTheme.muted,
+                fontSize: 13,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppButton(
+              label: 'Edit details',
+              kind: AppButtonKind.secondary,
+              expand: false,
+              onPressed: _openEditCustomer,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(

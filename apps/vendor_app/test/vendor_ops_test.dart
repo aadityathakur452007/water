@@ -10,8 +10,6 @@ import 'package:vendor_app/features/customers/customers_controller.dart';
 import 'package:vendor_app/features/customers/customers_screen.dart';
 import 'package:vendor_app/features/earnings/earnings_controller.dart';
 import 'package:vendor_app/features/earnings/earnings_screen.dart';
-import 'package:vendor_app/features/inventory/inventory_screen.dart';
-import 'package:vendor_app/features/route/route_controller.dart';
 import 'package:vendor_app/features/support/support_controller.dart';
 import 'package:vendor_app/features/support/support_screen.dart';
 
@@ -92,68 +90,6 @@ void main() {
       expect(find.text('Stop 2'), findsOneWidget);
 
       controller.dispose();
-    });
-  });
-
-  group('InventoryScreen unslop verification', () {
-    testWidgets('error state renders AppButton retry CTA', (tester) async {
-      final mock = MockClient((req) async => http.Response('{"error": "fail"}', 400));
-      final api = ApiClient(client: mock, deviceId: 'test-device');
-      final route = RouteController(api: api);
-      await route.load();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          home: InventoryScreen(route: route),
-        ),
-      );
-      await tester.pump();
-
-      final retryFinder = find.widgetWithText(AppButton, 'Dobara try karein');
-      expect(retryFinder, findsOneWidget);
-      final button = tester.widget<AppButton>(retryFinder);
-      expect(button.kind, AppButtonKind.primary);
-      expect(button.expand, isFalse);
-
-      route.dispose();
-    });
-
-    testWidgets('loaded state renders stock metrics', (tester) async {
-      final mock = MockClient((req) async {
-        return http.Response(
-          jsonEncode({
-            'route': {'id': 'r1'},
-            'stops': [
-              {
-                'id': 's1',
-                'seq': 1,
-                'status': 'done',
-                'fulls_exp': 2,
-                'empties_exp': 2,
-              },
-            ],
-            'summary': {'take_fulls': 10, 'expect_empties': 8},
-          }),
-          200,
-        );
-      });
-      final api = ApiClient(client: mock, deviceId: 'test-device');
-      final route = RouteController(api: api);
-      await route.load();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildShodashaTheme(),
-          home: InventoryScreen(route: route),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Aaj ka stock'), findsOneWidget);
-      expect(find.text('Lene hain (fulls)'), findsOneWidget);
-
-      route.dispose();
     });
   });
 

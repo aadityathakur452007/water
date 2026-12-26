@@ -877,6 +877,40 @@ class ApiClient {
     return {'ok': true};
   }
 
+  Future<Map<String, dynamic>> bulkAssignRiderToStops({
+    required List<String> stopIds,
+    required String? riderId,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/stops/bulk-assign-rider',
+      body: {'stop_ids': stopIds, 'rider_id': riderId},
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {'ok': true};
+  }
+
+  Future<Map<String, dynamic>> editCustomer({
+    required String customerId,
+    String? name,
+    String? phone,
+    String? address,
+    String? pincode,
+  }) async {
+    final body = <String, dynamic>{};
+    if (name != null) body['name'] = name;
+    if (phone != null) body['phone'] = phone;
+    if (address != null) body['address'] = address;
+    if (pincode != null) body['pincode'] = pincode;
+    final raw = await send(
+      'PATCH',
+      '/vendor/customers/$customerId',
+      body: body,
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {'ok': true};
+  }
+
   Future<Map<String, dynamic>> setCustomerOffice({
     required String customerId,
     required bool isOffice,

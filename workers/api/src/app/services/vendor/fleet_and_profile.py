@@ -202,6 +202,10 @@ class VendorFleetMixin:
 
     async def profile_get(self, vendor_id: str) -> dict:
         from app.repositories.customer_rate_repo import vendor_pricing_detail  # noqa: PLC0415
+        from app.services.dispatch_service import (  # noqa: PLC0415
+            DEFAULT_MAX_JARS_PER_SHIFT,
+            DEFAULT_MAX_STOPS_PER_SHIFT,
+        )
 
         buy_p, sell_p, vc_margin_p = await vendor_pricing_detail(self._conn, vendor_id)
         blank = {
@@ -212,6 +216,8 @@ class VendorFleetMixin:
             "hours": "",
             "updated_at": None,
             "on_duty": False,
+            "max_stops_per_shift": DEFAULT_MAX_STOPS_PER_SHIFT,
+            "max_jars_per_shift": DEFAULT_MAX_JARS_PER_SHIFT,
             "vendor_buy_paise": buy_p,
             "customer_sell_paise": sell_p,
             "default_container_paise": sell_p,
@@ -222,7 +228,7 @@ class VendorFleetMixin:
         if "user_id" not in cols:
             return dict(blank)
         want = ("user_id", "name", "phone", "address", "hours",
-                "updated_at", "on_duty")
+                "updated_at", "on_duty", "max_stops_per_shift", "max_jars_per_shift")
         sel = ", ".join(k for k in want if k in cols)
         row = (await self._conn.execute(
             f"SELECT {sel} FROM vendor_profile WHERE user_id = ?",  # noqa: S608 (allowlisted cols)
@@ -234,6 +240,12 @@ class VendorFleetMixin:
         out.update({k: v for k, v in dict(row).items() if v is not None})
         # Phase 5 §5.3: duty truth for the vendor switch (NULL → off).
         out["on_duty"] = bool(out.get("on_duty"))
+        raw_stops = out.get("max_stops_per_shift")
+        out["max_stops_per_shift"] = int(raw_stops) if raw_stops is not None else DEFAULT_MAX_STOPS_PER_SHIFT
+        raw_jars = out.get("max_jars_per_shift")
+        max_jars = int(raw_jars) if raw_jars is not None else DEFAULT_MAX_JARS_PER_SHIFT
+        # Match dispatch_service.py: elevate legacy default 60 to mindful baseline (250).
+        out["max_jars_per_shift"] = DEFAULT_MAX_JARS_PER_SHIFT if max_jars == 60 else max_jars
         return out
 
     async def profile_save(self, vendor_id: str, patch: dict) -> dict:
@@ -410,6 +422,7 @@ class VendorFleetMixin:
         dues_by_cid: dict[str, int] = {}
         adv_by_cid: dict[str, int] = {}
         sub_by_cid: dict[str, dict] = {}
+        addr_by_cid: dict[str, tuple[str, str]] = {}
         if cids:
             ph = ",".join("?" for _ in cids)
             from app.db_schema import ledger_columns  # noqa: PLC0415
@@ -422,7 +435,20 @@ class VendorFleetMixin:
             ca_sel = "canceled_at" if "canceled_at" in sub_cols else "NULL AS canceled_at"
             pt_sel = "paid_through_date" if "paid_through_date" in sub_cols else "NULL AS paid_through_date"
             pd_sel = "paid_days_count" if "paid_days_count" in sub_cols else "0 AS paid_days_count"
-            res2 = await self._conn.batch([
+            addr_cols = {
+                r["name"] for r in (await self._conn.execute(
+                    "SELECT name FROM pragma_table_info('addresses')"
+                )).fetchall()
+            }
+            addr_batch_stmt: tuple[str, tuple] | None = None
+            if "user_id" in addr_cols and "formatted" in addr_cols:
+                pin_sel = ", COALESCE(pincode, '') AS pincode" if "pincode" in addr_cols else ", '' AS pincode"
+                addr_batch_stmt = (
+                    f"SELECT user_id, COALESCE(formatted, '') AS formatted{pin_sel}"  # noqa: S608
+                    f" FROM addresses WHERE user_id IN ({ph}) ORDER BY rowid ASC",
+                    tuple(cids),
+                )
+            stmts2 = [
                 (
                     f"SELECT customer_id, held, dues{adv_sel} FROM ledger WHERE customer_id IN ({ph})",  # noqa: S608
                     tuple(cids),
@@ -432,7 +458,10 @@ class VendorFleetMixin:
                     f" FROM subscriptions WHERE user_id IN ({ph})",
                     tuple(cids),
                 ),
-            ])
+            ]
+            if addr_batch_stmt is not None:
+                stmts2.append(addr_batch_stmt)
+            res2 = await self._conn.batch(stmts2)
             for lr in res2[0].fetchall():
                 lcid = str(lr["customer_id"])
                 held_by_cid[lcid] = max(0, int(lr["held"] or 0))
@@ -444,6 +473,13 @@ class VendorFleetMixin:
                 uid = str(sr["user_id"])
                 if uid not in sub_by_cid or sr["status"] == "active":
                     sub_by_cid[uid] = dict(sr)
+            if len(res2) > 2:
+                for ar in res2[2].fetchall():
+                    # ORDER BY rowid ASC so latest address wins per customer.
+                    addr_by_cid[str(ar["user_id"])] = (
+                        str(ar["formatted"] or "").strip(),
+                        str(ar["pincode"] or "").strip(),
+                    )
 
         customers = list(grouped.values())
         import datetime as _dt
@@ -457,6 +493,9 @@ class VendorFleetMixin:
             g["held"] = held_by_cid.get(cid, 0)
             g["dues"] = dues_by_cid.get(cid, 0)
             g["advance_paise"] = adv_by_cid.get(cid, 0)
+            addr_fmt, addr_pin = addr_by_cid.get(cid, ("", ""))
+            g["customer_address"] = addr_fmt
+            g["customer_pincode"] = addr_pin
             g.setdefault("is_offline_customer", False)
             g.setdefault("created_via", "vendor" if g["is_offline_customer"] else "app")
             g.setdefault("created_by_vendor_id", None)
@@ -1526,6 +1565,211 @@ class VendorFleetMixin:
 
         await emit_sync_signal(vendor_id=vendor_id, rider_id=rider_id, scope="route", resource_id=stop_id)
         return {"stop_id": stop_id, "rider_id": rider_id}
+
+    async def edit_customer(self, vendor_id: str, customer_id: str, payload: dict) -> dict:
+        """Edit an assigned customer's name/address (and phone for vendor-added customers only)."""
+        from app.core.db_utils import table_cols, write_audit  # noqa: PLC0415
+        from app.core.phone_utils import normalize_indian_phone  # noqa: PLC0415
+        from app.core.time_utils import utc_now_iso  # noqa: PLC0415
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        entity_id = await JarLimitRepo(self._conn)._entity_user_id(customer_id)
+        user_cols = await table_cols(self._conn, "users")
+        orig_sel = ", created_via" if "created_via" in user_cols else ", 'app' AS created_via"
+        row = (await self._conn.execute(
+            f"SELECT id, role, assigned_vendor_id, name, phone{orig_sel} FROM users WHERE id = ?",  # noqa: S608
+            (entity_id,),
+        )).fetchone()
+        if row is None or str(row["role"]) != "user" or str(row["assigned_vendor_id"] or "") != vendor_id:
+            raise NotFoundError("Customer not found.", {"customer_id": customer_id})
+
+        is_vendor_created = str(row["created_via"] or "app") == "vendor"
+        new_name: str | None = None
+        if "name" in payload and payload["name"] is not None:
+            cleaned = str(payload["name"]).strip()
+            if len(cleaned) < 2:
+                raise ValidationError(message="Customer name must be at least 2 characters.", details={"field": "name"})
+            new_name = cleaned[:100]
+
+        new_phone: str | None = None
+        if "phone" in payload and payload["phone"] is not None and str(payload["phone"]).strip() != "":
+            try:
+                norm_phone = normalize_indian_phone(str(payload["phone"]))
+            except ValueError as exc:
+                raise ValidationError(message=str(exc), details={"field": "phone"}) from exc
+            if norm_phone != str(row["phone"] or ""):
+                if not is_vendor_created:
+                    raise ConflictError(
+                        message="Only vendor-added customer phone numbers can be edited.",
+                        details={"code": "CUSTOMER_MANAGED_BY_ADMIN", "customer_id": entity_id},
+                    )
+                existing = (await self._conn.execute(
+                    "SELECT id FROM users WHERE phone = ? AND id != ?",
+                    (norm_phone, entity_id),
+                )).fetchone()
+                if existing is not None:
+                    raise ConflictError(
+                        message="A customer with this mobile number already exists.",
+                        details={"phone": norm_phone},
+                    )
+                try:
+                    from app.repositories.household_repo import HouseholdRepo  # noqa: PLC0415
+
+                    if await HouseholdRepo(self._conn).has_live_slot_for_phone(norm_phone):
+                        raise ConflictError(
+                            message="A customer with this mobile number already exists.",
+                            details={"phone": norm_phone},
+                        )
+                except ConflictError:
+                    raise
+                except Exception:
+                    pass
+                new_phone = norm_phone
+
+        has_addr_patch = "address" in payload and payload["address"] is not None
+        has_pin_patch = "pincode" in payload and payload["pincode"] is not None
+        new_addr = str(payload.get("address") or "").strip()[:300] if has_addr_patch else None
+        new_pin = str(payload.get("pincode") or "").strip() if has_pin_patch else None
+        if new_pin is not None and new_pin != "" and (len(new_pin) != 6 or not new_pin.isdigit() or new_pin.startswith("0")):
+            raise ValidationError(message="Enter a valid 6-digit Indian pincode.", details={"field": "pincode"})
+
+        if new_name is None and new_phone is None and not has_addr_patch and not has_pin_patch:
+            raise ValidationError(message="No changes provided.", details={})
+
+        now = utc_now_iso()
+        addr_cols = await table_cols(self._conn, "addresses")
+        latest_addr = None
+        if (has_addr_patch or has_pin_patch) and "user_id" in addr_cols:
+            latest_addr = (await self._conn.execute(
+                "SELECT id FROM addresses WHERE user_id = ? ORDER BY rowid DESC LIMIT 1",
+                (entity_id,),
+            )).fetchone()
+
+        with WRITE_LOCK:
+            try:
+                sets: list[str] = []
+                params: list[object] = []
+                if new_name is not None:
+                    sets.append("name = ?")
+                    params.append(new_name)
+                if new_phone is not None:
+                    sets.append("phone = ?")
+                    params.append(new_phone)
+                if sets:
+                    params.append(entity_id)
+                    await self._conn.execute(
+                        f"UPDATE users SET {', '.join(sets)} WHERE id = ?",  # noqa: S608
+                        tuple(params),
+                    )
+                if (has_addr_patch or has_pin_patch) and "user_id" in addr_cols and "formatted" in addr_cols:
+                    if latest_addr is not None:
+                        a_sets: list[str] = []
+                        a_params: list[object] = []
+                        if has_addr_patch:
+                            a_sets.append("formatted = ?")
+                            a_params.append(new_addr or "")
+                        if has_pin_patch and "pincode" in addr_cols:
+                            a_sets.append("pincode = ?")
+                            a_params.append(new_pin or "")
+                        if a_sets:
+                            a_params.append(latest_addr["id"])
+                            await self._conn.execute(
+                                f"UPDATE addresses SET {', '.join(a_sets)} WHERE id = ?",  # noqa: S608
+                                tuple(a_params),
+                            )
+                    elif new_addr or new_pin:
+                        aid = uuid.uuid4().hex
+                        if "pincode" in addr_cols:
+                            await self._conn.execute(
+                                "INSERT INTO addresses(id, user_id, label, formatted, pincode, created_at)"
+                                " VALUES (?, ?, 'Home', ?, ?, ?)",
+                                (aid, entity_id, new_addr or "", new_pin or "", now),
+                            )
+                        else:
+                            await self._conn.execute(
+                                "INSERT INTO addresses(id, user_id, label, formatted, created_at)"
+                                " VALUES (?, ?, 'Home', ?, ?)",
+                                (aid, entity_id, new_addr or "", now),
+                            )
+                await write_audit(
+                    self._conn,
+                    actor=vendor_id,
+                    action="vendor.customer_edit",
+                    entity="users",
+                    entity_id=entity_id,
+                    after=json.dumps({
+                        "name": new_name if new_name is not None else row["name"],
+                        "phone_changed": new_phone is not None,
+                        "address_changed": bool(has_addr_patch or has_pin_patch),
+                    }),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+        await emit_sync_signal(vendor_id=vendor_id, entity_user_id=entity_id, scope="customers", resource_id=entity_id)
+        return {
+            "customer_id": entity_id,
+            "name": new_name if new_name is not None else row["name"],
+            "phone": new_phone if new_phone is not None else row["phone"],
+            "address": new_addr if has_addr_patch else None,
+            "pincode": new_pin if has_pin_patch else None,
+        }
+
+    async def bulk_assign_rider_to_stops(
+        self,
+        vendor_id: str,
+        stop_ids: list[str],
+        rider_id: str | None,
+    ) -> dict:
+        """Assign multiple pending owned stops to a rider in one atomic transaction."""
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        ids = list(dict.fromkeys(str(s).strip() for s in stop_ids if str(s).strip()))
+        if not ids:
+            raise ValidationError(message="Select at least one stop.", details={"field": "stop_ids"})
+        if len(ids) > 200:
+            raise ValidationError(message="Too many stops selected (max 200).", details={"field": "stop_ids"})
+
+        if rider_id is not None:
+            rid = (await self._conn.execute(
+                "SELECT id, role, assigned_vendor_id, suspended FROM users WHERE id = ?",
+                (rider_id,),
+            )).fetchone()
+            if rid is None or str(rid["role"]) != "rider" or str(rid["assigned_vendor_id"] or "") != vendor_id:
+                raise NotFoundError("Rider not found.", {"rider_id": rider_id})
+            if bool(rid["suspended"]):
+                raise ValidationError(message="Selected rider is suspended.", details={"rider_id": rider_id})
+
+        ph = ",".join("?" for _ in ids)
+        rows = (await self._conn.execute(
+            f"SELECT s.id, s.status, r.vendor_id FROM stops s JOIN routes r ON s.route_id = r.id"  # noqa: S608
+            f" WHERE s.id IN ({ph})",
+            tuple(ids),
+        )).fetchall()
+        found = {str(r["id"]): r for r in rows}
+        for sid in ids:
+            row = found.get(sid)
+            if row is None or str(row["vendor_id"]) != vendor_id:
+                raise NotFoundError("Stop not found.", {"stop_id": sid})
+            if str(row["status"]) != "pending":
+                raise ConflictError("Only pending stops can be assigned.", {"stop_id": sid})
+
+        with WRITE_LOCK:
+            try:
+                await self._conn.execute(
+                    f"UPDATE stops SET rider_id = ? WHERE id IN ({ph}) AND status = 'pending'",  # noqa: S608
+                    (rider_id, *ids),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+        await emit_sync_signal(vendor_id=vendor_id, rider_id=rider_id, scope="route")
+        return {"assigned_count": len(ids), "stop_ids": ids, "rider_id": rider_id}
 
     async def delete_rider(self, vendor_id: str, rider_id: str) -> dict:
         owned = (await self._conn.execute(

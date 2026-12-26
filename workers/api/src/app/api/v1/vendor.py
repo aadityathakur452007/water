@@ -246,6 +246,21 @@ async def vendor_add_customer(payload: VendorAddCustomerIn,
     return await _svc(conn).add_customer(_uid(user), payload.model_dump(mode="json"))
 
 
+class VendorEditCustomerIn(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=100)
+    phone: str | None = Field(default=None, max_length=20)
+    address: str | None = Field(default=None, max_length=300)
+    pincode: str | None = Field(default=None, max_length=10)
+
+
+@router.patch("/vendor/customers/{customer_id}")
+async def vendor_edit_customer(customer_id: str, payload: VendorEditCustomerIn,
+                               conn=Depends(get_db_conn), user=Depends(_vendor)):
+    return await _svc(conn).edit_customer(
+        _uid(user), customer_id, payload.model_dump(exclude_unset=True),
+    )
+
+
 class VendorCustomerRateIn(BaseModel):
     container_paise: int = Field(ge=2000, le=10000)
 
@@ -562,6 +577,17 @@ async def delete_vendor_rider(rider_id: str, conn=Depends(get_db_conn), user=Dep
 async def issue_stop_cancel_otp(stop_id: str, conn=Depends(get_db_conn), user=Depends(_vendor)):
     """Vendor issues a 4-digit cancellation OTP for a rider to cancel a stop."""
     return await _svc(conn).issue_stop_cancel_otp(_uid(user), stop_id)
+
+
+class BulkAssignRiderIn(BaseModel):
+    stop_ids: list[str] = Field(min_length=1, max_length=200)
+    rider_id: str | None = None
+
+
+@router.post("/vendor/stops/bulk-assign-rider")
+async def bulk_assign_stop_rider(payload: BulkAssignRiderIn, conn=Depends(get_db_conn), user=Depends(_vendor)):
+    """Assign multiple pending stops to a rider (or unassign with null) atomically."""
+    return await _svc(conn).bulk_assign_rider_to_stops(_uid(user), payload.stop_ids, payload.rider_id)
 
 
 @router.post("/vendor/stops/{stop_id}/assign-rider")

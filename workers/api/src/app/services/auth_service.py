@@ -692,4 +692,13 @@ class AuthService(AuthStaffMixin):
             raise
         if user is None:
             raise NotFoundError("User not found.", {"id": user_id})
+        if (name is not None or phone is not None) and user.get("assigned_vendor_id"):
+            from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+            await emit_sync_signal(
+                vendor_id=str(user["assigned_vendor_id"]),
+                entity_user_id=user_id,
+                scope="customers",
+                resource_id=user_id,
+            )
         return {"user": _public_user(user)}

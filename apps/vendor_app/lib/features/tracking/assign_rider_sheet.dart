@@ -13,6 +13,8 @@ Future<bool> showAssignRiderSheet({
   required Future<bool> Function(String? riderId) onAssign,
   String? currentRiderId,
   VendorTrackingController? tracking,
+  String? title,
+  String? subtitle,
 }) async {
   final result = await showAppSheet<bool>(
     context: context,
@@ -22,6 +24,8 @@ Future<bool> showAssignRiderSheet({
       onAssign: onAssign,
       currentRiderId: currentRiderId,
       tracking: tracking,
+      title: title,
+      subtitle: subtitle,
     ),
   );
   return result == true;
@@ -34,6 +38,8 @@ class _AssignRiderSheet extends StatefulWidget {
     required this.onAssign,
     this.currentRiderId,
     this.tracking,
+    this.title,
+    this.subtitle,
   });
 
   final ApiClient api;
@@ -41,6 +47,8 @@ class _AssignRiderSheet extends StatefulWidget {
   final Future<bool> Function(String? riderId) onAssign;
   final String? currentRiderId;
   final VendorTrackingController? tracking;
+  final String? title;
+  final String? subtitle;
 
   @override
   State<_AssignRiderSheet> createState() => _AssignRiderSheetState();
@@ -99,12 +107,19 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
   @override
   Widget build(BuildContext context) {
     return AppSheet(
-      title: vtr('राइडर चुनें', 'Assign rider'),
+      title: widget.title ?? vtr('राइडर चुनें', 'Assign rider'),
       onClose: () => Navigator.of(context).pop(false),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
+            Text(
+              widget.subtitle!,
+              style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (_loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 20),
@@ -142,6 +157,13 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                   final id = (r['id'] ?? r['rider_id'] ?? '').toString();
                   final name = (r['name'] ?? 'Rider').toString();
                   final duty = (r['duty_status'] ?? 'off_duty').toString();
+                  final activeStops = (r['active_stops'] as num?)?.toInt() ?? 0;
+                  final statusLabel = duty == 'on_duty' ? 'On duty' : 'Off duty';
+                  final loadLabel = activeStops == 1
+                      ? '$statusLabel · 1 stop'
+                      : activeStops > 1
+                      ? '$statusLabel · $activeStops stops'
+                      : statusLabel;
                   final selected = id == widget.currentRiderId;
                   final live = widget.tracking?.riderById(id);
 
@@ -183,10 +205,13 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      duty == 'on_duty' ? 'On duty' : 'Off duty',
+                                      loadLabel,
                                       style: const TextStyle(
                                         fontSize: 12,
                                         color: ShodashaTheme.muted,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
                                       ),
                                     ),
                                   ],

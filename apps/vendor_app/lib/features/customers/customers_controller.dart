@@ -49,6 +49,8 @@ class VendorCustomer {
     this.isOfflineCustomer = false,
     this.createdVia = 'app',
     this.isVendorCreated = false,
+    this.address = '',
+    this.pincode = '',
     this.billingCycle = 'monthly',
     this.paidThroughDate,
     this.paidDaysRemaining = 0,
@@ -79,6 +81,8 @@ class VendorCustomer {
   final bool isOfflineCustomer;
   final String createdVia;
   final bool isVendorCreated;
+  final String address;
+  final String pincode;
   final String billingCycle;
   final String? paidThroughDate;
   final int paidDaysRemaining;
@@ -124,6 +128,8 @@ class VendorCustomer {
         j['is_vendor_created'] == true ||
         j['created_via'] == 'vendor' ||
         j['is_offline_customer'] == true,
+    address: (j['customer_address'] as String?) ?? '',
+    pincode: (j['customer_pincode'] as String?) ?? '',
     billingCycle: (j['billing_cycle'] as String?) ?? 'monthly',
     paidThroughDate: j['paid_through_date'] as String?,
     paidDaysRemaining: (j['paid_days_remaining'] as num?)?.toInt() ?? 0,
@@ -336,6 +342,23 @@ class CustomersController extends ChangeNotifier {
     required bool isOffice,
   }) async {
     await _api.setCustomerOffice(customerId: customerId, isOffice: isOffice);
+    await load();
+  }
+
+  Future<void> editCustomer({
+    required String customerId,
+    String? name,
+    String? phone,
+    String? address,
+    String? pincode,
+  }) async {
+    await _api.editCustomer(
+      customerId: customerId,
+      name: name,
+      phone: phone,
+      address: address,
+      pincode: pincode,
+    );
     await load();
   }
 

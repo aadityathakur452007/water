@@ -14,6 +14,7 @@ import '../../core/vendor_locale.dart';
 import '../customers/customers_controller.dart';
 import '../customers/customers_screen.dart';
 import '../earnings/earnings_controller.dart';
+import '../tracking/assign_rider_sheet.dart';
 import '../tracking/fleet_map_sheet.dart';
 import '../tracking/tracking_controller.dart';
 import 'guest_sale_sheet.dart';
@@ -138,6 +139,45 @@ class _RouteScreenState extends State<RouteScreen> {
       widget.controller.load(silent: true);
       widget.earnings?.load();
       widget.customers?.load();
+    }
+  }
+
+  Future<void> _openBulkAssign(List<RouteStop> unassigned) async {
+    final api = widget.api;
+    if (api == null || unassigned.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final ids = unassigned.map((s) => s.id).toList(growable: false);
+    final ok = await showAssignRiderSheet(
+      context: context,
+      api: api,
+      stopId: '',
+      tracking: widget.tracking,
+      title: 'Assign ${ids.length} stops',
+      subtitle: 'Pick a rider for all unassigned pending stops today.',
+      onAssign: (riderId) async {
+        try {
+          await api.bulkAssignRiderToStops(stopIds: ids, riderId: riderId);
+          return true;
+        } catch (e) {
+          if (mounted) {
+            showAppToast(
+              context,
+              friendlyErrorText(e, fallback: 'Could not assign stops'),
+              tone: AppToastTone.error,
+            );
+          }
+          return false;
+        }
+      },
+    );
+    if (ok && mounted) {
+      await widget.controller.load(silent: true);
+      if (mounted) {
+        showAppToast(
+          context,
+          'Assigned ${ids.length} stop${ids.length == 1 ? '' : 's'}',
+        );
+      }
     }
   }
 
@@ -304,6 +344,9 @@ class _RouteScreenState extends State<RouteScreen> {
 
     final pendingStops =
         c.stops.where((s) => !s.isDone && !s.isFailed && !s.isCancelled).toList();
+    final unassignedPending = pendingStops
+        .where((s) => s.riderName.trim().isEmpty)
+        .toList(growable: false);
     final deliveredStops = c.stops.where((s) => s.isDone).toList();
     final skippedAll = [
       ...c.stops.where((s) => s.isFailed || s.isCancelled),
@@ -364,6 +407,17 @@ class _RouteScreenState extends State<RouteScreen> {
                     setState(() => _tab = t);
                   },
                 ),
+                if (_tab == _RouteTab.pending &&
+                    widget.api != null &&
+                    unassignedPending.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  AppButton(
+                    label:
+                        'Assign ${unassignedPending.length} unassigned stop${unassignedPending.length == 1 ? '' : 's'}',
+                    kind: AppButtonKind.secondary,
+                    onPressed: () => _openBulkAssign(unassignedPending),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.sm),
                 if (activeStops.isEmpty)
                   Padding(

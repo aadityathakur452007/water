@@ -77,14 +77,27 @@ async def list_addresses(user=Depends(_addr_reader), conn=Depends(get_db_conn)):
     return [_to_out(r) for r in rows]
 
 
+async def _notify_vendor_customer_changed(conn, uid: str) -> None:
+    from app.db_schema import user_columns  # noqa: PLC0415
+    from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+    if "assigned_vendor_id" not in await user_columns(conn):
+        return
+    u_row = (await conn.execute("SELECT assigned_vendor_id FROM users WHERE id = ?", (uid,))).fetchone()
+    if u_row and u_row["assigned_vendor_id"]:
+        await emit_sync_signal(vendor_id=str(u_row["assigned_vendor_id"]), scope="customers", resource_id=uid)
+
+
 @router.post("/addresses", response_model=AddressOut, status_code=201)
 async def create_address(payload: AddressIn, user=Depends(_addr_head), conn=Depends(get_db_conn)):
     from app.services.dispatch_service import assign_customer_by_pincode  # noqa: PLC0415
 
+    uid = _user_id(user)
     address_service.verify_place_id_stub(payload.place_id)
     serviceable = address_service.serviceability(payload.pincode)
-    row = await AddressRepo(conn).create(_user_id(user), payload, serviceable=serviceable)
-    await assign_customer_by_pincode(conn, _user_id(user), payload.pincode)
+    row = await AddressRepo(conn).create(uid, payload, serviceable=serviceable)
+    await assign_customer_by_pincode(conn, uid, payload.pincode)
+    await _notify_vendor_customer_changed(conn, uid)
     return _to_out(row, address_service.needs_pin_confirm(payload.accuracy_m))
 
 
@@ -92,16 +105,18 @@ async def create_address(payload: AddressIn, user=Depends(_addr_head), conn=Depe
 async def update_address(addr_id: str, payload: AddressPatch, user=Depends(_addr_head), conn=Depends(get_db_conn)):
     from app.services.dispatch_service import assign_customer_by_pincode  # noqa: PLC0415
 
+    uid = _user_id(user)
     repo = AddressRepo(conn)
-    if await repo.get_owned(addr_id, _user_id(user)) is None:
+    if await repo.get_owned(addr_id, uid) is None:
         raise NotFoundError("Address not found", {"id": addr_id})
     data = payload.model_dump(exclude_unset=True)
     serviceable = address_service.serviceability(data["pincode"]) if data.get("pincode") else None
-    row = await repo.update_owned(addr_id, _user_id(user), data, serviceable=serviceable)
+    row = await repo.update_owned(addr_id, uid, data, serviceable=serviceable)
     if row is None:  # raced delete
         raise NotFoundError("Address not found", {"id": addr_id})
     if data.get("pincode"):
-        await assign_customer_by_pincode(conn, _user_id(user), str(data["pincode"]))
+        await assign_customer_by_pincode(conn, uid, str(data["pincode"]))
+    await _notify_vendor_customer_changed(conn, uid)
     return _to_out(row, address_service.needs_pin_confirm(data.get("accuracy_m")))
 
 
