@@ -4,6 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**WS-B ADDRESS PINCODE AUTO-ASSIGNMENT, GUEST `/catalog?pincode=`, & UNASSIGNED QUEUE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-319 — Task 2 of `growth-deposit-ops-expansion`):**
+- **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending user commit request):**
+  - Replaced `address_service.lookup_zone()` stub with real active-zone stripped CSV pincode matching (backward-compatible default `zones=None`) and added `dispatch_service.lookup_zone_by_pincode()` (reused by `order_zone()`), `deleted_at` tombstone filtering in `least_loaded_vendor()`, and idempotent `assign_customer_by_pincode()` (`WRITE_LOCK`, audit, `invalidate_pricing_cache`, `emit_sync_signal`) that never rebinds already-assigned customers.
+  - Wired `assign_customer_by_pincode()` into `POST /v1/addresses` and `PATCH /v1/addresses/{addr_id}` (when `pincode` changes/is supplied), and fixed `VendorRoutesMixin.placed_pool()` SQL (`replace(COALESCE(z.pincodes, ''), ' ', '')`) for comma-space zone pincode lists.
+  - Extended `GET /v1/catalog?pincode=` (guest/unauthenticated) to resolve zone → `least_loaded_vendor` → `vendor_pricing` (`sell_paise` only, cached per `(scope, v{ep}, pincode)` with `write_kv=False`, plus non-str `Query` guard for direct callers) and return `serviceable=false, zone_matched=false` + fallback `public_container` when active zones exist and none/no vendor matches (`CatalogOut.serviceable`, `CatalogOut.zone_matched`).
+  - Added `memo.invalidate("catalog")` + `await invalidate_pricing_cache()` on admin zone create/patch/attach/detach (`zones.py`).
+  - Added `unassigned=1|0` filter + batched `latest_pincode`/`address_count` enrichment on `GET /v1/admin/users` (`AdminReadRepo.users_page`), and read-only `workers/api/scripts/suggest_zone_pincodes.py` CLI script (`collect_pincode_suggestions`).
+  - **Verification:** `workers/api`: `uv run pytest -q tests/test_address_assignment_guest_catalog.py` (`2 passed`); full `uv run pytest -q` (`661 passed, 1 skipped`).
+
 **P0 MONEY, CUSTODY, RIDER POD & FAMILY CONFIRM-DELIVERY INTEGRITY (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-318 — Task 1 of `growth-deposit-ops-expansion`):**
 - **Spec:** `Feature_docs/growth-deposit-ops-expansion/spec.md` (WS-A P0 slice: REQ-A1, REQ-A5, REQ-A7, REQ-A7b, REQ-A15 + remaining REQ-A3 hygiene; REQ-A2 dormant hygiene skipped because deposit stays permanently ₹0 under damage-only model).
 - **Schema & Config (`workers/api`):**

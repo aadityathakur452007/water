@@ -42,6 +42,7 @@ def _is_serviceable(pincode: str) -> bool:
 @router.get("/catalog")
 async def get_catalog(
     request: Request,
+    pincode: str | None = Query(default=None, pattern=_PINCODE_RE),
     conn=Depends(get_db_conn),
     user: dict | None = Depends(get_optional_user),
 ) -> object:
@@ -51,6 +52,7 @@ async def get_catalog(
     from app.repositories.customer_rate_repo import (  # noqa: PLC0415
         db_money_rates,
         resolve_customer_pricing,
+        vendor_pricing,
     )
 
     if isinstance(user, dict) and str(user.get("role") or "") == "user":
@@ -77,21 +79,59 @@ async def get_catalog(
 
     bypass = request.headers.get("x-read-fresh") == "1" or await edge_cache.has_write_fence("pricing:global")
     ep = await edge_cache.get_epoch_kv("pricing:global", env=request.scope.get("env"))
+    raw_conn = getattr(conn, "_conn", None)
+    scope = 0 if raw_conn is None else id(raw_conn)
+    if scope != 0:
+        bypass = True
+    # Direct unit-test calls without FastAPI DI leave Query(default=None) as FieldInfo.
+    pin = pincode if isinstance(pincode, str) and pincode else None
 
     async def _build_public_catalog() -> dict:
         s = get_settings()
         mr = await db_money_rates(conn)
+        sell_paise = int(mr.get("public_container", mr["container"]))
+        serviceable = True
+        zone_matched: bool | None = None
+        if pin:
+            serviceable = _is_serviceable(pin)
+            has_zones = False
+            try:
+                has_zones = (await conn.execute(
+                    "SELECT 1 FROM zones WHERE active = 1 LIMIT 1"
+                )).fetchone() is not None
+            except Exception:
+                has_zones = False
+            if has_zones:
+                from app.services.dispatch_service import (  # noqa: PLC0415
+                    least_loaded_vendor,
+                    lookup_zone_by_pincode,
+                )
+
+                zone_id = await lookup_zone_by_pincode(conn, pin)
+                picked = await least_loaded_vendor(conn, zone_id) if zone_id else None
+                if picked is not None:
+                    _, sell_paise = await vendor_pricing(conn, str(picked["vendor_id"]))
+                    zone_matched = True
+                else:
+                    zone_matched = False
+                    serviceable = False
         return CatalogOut(
             skus=[
-                SkuOut(id="container", price_paise=int(mr.get("public_container", mr["container"]))),
+                SkuOut(id="container", price_paise=sell_paise),
             ],
             deposit_per_jar=int(mr["deposit"]),
             cap_charge=int(mr["cap"]),
             hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
             holidays=list(getattr(s, "holidays", None) or []),
+            serviceable=serviceable,
+            zone_matched=zone_matched,
         ).model_dump(mode="json")
 
-    cache_key = f"public:catalog:v{ep}"
+    cache_key = (
+        f"s{scope}:public:catalog:v{ep}:pin:{pin}"
+        if pin
+        else f"public:catalog:v{ep}"
+    )
     body = None if bypass else memo.get(cache_key)
     if body is None:
         body, source = await edge_cache.get_or_load(
@@ -100,6 +140,7 @@ async def get_catalog(
             soft_ttl_s=_PUBLIC_TTL_S,
             hard_ttl_s=900.0,
             bypass=bypass,
+            write_kv=not bool(pin),
         )
         memo.set(cache_key, body, _PUBLIC_TTL_S)
         if source == "stale-lkg":

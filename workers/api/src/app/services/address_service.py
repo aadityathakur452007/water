@@ -37,8 +37,23 @@ def needs_pin_confirm(accuracy_m: float | None) -> bool:
     return accuracy_m is not None and accuracy_m > PIN_CONFIRM_THRESHOLD_M
 
 
-def lookup_zone(pincode: str, lat: float, lng: float) -> None:  # noqa: ARG001
-    """STUB: zone lookup ships with slice-3 dispatch. Always None for now."""
+def lookup_zone(
+    pincode: str,
+    lat: float = 0.0,  # noqa: ARG001
+    lng: float = 0.0,  # noqa: ARG001
+    zones: list[dict] | None = None,
+) -> str | None:
+    """Resolve active zone_id matching pincode from an iterable of zone rows."""
+    pin = str(pincode or "").strip()
+    if not pin or not zones:
+        return None
+    for z in zones:
+        active = z["active"] if "active" in z.keys() else 1
+        if active is not None and not int(active):
+            continue
+        cluster = str(z["pincodes"] or "")
+        if pin in (p.strip() for p in cluster.split(",") if p.strip()):
+            return str(z["id"])
     return None
 
 

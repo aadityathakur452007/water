@@ -213,21 +213,29 @@ _PROFILE_COLS = {
 }
 
 
+async def lookup_zone_by_pincode(conn: Conn, pincode: str) -> str | None:
+    """Resolve active zone_id for a 6-digit pincode via zones.pincodes CSV."""
+    from app.services.address_service import lookup_zone  # noqa: PLC0415
+
+    pin = str(pincode or "").strip()
+    if not pin:
+        return None
+    try:
+        zones = (await conn.execute("SELECT id, pincodes, active FROM zones WHERE active = 1")).fetchall()
+    except sqlite3.OperationalError:
+        try:
+            zones = (await conn.execute("SELECT id, pincodes FROM zones")).fetchall()
+        except sqlite3.OperationalError:
+            return None
+    return lookup_zone(pin, 0.0, 0.0, zones=zones)
+
+
 async def order_zone(conn: Conn, order: dict) -> str | None:
     """Order -> zone via address pincode cluster match (GPS polygon = slice-3)."""
     addr = (await conn.execute("SELECT pincode FROM addresses WHERE id = ?", (order["address_id"],))).fetchone()
     if addr is None:
         return None
-    pin = str(addr["pincode"]).strip()
-    try:
-        zones = (await conn.execute("SELECT id, pincodes FROM zones")).fetchall()
-    except sqlite3.OperationalError:
-        return None
-    for z in zones:
-        cluster = str(z["pincodes"] or "")
-        if pin and pin in [p.strip() for p in cluster.split(",")]:
-            return str(z["id"])
-    return None
+    return await lookup_zone_by_pincode(conn, str(addr["pincode"]))
 
 
 async def _load(conn: Conn, vendor_id: str, date: str) -> tuple[int, int]:
@@ -337,12 +345,14 @@ async def least_loaded_vendor(conn: Conn, zone_id: str, date: str | None = None)
         }
     except Exception:
         on_leave = set()
+    u_cols = await _cols(conn, "users")
+    del_clause = " AND (u.deleted_at IS NULL OR u.deleted_at = '')" if "deleted_at" in u_cols else ""
     cands = (await conn.execute(
         "SELECT vz.vendor_id AS vid, vz.priority AS pri, p.max_stops_per_shift, p.duty_on"
         " FROM vendor_zones vz"
         " JOIN vendor_profile p ON p.user_id = vz.vendor_id"
         " JOIN users u ON u.id = vz.vendor_id"
-        " WHERE vz.zone_id = ? AND p.active = 1 AND COALESCE(p.review_hold, 0) = 0 AND COALESCE(u.suspended, 0) = 0",
+        f" WHERE vz.zone_id = ? AND p.active = 1 AND COALESCE(p.review_hold, 0) = 0 AND COALESCE(u.suspended, 0) = 0{del_clause}",  # noqa: S608
         (zone_id,),
     )).fetchall()
     eligible = [c for c in cands if str(c["vid"]) not in on_leave]
@@ -374,6 +384,66 @@ async def least_loaded_vendor(conn: Conn, zone_id: str, date: str | None = None)
     if best_id is None:
         return None
     return {"vendor_id": best_id, "stops": best[0], "jars": best[1]}
+
+
+async def assign_customer_by_pincode(conn: Conn, user_id: str, pincode: str) -> str | None:
+    """Auto-assign an unassigned customer to the least-loaded vendor in their pincode's zone.
+
+    Never rebinds an already-assigned customer. Invalidates pricing cache and
+    notifies vendor + customer + admin on assignment.
+    """
+    pin = str(pincode or "").strip()
+    if not user_id or not pin:
+        return None
+    if "assigned_vendor_id" not in await _cols(conn, "users"):
+        return None
+    urow = (await conn.execute(
+        "SELECT assigned_vendor_id FROM users WHERE id = ?",
+        (user_id,),
+    )).fetchone()
+    if urow is None or urow["assigned_vendor_id"]:
+        return None
+    zone_id = await lookup_zone_by_pincode(conn, pin)
+    if not zone_id:
+        return None
+    try:
+        picked = await least_loaded_vendor(conn, zone_id)
+    except sqlite3.OperationalError:
+        return None
+    if not picked:
+        return None
+    vendor_id = str(picked["vendor_id"])
+    with WRITE_LOCK:
+        cur = await conn.execute(
+            "UPDATE users SET assigned_vendor_id = ? WHERE id = ? AND (assigned_vendor_id IS NULL OR assigned_vendor_id = '')",
+            (vendor_id, user_id),
+        )
+        assigned = bool(cur.rowcount and cur.rowcount > 0)
+        if assigned:
+            await write_audit(
+                conn,
+                actor="system",
+                actor_role="system",
+                action="user.auto_assign_vendor",
+                entity="users",
+                entity_id=user_id,
+                after=f"vendor={vendor_id} zone={zone_id} pincode={pin}",
+            )
+        conn.commit()
+    if not assigned:
+        return None
+    from app.repositories.customer_rate_repo import invalidate_pricing_cache  # noqa: PLC0415
+    from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+    await invalidate_pricing_cache(vendor_id=vendor_id, customer_id=user_id)
+    await emit_sync_signal(
+        vendor_id=vendor_id,
+        entity_user_id=user_id,
+        admin=True,
+        scope="profile",
+        resource_id=user_id,
+    )
+    return vendor_id
 
 
 async def assign_order(conn: Conn, order_id: str, vendor_id: str, actor: object) -> dict:

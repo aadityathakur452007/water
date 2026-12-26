@@ -126,6 +126,7 @@ class AdminReadRepo:
         suspended: int | None,
         source: str = "",
         vendor_id: str = "",
+        unassigned: int | None = None,
         limit: int,
         cursor: int,
     ) -> tuple[list[dict], str]:
@@ -174,6 +175,13 @@ class AdminReadRepo:
             elif has_assigned:
                 where.append("u.assigned_vendor_id = ?")
                 args.append(vendor_id)
+        if unassigned == 1:
+            where.append("u.role = 'user'")
+            if has_assigned:
+                where.append("(u.assigned_vendor_id IS NULL OR u.assigned_vendor_id = '')")
+            where.append("EXISTS (SELECT 1 FROM addresses a WHERE a.user_id = u.id)")
+        elif unassigned == 0 and has_assigned:
+            where.append("u.assigned_vendor_id IS NOT NULL AND u.assigned_vendor_id != ''")
         if cursor > 0:
             where.append("u.rowid < ?")
             args.append(cursor)
@@ -228,6 +236,29 @@ class AdminReadRepo:
                     if pair is not None:
                         it["custom_refill_paise"] = pair[0]
                         it["custom_container_paise"] = pair[1]
+            except Exception:
+                pass
+        if items and unassigned == 1:
+            try:
+                uids = [str(it["id"]) for it in items if it.get("id")]
+                if uids:
+                    marks = ",".join("?" * len(uids))
+                    arows = (await self._conn.execute(
+                        f"SELECT user_id, pincode FROM addresses"  # noqa: S608
+                        f" WHERE user_id IN ({marks}) ORDER BY created_at DESC",
+                        tuple(uids),
+                    )).fetchall()
+                    pin_map: dict[str, str] = {}
+                    cnt_map: dict[str, int] = {}
+                    for ar in arows:
+                        auid = str(ar["user_id"])
+                        cnt_map[auid] = cnt_map.get(auid, 0) + 1
+                        if auid not in pin_map and ar["pincode"]:
+                            pin_map[auid] = str(ar["pincode"])
+                    for it in items:
+                        cid = str(it.get("id") or "")
+                        it["latest_pincode"] = pin_map.get(cid)
+                        it["address_count"] = cnt_map.get(cid, 0)
             except Exception:
                 pass
         return items, next_cursor
@@ -603,31 +634,7 @@ class AdminReadRepo:
                 (*args, limit + 1),
             )
         ).fetchall()
-        items, next_cursor = _page(rows, limit)
-        if items:
-            try:
-                from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
-
-                await ensure_rates_table(self._conn)
-                rrows = (await self._conn.execute(
-                    "SELECT vendor_id, customer_id, refill_paise, container_paise FROM vendor_customer_rates"
-                )).fetchall()
-                rates_map = {
-                    (str(r["vendor_id"]), str(r["customer_id"])): (
-                        int(r["refill_paise"]), int(r["container_paise"]),
-                    )
-                    for r in rrows
-                }
-                for it in items:
-                    vid = str(it.get("assigned_vendor_id") or "")
-                    cid = str(it.get("id") or "")
-                    pair = rates_map.get((vid, cid))
-                    if pair is not None:
-                        it["custom_refill_paise"] = pair[0]
-                        it["custom_container_paise"] = pair[1]
-            except Exception:
-                pass
-        return items, next_cursor
+        return _page(rows, limit)
 
     async def refunds_page(self, *, status: str, limit: int, cursor: int) -> tuple[list[dict], str]:
         where, args = [], []
@@ -653,31 +660,7 @@ class AdminReadRepo:
                 (*args, limit + 1),
             )
         ).fetchall()
-        items, next_cursor = _page(rows, limit)
-        if items:
-            try:
-                from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
-
-                await ensure_rates_table(self._conn)
-                rrows = (await self._conn.execute(
-                    "SELECT vendor_id, customer_id, refill_paise, container_paise FROM vendor_customer_rates"
-                )).fetchall()
-                rates_map = {
-                    (str(r["vendor_id"]), str(r["customer_id"])): (
-                        int(r["refill_paise"]), int(r["container_paise"]),
-                    )
-                    for r in rrows
-                }
-                for it in items:
-                    vid = str(it.get("assigned_vendor_id") or "")
-                    cid = str(it.get("id") or "")
-                    pair = rates_map.get((vid, cid))
-                    if pair is not None:
-                        it["custom_refill_paise"] = pair[0]
-                        it["custom_container_paise"] = pair[1]
-            except Exception:
-                pass
-        return items, next_cursor
+        return _page(rows, limit)
 
     async def ledger_page(self, *, limit: int, cursor: int) -> tuple[list[dict], str]:
         where, args = [], []
@@ -694,28 +677,4 @@ class AdminReadRepo:
                 (*args, limit + 1),
             )
         ).fetchall()
-        items, next_cursor = _page(rows, limit)
-        if items:
-            try:
-                from app.repositories.customer_rate_repo import ensure_rates_table  # noqa: PLC0415
-
-                await ensure_rates_table(self._conn)
-                rrows = (await self._conn.execute(
-                    "SELECT vendor_id, customer_id, refill_paise, container_paise FROM vendor_customer_rates"
-                )).fetchall()
-                rates_map = {
-                    (str(r["vendor_id"]), str(r["customer_id"])): (
-                        int(r["refill_paise"]), int(r["container_paise"]),
-                    )
-                    for r in rrows
-                }
-                for it in items:
-                    vid = str(it.get("assigned_vendor_id") or "")
-                    cid = str(it.get("id") or "")
-                    pair = rates_map.get((vid, cid))
-                    if pair is not None:
-                        it["custom_refill_paise"] = pair[0]
-                        it["custom_container_paise"] = pair[1]
-            except Exception:
-                pass
-        return items, next_cursor
+        return _page(rows, limit)

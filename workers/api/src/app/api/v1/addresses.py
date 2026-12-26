@@ -79,15 +79,19 @@ async def list_addresses(user=Depends(_addr_reader), conn=Depends(get_db_conn)):
 
 @router.post("/addresses", response_model=AddressOut, status_code=201)
 async def create_address(payload: AddressIn, user=Depends(_addr_head), conn=Depends(get_db_conn)):
+    from app.services.dispatch_service import assign_customer_by_pincode  # noqa: PLC0415
+
     address_service.verify_place_id_stub(payload.place_id)
     serviceable = address_service.serviceability(payload.pincode)
-    address_service.lookup_zone(payload.pincode, payload.lat, payload.lng)  # STUB -> None
     row = await AddressRepo(conn).create(_user_id(user), payload, serviceable=serviceable)
+    await assign_customer_by_pincode(conn, _user_id(user), payload.pincode)
     return _to_out(row, address_service.needs_pin_confirm(payload.accuracy_m))
 
 
 @router.patch("/addresses/{addr_id}", response_model=AddressOut)
 async def update_address(addr_id: str, payload: AddressPatch, user=Depends(_addr_head), conn=Depends(get_db_conn)):
+    from app.services.dispatch_service import assign_customer_by_pincode  # noqa: PLC0415
+
     repo = AddressRepo(conn)
     if await repo.get_owned(addr_id, _user_id(user)) is None:
         raise NotFoundError("Address not found", {"id": addr_id})
@@ -96,6 +100,8 @@ async def update_address(addr_id: str, payload: AddressPatch, user=Depends(_addr
     row = await repo.update_owned(addr_id, _user_id(user), data, serviceable=serviceable)
     if row is None:  # raced delete
         raise NotFoundError("Address not found", {"id": addr_id})
+    if data.get("pincode"):
+        await assign_customer_by_pincode(conn, _user_id(user), str(data["pincode"]))
     return _to_out(row, address_service.needs_pin_confirm(data.get("accuracy_m")))
 
 

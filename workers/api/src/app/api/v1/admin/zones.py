@@ -17,6 +17,14 @@ from app.api.v1.admin._common import *  # noqa: F401, F403
 
 router = APIRouter(tags=["admin"])
 
+
+async def _invalidate_zone_pricing() -> None:
+    from app.core import memo  # noqa: PLC0415
+    from app.repositories.customer_rate_repo import invalidate_pricing_cache  # noqa: PLC0415
+
+    memo.invalidate("catalog")
+    await invalidate_pricing_cache()
+
 @router.get("/admin/zones")
 async def zone_list(request: Request, conn=Depends(get_db_conn), user=Admin):
     rows = (await conn.execute(
@@ -54,6 +62,7 @@ async def zone_create(payload: ZoneCreateIn, conn=Depends(get_db_conn), user=Adm
         )
         await _audit(conn, user, "zone.create", "zones", zid, "", {"name": name, "pincodes": pins})
         conn.commit()
+    await _invalidate_zone_pricing()
     return {"id": zid, "name": name, "pincodes": pins, "polygon": payload.polygon, "active": 1, "vendor_count": 0}
 
 
@@ -78,6 +87,7 @@ async def zone_patch(zone_id: str, payload: ZonePatchIn, conn=Depends(get_db_con
         after = {"name": name, "pincodes": pins, "active": active}
         await _audit(conn, user, "zone.patch", "zones", zone_id, before, after)
         conn.commit()
+    await _invalidate_zone_pricing()
     return {"id": zone_id, "name": name, "pincodes": pins, "active": active}
 
 
@@ -90,6 +100,7 @@ async def zone_attach(zone_id: str, payload: AttachIn, conn=Depends(get_db_conn)
                      " VALUES (?, ?, ?)", (payload.vendor_id, zone_id, int(payload.priority)))
         await _audit(conn, user, "zone.attach", "zones", zone_id, "", {"vendor_id": payload.vendor_id})
         conn.commit()
+    await _invalidate_zone_pricing()
     return {"zone_id": zone_id, "vendor_id": payload.vendor_id}
 
 
@@ -110,6 +121,7 @@ async def zone_detach(zone_id: str, vendor_id: str, payload: DetachIn,
         await _audit(conn, user, "zone.detach", "zones", zone_id,
                {"vendor_id": vendor_id}, payload.reason)
         conn.commit()
+    await _invalidate_zone_pricing()
     return {"zone_id": zone_id, "vendor_id": vendor_id, "detached": True}
 
 

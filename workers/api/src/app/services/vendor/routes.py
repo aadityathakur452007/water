@@ -269,7 +269,8 @@ class VendorRoutesMixin:
             f" AND ({assigned_clause}EXISTS ("
             "   SELECT 1 FROM zones z JOIN vendor_zones vz"
             "   ON vz.zone_id = z.id AND vz.vendor_id = ?"
-            "   WHERE instr(',' || z.pincodes || ',', ',' || a.pincode || ',') > 0"
+            "   WHERE z.active = 1"
+            "     AND instr(',' || replace(COALESCE(z.pincodes, ''), ' ', '') || ',', ',' || a.pincode || ',') > 0"
             " ))"
             " ORDER BY o.created_at DESC LIMIT ?",
             params,

@@ -18,6 +18,8 @@ class CatalogOut(BaseModel):
     cap_charge: int = Field(ge=0)
     hours: str = ""
     holidays: list[str] = Field(default_factory=list)
+    serviceable: bool = True
+    zone_matched: bool | None = None
 
 
 class QuoteItemIn(BaseModel):
