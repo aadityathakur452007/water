@@ -4,7 +4,21 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**DONOR APP DE-BLOAT — 29 PACKAGES REMOVED + R8 RESOURCE SHRINKING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-339/340):**
+**APK ASSET COMPRESSION & ALL-3 ARM64 RELEASE GATE MEASUREMENT (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-341):**
+- **Assets cleaned/compressed (`~848 KB` saved, identical pixel dimensions):**
+  - `apps/vendor_app/assets/logo.png`: `344,486 → 70,449` bytes (`-79.5%`)
+  - `apps/rider_app/assets/logo.png`: `342,978 → 66,155` bytes (`-80.7%`)
+  - `apps/user_app_donor/assets/logo.png`: `138,374 → 7,159` bytes (`-94.8%`)
+  - `apps/user_app_donor/assets/delivery_hero.png`: `174,534 → 46,737` bytes (`-73.2%`)
+  - Deleted unused `apps/user_app_donor/assets/sounds/confirm_chime.wav` (`38,852 → 0` bytes) and removed from `pubspec.yaml`.
+- **Measured arm64 release APKs (`flutter build apk --release --target-platform android-arm64 --no-tree-shake-icons`):**
+  - `user_app_donor`: **`23,691,676 bytes` (`23.69 MB` / `22.6 MiB`)** vs `25,000,000` gate — **PASS** (`1.31 MB` headroom, even with `flutter_map` + `latlong2` + `geolocator`!).
+  - `vendor_app`: **`22,383,566 bytes` (`22.38 MB` / `21.3 MiB`)** vs `25,000,000` gate — **PASS** (`2.62 MB` headroom).
+  - `rider_app`: **`20,818,340 bytes` (`20.82 MB` / `19.9 MiB`)** vs `22,000,000` gate — **PASS** (`1.18 MB` headroom).
+  - *(Note: production CI builds WITH icon tree-shaking will be even smaller!)*
+- **Next:** ready to coordinate merge with `064-live-gps-production` (settle the 4 duplicate tracking files from `064` commit `5406591`, keep `055` for `064`, apply `056`–`057` in order) or add `WS-I2b` `workmanager` + `flutter_local_notifications` if desired.
+
+**DONOR APP DE-BLOAT — 29 PACKAGES REMOVED + R8 RESOURCE SHRINKING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-339/340 — COMMITTED `34070c7`):**
 - **Enabled `isShrinkResources = true`** across all 3 Android apps (`user_app_donor`, `vendor_app`, `rider_app`).
 - **Removed `audioplayers` & `shadcn_ui` from `apps/user_app_donor` (`-29` packages total incl. `audioplayers_android`, `extended_image`, `flutter_animate`, `flutter_svg`, duplicate `lucide_icons_flutter 3.1.25`, `slang`, `two_dimensional_scrollables`, `vector_graphics*`):**
   - Replaced `ConfirmSound` (`audioplayers`) with native `SystemSound.play(SystemSoundType.click)` + `HapticFeedback.mediumImpact()`.
