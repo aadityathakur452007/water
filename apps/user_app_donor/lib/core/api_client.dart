@@ -1099,6 +1099,36 @@ class ApiClient {
     },
     authed: false,
   )) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> fetchAppConfig() async {
+    final raw = await send(
+      'GET',
+      '/app-config',
+      query: {'app': 'user'},
+      authed: false,
+      notifyUnauthorized: false,
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {};
+  }
+
+  Future<Map<String, dynamic>> fetchNotifications({String? since, int limit = 50}) async {
+    final raw = await send(
+      'GET',
+      '/notifications',
+      query: {'limit': '$limit', if (since != null && since.isNotEmpty) 'since': since},
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {'items': const [], 'unread_count': 0};
+  }
+
+  Future<void> markNotificationsRead({List<String>? ids, bool all = false}) async {
+    await send(
+      'POST',
+      '/notifications/read',
+      body: {'ids': ids ?? const <String>[], 'all': all},
+    );
+  }
 }
 
 class _ReadCacheEntry {

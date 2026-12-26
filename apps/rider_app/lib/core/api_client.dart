@@ -737,6 +737,29 @@ class ApiClient {
       retryAfterSeconds: retryAfter,
     );
   }
+
+  Future<Map<String, dynamic>> fetchAppConfig() async {
+    final uri = Uri.parse('$baseUrl/app-config?app=rider');
+    final res = await _client.get(uri).timeout(_timeout);
+    return _parseResponse(res);
+  }
+
+  Future<Map<String, dynamic>> fetchNotifications({String? since, int limit = 50}) async {
+    final q = (since != null && since.isNotEmpty)
+        ? '/notifications?limit=$limit&since=${Uri.encodeQueryComponent(since)}'
+        : '/notifications?limit=$limit';
+    return _sendAuthed((h) => _client.get(Uri.parse('$baseUrl$q'), headers: h));
+  }
+
+  Future<void> markNotificationsRead({List<String>? ids, bool all = false}) async {
+    await _sendAuthed(
+      (h) => _client.post(
+        Uri.parse('$baseUrl/notifications/read'),
+        headers: h,
+        body: jsonEncode({'ids': ids ?? const <String>[], 'all': all}),
+      ),
+    );
+  }
 }
 
 enum _RefreshOutcome { refreshed, authRejected, networkFailed }

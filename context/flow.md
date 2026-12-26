@@ -12,6 +12,9 @@
 
 ## Overview
 
+- WS-I2a Fail-Open Version Gate & Mobile Feed/Config Clients (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-338 — Task 9b-a):
+  - **Shared core (`packages/shodasha_core/lib/src/config/app_config_gate.dart`):** parses `X.Y.Z[+build]`, returns `VersionGateStatus.{ok, softUpdate, hardUpdate}` with strict fail-open semantics on missing/malformed strings, and maps `GET /v1/app-config` responses into `AppConfigSnapshot`.
+  - **Mobile API clients (`user_app_donor`, `vendor_app`, `rider_app`):** added `fetchAppConfig()` (`authed: false`, `notifyUnauthorized: false`), `fetchNotifications()`, and `markNotificationsRead()`.
 - WS-J2 Vendor Web Unified POD & Admin Riders/Subscriptions Views (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-337 — Task 10b):
   - **Vendor Web (`stop-actions.tsx`):** POD-first handover sends explicit `fulls_given`, `empties_count`, `damaged_empties`, `caps_missing` (`<= empties - damaged`), `cash` (`cashRs * 100`), `seal_ok`, and `idempotency_key`; removes hardcoded `cash: 0` and duplicate `podEmpties` stepper.
   - **Admin Finance (`finance/index.tsx`):** renders **Riders** (`GET /v1/admin/riders`) and **Subscriptions** (`GET /v1/admin/subscriptions?status=all`) tables above `<Dunning />` without `routeTree.gen.ts` churn.

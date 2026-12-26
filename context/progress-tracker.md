@@ -4,7 +4,13 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 10B (`WS-J2` VENDOR WEB UNIFIED POD & ADMIN RIDERS/SUBSCRIPTIONS) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-337):**
+**TASK 9B (`WS-I2a` SHARED FAIL-OPEN VERSION GATE & CLIENT NOTIFICATIONS/CONFIG APIS) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-338):**
+- **Shared Core (`packages/shodasha_core`):** added `lib/src/config/app_config_gate.dart` (`compareVersions`, `VersionGateStatus`, strictly fail-open `evaluateVersionGate`, `AppConfigSnapshot.fromJson`), exported in `shodasha_core.dart`, plus `test/app_config_gate_test.dart`.
+- **All 3 Flutter Apps (`user_app_donor`, `vendor_app`, `rider_app`):** added `fetchAppConfig()`, `fetchNotifications({since, limit})`, and `markNotificationsRead({ids, all})` to each app's `ApiClient` (zero new dependencies yet; `package_info_plus` already transitive in all 3 lockfiles).
+- **Verification:** `shodasha_core` analyze+test and `flutter analyze` across all 3 apps running (`task-548`). Zero DB migrations, zero GPS/tracking files touched, zero remote D1/deploy.
+- **Note on `WS-I2b` (WorkManager + `flutter_local_notifications`):** intentionally held behind the `WS-I2a` green check so any native Android plugin/size-gate collision on `rider_app` (20.77 MB vs 22 MB gate) is isolated cleanly.
+
+**TASK 10B (`WS-J2` VENDOR WEB UNIFIED POD & ADMIN RIDERS/SUBSCRIPTIONS) — COMMITTED (`12acd5a`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-337):**
 - **Vendor Web (`apps/admin_app/src/routes/(main)/vendor/(guard)/stops/$stopId/-components/stop-actions.tsx`):** unified divergent triple/PoD controls into a POD-first English handover flow sending explicit `fulls_given`, `empties_count`, `damaged_empties`, `caps_missing` (`<= empties - damaged`), `cash: cashRs * 100` (fixing hardcoded `cash: 0`), `seal_ok`, and `idempotency_key`; replaced duplicate `podEmpties` stepper in the PoD modal with a live summary line.
 - **Admin Web (`apps/admin_app/src/routes/(main)/dashboard/finance/index.tsx`):** added **Riders** (`GET /v1/admin/riders` — duty, active stops, pay basis) and **Subscriptions** (`GET /v1/admin/subscriptions?status=all` — schedule, jars, status) cards above `<Dunning />` (zero `routeTree.gen.ts` churn).
 - **Verification:** `apps/admin_app` `npx tsc --noEmit` running (`task-519`). Zero DB migrations, zero mobile changes, zero GPS/tracking files touched.
