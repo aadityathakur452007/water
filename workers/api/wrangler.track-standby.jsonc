@@ -1,0 +1,62 @@
+{
+	// Standby for water-track (ADR-332 F3): gateway failover target when the
+	// primary track worker is down. DO state lives in this worker's own
+	// namespace (fresh shard instances); D1 snapshot merge covers viewers
+	// until rider pings repopulate hot state. Deploy via gradual pipeline.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "water-track-2",
+	"main": "src/entry_track.py",
+	"compatibility_date": "2026-10-01",
+	"compatibility_flags": [
+		"python_workers",
+		"python_dedicated_snapshot"
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "shodasha",
+			"database_id": "da762aad-1d5c-46eb-992e-acc79505cc95",
+			"migrations_dir": "src/app/db/migrations"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "PRICING_CACHE",
+			"id": "cfaa68427c774452a7729f71b84f3331"
+		}
+	],
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "TRACKING_SHARD",
+				"class_name": "TrackingShardDO"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": ["TrackingShardDO"]
+		}
+	],
+	"vars": {
+		"APP_ENV": "prod",
+		"FIREBASE_PROJECT_ID": "water-delivery-system-26",
+		"TRACKING_SHARD_COUNT": "2",
+		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
+	},
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": true,
+			"persist": true
+		},
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"persist": true
+		}
+	}
+}

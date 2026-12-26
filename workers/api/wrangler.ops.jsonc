@@ -39,7 +39,8 @@
 		// D1 access_codes table. FIREBASE_PROJECT_ID stays because AuthService
 		// is constructed with the verifier dependency.
 		"APP_ENV": "prod",
-		"FIREBASE_PROJECT_ID": "water-delivery-system-26"
+		"FIREBASE_PROJECT_ID": "water-delivery-system-26",
+		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
 	},
 	// No triggers block on purpose: cron runs only on `water`.
 	"queues": {

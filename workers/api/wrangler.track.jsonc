@@ -38,7 +38,8 @@
 	"vars": {
 		"APP_ENV": "prod",
 		"FIREBASE_PROJECT_ID": "water-delivery-system-26",
-		"TRACKING_SHARD_COUNT": "2"
+		"TRACKING_SHARD_COUNT": "2",
+		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
 	},
 	"observability": {
 		"enabled": true,

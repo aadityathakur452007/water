@@ -14,17 +14,17 @@ Conn = D1Conn | AsyncSqliteConn
 
 TRACKING_CONFIG_DEFAULTS: dict[str, str] = {
     "tracking_enabled": "1",
-    "tracking_window_start_ist": "07:45",
-    "tracking_window_end_ist": "12:30",
+    "tracking_window_start_ist": "05:00",
+    "tracking_window_end_ist": "22:00",
     "tracking_post_window_grace_min": "60",
     "tracking_moving_interval_s": "10",
     "tracking_stationary_interval_s": "45",
     "tracking_distance_filter_m": "25",
     "tracking_min_ping_interval_s": "5",
-    "tracking_stale_after_s": "45",
-    "tracking_offline_after_s": "180",
+    "tracking_stale_after_s": "120",
+    "tracking_offline_after_s": "300",
     "tracking_shard_count": "2",
-    "tracking_d1_flush_s": "120",
+    "tracking_d1_flush_s": "30",
     "map_tile_style_url": "https://tiles.openfreemap.org/styles/liberty",
     "map_raster_tile_url": "",
 }
@@ -291,9 +291,13 @@ class TrackingRepo:
         s_cols = await stop_columns(self._conn)
         has_rider = "rider_id" in s_cols
         live_select = (
-            ", rls.server_ts AS server_ts, rls.tracking_state AS tracking_state"
+            ", rls.server_ts AS server_ts, rls.tracking_state AS tracking_state,"
+            " rls.lat AS lat, rls.lng AS lng, rls.accuracy_m AS accuracy_m,"
+            " rls.heading_deg AS heading_deg, rls.speed_mps AS speed_mps, rls.is_mock AS is_mock"
             if has_live and has_rider
-            else ", NULL AS server_ts, NULL AS tracking_state"
+            else ", NULL AS server_ts, NULL AS tracking_state,"
+            " NULL AS lat, NULL AS lng, NULL AS accuracy_m,"
+            " NULL AS heading_deg, NULL AS speed_mps, NULL AS is_mock"
         )
         live_join = " LEFT JOIN rider_live_status rls ON rls.rider_id = s.rider_id" if (has_live and has_rider) else ""
         rider_select = (

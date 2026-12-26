@@ -17,7 +17,8 @@
 		{ "binding": "WATER_RIDER_STANDBY", "service": "water-rider-2" },
 		{ "binding": "WATER_ADMIN", "service": "water-admin" },
 		{ "binding": "WATER_ADMIN_STANDBY", "service": "water-admin-2" },
-		{ "binding": "WATER_TRACK", "service": "water-track" }
+		{ "binding": "WATER_TRACK", "service": "water-track" },
+		{ "binding": "WATER_TRACK_STANDBY", "service": "water-track-2" }
 	],
 	"kv_namespaces": [
 		{
@@ -27,7 +28,8 @@
 	],
 	"vars": {
 		"APP_ENV": "prod",
-		"GATEWAY_NAME": "water-gateway-3"
+		"GATEWAY_NAME": "water-gateway-3",
+		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
 	},
 	"observability": {
 		"enabled": true,

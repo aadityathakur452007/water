@@ -15,7 +15,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.core import memo as _memo
-from app.core.errors import AppError, NotFoundError, ValidationError
+from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
 from app.core.ids import new_uuid7
 from app.core.time_utils import parse_utc_dt, utc_now, utc_now_iso
 from app.core.worker_env import env_get
@@ -44,16 +44,17 @@ class TrackingNotEligibleError(AppError):
 class LocationPingIn(BaseModel):
     event_id: str = Field(default_factory=new_uuid7, min_length=4, max_length=64)
     seq: int = Field(ge=0, le=10_000_000, default=1)
+    session_id: str | None = Field(default=None, max_length=64)
     active_order_id: str | None = Field(default=None, max_length=64)
     active_stop_id: str | None = Field(default=None, max_length=64)
     lat: float = Field(ge=-90.0, le=90.0)
     lng: float = Field(ge=-180.0, le=180.0)
-    accuracy_m: float = Field(ge=0.0, le=5000.0, default=10.0)
-    heading_deg: float = Field(ge=0.0, le=360.0, default=0.0)
-    speed_mps: float = Field(ge=0.0, le=60.0, default=0.0)
+    accuracy_m: float | None = Field(ge=0.0, le=5000.0, default=10.0)
+    heading_deg: float | None = Field(ge=0.0, le=360.0, default=0.0)
+    speed_mps: float | None = Field(ge=0.0, le=60.0, default=0.0)
     device_ts: str = Field(min_length=10, max_length=64)
     tracking_state: str = Field(default="transmitting", pattern=r"^(active|transmitting|paused|idle|ended)$")
-    connectivity: str = Field(default="online", pattern=r"^(online|reconnecting|buffered)$")
+    connectivity: str = Field(default="online", pattern=r"^(online|reconnecting|buffered|http_fallback|reconnected)$")
     battery_pct: int | None = Field(default=None, ge=0, le=100)
     is_mock: bool = False
 
@@ -168,8 +169,8 @@ def compute_freshness(
     server_ts: str | None,
     tracking_state: str | None,
     *,
-    stale_after_s: int = 45,
-    offline_after_s: int = 180,
+    stale_after_s: int = 120,
+    offline_after_s: int = 300,
     now_utc: _dt.datetime | None = None,
 ) -> tuple[str, int | None]:
     """Classify rider connectivity freshness without hiding stale coordinates."""
@@ -213,7 +214,12 @@ def validate_location_event(
 
     if last_state is not None:
         prev_seq = int(last_state.get("last_seq") or 0)
-        if ping.seq > 0 and ping.seq <= prev_seq:
+        same_session = not (
+            ping.session_id
+            and last_state.get("session_id")
+            and str(ping.session_id) != str(last_state.get("session_id"))
+        )
+        if same_session and ping.seq > 0 and ping.seq <= prev_seq:
             return dict(last_state), "duplicate"
         prev_dt = parse_utc_dt(last_state.get("device_ts"))
         if prev_dt is not None and last_state.get("lat") is not None and last_state.get("lng") is not None:
@@ -226,7 +232,7 @@ def validate_location_event(
                     float(ping.lng),
                 )
                 implied_speed = dist_m / dt_s
-                if implied_speed > MAX_SPEED_MPS and ping.accuracy_m > 35.0:
+                if implied_speed > MAX_SPEED_MPS and float(ping.accuracy_m or 0.0) > 35.0:
                     return dict(last_state), "jump_ignored"
 
     server_ts = now.isoformat()
@@ -240,9 +246,10 @@ def validate_location_event(
         "active_stop_id": ping.active_stop_id,
         "lat": round(float(ping.lat), 6),
         "lng": round(float(ping.lng), 6),
-        "accuracy_m": round(float(ping.accuracy_m), 1),
-        "heading_deg": round(float(ping.heading_deg), 1),
-        "speed_mps": round(float(ping.speed_mps), 2),
+        "session_id": ping.session_id,
+        "accuracy_m": round(float(ping.accuracy_m or 0.0), 1),
+        "heading_deg": round(float(ping.heading_deg or 0.0), 1),
+        "speed_mps": round(float(ping.speed_mps or 0.0), 2),
         "device_ts": dev_dt.isoformat(),
         "server_ts": server_ts,
         "tracking_state": ping.tracking_state,
@@ -292,6 +299,7 @@ def verify_ws_ticket(
     *,
     expected_role: str | None = "admin",
     expected_order_id: str | None = None,
+    burn: bool = True,
 ) -> dict[str, Any] | None:
     if not ticket or "." not in ticket:
         return None
@@ -317,9 +325,10 @@ def verify_ws_ticket(
     # Prune expired jtis and prevent replay within the same isolate
     for stale in [k for k, exp in _used_tickets.items() if exp < now_s]:
         _used_tickets.pop(stale, None)
-    if jti in _used_tickets:
+    if burn and jti in _used_tickets:
         return None
-    _used_tickets[jti] = float(data["exp"])
+    if burn:
+        _used_tickets[jti] = float(data["exp"])
     return data
 
 
@@ -422,12 +431,22 @@ class TrackingService:
                 "stationary_interval_s": int(cfg.get("tracking_stationary_interval_s", "45") or 45),
                 "distance_filter_m": int(cfg.get("tracking_distance_filter_m", "25") or 25),
                 "min_ping_interval_s": int(cfg.get("tracking_min_ping_interval_s", "5") or 5),
-                "stale_after_s": int(cfg.get("tracking_stale_after_s", "45") or 45),
-                "offline_after_s": int(cfg.get("tracking_offline_after_s", "180") or 180),
+                "stale_after_s": int(cfg.get("tracking_stale_after_s", "120") or 120),
+                "offline_after_s": int(cfg.get("tracking_offline_after_s", "300") or 300),
+                "d1_flush_s": int(cfg.get("tracking_d1_flush_s", "30") or 30),
             },
         }
 
     async def set_session_state(self, rider_id: str, action: str) -> dict[str, Any]:
+        if action in ("stop", "pause"):
+            ctx = await self._repo.get_rider_context(rider_id)
+            prof = (ctx or {}).get("profile") or {}
+            stops = (ctx or {}).get("active_stops") or []
+            if str(prof.get("duty_status") or "") == "on_duty" and stops:
+                raise ConflictError(
+                    "GPS stays on until today's deliveries are complete.",
+                    {"code": "GPS_LOCKED_ACTIVE_ROUTE", "pending_stops": len(stops)},
+                )
         if action == "start":
             await self._repo.set_tracking_armed(rider_id, True)
             policy = await self.evaluate_rider_eligibility(rider_id, require_armed=True)
@@ -493,6 +512,7 @@ class TrackingService:
                     "rider_id": rider_id,
                     "vendor_id": vendor_id,
                     "min_interval_s": min_interval,
+                    "flush_s": int(policy["policy"].get("d1_flush_s") or 30),
                     "ping": ping.model_dump(mode="json"),
                 }),
             )
@@ -524,8 +544,8 @@ class TrackingService:
         do_namespace: object | None = None,
     ) -> dict[str, Any]:
         cfg = await load_tracking_config(self._conn)
-        stale_s = int(cfg.get("tracking_stale_after_s", "45") or 45)
-        offline_s = int(cfg.get("tracking_offline_after_s", "180") or 180)
+        stale_s = int(cfg.get("tracking_stale_after_s", "120") or 120)
+        offline_s = int(cfg.get("tracking_offline_after_s", "300") or 300)
         shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
 
         rows = await self._repo.list_live_riders(
@@ -587,6 +607,16 @@ class TrackingService:
             r["freshness"] = freshness
             r["age_seconds"] = age_s
             r["has_location"] = has_coords
+            if not has_coords:
+                if str(r.get("duty_status") or "") != "on_duty":
+                    r["tracking_reason"] = "rider_off_duty"
+                elif int(r.get("pending_stops") or 0) <= 0:
+                    r["tracking_reason"] = "no_active_stops"
+                else:
+                    in_win, _ = evaluate_window(cfg, has_active_stops=True)
+                    r["tracking_reason"] = "waiting_for_gps" if in_win else "outside_shift_window"
+            else:
+                r["tracking_reason"] = None
             if status_filter and status_filter != "all":
                 if status_filter == "active" and freshness not in ("live", "stale"):
                     continue
@@ -620,8 +650,8 @@ class TrackingService:
             raise NotFoundError("Order not found.", {"order_id": order_id})
 
         cfg = await load_tracking_config(self._conn)
-        stale_s = int(cfg.get("tracking_stale_after_s", "45") or 45)
-        offline_s = int(cfg.get("tracking_offline_after_s", "180") or 180)
+        stale_s = int(cfg.get("tracking_stale_after_s", "120") or 120)
+        offline_s = int(cfg.get("tracking_offline_after_s", "300") or 300)
         shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
 
         vendor_id = str(row.get("vendor_id") or "")
@@ -651,6 +681,9 @@ class TrackingService:
             if hot and (not server_ts or str(hot.get("server_ts") or "") >= str(server_ts or "")):
                 server_ts = hot.get("server_ts")
                 tracking_state = hot.get("tracking_state")
+                for _k in ("lat", "lng", "accuracy_m", "heading_deg", "speed_mps", "is_mock"):
+                    if hot.get(_k) is not None:
+                        row[_k] = hot[_k]
 
         active_states = {"assigned", "dispatched"}
         is_active = str(row.get("order_state") or "") in active_states and bool(rider_id)
@@ -666,6 +699,10 @@ class TrackingService:
         else:
             freshness, age_s = "stopped", None
 
+        _lat = row.get("lat")
+        _lng = row.get("lng")
+        if _lat is not None and _lng is not None and float(_lat) == 0.0 and float(_lng) == 0.0:
+            _lat = _lng = None
         return {
             "order_id": str(row["order_id"]),
             "state": str(row["order_state"]),
@@ -677,6 +714,12 @@ class TrackingService:
             "age_seconds": age_s,
             "server_ts": server_ts,
             "tracking_active": freshness == "live",
+            "lat": _lat if is_active else None,
+            "lng": _lng if is_active else None,
+            "accuracy_m": row.get("accuracy_m") if is_active else None,
+            "heading_deg": row.get("heading_deg") if is_active else None,
+            "speed_mps": row.get("speed_mps") if is_active else None,
+            "is_mock": bool(row.get("is_mock")) if is_active else False,
             "shard_id": shard_id,
             "vendor_id": vendor_id,
         }
