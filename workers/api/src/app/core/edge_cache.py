@@ -50,7 +50,7 @@ _bg_refreshing: set[str] = set()
 _write_fences: dict[str, float] = {}
 _epochs: dict[str, int] = {}
 _epoch_exp: dict[str, float] = {}
-_EPOCH_POLL_S = 2.0
+_EPOCH_POLL_S = 30.0
 _KV_EPOCH_TTL_S = 2_592_000
 
 

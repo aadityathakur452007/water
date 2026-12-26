@@ -1,0 +1,139 @@
+name: deploy-gradual
+
+# ADR-328 Phase A: gradual version rollouts (upload 0% -> preview smoke ->
+# 5/25/50/100 gated, auto-rollback). Manual dispatch until drill-proven;
+# flipping the push-to-main trigger happens after the gateway-3 drill.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [gateway3-drill, gateways, primaries, all, admin]
+        default: gateway3-drill
+      bake_5_minutes:
+        type: string
+        default: "15"
+      bake_25_minutes:
+        type: string
+        default: "30"
+      bake_50_minutes:
+        type: string
+        default: "30"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/api
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-path: workers/api/pyproject.toml
+      - name: Backend tests
+        run: uv run pytest -q
+      - name: Migration safety lint (changed files vs main)
+        run: |
+          files=$(git diff --name-only origin/main...HEAD -- 'workers/api/src/app/db/migrations/*.sql' | grep -v '^$' || true)
+          if [ -z "$files" ]; then echo "no migration changes"; exit 0; fi
+          echo "$files"
+          uv run python scripts/check_migration_safety.py $files
+
+  deploy-backend:
+    if: ${{ inputs.target != 'admin' }}
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/api
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      B5: ${{ inputs.bake_5_minutes }}
+      B25: ${{ inputs.bake_25_minutes }}
+      B50: ${{ inputs.bake_50_minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-path: workers/api/pyproject.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: workers/api/package.json
+      - name: Install wrangler deps
+        run: npm ci || npm install --no-fund --no-audit
+      - name: Gradual deploy (presets: primaries before standbys)
+        run: |
+          S5=$(( B5 * 60 )); S25=$(( B25 * 60 )); S50=$(( B50 * 60 ))
+          case "${{ inputs.target }}" in
+            gateway3-drill)
+              EXTRA_GATE_URL="https://water-gateway-3.adityathakur452007.workers.dev/v1/catalog" \
+                bash scripts/gradual_deploy.sh wrangler.gateway-edge.jsonc water-gateway-3 /gateway/health https://water-gateway-3.adityathakur452007.workers.dev $S5 $S25 $S50 ;;
+            gateways)
+              bash scripts/gradual_deploy.sh wrangler.gateway.jsonc water-gateway /gateway/health https://water-gateway.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.gateway-standby.jsonc water-gateway-2 /gateway/health https://water-gateway-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.gateway-edge.jsonc water-gateway-3 /gateway/health https://water-gateway-3.adityathakur452007.workers.dev $S5 $S25 $S50 ;;
+            primaries)
+              EXTRA_GATE_URL="https://water.adityathakur452007.workers.dev/v1/catalog" \
+                bash scripts/gradual_deploy.sh wrangler.jsonc water /health https://water.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.vendor.jsonc water-vendor /health https://water-vendor.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.rider.jsonc water-rider /health https://water-rider.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.admin.jsonc water-admin /health https://water-admin.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.ops.jsonc water-ops /health https://water-ops.adityathakur452007.workers.dev $S5 $S25 $S50 ;;
+            all)
+              bash scripts/gradual_deploy.sh wrangler.jsonc water /health https://water.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.vendor.jsonc water-vendor /health https://water-vendor.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.rider.jsonc water-rider /health https://water-rider.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.admin.jsonc water-admin /health https://water-admin.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.ops.jsonc water-ops /health https://water-ops.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.track.jsonc water-track /health https://water-track.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.standby.jsonc water-2 /health https://water-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.vendor-standby.jsonc water-vendor-2 /health https://water-vendor-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.rider-standby.jsonc water-rider-2 /health https://water-rider-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.admin-standby.jsonc water-admin-2 /health https://water-admin-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.gateway.jsonc water-gateway /gateway/health https://water-gateway.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.gateway-standby.jsonc water-gateway-2 /gateway/health https://water-gateway-2.adityathakur452007.workers.dev $S5 $S25 $S50
+              bash scripts/gradual_deploy.sh wrangler.gateway-edge.jsonc water-gateway-3 /gateway/health https://water-gateway-3.adityathakur452007.workers.dev $S5 $S25 $S50 ;;
+          esac
+
+  deploy-admin:
+    if: ${{ inputs.target == 'admin' }}
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/admin_app
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NITRO_PRESET: cloudflare_module
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/admin_app/package-lock.json
+      - name: Build admin app
+        run: npm ci || npm install --no-fund --no-audit; npm run build
+      - name: Gradual deploy shodasha-admin
+        run: |
+          S5=$(( ${{ inputs.bake_5_minutes }} * 60 )); S25=$(( ${{ inputs.bake_25_minutes }} * 60 )); S50=$(( ${{ inputs.bake_50_minutes }} * 60 ))
+          WRANGLER_CMD="npx wrangler" bash ../../workers/api/scripts/gradual_deploy.sh \
+            wrangler.jsonc shodasha-admin /auth/v1/login https://shodasha-admin.adityathakur452007.workers.dev $S5 $S25 $S50

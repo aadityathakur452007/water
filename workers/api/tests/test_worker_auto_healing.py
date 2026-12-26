@@ -117,6 +117,25 @@ class _FakeQueue:
         self.sent.append(payload)
 
 
+def test_migration_lint_rules():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "check_migration_safety",
+        Path(__file__).parent.parent / "scripts" / "check_migration_safety.py",
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod.check_text("ALTER TABLE t ADD COLUMN c TEXT;", "ok.sql") == []
+    assert mod.check_text("ALTER TABLE t ADD COLUMN c INTEGER NOT NULL DEFAULT 0;", "ok.sql") == []
+    assert mod.check_text("DROP TABLE t;", "bad.sql")
+    assert mod.check_text("ALTER TABLE t RENAME TO t2;", "bad.sql")
+    assert mod.check_text("ALTER TABLE t ADD COLUMN c TEXT NOT NULL;", "bad.sql")
+    assert mod.check_text("DELETE FROM t;", "bad.sql")
+    assert mod.check_text("DELETE FROM t WHERE id = 1;", "ok.sql") == []
+
+
 def test_emit_sync_signal_prefers_queue_binding():
     from app.services.realtime_notify import emit_sync_signal
 
