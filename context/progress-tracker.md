@@ -4,7 +4,19 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 8A (`WS-H1` ASSISTED PASSWORD RESET & DATA EXPORT) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-331):**
+**TASK 8B (`WS-H2` CUSTODY-BOUNDED EXTRA EMPTIES `REQ-A11` & 1-TAP REORDER VERIFICATION) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-332):**
+- **Backend (`workers/api`):**
+  - Removed `e > n` caps in `schemas/catalog.py` (`QuoteIn`), `schemas/orders.py` (`OrderIn`), and `services/order_service.py` (keeping authoritative `e <= held_jars` server check at line 217).
+  - Updated `POST /v1/quotes` (`api/v1/quotes.py` + `QuoteOut.{held_jars, extra_max}`): authed callers look up `held_jars` from `LedgerRepo`, reject `e > held_jars`, and return `extra_max = max(0, held_jars - min(n, held_jars))`; anonymous callers force `e=0, held_jars=0, extra_max=0`.
+  - Added `tests/test_empties_held_bounds.py`.
+- **Donor App (`apps/user_app_donor`):**
+  - Preserved all existing `emptiesQty`/`setEmpties`/`_clampEmpties` logic untouched; added `extraEmptiesMax`/`declaredExtraEmpties`/`setDeclaredExtraEmpties`/`applyQuoteCustody` on `BookingController` (populated from `POST /quotes` response, cleared on reset).
+  - Added `_extraEmptiesCard` in `BookingSheet` pay step, rendered **only when `c.extraEmptiesMax > 0`**, refreshing live server quote via the existing debounce.
+  - Verified `_QuickReorderCard` already routes through `DonorShell._orderProduct` → `BookingSheet` (live `POST /quotes` + active-order/sub check before `POST /orders`), so no duplicate reorder sheet was needed.
+- **Verification:** `workers/api` `test_empties_held_bounds.py test_orders.py test_office_accounts_and_caps.py` (`27 passed`); `user_app_donor` `flutter analyze` (`No issues found!`); `flutter test` finishing (`task-329`). Zero DB migrations, zero GPS/tracking files touched.
+- **Next:** commit Task 8b (`WS-H2`), then plan Task 8c (`WS-H3` guest browse shell + pin picker + Hindi toggle).
+
+**TASK 8A (`WS-H1` ASSISTED PASSWORD RESET & DATA EXPORT) — COMMITTED (`d391dcc`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-331):**
 - **Migration `056_assisted_reset_and_temp_password.sql` (local/test only — NOT applied remotely while `064` is active; `055` reserved for `064-live-gps-production`):** added `users.must_change_password`, `users.temp_password_expires_at`, and `assisted_reset_requests`.
 - **Backend (`workers/api`):**
   - `POST /v1/auth/assisted-reset-request` (public, auth rate-limit bucket, uniform generic `200`, queues row in `assisted_reset_requests`).

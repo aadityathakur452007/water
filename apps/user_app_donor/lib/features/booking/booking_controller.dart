@@ -295,6 +295,8 @@ class BookingController extends ChangeNotifier {
 
   int containerQty = 0;
   int emptiesQty = 0;
+  int extraEmptiesMax = 0;
+  int declaredExtraEmpties = 0;
   int capsMissing = 0;
 
   /// Server-known ledger inputs (refreshed from GET /ledger/me).
@@ -410,6 +412,28 @@ class BookingController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setDeclaredExtraEmpties(int v) {
+    final next = v.clamp(0, extraEmptiesMax);
+    if (next == declaredExtraEmpties) return;
+    declaredExtraEmpties = next;
+    final base = totalJars < heldJars ? totalJars : heldJars;
+    emptiesQty = (base + declaredExtraEmpties).clamp(0, heldJars);
+    clearServerQuote();
+    refreshIdempotencyKey();
+    notifyListeners();
+  }
+
+  void applyQuoteCustody({int? held, int? extraMax}) {
+    if (held != null && held >= 0) heldJars = held;
+    if (extraMax != null && extraMax >= 0) {
+      extraEmptiesMax = extraMax;
+      if (declaredExtraEmpties > extraEmptiesMax) {
+        declaredExtraEmpties = extraEmptiesMax;
+      }
+    }
+    notifyListeners();
+  }
+
   void setCapsMissing(int v) {
     capsMissing = v.clamp(0, totalJars);
     clearServerQuote();
@@ -495,6 +519,15 @@ class BookingController extends ChangeNotifier {
     serverQuoteRateVersion = (quote['rate_version'] as String?) ?? 'v1';
     serverQuoteExpiresAt = expires;
     serverQuoteCapNote = (quote['cap_note'] as String?) ?? '';
+    final qHeld = (quote['held_jars'] as num?)?.toInt();
+    if (qHeld != null && qHeld >= 0) heldJars = qHeld;
+    final qExtra = (quote['extra_max'] as num?)?.toInt();
+    if (qExtra != null && qExtra >= 0) {
+      extraEmptiesMax = qExtra;
+      if (declaredExtraEmpties > extraEmptiesMax) {
+        declaredExtraEmpties = extraEmptiesMax;
+      }
+    }
     serverQuoteCreatedAtUtc = DateTime.now().toUtc();
     frozenHash = currentHash;
     quoteCreatedAtUtc = serverQuoteCreatedAtUtc;
@@ -545,6 +578,8 @@ class BookingController extends ChangeNotifier {
     idempotencyKey = null;
     containerQty = 0;
     emptiesQty = 0;
+    extraEmptiesMax = 0;
+    declaredExtraEmpties = 0;
     capsMissing = 0;
     clearServerQuote();
     frozenHash = '';

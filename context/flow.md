@@ -12,6 +12,9 @@
 
 ## Overview
 
+- WS-H2 Custody-Bounded Extra Empties (`REQ-A11`) & 1-Tap Reorder (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-332 — Task 8b):
+  - **Quotes & Order bounds (`schemas/{catalog,orders}.py`, `quotes.py`, `order_service.py`):** dropped `e <= n` caps while keeping authoritative `e <= held_jars` server check; `POST /v1/quotes` returns `held_jars` + `extra_max = max(0, held_jars - min(n, held_jars))` for authed callers and forces `e=0, held_jars=0, extra_max=0` for anonymous callers.
+  - **BookingSheet & Controller:** preserves existing `setEmpties`/`_clampEmpties` logic; maps `held_jars`/`extra_max` from quote response and renders `_extraEmptiesCard` only when `extraEmptiesMax > 0` (`declaredExtraEmpties` updates `emptiesQty` + re-quotes via existing debounce). `_QuickReorderCard` reuses `DonorShell._orderProduct` → `BookingSheet` (server-quote-then-confirm).
 - WS-H1 Assisted Password Reset (`REQ-A16`) & Data Export (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-331 — Task 8a):
   - **Public forgot-password (`POST /v1/auth/assisted-reset-request` → `AuthService.request_assisted_reset`):** auth rate-limit bucket, inserts `assisted_reset_requests` (`056`, local only) and returns uniform generic `200` (zero enumeration).
   - **Vendor & Admin temp-password reset (`POST /v1/vendor/customers/{id}/temp-password`, `POST /v1/admin/users/{id}/temp-password`, `GET /v1/admin/assisted-reset-requests`):** allowed for ALL customers assigned to vendor (incl. app customers) and Admin; generates 8-char CSPRNG temp password, stores PBKDF2 hash + `must_change_password=1` + 24h expiry, marks pending requests completed, revokes all sessions, audits, returns password once.

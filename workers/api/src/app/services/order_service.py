@@ -195,7 +195,7 @@ class OrderService:
         items = [{"sku": i["sku"], "qty": int(i["qty"])} for i in payload.get("items", [])]
         e = int(payload.get("e", 0))
         n = sum(i["qty"] for i in items)
-        if n < 1 or e > n:
+        if n < 1 or e < 0:
             raise ValidationError(message="Invalid items/empties.", details={"n": n, "e": e})
         payment_mode = str(payload.get("payment_mode") or "cod").strip().lower()
         if payment_mode not in ("upi", "cod"):

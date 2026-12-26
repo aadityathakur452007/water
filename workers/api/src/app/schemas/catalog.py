@@ -38,8 +38,6 @@ class QuoteIn(BaseModel):
         n = sum(i.qty for i in self.items)
         if n < 1:
             raise ValueError("at least 1 jar required")
-        if self.e > n:
-            raise ValueError("e (empties) must be <= total jars N")
         return self
 
     @field_validator("address_id", "window_start")
@@ -59,3 +57,5 @@ class QuoteOut(BaseModel):
     quote_hash: str = Field(min_length=1)
     rate_version: str = "v1"
     expires_at: datetime  # UTC, now+15min
+    held_jars: int = Field(default=0, ge=0)
+    extra_max: int = Field(default=0, ge=0)

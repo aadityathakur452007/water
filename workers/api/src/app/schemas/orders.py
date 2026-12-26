@@ -29,8 +29,6 @@ class OrderIn(BaseModel):
         n = sum(i.qty for i in self.items)
         if n < 1:
             raise ValueError("at least 1 jar required")
-        if self.e > n:
-            raise ValueError("e (empties) must be <= total jars N")
         return self
 
     @field_validator("address_id", "window_start")

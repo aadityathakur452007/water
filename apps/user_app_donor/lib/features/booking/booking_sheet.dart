@@ -1047,6 +1047,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         if (_isOnce) ...[
           _moneyCard(),
           const SizedBox(height: 12),
+          if (c.extraEmptiesMax > 0) ...[
+            _extraEmptiesCard(busy),
+            const SizedBox(height: 12),
+          ],
         ] else ...[
           _estimateCard(),
           const SizedBox(height: 12),
@@ -1374,6 +1378,76 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _extraEmptiesCard(bool busy) {
+    final maxExtra = c.extraEmptiesMax;
+    final val = c.declaredExtraEmpties;
+    void step(int delta) {
+      final next = (val + delta).clamp(0, maxExtra);
+      if (next == val) return;
+      HapticFeedback.selectionClick();
+      c.setDeclaredExtraEmpties(next);
+      setState(() {
+        _quote = null;
+        _quoteError = '';
+      });
+      _quoteDebounce?.cancel();
+      _quoteDebounce = Timer(const Duration(milliseconds: 200), () {
+        if (mounted) _loadQuote();
+      });
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: ShodashaTheme.border),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Extra empty jars to return',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.ink,
+                  ),
+                ),
+                Text(
+                  'You have ${c.heldJars} held — up to $maxExtra extra',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: ShodashaTheme.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: busy || val <= 0 ? null : () => step(-1),
+            icon: const Icon(Icons.remove_circle_outline),
+          ),
+          Text(
+            '$val',
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          IconButton(
+            onPressed: busy || val >= maxExtra ? null : () => step(1),
+            icon: const Icon(Icons.add_circle_outline),
+          ),
+        ],
       ),
     );
   }
