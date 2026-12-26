@@ -78,7 +78,7 @@ jobs:
           cache-dependency-path: workers/api/package.json
       - name: Install wrangler deps
         run: npm ci || npm install --no-fund --no-audit
-      - name: Gradual deploy (presets: primaries before standbys)
+      - name: Gradual deploy presets (primaries before standbys)
         run: |
           S5=$(( B5 * 60 )); S25=$(( B25 * 60 )); S50=$(( B50 * 60 ))
           case "${{ inputs.target }}" in
