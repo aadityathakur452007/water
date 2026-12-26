@@ -49,6 +49,19 @@ async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=A
                 message=f"{key_clean} must be between 2000 and 10000 paise (₹20-₹100).",
                 details={"value": rate_v},
             )
+    elif key_clean == "damage_charge_per_jar_paise":
+        try:
+            dmg_v = int(str(payload.value).strip())
+        except (TypeError, ValueError):
+            raise ValidationError(
+                message="damage_charge_per_jar_paise must be an integer in paise (0-500000).",
+                details={"value": payload.value},
+            )
+        if dmg_v < 0 or dmg_v > 500000:
+            raise ValidationError(
+                message="damage_charge_per_jar_paise must be between 0 and 500000 paise.",
+                details={"value": dmg_v},
+            )
     with WRITE_LOCK:
         before = (await conn.execute("SELECT * FROM config WHERE key = ?", (key_clean,))).fetchone()
         now = _now()

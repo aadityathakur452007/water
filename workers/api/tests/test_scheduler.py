@@ -223,17 +223,33 @@ async def test_due_backoff_grows_and_caps_at_24h():
 # -- reminders ----------------------------------------------------------
 
 async def test_reminder_payloads_dues_low_balance_resume_no_sending():
+    from app.repositories.customer_rate_repo import invalidate_pricing_cache  # noqa: PLC0415
+
+    await invalidate_pricing_cache()
     c = _conn()
     led = LedgerRepo(AsyncSqliteConn(c))
     await led.apply_event("u1", d_dues=5000, ref="order:o1", reason="dues carried")
     await led.apply_event("u2", d_held=2, ref="stop:s1", reason="2 jars out, no deposit")
     s = await _sub(c, user="u3", next_run="2026-10-10")
     await SubscriptionService(AsyncSqliteConn(c)).pause("u3", s["id"], DAY, "2026-09-30")  # hold_to = today+1
+
+    # Damage-only model (deposit=0): no false low_balance reminders
+    out_zero = await collect_reminders(AsyncSqliteConn(c), DAY)
+    assert [(d["user_id"], d["dues_paise"]) for d in out_zero["dues"]] == [("u1", 5000)]
+    assert out_zero["dues"][0]["kind"] == "dues_reminder" and "fcm" in out_zero["dues"][0]["channels"]
+    assert out_zero["low_balance"] == []
+    assert [(r["user_id"], r["sub_id"]) for r in out_zero["resume"]] == [("u3", s["id"])]
+    assert out_zero["total"] == 2
+
+    # When deposit is explicitly configured in DB config, low_balance computes from DB config
+    c.execute(
+        "INSERT OR REPLACE INTO config(key, value, effective_from, updated_by, updated_at)"
+        " VALUES ('deposit', '15000', datetime('now'), 'test', datetime('now'))"
+    )
+    c.commit()
+    await invalidate_pricing_cache()
     out = await collect_reminders(AsyncSqliteConn(c), DAY)
-    assert [(d["user_id"], d["dues_paise"]) for d in out["dues"]] == [("u1", 5000)]
-    assert out["dues"][0]["kind"] == "dues_reminder" and "fcm" in out["dues"][0]["channels"]
     assert [(low["user_id"], low["shortfall_paise"]) for low in out["low_balance"]] == [("u2", 30000)]
-    assert [(r["user_id"], r["sub_id"]) for r in out["resume"]] == [("u3", s["id"])]
     assert out["total"] == 3
     for group in (out["dues"], out["low_balance"], out["resume"]):  # payloads only
         for p in group:

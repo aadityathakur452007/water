@@ -352,6 +352,7 @@ async def db_money_rates(conn: Any) -> dict[str, int]:
         def_buy, def_sell, legacy_margin = await default_vendor_pricing(conn)
         deposit = 0
         cap = 300
+        damage = 65000
         try:
             from app.core.config import get_settings  # noqa: PLC0415
 
@@ -362,7 +363,7 @@ async def db_money_rates(conn: Any) -> dict[str, int]:
             pass
         try:
             rows = (await conn.execute(
-                "SELECT key, value FROM config WHERE key IN ('deposit', 'cap')"
+                "SELECT key, value FROM config WHERE key IN ('deposit', 'cap', 'damage_charge_per_jar_paise')"
             )).fetchall()
             for r in rows:
                 k = str(r["key"])
@@ -371,6 +372,8 @@ async def db_money_rates(conn: Any) -> dict[str, int]:
                     deposit = v
                 elif k == "cap":
                     cap = v
+                elif k == "damage_charge_per_jar_paise":
+                    damage = v
         except Exception:
             pass
         return {
@@ -378,6 +381,7 @@ async def db_money_rates(conn: Any) -> dict[str, int]:
             "public_container": def_sell + legacy_margin,
             "deposit": deposit,
             "cap": cap,
+            "damage": damage,
             "buy": def_buy,
         }
 

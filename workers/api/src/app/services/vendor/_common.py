@@ -252,6 +252,145 @@ def resolved_stop_fulls(pod_obj: dict | None, triple: dict | None, fulls_exp: An
     return 0
 
 
+async def reprice_order_for_partial_delivery(
+    conn: Conn,
+    ledger: Any,
+    order_id: str,
+    fulls_given: int,
+    actor_id: str,
+) -> None:
+    """Reprice an order to actual delivered quantity under WRITE_LOCK (commit=False).
+
+    Zero user loss: if prepaid/advance already exceeded the repriced total,
+    credit the overpaid delta to ledger.advance_paise once (guarded by ref='partial:{order_id}').
+    """
+    ocols = await order_columns(conn)
+    extra_sel = ""
+    if "platform_margin_paise" in ocols:
+        extra_sel += ", platform_margin_paise"
+    if "vendor_buy_paise" in ocols:
+        extra_sel += ", vendor_buy_paise"
+    orow = (await conn.execute(
+        f"SELECT id, user_id, n, water_bill, deposit_due, total, payment_mode, payment_status{extra_sel}"  # noqa: S608
+        " FROM orders WHERE id = ?",
+        (order_id,),
+    )).fetchone()
+    if orow is None:
+        return
+    orig_n = int(orow["n"] or 0)
+    deliv_n = max(0, int(fulls_given))
+    if orig_n <= 0 or deliv_n >= orig_n:
+        return
+    new_water = (int(orow["water_bill"] or 0) * deliv_n) // orig_n
+    new_dep = (int(orow["deposit_due"] or 0) * deliv_n) // orig_n
+    new_total = new_water + new_dep
+    sets = ["n = ?", "items = ?", "water_bill = ?", "deposit_due = ?", "total = ?"]
+    params: list[Any] = [
+        deliv_n,
+        json.dumps([{"sku": "container", "qty": deliv_n}]),
+        new_water,
+        new_dep,
+        new_total,
+    ]
+    if "platform_margin_paise" in ocols:
+        sets.append("platform_margin_paise = ?")
+        params.append((int(orow["platform_margin_paise"] or 0) * deliv_n) // orig_n)
+    if "vendor_buy_paise" in ocols:
+        sets.append("vendor_buy_paise = ?")
+        params.append((int(orow["vendor_buy_paise"] or 0) * deliv_n) // orig_n)
+    params.append(order_id)
+    await conn.execute(f"UPDATE orders SET {', '.join(sets)} WHERE id = ?", tuple(params))  # noqa: S608
+
+    prow = (await conn.execute(
+        "SELECT COALESCE(SUM(amount), 0) AS s FROM payments WHERE order_id = ? AND status IN ('paid', 'partial')",
+        (order_id,),
+    )).fetchone()
+    paid_now = int(prow["s"] or 0) if prow is not None else 0
+    if paid_now > new_total:
+        already = (await conn.execute(
+            "SELECT 1 FROM ledger_events WHERE ref_type = 'partial' AND ref_id = ? LIMIT 1",
+            (order_id,),
+        )).fetchone()
+        if already is None:
+            await ledger.apply_event(
+                str(orow["user_id"]),
+                d_advance=paid_now - new_total,
+                ref=f"partial:{order_id}",
+                actor=actor_id,
+                reason="partial delivery overpayment credited to advance",
+                commit=False,
+            )
+        if str(orow["payment_status"] or "").lower() == "partial_dues":
+            await conn.execute(
+                "UPDATE orders SET payment_status = 'paid_cash' WHERE id = ?",
+                (order_id,),
+            )
+
+
+async def apply_stop_cap_and_damage_charges(
+    conn: Conn,
+    ledger: Any,
+    *,
+    stop_id: str,
+    order_id: str | None,
+    customer_id: str | None,
+    actor_id: str,
+    caps_missing: int,
+    damaged_empties: int,
+    cap_rate: int,
+    damage_rate: int,
+) -> None:
+    """Post missing-cap and damaged-jar dues once per stop under WRITE_LOCK (commit=False).
+
+    Uses ref_type='cap'/'damage' with ref_id='stop:{stop_id}' (never 'order:' so
+    _dues_posted is not tripped and payments table never gets phantom cash).
+    """
+    if not customer_id:
+        return
+    ref_stop = f"stop:{stop_id}"
+    ocols = await order_columns(conn)
+    if caps_missing > 0 and cap_rate > 0:
+        seen_cap = (await conn.execute(
+            "SELECT 1 FROM ledger_events WHERE ref_type = 'cap' AND ref_id = ? LIMIT 1",
+            (ref_stop,),
+        )).fetchone()
+        if seen_cap is None:
+            cap_amt = int(caps_missing) * int(cap_rate)
+            await ledger.apply_event(
+                customer_id,
+                d_dues=cap_amt,
+                ref=f"cap:{ref_stop}",
+                actor=actor_id,
+                reason="missing jar cap charge",
+                commit=False,
+            )
+            if order_id and "cap_charge" in ocols:
+                await conn.execute(
+                    "UPDATE orders SET cap_charge = cap_charge + ? WHERE id = ?",
+                    (cap_amt, order_id),
+                )
+    if damaged_empties > 0 and damage_rate > 0:
+        seen_dmg = (await conn.execute(
+            "SELECT 1 FROM ledger_events WHERE ref_type = 'damage' AND ref_id = ? LIMIT 1",
+            (ref_stop,),
+        )).fetchone()
+        if seen_dmg is None:
+            dmg_amt = int(damaged_empties) * int(damage_rate)
+            await ledger.apply_event(
+                customer_id,
+                d_dues=dmg_amt,
+                ref=f"damage:{ref_stop}",
+                actor=actor_id,
+                reason="damaged jar charge",
+                commit=False,
+            )
+            if order_id and "damage_charge_paise" in ocols:
+                await conn.execute(
+                    "UPDATE orders SET damage_charge_paise = damage_charge_paise + ? WHERE id = ?",
+                    (dmg_amt, order_id),
+                )
+
+
 
 
 async def _ensure_stop_cancel_cols(conn) -> None:

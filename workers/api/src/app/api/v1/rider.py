@@ -24,6 +24,14 @@ class RiderPodIn(BaseModel):
     empties_count: int = Field(ge=0, le=100, default=0)
     cash: int = Field(ge=0, le=999900, default=0)
     unpaid_today: bool = False
+    fulls_given: int | None = Field(ge=0, le=100, default=None)
+    damaged_empties: int = Field(ge=0, le=100, default=0)
+    caps_missing: int = Field(ge=0, le=100, default=0)
+    empty_condition: str | None = Field(default=None, max_length=32)
+    seal_ok: bool | None = None
+    lat: float | None = None
+    lng: float | None = None
+    idempotency_key: str | None = Field(default=None, max_length=128)
 
 
 class RiderPaymentDaysIn(BaseModel):
@@ -111,8 +119,12 @@ async def rider_complete_stop(
     payload: RiderPodIn,
     conn=Depends(get_db_conn),
     user=Depends(_rider),
+    idem: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
-    return await _svc(conn).complete_stop(_uid(user), stop_id, payload.model_dump())
+    body = payload.model_dump(exclude_none=True, mode="json")
+    if idem and not body.get("idempotency_key"):
+        body["idempotency_key"] = idem.strip()
+    return await _svc(conn).complete_stop(_uid(user), stop_id, body)
 
 
 @router.post("/rider/stops/{stop_id}/fail")

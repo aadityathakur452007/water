@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import re
 import sqlite3
@@ -9,6 +10,7 @@ from typing import Any
 from app.adapters.firebase import UnauthError
 from app.core.errors import NotFoundError, ValidationError
 from app.core.time_utils import ist_today_iso as _today
+from app.repositories.payment_repo import PayloadMismatchError
 from app.services.vendor_service import VendorService
 
 
@@ -475,6 +477,25 @@ class RiderService:
 
         # Enforce empty jar limit + cash advance ceiling (max ₹9,999 and max due + ₹500 advance)
         sanitized_payload = dict(payload)
+        idem_key = str(sanitized_payload.pop("idempotency_key", "") or "").strip()
+        scoped_idem = f"POST /v1/rider/stops/{stop_id}/complete:{idem_key}" if idem_key else ""
+        phash = (
+            hashlib.sha256(json.dumps(sanitized_payload, sort_keys=True).encode()).hexdigest()
+            if scoped_idem
+            else ""
+        )
+        if scoped_idem:
+            stored = (await self._conn.execute(
+                "SELECT payload_hash, result FROM idempotency_keys WHERE user_id = ? AND scoped_key = ?",
+                (rider_id, scoped_idem),
+            )).fetchone()
+            if stored is not None:
+                if stored["payload_hash"] != phash:
+                    raise PayloadMismatchError(
+                        message="Idempotency-Key was already used with a different payload.",
+                        details={"stop_id": stop_id},
+                    )
+                return {**json.loads(stored["result"]), "replay": True}
         cust_id = stop["customer_id"]
         dues_now = 0
         if cust_id:
@@ -502,15 +523,29 @@ class RiderService:
             order_due = 0
             if stop["order_id"]:
                 orow = (await self._conn.execute(
-                    "SELECT total, payment_status, idempotency_key FROM orders WHERE id = ?",
+                    "SELECT n, total, payment_status, idempotency_key FROM orders WHERE id = ?",
                     (stop["order_id"],),
                 )).fetchone()
                 if orow is not None:
                     idem_k = str(orow["idempotency_key"] or "")
                     is_sub = ":sub:" in idem_k or idem_k.startswith("sub:")
                     if not is_sub and orow["payment_status"] not in ("paid_upi", "paid_cash"):
-                        order_due = max(0, int(orow["total"] or 0))
-            expected_due = order_due + dues_now
+                        raw_total = max(0, int(orow["total"] or 0))
+                        orig_n = max(1, int(orow["n"] or 1))
+                        fulls_req = sanitized_payload.get("fulls_given")
+                        if fulls_req is not None and 0 <= int(fulls_req) < orig_n:
+                            order_due = (raw_total * max(0, int(fulls_req))) // orig_n
+                        else:
+                            order_due = raw_total
+            extra_fees = 0
+            caps_req = max(0, int(sanitized_payload.get("caps_missing") or 0))
+            dmg_req = max(0, int(sanitized_payload.get("damaged_empties") or 0))
+            if caps_req > 0 or dmg_req > 0:
+                from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
+
+                mr = await db_money_rates(self._conn)
+                extra_fees = caps_req * int(mr["cap"]) + dmg_req * int(mr["damage"])
+            expected_due = order_due + dues_now + extra_fees
             max_allowed_cash = min(MAX_RIDER_CASH_PAISE, expected_due + MAX_RIDER_ADVANCE_EXCESS_PAISE)
             if cash_amt > max_allowed_cash:
                 raise ValidationError(
@@ -568,11 +603,27 @@ class RiderService:
             except Exception:
                 pass
 
-        return {
+        out_resp = {
             "status": "delivered",
             "stop_id": stop_id,
             "replay": result.get("replay", False),
         }
+        if scoped_idem and not out_resp["replay"]:
+            with WRITE_LOCK:
+                await self._conn.execute(
+                    "INSERT OR IGNORE INTO idempotency_keys(user_id, scoped_key, order_id,"
+                    " payload_hash, result, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        rider_id,
+                        scoped_idem,
+                        stop_id,
+                        phash,
+                        json.dumps({"status": "delivered", "stop_id": stop_id}),
+                        _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                    ),
+                )
+                self._conn.commit()
+        return out_resp
 
     async def fail_stop(self, rider_id: str, stop_id: str, reason_code: str, note: str = "") -> dict:
         from app.services.dispatch_service import write_audit

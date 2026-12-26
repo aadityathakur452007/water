@@ -421,6 +421,9 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                                   return _StaleDeliveryReconciliationCard(
                                     order: staleOrder,
                                     controller: widget.orders!,
+                                    canManageMoney:
+                                        widget.household?.state.canOrder ??
+                                        true,
                                     onCompleted: () => widget.orders!
                                         .refreshOrder(staleOrder!.id),
                                   );

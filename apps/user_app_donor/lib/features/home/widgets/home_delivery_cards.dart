@@ -482,11 +482,13 @@ class _StaleDeliveryReconciliationCard extends StatefulWidget {
     required this.order,
     required this.controller,
     required this.onCompleted,
+    this.canManageMoney = true,
   });
 
   final Order order;
   final OrdersController controller;
   final VoidCallback onCompleted;
+  final bool canManageMoney;
 
   @override
   State<_StaleDeliveryReconciliationCard> createState() =>
@@ -499,9 +501,9 @@ class _StaleDeliveryReconciliationCardState
 
   Future<void> _handleYesReceived() async {
     final isCod = widget.order.paymentMode.toLowerCase() == 'cod';
-    bool cashPaid = true;
+    bool cashPaid = widget.canManageMoney;
 
-    if (isCod && widget.order.totalPaise > 0) {
+    if (widget.canManageMoney && isCod && widget.order.totalPaise > 0) {
       final picked = await showAppSheet<bool>(
         context: context,
         expandable: false,
@@ -578,7 +580,9 @@ class _StaleDeliveryReconciliationCardState
     if (ok) {
       showAppToast(
         context,
-        'Delivery confirmed! 20L jar added to your account.',
+        widget.canManageMoney
+            ? 'Delivery confirmed! 20L jar added to your account.'
+            : 'Delivery confirmed! Your household Head can settle in Wallet.',
         tone: AppToastTone.success,
       );
       widget.onCompleted();
@@ -633,28 +637,36 @@ class _StaleDeliveryReconciliationCardState
               ),
               onTap: () => Navigator.of(ctx).pop('reschedule'),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            ListTile(
-              leading: const Icon(
-                Icons.cancel_outlined,
-                color: ShodashaTheme.danger,
-              ),
-              title: const Text(
-                'Cancel Order',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
+            if (widget.canManageMoney) ...[
+              const SizedBox(height: AppSpacing.sm),
+              ListTile(
+                leading: const Icon(
+                  Icons.cancel_outlined,
                   color: ShodashaTheme.danger,
                 ),
+                title: const Text(
+                  'Cancel Order',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.danger,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Cancel this order with no cancellation fees',
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                  side: const BorderSide(color: ShodashaTheme.border),
+                ),
+                onTap: () => Navigator.of(ctx).pop('cancel'),
               ),
-              subtitle: const Text(
-                'Cancel this order with no cancellation fees',
+            ] else ...[
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'Need to cancel? Ask your household Head or Manager.',
+                style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                side: const BorderSide(color: ShodashaTheme.border),
-              ),
-              onTap: () => Navigator.of(ctx).pop('cancel'),
-            ),
+            ],
           ],
         ),
       ),
@@ -747,13 +759,18 @@ class _StaleDeliveryReconciliationCardState
                   ],
                 ),
               ),
-              const Spacer(),
-              Text(
-                'Order #${widget.order.id.length > 8 ? widget.order.id.substring(0, 8).toUpperCase() : widget.order.id}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.muted,
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Order #${widget.order.id.length > 8 ? widget.order.id.substring(0, 8).toUpperCase() : widget.order.id}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ShodashaTheme.muted,
+                  ),
                 ),
               ),
             ],
@@ -790,35 +807,29 @@ class _StaleDeliveryReconciliationCardState
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          if (_busy)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(8),
-                child: CircularProgressIndicator(),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'Yes, received',
+                  busy: _busy,
+                  busyLabel: 'Confirming…',
+                  kind: AppButtonKind.primary,
+                  icon: Icons.check_circle_outline_rounded,
+                  onPressed: _busy ? null : _handleYesReceived,
+                ),
               ),
-            )
-          else
-            Row(
-              children: [
-                Expanded(
-                  child: AppButton(
-                    label: 'Yes, received',
-                    kind: AppButtonKind.primary,
-                    icon: Icons.check_circle_outline_rounded,
-                    onPressed: _handleYesReceived,
-                  ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: AppButton(
+                  label: 'No, not yet',
+                  kind: AppButtonKind.secondary,
+                  icon: Icons.highlight_off_rounded,
+                  onPressed: _busy ? null : _handleNotReceived,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: AppButton(
-                    label: 'No, not yet',
-                    kind: AppButtonKind.secondary,
-                    icon: Icons.highlight_off_rounded,
-                    onPressed: _handleNotReceived,
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
+          ),
         ],
       ),
     );

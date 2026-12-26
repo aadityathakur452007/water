@@ -99,6 +99,7 @@ class ConfigRepo:
             "container",
             "deposit",
             "cap",
+            "damage_charge_per_jar_paise",
             "default_customer_sell_paise",
             "default_vendor_buy_paise",
             "platform_margin_paise",

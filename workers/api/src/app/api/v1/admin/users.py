@@ -509,12 +509,33 @@ async def admin_set_user_daily_limit(
     from app.repositories.jar_limit_repo import JarLimitRepo
 
     raw_limit = payload.get("daily_limit")
-    if not isinstance(raw_limit, int):
+    if isinstance(raw_limit, bool) or not isinstance(raw_limit, int):
         raise ValidationError(message="daily_limit must be an integer between 1 and 100.")
-    with WRITE_LOCK:
-        return await JarLimitRepo(conn).set_daily_limit(
-            customer_id=user_id,
-            daily_limit=raw_limit,
-        )
+    return await JarLimitRepo(conn).set_daily_limit(
+        customer_id=user_id,
+        limit=raw_limit,
+    )
+
+
+@router.post("/admin/users/{user_id}/settle-lost-jars")
+async def admin_settle_lost_jars(
+    user_id: str,
+    payload: dict | None = None,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+    from app.services.account_deletion import settle_lost_jars  # noqa: PLC0415
+
+    body = payload or {}
+    entity_uid = await JarLimitRepo(conn)._entity_user_id(user_id)
+    exit_id = str(body.get("exit_id") or f"admin:{_uid(user)}:{entity_uid}").strip()
+    return await settle_lost_jars(
+        conn,
+        entity_uid,
+        exit_id=exit_id,
+        actor_id=_uid(user),
+        reason=str(body.get("reason") or "unreturned jars settled by admin")[:200],
+    )
 
 

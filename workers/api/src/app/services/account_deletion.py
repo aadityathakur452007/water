@@ -370,3 +370,76 @@ async def purge_due_account_deletions(conn, now: _dt.datetime | None = None,
         except Exception:
             pass
     return {"purged": purged, "deferred": deferred, "errors": errors}
+
+
+async def settle_lost_jars(
+    conn,
+    user_id: str,
+    exit_id: str,
+    actor_id: str,
+    reason: str = "unreturned jars settled at exit",
+) -> dict:
+    """Convert unreturned jars (held > 0) into damage dues once per exit_id (REQ-A7b).
+
+    Idempotent on (ref_type='lost', ref_id='{user_id}:{exit_id}').
+    Clears ledger.held to 0 and posts held * damage_charge_per_jar_paise to dues
+    so neither user (double-charge) nor vendor/admin (asset loss) loses out.
+    """
+    from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
+
+    mr = await db_money_rates(conn)
+    damage_rate = max(0, int(mr.get("damage", 65000)))
+    ref_id = f"{user_id}:{exit_id}"
+    repo = LedgerRepo(conn)
+    with WRITE_LOCK:
+        try:
+            seen = (await conn.execute(
+                "SELECT 1 FROM ledger_events WHERE ref_type = 'lost' AND ref_id = ? LIMIT 1",
+                (ref_id,),
+            )).fetchone()
+            if seen is not None:
+                led_now = await repo.get(user_id)
+                return {
+                    "user_id": user_id,
+                    "exit_id": exit_id,
+                    "settled_jars": 0,
+                    "charge_paise": 0,
+                    "already_settled": True,
+                    "held": int(led_now.get("held") or 0),
+                    "dues_paise": int(led_now.get("dues") or 0),
+                }
+            led = await repo.get(user_id)
+            held = max(0, int(led.get("held") or 0))
+            charge = held * damage_rate if (held > 0 and damage_rate > 0) else 0
+            if held > 0 and charge > 0:
+                led = await repo.apply_event(
+                    user_id,
+                    d_held=-held,
+                    d_dues=charge,
+                    ref=f"lost:{ref_id}",
+                    actor=actor_id,
+                    reason=reason,
+                    commit=False,
+                )
+                await write_audit(
+                    conn,
+                    actor=actor_id,
+                    actor_role="system",
+                    action="account.lost_jars_settled",
+                    entity="ledger",
+                    entity_id=user_id,
+                    after=json.dumps({"exit_id": exit_id, "jars": held, "charge_paise": charge}),
+                )
+                conn.commit()
+            return {
+                "user_id": user_id,
+                "exit_id": exit_id,
+                "settled_jars": held if charge > 0 else 0,
+                "charge_paise": charge,
+                "already_settled": False,
+                "held": int(led.get("held") or 0),
+                "dues_paise": int(led.get("dues") or 0),
+            }
+        except Exception:
+            conn.rollback()
+            raise

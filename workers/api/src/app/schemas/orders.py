@@ -53,6 +53,7 @@ class OrderOut(BaseModel):
     water_bill: int | None = None
     deposit_due: int | None = None
     cap_charge: int | None = None
+    damage_charge_paise: int | None = None
     total: int | None = None
     payment_mode: str | None = None
     payment_status: str | None = None

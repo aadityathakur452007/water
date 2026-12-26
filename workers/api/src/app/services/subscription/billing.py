@@ -326,7 +326,14 @@ class SubBillingMixin:
             return int(total)
 
 
-    async def cancel(self, user_id: str, sub_id: str, reason: str = "", upi_id: str = "") -> dict:
+    async def cancel(
+        self,
+        user_id: str,
+        sub_id: str,
+        reason: str = "",
+        upi_id: str = "",
+        settle_lost_jars: bool = False,
+    ) -> dict:
         """Stop future deliveries and refund ONLY collected prepaid credit.
 
         One batch: the CAS marks the plan canceled, then the return, credit,
@@ -342,8 +349,9 @@ class SubBillingMixin:
         if sub.get("canceled_at") or sub.get("status") == "canceled":
             raise SubValidationError(message="Subscription is already canceled.", details={"id": sub_id})
 
-        from app.services import pricing
+        from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
 
+        mr = await db_money_rates(self._conn)
         is_prepaid = str(sub.get("billing_mode") or "per_delivery") == "monthly_prepaid"
         remaining = max(0, int(sub.get("credit_balance_paise") or 0)) if is_prepaid else 0
         from app.repositories.ledger_repo import LedgerRepo
@@ -351,8 +359,9 @@ class SubBillingMixin:
         held_jars = max(0, int(led.get("held", 0)))
         return_id = None
         deposit_paid = max(0, int(led.get("deposit_paid", 0)) - int(led.get("deposit_refunded", 0)))
-        deposit_rate = pricing.DEPOSIT_PAISE or (deposit_paid // held_jars if held_jars > 0 and deposit_paid > 0 else 0)
-        jars_to_return = min(held_jars, int(sub.get("qty", 1))) if held_jars > 0 else 0
+        dep_rate_cfg = int(mr.get("deposit", 0) or 0)
+        deposit_rate = dep_rate_cfg or (deposit_paid // held_jars if held_jars > 0 and deposit_paid > 0 else 0)
+        jars_to_return = min(held_jars, int(sub.get("qty", 1))) if (held_jars > 0 and not settle_lost_jars) else 0
         now_str = _dt.datetime.now(_dt.timezone.utc).isoformat()
         refund = None
         if remaining > 0:
@@ -475,6 +484,19 @@ class SubBillingMixin:
                 raise SubValidationError(
                     message="Subscription could not be canceled.", details={"id": sub_id})
 
+        lost_charge_paise = 0
+        if settle_lost_jars and held_jars > 0:
+            from app.services.account_deletion import settle_lost_jars as _settle_lost  # noqa: PLC0415
+
+            lost_res = await _settle_lost(
+                self._conn,
+                user_id,
+                exit_id=sub_id,
+                actor_id=user_id,
+                reason=f"unreturned jars settled on subscription {sub_id} exit",
+            )
+            lost_charge_paise = int(lost_res.get("charge_paise") or 0)
+
         led_after = await LedgerRepo(self._conn).get(user_id)
         total_dues_paise = max(0, int(led_after.get("dues", 0)))
 
@@ -487,6 +509,7 @@ class SubBillingMixin:
             "refund": refund,
             "return_id": return_id,
             "jars_to_return": jars_to_return,
+            "lost_jars_charge_paise": lost_charge_paise,
             "unpaid_dues_posted_paise": unpaid_dues_posted,
             "total_dues_paise": total_dues_paise,
             "deposit_refund_expected_paise": jars_to_return * deposit_rate,

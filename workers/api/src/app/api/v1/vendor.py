@@ -159,7 +159,7 @@ async def commit_triple(stop_id: str, payload: TripleIn,
 
 @router.post("/vendor/stops/{stop_id}/pod")
 async def complete_pod(stop_id: str, payload: PodIn, conn=Depends(get_db_conn), user=Depends(_vendor)):
-    return await _svc(conn).pod_complete(_uid(user), stop_id, payload.model_dump(mode="json"))
+    return await _svc(conn).pod_complete(_uid(user), stop_id, payload.model_dump(exclude_none=True, mode="json"))
 
 
 @router.post("/vendor/stops/{stop_id}/fail")

@@ -246,7 +246,7 @@ async def confirm_delivery(
     conn=Depends(get_db_conn),
     user=Depends(_delivery_actor),
 ):
-    detail = await _service(conn).confirm_delivery(
+    detail = await (await _db_service(conn)).confirm_delivery(
         _eid(user),
         order_id,
         received=payload.received,

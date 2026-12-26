@@ -48,12 +48,28 @@ class JarLimitRepo:
     def __init__(self, conn: Any) -> None:
         self._conn = conn
 
+    async def _entity_user_id(self, user_id: str) -> str:
+        """Resolve household head user_id when user_id is an active household member."""
+        try:
+            row = await _one(
+                self._conn,
+                "SELECT head_user_id FROM household_members"
+                " WHERE member_user_id = ? AND status = 'active' LIMIT 1",
+                (user_id,),
+            )
+            if row and row.get("head_user_id"):
+                return str(row["head_user_id"])
+        except Exception:
+            pass
+        return user_id
+
     async def get_daily_allowance(
         self,
         user_id: str,
         address_id: str | None = None,
         day_iso: str | None = None,
     ) -> dict[str, Any]:
+        user_id = await self._entity_user_id(user_id)
         day = (day_iso or _ist_today_iso())[:10]
         limit = DEFAULT_DAILY_JAR_LIMIT
         vendor_id = None
@@ -137,21 +153,25 @@ class JarLimitRepo:
             raise ValidationError(
                 f"Daily jar limit must be between {MIN_DAILY_JAR_LIMIT} and {MAX_DAILY_JAR_LIMIT}.",
             )
+        target_id = await self._entity_user_id(customer_id)
         row = await _one(
             self._conn,
             "SELECT id, assigned_vendor_id FROM users WHERE id = ?",
-            (customer_id,),
+            (target_id,),
         )
         if not row:
             raise NotFoundError("Customer not found.")
         if vendor_id is not None and row.get("assigned_vendor_id") != vendor_id:
             raise ForbiddenError("Customer is not assigned to this vendor.")
-        await self._conn.execute(
-            "UPDATE users SET daily_jar_limit = ? WHERE id = ?",
-            (limit, customer_id),
-        )
-        self._conn.commit()
-        return {"customer_id": customer_id, "daily_jar_limit": limit}
+        from app.db import WRITE_LOCK  # noqa: PLC0415
+
+        with WRITE_LOCK:
+            await self._conn.execute(
+                "UPDATE users SET daily_jar_limit = ? WHERE id = ?",
+                (limit, target_id),
+            )
+            self._conn.commit()
+        return {"customer_id": target_id, "daily_jar_limit": limit}
 
     async def create_extra_request(
         self,

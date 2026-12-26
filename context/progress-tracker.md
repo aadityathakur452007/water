@@ -4,6 +4,21 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**P0 MONEY, CUSTODY, RIDER POD & FAMILY CONFIRM-DELIVERY INTEGRITY (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-318 — Task 1 of `growth-deposit-ops-expansion`):**
+- **Spec:** `Feature_docs/growth-deposit-ops-expansion/spec.md` (WS-A P0 slice: REQ-A1, REQ-A5, REQ-A7, REQ-A7b, REQ-A15 + remaining REQ-A3 hygiene; REQ-A2 dormant hygiene skipped because deposit stays permanently ₹0 under damage-only model).
+- **Schema & Config (`workers/api`):**
+  - Added `src/app/db/migrations/051_p0_damage_charge.sql` (`orders.damage_charge_paise INTEGER NOT NULL DEFAULT 0`, `config` `damage_charge_per_jar_paise = '65000'`).
+  - Wired `damage_charge_per_jar_paise` (`"damage"`, default `65000`) into `customer_rate_repo.py:db_money_rates`, `config_repo.py` epoch invalidation, and `admin/system.py:config_patch` (`0..500000` validation).
+- **Rider PoD Schema, Partial Delivery Repricing, Cap & Damage Charges (`workers/api`):**
+  - Extended `RiderPodIn` (`api/v1/rider.py`) with `fulls_given`, `damaged_empties`, `caps_missing`, `empty_condition`, `seal_ok`, `lat`, `lng`, `idempotency_key` using `exclude_none=True` (`vendor.py:complete_pod` too); wired `idempotency_key` replay + partial-adjusted cash ceiling in `RiderService.complete_stop()`.
+  - Added shared `reprice_order_for_partial_delivery` & `apply_stop_cap_and_damage_charges` (`services/vendor/_common.py`) wired into `pod_complete` & `triple_commit` (`services/vendor/routes.py`): fixes `fulls_given=0` fallback bug, reprices partial delivery (`orders.n`, `items`, `water_bill`, `deposit_due`, `total`, `platform_margin_paise`, `vendor_buy_paise`; credits rare prepaid overpayment to `advance_paise`), validates `caps_missing <= usable_empties` (no double-charge on damaged jars), posts `cap:stop:{id}` (`orders.cap_charge`) & `damage:stop:{id}` (`orders.damage_charge_paise`, only when `damaged_empties > 0`) before the cash waterfall, and exposes `damage_charge` in `get_invoice()`, `_bill()`, and `OrderService.detail()`.
+  - Added idempotent `settle_lost_jars` (`services/account_deletion.py`) wired into opt-in `CancelSubIn.settle_lost_jars` (`subscription/billing.py`), `POST /v1/account/settle-lost-jars` (`account.py`), and `POST /v1/admin/users/{id}/settle-lost-jars` (`admin/users.py`).
+- **Admin Daily-Limit, Remaining REQ-A3 Hygiene & Self-Confirm Family UX (`workers/api`, `apps/user_app_donor`):**
+  - Fixed `admin/users.py:admin_set_user_daily_limit` (`limit=raw_limit`, reject `bool`) and added household head resolution (`_entity_user_id`) + `WRITE_LOCK` in `JarLimitRepo`.
+  - Removed `or 15000` in `scheduler.py:collect_reminders` and `pricing.DEPOSIT_PAISE` in `subscription/billing.py:cancel`; wired `_db_service(conn)` on `orders.py:confirm_delivery`.
+  - Routed `OrderService.confirm_delivery` cash/dues/advance reconciliation through `PaymentRepo` (`mark_paid_cash_locked` / `apply_advance_locked` / `_dues_posted`); allowed household `receiver` to confirm receipt cleanly (`cash_paid` forced `False`, cancel blocked) and updated `_StaleDeliveryReconciliationCard` (`customer_home_screen.dart`, `home_delivery_cards.dart`) so family receivers confirm in one tap without a cash prompt or failing Cancel button.
+- **Verification (`2026-12-26`):** `workers/api` `uv run pytest -q` **659 passed, 1 skipped** (+10 in `test_rider_partial_delivery_billing.py`, `test_daily_jar_limits_admin.py`, `test_cap_charge_posting.py`, `test_confirm_delivery_reconcile.py`; updated `test_scheduler.py` for `deposit=0`). `apps/user_app_donor` `dart format --output=none --set-exit-if-changed lib test` **0 changes**, `flutter analyze` **No issues**, `flutter test` **159 passed** (+1 in `test/household_rbac_test.dart`).
+
 **REAL-TIME DO NOTIFY, CROSS-WORKER RYW, KV EPOCH CACHE & ZERO-ASSUMPTION MONEY INTEGRITY — IMPLEMENTED & VERIFIED (`061-realtime-notify-ryw-cache-money`, `2026-12-25`, ADR-317):**
 - **Spec:** `Feature_docs/realtime-notify-ryw-cache-money/spec.md` (approved `"apply"`: Option A DO WebSocket Hibernation push signals + 15s primary RYW fence + KV `PRICING_CACHE` monotonic epoch invalidation + zero-assumption DB money truth).
 - **Cloudflare KV & Worker Configs (`workers/api`):**

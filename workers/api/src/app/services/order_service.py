@@ -490,6 +490,7 @@ class OrderService:
                 "water_bill": order["water_bill"],
                 "deposit_due": order["deposit_due"],
                 "cap_charge": order["cap_charge"],
+                "damage_charge": int(order.get("damage_charge_paise") or 0),
                 "total": order["total"],
                 "payment_status": order["payment_status"],
             },
@@ -737,14 +738,26 @@ class OrderService:
                     )
                     self.orders._conn.commit()
                 return await self.detail(user_id, order_id)
+            if act_role == "receiver":
+                from app.api.auth_deps import HouseholdForbiddenError  # noqa: PLC0415
+
+                raise HouseholdForbiddenError(
+                    message="Ask your household Head or Manager to cancel this order.",
+                    details={"role": act_role, "required": ["head", "manager"]},
+                )
             return await self.cancel(
                 user_id=user_id,
                 order_id=order_id,
                 reason="customer_reported_not_delivered",
                 idempotency_key=f"self_confirm_cancel:{order_id}",
+                actor_id=act_uid,
+                actor_role=act_role,
             )
 
-        # received is True: Customer self-confirms handover
+        # received is True: Customer self-confirms handover.
+        # Family receiver accounts cannot see bills or settle cash — preserve
+        # household billing integrity by keeping COD unpaid/dues-tracked.
+        effective_cash_paid = False if act_role == "receiver" else bool(cash_paid)
         raw_items = order.get("items")
         try:
             items = json.loads(raw_items) if isinstance(raw_items, str) else (raw_items or [])
@@ -780,41 +793,46 @@ class OrderService:
                 reason="customer self-confirmed delivery (+jar custody)",
                 commit=False,
             )
-            # 4. Cash handling
-            if (order.get("payment_mode") or "").lower() == "cod":
-                if cash_paid:
-                    await self.orders._conn.execute(
-                        "UPDATE orders SET payment_status = 'paid_cash' WHERE id = ?",
-                        (order_id,),
-                    )
-                    existing_p = (await self.orders._conn.execute(
-                        "SELECT id FROM payments WHERE order_id = ? AND status IN ('paid', 'paid_cash')",
-                        (order_id,),
-                    )).fetchone()
-                    if not existing_p:
+            # 4. Cash & dues reconciliation via PaymentRepo (REQ-A15)
+            pstatus_now = str(order.get("payment_status") or "").lower()
+            if (order.get("payment_mode") or "").lower() == "cod" and pstatus_now not in ("paid_upi", "paid_cash"):
+                from app.repositories.payment_repo import PaymentRepo  # noqa: PLC0415
+
+                pay_repo = PaymentRepo(self.orders._conn)
+                if effective_cash_paid:
+                    paid_now = int(await pay_repo.paid_sum_for_order(order_id))
+                    rem = max(0, total_amount - paid_now)
+                    if rem > 0:
+                        await pay_repo.mark_paid_cash_locked(order_id, rem, act_uid)
+                    else:
                         await self.orders._conn.execute(
-                            "INSERT INTO payments (id, order_id, user_id, amount, status, method, created_at) VALUES (?, ?, ?, ?, 'paid', 'cod', ?)",
-                            (uuid.uuid4().hex, order_id, user_id, total_amount, now_iso),
+                            "UPDATE orders SET payment_status = 'paid_cash' WHERE id = ?",
+                            (order_id,),
                         )
                 else:
-                    await self.orders._conn.execute(
-                        "UPDATE orders SET payment_status = 'unpaid' WHERE id = ?",
-                        (order_id,),
-                    )
-                    if total_amount > 0:
-                        await LedgerRepo(self.orders._conn).apply_event(
-                            customer_id=user_id,
-                            d_dues=total_amount,
-                            ref=f"order:{order_id}",
-                            actor=act_uid,
-                            reason="unpaid doorstep cash added to dues on self-confirmation",
-                            commit=False,
+                    if total_amount > 0 and not await pay_repo._dues_posted(order_id):
+                        paid_now = int(await pay_repo.paid_sum_for_order(order_id))
+                        rem = max(0, total_amount - paid_now)
+                        if rem > 0:
+                            await LedgerRepo(self.orders._conn).apply_event(
+                                customer_id=user_id,
+                                d_dues=rem,
+                                ref=f"order:{order_id}",
+                                actor=act_uid,
+                                reason="unpaid doorstep cash added to dues on self-confirmation",
+                                commit=False,
+                            )
+                    applied = await pay_repo.apply_advance_locked(order_id, act_uid)
+                    if applied == 0 and pstatus_now != "partial_dues":
+                        await self.orders._conn.execute(
+                            "UPDATE orders SET payment_status = 'unpaid' WHERE id = ?",
+                            (order_id,),
                         )
 
             # 5. Incident event log
             await self.orders._event(
                 order_id, state, "delivered", act_uid, act_role,
-                f"delivered: customer self-attestation without rider OTP (cash_paid={cash_paid}, notes={notes})"
+                f"delivered: customer self-attestation without rider OTP (cash_paid={effective_cash_paid}, notes={notes})"
             )
             self.orders._conn.commit()
 

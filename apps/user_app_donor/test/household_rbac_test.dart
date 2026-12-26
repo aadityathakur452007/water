@@ -7,7 +7,10 @@ import 'package:shodasha_donor/core/api_client.dart';
 import 'package:shodasha_donor/features/addresses/address_screen.dart';
 import 'package:shodasha_donor/features/auth/auth_controller.dart';
 import 'package:shodasha_donor/features/auth/login_screen.dart';
+import 'package:shodasha_donor/features/booking/booking_controller.dart';
+import 'package:shodasha_donor/features/home/customer_home_screen.dart';
 import 'package:shodasha_donor/features/household/household.dart';
+import 'package:shodasha_donor/features/orders/orders_controller.dart';
 import 'package:shodasha_donor/features/profile/donor_profile_screen.dart';
 import 'package:shodasha_donor/features/profile/profile_controller.dart';
 import 'package:shodasha_donor/features/subscriptions/subscription_screen.dart';
@@ -648,6 +651,106 @@ void main() {
 
       expect(api.verifiedPhone, '+919876543210');
       expect(api.verifiedPassword, 'PriyaPass1!');
+    },
+  );
+
+  testWidgets(
+    'DonorHomeTab lets family receiver confirm stale delivery simply without cash prompt or cancel option',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = _FakeHouseholdApi(
+        initialHousehold: {
+          'household_id': 'hh-1',
+          'role': 'receiver',
+          'entity_user_id': 'u-head',
+          'max_total_phones': 5,
+          'active_count': 1,
+          'pending_count': 0,
+          'slots_used': 2,
+          'slots_remaining': 3,
+          'members': const [],
+        },
+      );
+      final hh = HouseholdController(api: api);
+      addTearDown(hh.dispose);
+      await hh.load();
+
+      final yesterday = DateTime.now().subtract(const Duration(days: 2));
+      final repo = StubOrdersRepository([
+        Order(
+          id: 'ord-stale-recv-1',
+          state: OrderState.assigned,
+          windowStart: yesterday,
+          windowEnd: yesterday.add(const Duration(minutes: 30)),
+          paymentMode: 'cod',
+          paymentStatus: 'unpaid',
+          itemSummary: '2 × 20L Container',
+          containerQty: 2,
+          totalPaise: 0,
+          createdAt: yesterday,
+        ),
+      ]);
+      final orders = OrdersController(repo: repo);
+      addTearDown(orders.dispose);
+      await orders.load();
+
+      final booking = BookingController(
+        initialRates: const CatalogRates(
+          containerPaise: 3000,
+          depositPaise: 0,
+          capPaise: 300,
+        ),
+      );
+      final addresses = AddressController(api: api);
+      addTearDown(booking.dispose);
+      addTearDown(addresses.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          home: Scaffold(
+            body: DonorHomeTab(
+              api: api,
+              booking: booking,
+              addresses: addresses,
+              orders: orders,
+              household: hh,
+              onInstantOrder: () {},
+              onSubscribe: () {},
+              onOpenAddresses: () {},
+              onOpenNotifications: () {},
+              onOpenProfile: () {},
+              onOpenSupport: () {},
+              onOpenCart: () {},
+              onOrderProduct: ({required int container}) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Receiver sees "No, not yet" -> Cancel Order is hidden, friendly guidance shown
+      await tester.tap(find.text('No, not yet'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deliver Today Morning'), findsOneWidget);
+      expect(find.text('Cancel Order'), findsNothing);
+      expect(
+        find.text('Need to cancel? Ask your household Head or Manager.'),
+        findsOneWidget,
+      );
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Receiver taps "Yes, received" -> confirms directly without Doorstep Payment (COD) sheet
+      await tester.tap(find.text('Yes, received'));
+      await tester.pumpAndSettle();
+      expect(find.text('Doorstep Payment (COD)'), findsNothing);
+      expect(orders.allOrders.first.state, OrderState.delivered);
+      expect(orders.allOrders.first.paymentStatus, 'unpaid');
     },
   );
 }

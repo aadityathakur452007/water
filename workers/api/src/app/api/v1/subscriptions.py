@@ -122,6 +122,7 @@ async def skip_subscription(sub_id: str, payload: SkipIn, user=Depends(_sub_skip
 class CancelSubIn(BaseModel):
     reason: str = Field(default="", max_length=500)
     upi_id: str | None = Field(default=None, max_length=100)
+    settle_lost_jars: bool = False
 
 
 @router.post("/subscriptions/{sub_id}/cancel")
@@ -133,6 +134,10 @@ async def cancel_subscription(
 ):
     """Cancel subscription: prorates unused water days and schedules empty bottle pickup."""
     return await SubscriptionService(conn).cancel(
-        _eid(user), sub_id, payload.reason, payload.upi_id or ""
+        _eid(user),
+        sub_id,
+        payload.reason,
+        payload.upi_id or "",
+        settle_lost_jars=payload.settle_lost_jars,
     )
 

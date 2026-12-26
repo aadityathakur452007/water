@@ -27,7 +27,10 @@ from app.services.vendor._common import (
     _stop_field_cols,
     _today,
     _triple_core,
+    apply_stop_cap_and_damage_charges,
     assert_fulls_within_expected,
+    reprice_order_for_partial_delivery,
+    resolved_stop_fulls,
 )
 
 log = logging.getLogger(__name__)
@@ -337,14 +340,26 @@ class VendorRoutesMixin:
                     message="Damaged jars cannot exceed empty jars returned.",
                     details={"damaged_empties": damaged_empties, "empties_back": core["empties_back"]},
                 )
-            if core["caps_missing"] > core["empties_back"]:
+            usable_empties_chk = max(0, core["empties_back"] - damaged_empties)
+            if core["caps_missing"] > usable_empties_chk:
                 raise ValidationError(
-                    message="Missing caps cannot exceed empty jars returned.",
-                    details={"caps_missing": core["caps_missing"], "empties_back": core["empties_back"]},
+                    message="Missing caps cannot exceed usable empty jars returned.",
+                    details={"caps_missing": core["caps_missing"], "usable_empties": usable_empties_chk},
                 )
+            from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
+
+            mr = await db_money_rates(self._conn)
             empty_cond = str(payload.get("empty_condition") or "ok").lower()
-            usable_empties = max(0, core["empties_back"] - damaged_empties)
+            usable_empties = usable_empties_chk
             try:
+                if stop.get("order_id"):
+                    await reprice_order_for_partial_delivery(
+                        self._conn,
+                        self.ledger,
+                        str(stop["order_id"]),
+                        core["fulls_given"],
+                        vendor_id,
+                    )
                 await self.ledger.apply_event(
                     stop["customer_id"] or stop_id,
                     d_held=core["fulls_given"] - usable_empties,
@@ -352,6 +367,18 @@ class VendorRoutesMixin:
                     actor=vendor_id,
                     reason="doorstep triple",
                     commit=False,
+                )
+                await apply_stop_cap_and_damage_charges(
+                    self._conn,
+                    self.ledger,
+                    stop_id=stop_id,
+                    order_id=stop.get("order_id"),
+                    customer_id=stop.get("customer_id"),
+                    actor_id=vendor_id,
+                    caps_missing=core["caps_missing"],
+                    damaged_empties=damaged_empties,
+                    cap_rate=int(mr["cap"]),
+                    damage_rate=int(mr["damage"]),
                 )
                 if damaged_empties > 0 or empty_cond != "ok":
                     try:
@@ -598,6 +625,45 @@ class VendorRoutesMixin:
         if payload.get("fulls_given") is not None:
             await assert_fulls_within_expected(
                 self._conn, stop, int(payload["fulls_given"] or 0))
+        try:
+            current_pre = json.loads(stop["triple"]) if stop["triple"] else {}
+        except (ValueError, TypeError):
+            current_pre = {}
+        has_atomic_handover_pre = (
+            payload.get("fulls_given") is not None and "fulls_given" not in current_pre
+        )
+        if has_atomic_handover_pre:
+            empties_pre = max(0, int(payload.get("empties_count") or 0))
+            damaged_pre = max(0, int(payload.get("damaged_empties") or 0))
+            caps_pre = max(0, int(payload.get("caps_missing") or 0))
+            if damaged_pre > empties_pre:
+                raise ValidationError(
+                    message="Damaged jars cannot exceed empty jars returned.",
+                    details={"damaged_empties": damaged_pre, "empties_back": empties_pre},
+                )
+            usable_pre = max(0, empties_pre - damaged_pre)
+            if caps_pre > usable_pre:
+                raise ValidationError(
+                    message="Missing caps cannot exceed usable empty jars returned.",
+                    details={"caps_missing": caps_pre, "usable_empties": usable_pre},
+                )
+            if stop["order_id"]:
+                with WRITE_LOCK:
+                    try:
+                        await reprice_order_for_partial_delivery(
+                            self._conn,
+                            self.ledger,
+                            str(stop["order_id"]),
+                            max(0, int(payload["fulls_given"])),
+                            vendor_id,
+                        )
+                        self._conn.commit()
+                    except Exception:
+                        self._conn.rollback()
+                        raise
+        from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
+
+        mr = await db_money_rates(self._conn)
         gps: dict = {}
         if payload.get("lat") is not None and payload.get("lng") is not None:
             pin = await self._stop_pin(stop)
@@ -640,8 +706,14 @@ class VendorRoutesMixin:
                     current["unpaid_today"] = True
 
                 # Atomic handover fields when submitted directly in PoD (single-request handover)
-                has_atomic_handover = "fulls_given" in payload and "fulls_given" not in current
-                fulls_given = max(0, int(payload.get("fulls_given") or fresh.get("fulls_exp") or 0))
+                has_atomic_handover = (
+                    payload.get("fulls_given") is not None and "fulls_given" not in current
+                )
+                fulls_given = (
+                    max(0, int(payload["fulls_given"]))
+                    if payload.get("fulls_given") is not None
+                    else max(0, int(fresh.get("fulls_exp") or 0))
+                )
                 empties_ret = max(0, int(payload.get("empties_count") or 0))
                 damaged_empties = max(0, int(payload.get("damaged_empties") or 0))
                 caps_missing = max(0, int(payload.get("caps_missing") or 0))
@@ -652,10 +724,11 @@ class VendorRoutesMixin:
                             message="Damaged jars cannot exceed empty jars returned.",
                             details={"damaged_empties": damaged_empties, "empties_back": empties_ret},
                         )
-                    if caps_missing > empties_ret:
+                    usable_chk = max(0, empties_ret - damaged_empties)
+                    if caps_missing > usable_chk:
                         raise ValidationError(
-                            message="Missing caps cannot exceed empty jars returned.",
-                            details={"caps_missing": caps_missing, "empties_back": empties_ret},
+                            message="Missing caps cannot exceed usable empty jars returned.",
+                            details={"caps_missing": caps_missing, "usable_empties": usable_chk},
                         )
                     current["fulls_given"] = fulls_given
                     current["empties_back"] = empties_ret
@@ -677,6 +750,19 @@ class VendorRoutesMixin:
                 )
                 cash_posted_in_pod = False
                 cust_id = fresh.get("customer_id")
+                if has_atomic_handover and cust_id:
+                    await apply_stop_cap_and_damage_charges(
+                        self._conn,
+                        self.ledger,
+                        stop_id=stop_id,
+                        order_id=stop.get("order_id"),
+                        customer_id=str(cust_id),
+                        actor_id=vendor_id,
+                        caps_missing=caps_missing,
+                        damaged_empties=damaged_empties,
+                        cap_rate=int(mr["cap"]),
+                        damage_rate=int(mr["damage"]),
+                    )
                 idem_key_f = str(fresh.get("order_idempotency_key") or "")
                 is_sub_stop = ":sub:" in idem_key_f or idem_key_f.startswith("sub:")
                 if stop["order_id"] and unpaid_today:
@@ -825,7 +911,7 @@ class VendorRoutesMixin:
                     )).fetchone()
                     if rrow is not None:
                         r_cash, r_upi = _stop_cash_upi(current)
-                        r_jars = int(current.get("fulls_given") or fresh.get("fulls_exp") or 1)
+                        r_jars = resolved_stop_fulls(current.get("pod"), current, fresh.get("fulls_exp"))
                         r_rider = fresh.get("rider_id") if "rider_id" in fresh.keys() else None
                         await bump_vendor_rollup(
                             self._conn, vendor_id, str(rrow["date"])[:10],

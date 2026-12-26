@@ -191,7 +191,7 @@ async def collect_reminders(conn: Conn, today: object = None) -> dict:
     """
     tday = str(today) if today is not None else _now().date().isoformat()
     horizon = (_dt.date.fromisoformat(tday) + _dt.timedelta(days=2)).isoformat()
-    deposit = (await _db_rates(conn))["deposit"] or 15000
+    deposit = (await _db_rates(conn))["deposit"]
     dues: list[dict] = []
     low: list[dict] = []
     last = ""

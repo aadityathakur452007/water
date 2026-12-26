@@ -191,6 +191,7 @@ class OrderRepo:
             "water_bill": total_p,
             "deposit_due": 0,
             "cap_charge": 0,
+            "damage_charge_paise": 0,
             "total": total_p,
             "payment_mode": pmode,
             "payment_status": pstatus,
@@ -230,6 +231,7 @@ class OrderRepo:
             "water_bill": total_p,
             "deposit_due": 0,
             "cap_charge": 0,
+            "damage_charge_paise": 0,
             "total": total_p,
             "payment_mode": pmode,
             "payment_status": pstatus,
@@ -263,11 +265,14 @@ class OrderRepo:
             args += [ts, ts, oid]
         cols = _ORDER_COLS
         try:
-            has_otp_col = (await self._conn.execute(
-                "SELECT 1 FROM pragma_table_info('orders') WHERE name = 'delivery_otp'"
-            )).fetchone()
-            if has_otp_col:
+            ocols = {
+                r["name"]
+                for r in (await self._conn.execute("SELECT name FROM pragma_table_info('orders')")).fetchall()
+            }
+            if "delivery_otp" in ocols:
                 cols += ", delivery_otp"
+            if "damage_charge_paise" in ocols:
+                cols += ", damage_charge_paise"
         except Exception:
             pass
         rows = (
@@ -817,6 +822,7 @@ class OrderRepo:
             "water_bill": order["water_bill"],
             "deposit_due": order["deposit_due"],
             "cap_charge": order.get("cap_charge", 0),
+            "damage_charge_paise": order.get("damage_charge_paise", 0),
             "total": order["total"],
             "payment_mode": order["payment_mode"],
             "payment_status": order.get("payment_status", "unpaid"),
