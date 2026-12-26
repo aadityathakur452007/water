@@ -11,6 +11,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
+import 'auth_api_impl.dart';
 import 'auth_controller.dart';
 import 'login_screen.dart';
 
@@ -89,6 +90,12 @@ class _AuthGateState extends State<AuthGate> {
             key: ValueKey('auth-splash'),
             child: _AuthSplash(),
           );
+        } else if (widget.controller.isAuthenticated &&
+            widget.controller.mustChangePassword) {
+          child = KeyedSubtree(
+            key: const ValueKey('auth-force-password'),
+            child: _ForcedPasswordChangeScreen(controller: widget.controller),
+          );
         } else if (widget.controller.isAuthenticated) {
           child = KeyedSubtree(
             key: const ValueKey('auth-home'),
@@ -123,6 +130,149 @@ class _AuthGateState extends State<AuthGate> {
 
 /// Unified sky-water intro using flutter_animate (via shadcn_ui) — no second
 /// text-and-spinner splash screen.
+class _ForcedPasswordChangeScreen extends StatefulWidget {
+  const _ForcedPasswordChangeScreen({required this.controller});
+
+  final AuthController controller;
+
+  @override
+  State<_ForcedPasswordChangeScreen> createState() =>
+      _ForcedPasswordChangeScreenState();
+}
+
+class _ForcedPasswordChangeScreenState
+    extends State<_ForcedPasswordChangeScreen> {
+  final TextEditingController _pwCtrl = TextEditingController();
+  final TextEditingController _confirmCtrl = TextEditingController();
+  bool _saving = false;
+  bool _saved = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _pwCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_saving || _saved) return;
+    final pw = _pwCtrl.text;
+    if (!isValidPassword(pw)) {
+      setState(() => _error = authStrings['passwordError']);
+      return;
+    }
+    if (pw != _confirmCtrl.text) {
+      setState(() => _error = authStrings['confirmError']);
+      return;
+    }
+    final api = widget.controller.rawAuthApi;
+    if (api is! ApiBackedAuthApi) {
+      widget.controller.clearMustChangePassword();
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await api.changeOwnPassword(pw);
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saved = true;
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (!mounted) return;
+      widget.controller.clearMustChangePassword();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Could not update password. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: ShodashaTheme.bg,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 24),
+              const Text(
+                'Set a new password',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'You signed in with a temporary password. Choose a permanent password to continue.',
+                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+              ),
+              const SizedBox(height: 24),
+              TextField(
+                controller: _pwCtrl,
+                obscureText: true,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.newPassword],
+                decoration: InputDecoration(
+                  labelText: 'New password',
+                  hintText: authStrings['passwordHint'],
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _confirmCtrl,
+                obscureText: true,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  labelText: 'Confirm new password',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: ShodashaTheme.danger,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              AppButton(
+                label: 'Update password',
+                kind: AppButtonKind.primary,
+                busy: _saving,
+                success: _saved,
+                busyLabel: 'Updating…',
+                successLabel: 'Updated',
+                onPressed: (_saving || _saved) ? null : _submit,
+              ),
+              const SizedBox(height: 12),
+              TextButton(
+                onPressed: _saving ? null : () => widget.controller.logout(),
+                child: const Text('Sign out'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _AuthSplash extends StatelessWidget {
   const _AuthSplash();
 

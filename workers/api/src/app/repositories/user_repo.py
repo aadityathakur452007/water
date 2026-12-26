@@ -101,6 +101,23 @@ class UserRepo:
         try:
             row = (
                 await self._conn.execute(
+                    "SELECT password_hash, password_updated_at, must_change_password, temp_password_expires_at"
+                    " FROM users WHERE id = ?",
+                    (user["id"],),
+                )
+            ).fetchone()
+            if row is not None:
+                user["password_hash"] = row["password_hash"] or ""
+                user["password_updated_at"] = row["password_updated_at"]
+                user["must_change_password"] = bool(int(row["must_change_password"] or 0))
+                user["temp_password_expires_at"] = row["temp_password_expires_at"]
+            return user
+        except Exception as e:  # noqa: BLE001 — pre-056 / pre-026 DB
+            if not _no_such_column(e):
+                raise
+        try:
+            row = (
+                await self._conn.execute(
                     "SELECT password_hash, password_updated_at FROM users WHERE id = ?",
                     (user["id"],),
                 )

@@ -18,6 +18,7 @@ import '../../core/api_client.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../legal/privacy_policy_screen.dart';
+import 'auth_api_impl.dart';
 import 'auth_controller.dart';
 
 enum AuthMode { welcome, signIn, create, inviteOtp }
@@ -192,6 +193,111 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
     setState(() => _submitting = false);
     if (_auth.rateLimitSecondsRemaining > 0) _startRateTimer();
+  }
+
+  Future<void> _openForgotPasswordSheet() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final phoneCtrl = TextEditingController(text: _phone.text.trim());
+    bool sending = false;
+    String? msg;
+    bool isError = false;
+    await showAppSheet<void>(
+      context: context,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheet) => AppSheet(
+          title: 'Reset password',
+          onClose: () => Navigator.of(sheetCtx).pop(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Enter your registered mobile number. Your assigned vendor or Shodasha support will share a 24-hour temporary password.',
+                style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Mobile number',
+                  hintText: '9876543210',
+                ),
+              ),
+              if (msg != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  msg!,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: isError
+                        ? ShodashaTheme.danger
+                        : ShodashaTheme.emeraldDark,
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'Request reset',
+                kind: AppButtonKind.primary,
+                busy: sending,
+                busyLabel: 'Sending…',
+                onPressed: sending
+                    ? null
+                    : () async {
+                        final norm = normalizeIndianPhone(phoneCtrl.text);
+                        if (norm == null) {
+                          setSheet(() {
+                            isError = true;
+                            msg = authStrings['phoneError'];
+                          });
+                          return;
+                        }
+                        final api = _auth.rawAuthApi;
+                        if (api is! ApiBackedAuthApi) {
+                          setSheet(() {
+                            isError = false;
+                            msg =
+                                'Request sent. Your vendor or support will contact you.';
+                          });
+                          return;
+                        }
+                        setSheet(() {
+                          sending = true;
+                          msg = null;
+                        });
+                        try {
+                          final res = await api.requestAssistedReset(norm);
+                          setSheet(() {
+                            sending = false;
+                            isError = false;
+                            msg = res;
+                          });
+                        } catch (_) {
+                          setSheet(() {
+                            sending = false;
+                            isError = true;
+                            msg = 'Could not send request. Please try again.';
+                          });
+                        }
+                      },
+              ),
+              TextButton(
+                onPressed: () {
+                  Navigator.of(sheetCtx).pop();
+                  _openSupport();
+                },
+                child: const Text('Or contact support'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    phoneCtrl.dispose();
   }
 
   Future<void> _openSupport() async {
@@ -733,14 +839,14 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: _submitting ? null : _openSupport,
+              onPressed: _submitting ? null : _openForgotPasswordSheet,
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 minimumSize: const Size(48, 48),
               ),
-              child: Text(
-                authStrings['forgotPassword']!,
-                style: const TextStyle(
+              child: const Text(
+                'Forgot password?',
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: ShodashaTheme.blue,

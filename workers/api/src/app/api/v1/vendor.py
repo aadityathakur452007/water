@@ -608,6 +608,24 @@ class OfficeTagIn(BaseModel):
     is_office: bool
 
 
+@router.post("/vendor/customers/{customer_id}/temp-password")
+async def vendor_issue_customer_temp_password(
+    customer_id: str,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    """Issue a 24h temporary password for ANY customer assigned to this vendor."""
+    from app.adapters.firebase import get_verifier  # noqa: PLC0415
+    from app.services.auth_service import AuthService  # noqa: PLC0415
+
+    svc = AuthService(conn, get_verifier())
+    return await svc.issue_temp_password(
+        customer_id,
+        actor_id=_uid(user),
+        vendor_id=_uid(user),
+    )
+
+
 @router.patch("/vendor/customers/{customer_id}/office")
 async def set_customer_office(
     customer_id: str,

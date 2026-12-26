@@ -911,6 +911,23 @@ class ApiClient {
     return {'ok': true};
   }
 
+  Future<Map<String, dynamic>> issueCustomerTempPassword(
+    String customerId,
+  ) async {
+    final raw = await send(
+      'POST',
+      '/vendor/customers/$customerId/temp-password',
+    );
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {'ok': true};
+  }
+
+  Future<Map<String, dynamic>> exportMyData() async {
+    final raw = await send('GET', '/account/export');
+    if (raw is Map) return Map<String, dynamic>.from(raw);
+    return {};
+  }
+
   Future<Map<String, dynamic>> setCustomerOffice({
     required String customerId,
     required bool isOffice,

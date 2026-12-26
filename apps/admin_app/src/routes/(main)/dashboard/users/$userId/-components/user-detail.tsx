@@ -147,6 +147,24 @@ export function UserDetail() {
     }
   }
 
+  async function submitTempPassword() {
+    try {
+      const res = (await adminPostServer({
+        data: { path: `/v1/admin/users/${userId}/temp-password`, body: {} },
+      })) as { temp_password?: string };
+      const pw = res?.temp_password ?? "";
+      if (pw && typeof navigator !== "undefined" && navigator.clipboard) {
+        navigator.clipboard.writeText(pw).catch(() => {});
+      }
+      toast.add({
+        title: pw ? `Temp password: ${pw}` : "Temp password issued",
+        description: "Valid 24h (copied if allowed). Customer must change password on sign-in.",
+      });
+    } catch (err) {
+      toast.add({ title: "Reset failed", description: errorMessage(err), type: "error" });
+    }
+  }
+
   async function submitAssignVendor() {
     setAssignBusy(true);
     try {
@@ -279,6 +297,15 @@ export function UserDetail() {
             {`${phoneMasked(u.phone)} · joined ${dateTime(u.created_at)}${u.suspended_reason ? ` · ${u.suspended_reason}` : ""}`}
           </CardDescription>
           <CardAction className="flex items-center gap-2">
+            {u.role === "user" ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={submitTempPassword}
+              >
+                Reset password
+              </Button>
+            ) : null}
             {u.role === "user" ? (
               <Button
                 variant="outline"

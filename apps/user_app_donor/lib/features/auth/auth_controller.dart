@@ -139,12 +139,14 @@ class AuthSession {
     required this.refreshToken,
     required this.expiresAt,
     required this.role,
+    this.mustChangePassword = false,
   });
 
   final String accessToken;
   final String refreshToken;
   final DateTime expiresAt;
   final String role;
+  final bool mustChangePassword;
 
   bool get isExpired => DateTime.now().isAfter(expiresAt);
 }
@@ -277,6 +279,24 @@ class AuthController extends ChangeNotifier {
       _status == AuthStatus.authenticated &&
       _session != null &&
       !_session!.isExpired;
+
+  bool get mustChangePassword => _session?.mustChangePassword == true;
+
+  void clearMustChangePassword() {
+    final s = _session;
+    if (s == null || !s.mustChangePassword) return;
+    _session = AuthSession(
+      accessToken: s.accessToken,
+      refreshToken: s.refreshToken,
+      expiresAt: s.expiresAt,
+      role: s.role,
+      mustChangePassword: false,
+    );
+    notifyListeners();
+  }
+
+  /// Exposed for WS-H1 assisted reset & forced password change without breaking AuthApi mocks.
+  AuthApi get rawAuthApi => _api;
 
   /// True while the local logout wipe is in progress (UI busy state).
   bool get isLoggingOut => _loggingOut;

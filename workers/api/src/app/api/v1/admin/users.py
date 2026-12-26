@@ -559,6 +559,56 @@ async def admin_set_user_office(
     return out
 
 
+@router.get("/admin/assisted-reset-requests")
+async def admin_list_assisted_reset_requests(
+    status: str = "pending",
+    limit: int = 50,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    """List customer assisted password reset requests for Admin review."""
+    st = status if status in ("pending", "completed", "dismissed", "all") else "pending"
+    lim = max(1, min(200, int(limit or 50)))
+    try:
+        if st == "all":
+            rows = (await conn.execute(
+                "SELECT r.id, r.user_id, r.phone, r.status, r.handled_by, r.handled_at, r.created_at,"
+                " u.name AS user_name, u.assigned_vendor_id, v.name AS vendor_name"
+                " FROM assisted_reset_requests r"
+                " LEFT JOIN users u ON u.id = r.user_id"
+                " LEFT JOIN users v ON v.id = u.assigned_vendor_id"
+                " ORDER BY r.created_at DESC LIMIT ?",
+                (lim,),
+            )).fetchall()
+        else:
+            rows = (await conn.execute(
+                "SELECT r.id, r.user_id, r.phone, r.status, r.handled_by, r.handled_at, r.created_at,"
+                " u.name AS user_name, u.assigned_vendor_id, v.name AS vendor_name"
+                " FROM assisted_reset_requests r"
+                " LEFT JOIN users u ON u.id = r.user_id"
+                " LEFT JOIN users v ON v.id = u.assigned_vendor_id"
+                " WHERE r.status = ? ORDER BY r.created_at DESC LIMIT ?",
+                (st, lim),
+            )).fetchall()
+    except Exception:  # noqa: BLE001 — pre-056 DB fallback
+        rows = []
+    return {"requests": [dict(r) for r in rows]}
+
+
+@router.post("/admin/users/{user_id}/temp-password")
+async def admin_issue_temp_password(
+    user_id: str,
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    """Issue a 24h temporary password for any customer (revokes all sessions, forces change)."""
+    from app.adapters.firebase import get_verifier  # noqa: PLC0415
+    from app.services.auth_service import AuthService  # noqa: PLC0415
+
+    svc = AuthService(conn, get_verifier())
+    return await svc.issue_temp_password(user_id, actor_id=_uid(user))
+
+
 @router.post("/admin/users/{user_id}/settle-lost-jars")
 async def admin_settle_lost_jars(
     user_id: str,

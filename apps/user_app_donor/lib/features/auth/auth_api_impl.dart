@@ -22,6 +22,29 @@ class ApiBackedAuthApi implements AuthApi {
       refreshToken: (raw['refresh_token'] ?? '').toString(),
       expiresAt: expiresAt,
       role: (raw['role'] ?? 'user').toString(),
+      mustChangePassword: raw['must_change_password'] == true,
+    );
+  }
+
+  Future<String> requestAssistedReset(String phone) async {
+    final raw = await _api.send(
+      'POST',
+      '/auth/assisted-reset-request',
+      body: {'phone': phone},
+      authed: false,
+    );
+    if (raw is Map && raw['message'] != null) {
+      return raw['message'].toString();
+    }
+    return 'If an account matches this number, your reset request has been sent to support and your vendor.';
+  }
+
+  Future<void> changeOwnPassword(String newPassword) async {
+    await _api.send(
+      'POST',
+      '/auth/change-password',
+      body: {'new_password': newPassword},
+      authed: true,
     );
   }
 

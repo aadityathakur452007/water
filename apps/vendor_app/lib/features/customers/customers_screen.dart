@@ -793,6 +793,89 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
     }
   }
 
+  Future<void> _resetCustomerPassword() async {
+    final c = widget.customer;
+    final confirmed = await showConfirmSheet(
+      context: context,
+      title: 'Reset password?',
+      message:
+          'Generate a 24-hour temporary password for ${c.name}? This will sign them out on all devices.',
+      confirmLabel: 'Generate temp password',
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final res = await widget.controller.api.issueCustomerTempPassword(c.id);
+      final tempPw = (res['temp_password'] ?? '').toString();
+      if (!mounted || tempPw.isEmpty) return;
+      await showAppSheet<void>(
+        context: context,
+        builder: (sheetCtx) => AppSheet(
+          title: 'Temporary password',
+          onClose: () => Navigator.of(sheetCtx).pop(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Share this one-time password with ${c.name}. It expires in 24 hours and requires setting a new password on sign-in.',
+                style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.blueTint,
+                  borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                  border: Border.all(
+                    color: ShodashaTheme.blue.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: SelectableText(
+                  tempPw,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2,
+                    color: ShodashaTheme.ink,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'Copy password',
+                kind: AppButtonKind.primary,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: tempPw));
+                  showAppToast(
+                    sheetCtx,
+                    'Copied temporary password',
+                    tone: AppToastTone.success,
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        e.message.isNotEmpty ? e.message : 'Could not reset password',
+        tone: AppToastTone.error,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'Could not reset password',
+        tone: AppToastTone.error,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.customer;
@@ -841,14 +924,23 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
-          Align(
-            alignment: Alignment.centerLeft,
-            child: AppButton(
-              label: 'Edit details',
-              kind: AppButtonKind.secondary,
-              expand: false,
-              onPressed: _openEditCustomer,
-            ),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              AppButton(
+                label: 'Edit details',
+                kind: AppButtonKind.secondary,
+                expand: false,
+                onPressed: _openEditCustomer,
+              ),
+              AppButton(
+                label: 'Reset password',
+                kind: AppButtonKind.secondary,
+                expand: false,
+                onPressed: _resetCustomerPassword,
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.md),
           Container(

@@ -217,6 +217,8 @@ def require_active_user(user: dict = Depends(get_current_user)) -> dict:
         raise HTTPException(status_code=403, detail="Account suspended.")
     if user.get("deletion_purge_after"):  # 055: pending deletion = read-only until fresh login
         raise HTTPException(status_code=403, detail="Account deletion is scheduled. Sign in again to cancel it.")
+    if user.get("must_change_password"):  # 056: temp-password session must change password first
+        raise HTTPException(status_code=403, detail="Please change your temporary password before continuing.")
     return user
 
 
@@ -237,12 +239,13 @@ def require_household_scope(*allowed_hh_roles: str, active_only: bool = True):
     def _dep(user: dict = Depends(get_current_user)) -> dict:
         if user.get("role") != "user":
             raise HTTPException(status_code=403, detail="Forbidden.")
-        if active_only and (user.get("suspended") or user.get("deletion_purge_after")):
-            msg = (
-                "Account deletion is scheduled. Sign in again to cancel it."
-                if user.get("deletion_purge_after")
-                else "Account suspended."
-            )
+        if active_only and (user.get("suspended") or user.get("deletion_purge_after") or user.get("must_change_password")):
+            if user.get("must_change_password"):
+                msg = "Please change your temporary password before continuing."
+            elif user.get("deletion_purge_after"):
+                msg = "Account deletion is scheduled. Sign in again to cancel it."
+            else:
+                msg = "Account suspended."
             raise HTTPException(status_code=403, detail=msg)
         hh_role = str(user.get("household_role") or "head")
         if hh_role not in allowed_hh_roles:

@@ -244,6 +244,35 @@ async def user_login(
     )
 
 
+class AssistedResetRequestIn(BaseModel):
+    phone: str = Field(min_length=10, max_length=16,
+                       pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
+
+
+class ChangePasswordIn(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@customer_router.post("/auth/assisted-reset-request")
+async def assisted_reset_request(
+    payload: AssistedResetRequestIn,
+    request: Request,
+    svc: AuthService = Depends(_service),
+):
+    """Public forgot-password request: uniform generic 200 (zero enumeration)."""
+    return await svc.request_assisted_reset(payload.phone, ip=client_ip(request))
+
+
+@shared_router.post("/auth/change-password")
+async def change_own_password(
+    payload: ChangePasswordIn,
+    user=Depends(get_current_user),
+    svc: AuthService = Depends(_service),
+):
+    """Change own password (works during forced temp-password change)."""
+    return await svc.change_own_password(str(user["id"]), payload.new_password)
+
+
 @shared_router.post("/auth/refresh")
 async def refresh(payload: RefreshIn, svc: AuthService = Depends(_service)):
     return await svc.refresh(payload.refresh_token, payload.device.id)

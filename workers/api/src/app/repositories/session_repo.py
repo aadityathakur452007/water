@@ -112,6 +112,7 @@ class SessionRepo:
         hh_sql = (
             head
             + " u.deletion_purge_after, u.deleted_at,"
+            + " u.must_change_password, u.temp_password_expires_at,"
             + " u.phone, u.name, u.role, u.suspended, u.suspended_reason,"
             + " COALESCE(hm.household_id, hh_own.id) AS household_id,"
             + " hm.role AS member_role,"

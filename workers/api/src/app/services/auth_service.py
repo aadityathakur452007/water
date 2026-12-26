@@ -10,6 +10,7 @@ from app.adapters.firebase import UnauthError
 from app.core.errors import NotFoundError, RateLimitedError, ValidationError
 from app.core.ids import new_uuid7
 from app.core.passwords import DUMMY_HASH, hash_password, verify_password
+from app.core.time_utils import utc_now_iso
 from app.db import WRITE_LOCK
 from app.repositories.session_repo import SessionRepo
 from app.repositories.user_repo import UserRepo
@@ -357,7 +358,156 @@ class AuthService(AuthStaffMixin):
             raise UnauthError("Invalid mobile number or password.", {})
         if not await verify_password(password or "", encoded):
             raise UnauthError("Invalid mobile number or password.", {})
+        if bool(int(user.get("must_change_password") or 0)):
+            exp = str(user.get("temp_password_expires_at") or "").strip()
+            if exp and exp < utc_now_iso():
+                raise UnauthError("Temporary password expired. Please request a new reset.", {})
         return await self._issue_session(user, device_id, device)
+
+    async def request_assisted_reset(self, phone: str | None, ip: str = "unknown") -> dict:
+        """Public forgot-password request (zero enumeration, auth rate-limit bucket)."""
+        import uuid  # noqa: PLC0415
+
+        phone_n = normalize_phone(phone or "")
+        await self._limit_checks([
+            (f"reset:phone:{phone_n}", 5, 3600),
+            (f"login:ip:{ip or 'unknown'}", *LOGIN_IP_LIMIT),
+        ])
+        u_row = (await self._conn.execute(
+            "SELECT id, role FROM users WHERE phone = ?",
+            (phone_n,),
+        )).fetchone()
+        uid = str(u_row["id"]) if (u_row is not None and str(u_row["role"]) == "user") else None
+        now = utc_now_iso()
+        rid = uuid.uuid4().hex
+        try:
+            with WRITE_LOCK:
+                await self._conn.execute(
+                    "INSERT INTO assisted_reset_requests(id, user_id, phone, status, created_at)"
+                    " VALUES (?, ?, ?, 'pending', ?)",
+                    (rid, uid, phone_n, now),
+                )
+                self._conn.commit()
+        except Exception:  # noqa: BLE001 — keep response uniform if pre-056 DB
+            log.exception("assisted_reset_requests insert failed for %s", mask_phone(phone_n))
+        return {
+            "ok": True,
+            "message": "If an account matches this number, your reset request has been sent to support and your vendor.",
+        }
+
+    async def issue_temp_password(
+        self,
+        user_id: str,
+        *,
+        actor_id: str,
+        vendor_id: str | None = None,
+    ) -> dict:
+        """Generate a 24h CSPRNG temp password, revoke all sessions, require change on login.
+
+        Allowed for ALL assigned customers (including Shodasha app customers) when called
+        by their assigned vendor, or any customer when called by Admin.
+        """
+        import datetime as _dt  # noqa: PLC0415
+        import secrets  # noqa: PLC0415
+
+        from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
+        entity_uid = await JarLimitRepo(self._conn)._entity_user_id(user_id)
+        target = await self._users.find_by_id(entity_uid)
+        if target is None:
+            raise NotFoundError("Customer not found.", {"id": user_id})
+        if target.get("role") != "user":
+            raise ValidationError(
+                "Only customer accounts can have a password reset.",
+                {"id": user_id},
+            )
+        if vendor_id is not None and str(target.get("assigned_vendor_id") or "") != vendor_id:
+            raise NotFoundError("Customer not found.", {"id": user_id})
+
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+        temp_pw = "".join(secrets.choice(alphabet) for _ in range(8))
+        password_hash = await hash_password(temp_pw)
+        now_dt = _dt.datetime.now(_dt.timezone.utc)
+        now_iso = now_dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        exp_iso = (now_dt + _dt.timedelta(hours=24)).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+        with WRITE_LOCK:
+            try:
+                await self._conn.execute(
+                    "UPDATE users SET password_hash = ?, password_updated_at = ?,"
+                    " must_change_password = 1, temp_password_expires_at = ?"
+                    " WHERE id = ?",
+                    (password_hash, now_iso, exp_iso, entity_uid),
+                )
+                try:
+                    await self._conn.execute(
+                        "UPDATE assisted_reset_requests"
+                        " SET status = 'completed', handled_by = ?, handled_at = ?"
+                        " WHERE status = 'pending' AND (user_id = ? OR phone = ?)",
+                        (actor_id, now_iso, entity_uid, str(target.get("phone") or "")),
+                    )
+                except Exception:  # noqa: BLE001 — optional table on pre-056 DB
+                    pass
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+        revoked = await self._sessions.revoke_user(entity_uid)
+        try:
+            from app.services.dispatch_service import write_audit  # noqa: PLC0415
+
+            with WRITE_LOCK:
+                await write_audit(
+                    self._conn,
+                    actor=actor_id,
+                    action="user.temp_password_issued",
+                    entity="users",
+                    entity_id=entity_uid,
+                )
+                self._conn.commit()
+        except Exception:  # noqa: BLE001 — reset already committed; keep it
+            log.exception("temp password audit failed for %s", entity_uid)
+        return {
+            "ok": True,
+            "user_id": entity_uid,
+            "temp_password": temp_pw,
+            "expires_at": exp_iso,
+            "sessions_revoked": revoked,
+        }
+
+    async def change_own_password(self, user_id: str, new_password: str | None) -> dict:
+        """Clear forced-change flag once the signed-in user sets a new 8+ char password."""
+        clean_password = validate_password(new_password)
+        password_hash = await hash_password(clean_password)
+        now_iso = utc_now_iso()
+        with WRITE_LOCK:
+            try:
+                await self._conn.execute(
+                    "UPDATE users SET password_hash = ?, password_updated_at = ?,"
+                    " must_change_password = 0, temp_password_expires_at = NULL"
+                    " WHERE id = ?",
+                    (password_hash, now_iso, user_id),
+                )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        try:
+            from app.services.dispatch_service import write_audit  # noqa: PLC0415
+
+            with WRITE_LOCK:
+                await write_audit(
+                    self._conn,
+                    actor=user_id,
+                    action="user.password_changed",
+                    entity="users",
+                    entity_id=user_id,
+                )
+                self._conn.commit()
+        except Exception:  # noqa: BLE001
+            log.exception("password change audit failed for %s", user_id)
+        return {"ok": True, "must_change_password": False}
 
     async def reset_user_password(
         self, user_id: str, new_password: str | None, *, actor_id: str
@@ -431,6 +581,8 @@ class AuthService(AuthStaffMixin):
             "expires_at": row["expires_at"],
             "details": {"integrity": integrity_status(device)},
         }
+        if bool(int(user.get("must_change_password") or 0)):
+            out["must_change_password"] = True
         restrictions = restrictions_for(user)
         if restrictions is not None:
             out["restrictions"] = restrictions

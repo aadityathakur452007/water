@@ -254,6 +254,7 @@ def _public_user(user: dict) -> dict:
         "suspended": bool(user.get("suspended")),
         "email": user.get("email") or "",
         "assigned_vendor_id": user.get("assigned_vendor_id") or "",
+        "must_change_password": bool(int(user.get("must_change_password") or 0)),
     }
 
 
