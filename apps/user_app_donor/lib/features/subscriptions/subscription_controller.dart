@@ -240,6 +240,8 @@ class SubscriptionEntry {
     this.todayDeliveryOtp,
     this.todayRiderName,
     this.todayStopStatus,
+    this.vendorLeaveEnd,
+    this.vendorLeaveResumeDate,
   });
 
   final String id;
@@ -291,6 +293,8 @@ class SubscriptionEntry {
   final String? todayDeliveryOtp;
   final String? todayRiderName;
   final String? todayStopStatus;
+  final String? vendorLeaveEnd;
+  final String? vendorLeaveResumeDate;
 
   bool get isPrepaid => false;
 
@@ -356,6 +360,12 @@ class SubscriptionEntry {
           : null,
       todayStopStatus: j['today_order'] is Map
           ? optional(j['today_order']['stop_status'])
+          : null,
+      vendorLeaveEnd: j['vendor_leave'] is Map
+          ? optional(j['vendor_leave']['end_date'])
+          : null,
+      vendorLeaveResumeDate: j['vendor_leave'] is Map
+          ? optional(j['vendor_leave']['resume_date'])
           : null,
     );
   }

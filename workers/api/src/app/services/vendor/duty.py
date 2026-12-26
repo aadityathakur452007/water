@@ -84,19 +84,37 @@ class VendorDutyMixin:
             "message": f"Emergency recorded. {repooled} remaining stops sent for repooling.",
         }
 
-    async def request_leave(self, vendor_id: str, start_date: str, end_date: str, reason: str = "") -> dict:
+    async def request_leave(
+        self,
+        vendor_id: str,
+        start_date: str,
+        end_date: str,
+        reason: str = "",
+        *,
+        cover_vendor_id: str | None = None,
+    ) -> dict:
         import uuid
         s_date, e_date = str(start_date).strip(), str(end_date).strip()
         if not s_date or not e_date or s_date > e_date:
             raise ValidationError(message="start_date must be <= end_date (YYYY-MM-DD).", details={})
+        cover_id = (cover_vendor_id or "").strip() or None
+        if cover_id:
+            if cover_id == vendor_id:
+                raise ValidationError(message="Cover vendor must be a different vendor.", details={})
+            cov = (await self._conn.execute(
+                "SELECT id, role, suspended FROM users WHERE id = ?",
+                (cover_id,),
+            )).fetchone()
+            if cov is None or str(cov["role"]) != "vendor" or bool(cov["suspended"]):
+                raise ValidationError(message="Selected cover vendor is unavailable.", details={})
         lid = uuid.uuid4().hex
         now = _now()
         with WRITE_LOCK:
             try:
                 await self._conn.execute(
-                    "INSERT INTO vendor_leaves(id, vendor_id, start_date, end_date, reason, status, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, 'pending', ?)",
-                    (lid, vendor_id, s_date, e_date, reason or "", now),
+                    "INSERT INTO vendor_leaves(id, vendor_id, start_date, end_date, reason, cover_vendor_id, status, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)",
+                    (lid, vendor_id, s_date, e_date, reason or "", cover_id, now),
                 )
                 self._conn.commit()
             except Exception:

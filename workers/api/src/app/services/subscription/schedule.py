@@ -171,25 +171,91 @@ class SubScheduleMixin:
                     " ORDER BY next_run, id LIMIT ?",
                     (tday, now, int(limit)),
                 )).fetchall()
+                vendor_by_user: dict[str, str] = {}
+                leaves_by_vendor: dict[str, list[dict]] = {}
+                if due:
+                    uids = sorted({str(s["user_id"]) for s in due})
+                    umarks = ",".join("?" * len(uids))
+                    try:
+                        urows = (await self._conn.execute(
+                            f"SELECT id, assigned_vendor_id FROM users WHERE id IN ({umarks})",  # noqa: S608
+                            tuple(uids),
+                        )).fetchall()
+                        for ur in urows:
+                            if ur["assigned_vendor_id"]:
+                                vendor_by_user[str(ur["id"])] = str(ur["assigned_vendor_id"])
+                        vids = sorted(set(vendor_by_user.values()))
+                        if vids:
+                            vmarks = ",".join("?" * len(vids))
+                            lrows = (await self._conn.execute(
+                                f"SELECT vendor_id, start_date, end_date, cover_vendor_id"  # noqa: S608
+                                f" FROM vendor_leaves WHERE status = 'approved' AND end_date >= ? AND vendor_id IN ({vmarks})",
+                                (min(str(s["next_run"]) for s in due), *vids),
+                            )).fetchall()
+                            for lr in lrows:
+                                leaves_by_vendor.setdefault(str(lr["vendor_id"]), []).append(dict(lr))
+                    except Exception:
+                        vendor_by_user = {}
+                        leaves_by_vendor = {}
+
+                skipped_leave: list[dict] = []
                 for s in due:
                     d = _dt.date.fromisoformat(s["next_run"])
-                    if await self._skipped(s["id"], d.isoformat()):
+                    d_str = d.isoformat()
+                    if await self._skipped(s["id"], d_str):
                         await self._advance_past(s, _dt.date.fromisoformat(tday))
                         continue
-                    generated.append({
+                    vid = vendor_by_user.get(str(s["user_id"]))
+                    active_leave = None
+                    if vid:
+                        for lr in leaves_by_vendor.get(vid, ()):
+                            if str(lr["start_date"]) <= d_str <= str(lr["end_date"]):
+                                active_leave = lr
+                                break
+                    cover_vid: str | None = None
+                    if active_leave is not None and vid:
+                        from app.services.dispatch_service import resolve_cover_vendor  # noqa: PLC0415
+
+                        cover_vid = await resolve_cover_vendor(
+                            self._conn,
+                            vid,
+                            d_str,
+                            address_id=str(s["address_id"] or ""),
+                            explicit_cover_id=(
+                                str(active_leave["cover_vendor_id"])
+                                if active_leave.get("cover_vendor_id")
+                                else None
+                            ),
+                        )
+                        if not cover_vid:
+                            await self._advance_past(s, _dt.date.fromisoformat(tday))
+                            skipped_leave.append({
+                                "sub_id": s["id"],
+                                "user_id": s["user_id"],
+                                "vendor_id": vid,
+                                "date": d_str,
+                            })
+                            continue
+                    desc = {
                         "sub_id": s["id"], "user_id": s["user_id"],
                         "address_id": s["address_id"], "qty": s["qty"],
                         "sku_mix": s["sku_mix"], "window": s["window"],
                         "payment_method": "cod",
                         "billing_mode": "monthly_postpaid",
-                        "date": d.isoformat(),
-                    })
+                        "date": d_str,
+                    }
+                    if cover_vid:
+                        desc["cover_vendor_id"] = cover_vid
+                    generated.append(desc)
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
                 raise
-        return {"date": tday, "generated": generated, "resumed": resumed,
-                "low_balance": low_balance}
+        out: dict = {"date": tday, "generated": generated, "resumed": resumed,
+                     "low_balance": low_balance}
+        if skipped_leave:
+            out["skipped_leave"] = skipped_leave
+        return out
 
     async def due_backlog(self, today: object = None) -> int:
         """Count due subs with the same filters as ``process_due``."""

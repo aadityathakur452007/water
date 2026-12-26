@@ -386,6 +386,88 @@ async def least_loaded_vendor(conn: Conn, zone_id: str, date: str | None = None)
     return {"vendor_id": best_id, "stops": best[0], "jars": best[1]}
 
 
+async def approved_leave_on(conn: Conn, vendor_id: str, date: str) -> dict | None:
+    """Return active approved leave row if vendor_id is on leave on date."""
+    if not vendor_id or not date:
+        return None
+    try:
+        row = (await conn.execute(
+            "SELECT id, vendor_id, start_date, end_date, cover_vendor_id"
+            " FROM vendor_leaves"
+            " WHERE vendor_id = ? AND status = 'approved' AND start_date <= ? AND end_date >= ?"
+            " ORDER BY created_at DESC LIMIT 1",
+            (vendor_id, date, date),
+        )).fetchone()
+        return dict(row) if row is not None else None
+    except Exception:
+        return None
+
+
+async def _is_cover_eligible(conn: Conn, cover_id: str, on_leave_vendor_id: str, date: str) -> bool:
+    if not cover_id or cover_id == on_leave_vendor_id:
+        return False
+    u_cols = await _cols(conn, "users")
+    del_clause = " AND (u.deleted_at IS NULL OR u.deleted_at = '')" if "deleted_at" in u_cols else ""
+    try:
+        row = (await conn.execute(
+            "SELECT u.id FROM users u"
+            " LEFT JOIN vendor_profile p ON p.user_id = u.id"
+            f" WHERE u.id = ? AND u.role = 'vendor' AND COALESCE(u.suspended, 0) = 0"
+            f" AND COALESCE(p.active, 1) = 1 AND COALESCE(p.review_hold, 0) = 0{del_clause}",  # noqa: S608
+            (cover_id,),
+        )).fetchone()
+    except Exception:
+        return False
+    if row is None:
+        return False
+    return (await approved_leave_on(conn, cover_id, date)) is None
+
+
+async def resolve_cover_vendor(
+    conn: Conn,
+    vendor_id: str,
+    date: str,
+    *,
+    address_id: str | None = None,
+    zone_id: str | None = None,
+    explicit_cover_id: str | None = None,
+) -> str | None:
+    """Resolve an eligible cover vendor on date: explicit admin cover first, then peer vendor in zone."""
+    if explicit_cover_id and await _is_cover_eligible(conn, explicit_cover_id, vendor_id, date):
+        return explicit_cover_id
+    eff_zone = (zone_id or "").strip() or None
+    if eff_zone is None and address_id:
+        try:
+            arow = (await conn.execute(
+                "SELECT pincode FROM addresses WHERE id = ?",
+                (address_id,),
+            )).fetchone()
+            if arow and arow["pincode"]:
+                eff_zone = await lookup_zone_by_pincode(conn, str(arow["pincode"]))
+        except Exception:
+            eff_zone = None
+    if eff_zone is None:
+        try:
+            zrow = (await conn.execute(
+                "SELECT zone_id FROM vendor_zones WHERE vendor_id = ? ORDER BY priority LIMIT 1",
+                (vendor_id,),
+            )).fetchone()
+            if zrow and zrow["zone_id"]:
+                eff_zone = str(zrow["zone_id"])
+        except Exception:
+            eff_zone = None
+    if eff_zone:
+        try:
+            picked = await least_loaded_vendor(conn, eff_zone, date=date)
+            if picked is not None:
+                cand = str(picked["vendor_id"])
+                if cand != vendor_id and await _is_cover_eligible(conn, cand, vendor_id, date):
+                    return cand
+        except Exception:
+            pass
+    return None
+
+
 async def assign_customer_by_pincode(conn: Conn, user_id: str, pincode: str) -> str | None:
     """Auto-assign an unassigned customer to the least-loaded vendor in their pincode's zone.
 
@@ -446,8 +528,15 @@ async def assign_customer_by_pincode(conn: Conn, user_id: str, pincode: str) -> 
     return vendor_id
 
 
-async def assign_order(conn: Conn, order_id: str, vendor_id: str, actor: object) -> dict:
-    """Assign a packed order: zone match + capacity re-check INSIDE one txn (C4)."""
+async def assign_order(
+    conn: Conn,
+    order_id: str,
+    vendor_id: str,
+    actor: object,
+    *,
+    rebind_customer: bool = True,
+) -> dict:
+    """Assign a packed order: zone match + leave check + capacity re-check INSIDE one txn (C4)."""
     with WRITE_LOCK:
         order = (await conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,))).fetchone()
         if order is None:
@@ -476,14 +565,22 @@ async def assign_order(conn: Conn, order_id: str, vendor_id: str, actor: object)
             raise NotFoundError(message="Vendor not found.", details={"id": vendor_id})
         if bool(vendor["suspended"]):
             raise ValidationError(message="Cannot assign order to a suspended vendor.", details={"vendor_id": vendor_id})
+        order_day = str(order.get("window_start") or "")[:10] or _today()
+        if await approved_leave_on(conn, vendor_id, order_day) is not None:
+            raise ConflictError(
+                message="Vendor is on approved leave for this delivery date.",
+                details={"vendor_id": vendor_id, "date": order_day},
+            )
         is_assigned_vendor = False
         try:
             user_assigned = (await conn.execute("SELECT assigned_vendor_id FROM users WHERE id = ?", (order["user_id"],))).fetchone()
             is_assigned_vendor = bool(user_assigned and user_assigned["assigned_vendor_id"] == vendor_id)
         except Exception:
             pass
-        if not is_assigned_vendor:
+        if not is_assigned_vendor and rebind_customer:
             zone_id = await _check_zone(conn, order, vendor_id)
+        elif not is_assigned_vendor:
+            zone_id = await order_zone(conn, order)
         else:
             zone_id = await order_zone(conn, order)
         date = _today()
@@ -518,11 +615,12 @@ async def assign_order(conn: Conn, order_id: str, vendor_id: str, actor: object)
             )
             await conn.execute("UPDATE orders SET state = 'assigned' WHERE id = ?", (order_id,))
             await _event(conn, order_id, "packed", "assigned", actor, f"assigned to {vendor_id}")
-            # Bind customer to this trusted vendor so future orders auto-route!
-            try:
-                await conn.execute("UPDATE users SET assigned_vendor_id = ? WHERE id = ?", (vendor_id, order["user_id"]))
-            except Exception:
-                pass  # Tolerant on test DBs where migration 024 is not run
+            # Bind customer to this trusted vendor only on normal assignment (never cover override).
+            if rebind_customer:
+                try:
+                    await conn.execute("UPDATE users SET assigned_vendor_id = ? WHERE id = ?", (vendor_id, order["user_id"]))
+                except Exception:
+                    pass  # Tolerant on test DBs where migration 024 is not run
             conn.commit()
         except (ConflictError, NotFoundError, CapacityExceededError, ZoneMismatchError):
             conn.rollback()
@@ -544,28 +642,45 @@ async def assign_order(conn: Conn, order_id: str, vendor_id: str, actor: object)
             "stop_id": stop_id, "version": 1}
 
 
-async def auto_assign_trusted_vendor(conn: Conn, order_id: str, user_id: str) -> dict | None:
-    """When a customer has an assigned trusted vendor, auto-assign their new order.
+async def auto_assign_trusted_vendor(
+    conn: Conn,
+    order_id: str,
+    user_id: str,
+    *,
+    cover_vendor_id: str | None = None,
+) -> dict | None:
+    """Auto-assign a new order to the customer's vendor (or cover vendor without rebinding).
 
-    Bypasses repetitive manual admin assignment. Checks that the vendor exists,
-    is active, within capacity, not on leave, and serves the order's zone.
-    If valid, transitions placed -> accepted -> picked -> packed -> assigned.
-    If unavailable or over-capacity, leaves order in 'placed' state for manual dispatch.
+    When the assigned vendor has an approved leave on the order's date and no
+    cover vendor override was passed, leaves one-off placed orders in the
+    shared zone pool so another active zone vendor can fulfill them.
     """
-    try:
-        urow = (await conn.execute("SELECT assigned_vendor_id FROM users WHERE id = ?", (user_id,))).fetchone()
-    except Exception:
-        return None
-    if not urow or not urow["assigned_vendor_id"]:
-        return None
-    vendor_id = str(urow["assigned_vendor_id"])
-    vendor = (await conn.execute("SELECT id, suspended FROM users WHERE id = ?", (vendor_id,))).fetchone()
-    if not vendor or bool(vendor["suspended"]):
-        return None
     order = (await conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,))).fetchone()
     if not order or str(order["state"]) not in ("placed", "accepted", "picked", "packed"):
         return None
     order_dict = dict(order)
+    order_day = str(order_dict.get("window_start") or "")[:10] or _today()
+    rebind = True
+    if cover_vendor_id:
+        vendor_id = cover_vendor_id
+        rebind = False
+    else:
+        try:
+            urow = (await conn.execute("SELECT assigned_vendor_id FROM users WHERE id = ?", (user_id,))).fetchone()
+        except Exception:
+            return None
+        if not urow or not urow["assigned_vendor_id"]:
+            return None
+        vendor_id = str(urow["assigned_vendor_id"])
+        leave = await approved_leave_on(conn, vendor_id, order_day)
+        if leave is not None:
+            return None
+
+    vendor = (await conn.execute("SELECT id, suspended FROM users WHERE id = ?", (vendor_id,))).fetchone()
+    if not vendor or bool(vendor["suspended"]):
+        return None
+    if await approved_leave_on(conn, vendor_id, order_day) is not None:
+        return None
     try:
         await _check_capacity(conn, vendor_id, int(order_dict["n"]), _today())
     except Exception:
@@ -573,7 +688,7 @@ async def auto_assign_trusted_vendor(conn: Conn, order_id: str, user_id: str) ->
 
     actor = {"id": "system", "role": "admin"}
     try:
-        out = await assign_order(conn, order_id, vendor_id, actor)
+        out = await assign_order(conn, order_id, vendor_id, actor, rebind_customer=rebind)
         return out
     except Exception:
         return None
@@ -613,8 +728,13 @@ async def vendor_accept_order(conn: Conn, order_id: str, vendor_id: str) -> dict
         raise ConflictError(message="Only placed orders can be pulled (now %s)." % order["state"],
                             details={"id": order_id, "state": order["state"]})
     full = (await conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,))).fetchone()
-    # Fail cheap: zone + capacity are verified BEFORE the first transition so
-    # a refused pull writes nothing (assign_order re-checks both at commit).
+    # Fail cheap: leave + zone + capacity are verified BEFORE the first transition.
+    order_day = str(full["window_start"] or "")[:10] or _today()
+    if await approved_leave_on(conn, vendor_id, order_day) is not None:
+        raise ConflictError(
+            message="You are on approved leave for this delivery date.",
+            details={"vendor_id": vendor_id, "date": order_day},
+        )
     await _check_zone(conn, dict(full), vendor_id)
     await _check_capacity(conn, vendor_id, int(full["n"]), _today())
     await repo.transition(order_id, "accepted", actor, "vendor pull from placed pool")
@@ -654,6 +774,12 @@ async def reassign_order(conn: Conn, order_id: str, new_vendor_id: str,
             raise NotFoundError(message="Vendor not found.", details={"id": new_vendor_id})
         zone_id = await _check_zone(conn, order, new_vendor_id)
         date = _today()
+        leave_day = str(order.get("window_start") or "")[:10] or date
+        if await approved_leave_on(conn, new_vendor_id, leave_day) is not None:
+            raise ConflictError(
+                message="Vendor is on approved leave for this delivery date.",
+                details={"vendor_id": new_vendor_id, "date": leave_day},
+            )
         await _check_capacity(conn, new_vendor_id, int(order["n"]), date)
         try:
             await clear_stop_delivery_code(conn, old["id"], status="failed")

@@ -144,7 +144,12 @@ async def run_due_subscriptions(conn: Conn, today: object = None) -> dict:
                     "quote_expires_at": (_now() + _dt.timedelta(minutes=QUOTE_TTL_MIN)).isoformat(),
                     "payment_mode": payment_mode,
                 }
-                order = await svc.create(str(d["user_id"]), payload, f"sub:{d['sub_id']}:{date}")
+                order = await svc.create(
+                    str(d["user_id"]),
+                    payload,
+                    f"sub:{d['sub_id']}:{date}",
+                    cover_vendor_id=str(d["cover_vendor_id"]) if d.get("cover_vendor_id") else None,
+                )
                 if billing_mode == "monthly_prepaid":
                     await sub_svc.settle_prepaid_order(
                         str(d["sub_id"]), str(order["id"]), int(q["water_bill"]))

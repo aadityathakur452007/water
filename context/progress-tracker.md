@@ -4,6 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**WS-D VENDOR LEAVE SCHEDULING, ZONE AUTO-COVER, NO-REBIND, DISPATCH GUARD & TRUST QUEUE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-321 — Task 4 of `growth-deposit-ops-expansion`):**
+- **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending commit instruction):**
+  - Added `approved_leave_on()`, `_is_cover_eligible()`, and `resolve_cover_vendor()` in `dispatch_service.py`: when an assigned vendor has an approved leave on due date `d`, resolves explicit `cover_vendor_id` first, then falls back seamlessly to another eligible peer vendor in the same zone via `least_loaded_vendor()` (`rebind_customer=False` so `users.assigned_vendor_id` stays untouched).
+  - Updated `assign_order(..., rebind_customer: bool = True)`, `auto_assign_trusted_vendor(..., cover_vendor_id=None)`, `vendor_accept_order()`, and `reassign_order()` to reject assigning orders on an approved leave date (`ConflictError`), keep one-off orders on leave dates in the `'placed'` zone pool, and accept `cover_vendor_id` through `OrderService.create()` & `scheduler.py` without customer rebinding.
+  - Updated `SubScheduleMixin.process_due()` (`schedule.py`) with batched vendor/leave lookup: when NO cover or same-zone peer vendor is free on `d`, skips cleanly via `_advance_past()` CAS (no order, no charge). Annotated active subscriptions with `vendor_leave: {start_date, end_date, resume_date}` in `SubscriptionService._attach_vendor_leave()`.
+  - Hardened `review_vendor_leave` (`ops_support.py`) against self-cover and inactive/non-vendor covers (removed dead duplicate `LeaveReviewIn` in `finance.py`), and added optional `cover_vendor_id` on `LeaveRequestIn` (`vendor.py` / `duty.py`).
+  - Updated clients: `user_app_donor` (`SubscriptionEntry` + `_PlanCard` resume-date notice) and `admin_app` (`VendorLeaveRow` + Trust `Leaves` tab with Approve/cover-select & Reject dialogs in `trust.tsx`). *(Notification feed event on `leave_approved` deferred to WS-I Platform when the `notifications` table lands.)*
+  - **Verification:** `workers/api`: `uv run pytest -q` (`665 passed, 1 skipped`); `user_app_donor`: `dart format` (`0 changed`), `flutter analyze` (`No issues found`), `flutter test` (`162 passed`); `admin_app`: `npx tsc --noEmit` (clean).
+
 **WS-C OFFICE ACCOUNTS, DYNAMIC JAR CAPS, COD BYPASS & MONTHLY BILL DUE DATE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-320 — Task 3 of `growth-deposit-ops-expansion`):**
 - **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending commit instruction):**
   - Added migration `052_office_flag.sql` (`users.is_office`, `subscriptions.created_at`, `idx_users_is_office`).

@@ -384,6 +384,42 @@ class _PlanCard extends StatelessWidget {
           _DetailRow(label: subStrings['billing']!, value: _billingLabel),
           _DetailRow(label: subStrings['payment']!, value: _paymentLabel),
           if (sub.lifecycle == SubscriptionLifecycle.active &&
+              sub.vendorLeaveResumeDate != null) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEFF6FF),
+                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                border: Border.all(color: const Color(0xFFBAE6FD)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.event_available_outlined,
+                    size: 16,
+                    color: ShodashaTheme.blue,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      sub.vendorLeaveEnd != null
+                          ? 'Vendor on scheduled leave until ${sub.vendorLeaveEnd} · Deliveries resume ${sub.vendorLeaveResumeDate}'
+                          : 'Vendor on scheduled leave · Deliveries resume ${sub.vendorLeaveResumeDate}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: ShodashaTheme.ink,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (sub.lifecycle == SubscriptionLifecycle.active &&
               next != null) ...[
             const SizedBox(height: 2),
             Row(

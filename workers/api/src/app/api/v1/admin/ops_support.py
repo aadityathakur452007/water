@@ -258,9 +258,28 @@ async def review_vendor_leave(
         now = _now()
         cover_id = (payload.cover_vendor_id or "").strip() or None
         if payload.action == "approved" and cover_id:
-            cov = (await conn.execute("SELECT id FROM users WHERE id = ?", (cover_id,))).fetchone()
-            if cov is None:
+            if cover_id == str(leave["vendor_id"]):
+                raise ValidationError(
+                    message="Cover vendor must be a different vendor.",
+                    details={"cover_vendor_id": cover_id},
+                )
+            from app.db_schema import user_columns  # noqa: PLC0415
+
+            u_cols = await user_columns(conn)
+            del_sel = ", deleted_at" if "deleted_at" in u_cols else ""
+            cov = (await conn.execute(
+                f"SELECT id, role, suspended{del_sel} FROM users WHERE id = ?",  # noqa: S608
+                (cover_id,),
+            )).fetchone()
+            if cov is None or str(cov["role"]) != "vendor":
                 raise NotFoundError(message="Cover vendor not found.", details={"cover_vendor_id": cover_id})
+            if bool(cov["suspended"]) or ("deleted_at" in u_cols and cov["deleted_at"]):
+                raise ValidationError(
+                    message="Cover vendor is suspended or inactive.",
+                    details={"cover_vendor_id": cover_id},
+                )
+        elif payload.action == "rejected":
+            cover_id = None
         await conn.execute(
             "UPDATE vendor_leaves SET status = ?, cover_vendor_id = ?, reviewed_at = ?, reviewed_by = ?"
             " WHERE id = ?",

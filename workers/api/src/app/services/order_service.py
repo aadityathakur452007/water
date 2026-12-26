@@ -181,6 +181,7 @@ class OrderService:
         *,
         actor_id: str | None = None,
         actor_role: str | None = None,
+        cover_vendor_id: str | None = None,
     ) -> dict:
         act_uid = actor_id or user_id
         act_role = actor_role or "user"
@@ -364,7 +365,12 @@ class OrderService:
             )
             try:
                 from app.services.dispatch_service import auto_assign_trusted_vendor  # noqa: PLC0415
-                auto_res = await auto_assign_trusted_vendor(self.orders._conn, created["id"], user_id)
+                auto_res = await auto_assign_trusted_vendor(
+                    self.orders._conn,
+                    created["id"],
+                    user_id,
+                    cover_vendor_id=cover_vendor_id,
+                )
                 if auto_res is not None:
                     created["state"] = "assigned"
             except Exception:

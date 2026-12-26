@@ -66,7 +66,58 @@ void main() {
         expect(find.text('Raju Rider'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'displays vendor leave resume date notice when vendor_leave present',
+      (tester) async {
+        final api = _LeaveScreenApi();
+        await tester.pumpWidget(
+          MaterialApp(home: SubscriptionScreen(api: api)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Vendor on scheduled leave until 2026-12-28'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Deliveries resume 2026-12-29'),
+          findsOneWidget,
+        );
+      },
+    );
   });
+}
+
+class _LeaveScreenApi extends ApiClient {
+  _LeaveScreenApi() : super(accessToken: 'test-token');
+
+  @override
+  Future<List<dynamic>> listSubscriptions() async => [
+    {
+      'id': 'sub_lv_1',
+      'address_id': 'a1',
+      'qty': 2,
+      'sku_mix': 'container',
+      'status': 'active',
+      'billing_mode': 'monthly_postpaid',
+      'payment_method': 'cod',
+      'next_run': '2026-12-29',
+      'vendor_leave': {
+        'start_date': '2026-12-26',
+        'end_date': '2026-12-28',
+        'resume_date': '2026-12-29',
+      },
+    },
+  ];
+
+  @override
+  Future<List<dynamic>> listAddresses() async => [
+    {'id': 'a1', 'label': 'Home'},
+  ];
+
+  @override
+  Future<Map<String, dynamic>> billingDues() async => {'dues': 0};
 }
 
 class _OtpScreenApi extends ApiClient {

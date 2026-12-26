@@ -315,6 +315,7 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 and s.get("status") == "active"
             ):
                 s["today_order"] = fallback_today_order
+        await self._attach_vendor_leave(subs, user_id, today_str)
         return subs
 
     async def get_owned(self, user_id: str, sub_id: str) -> dict | None:
@@ -356,7 +357,82 @@ class SubscriptionService(SubBillingMixin, SubScheduleMixin):
                 }
         except Exception:
             pass
+        await self._attach_vendor_leave([sub], user_id, today_str)
         return sub
+
+    async def _attach_vendor_leave(
+        self,
+        subs: list[dict],
+        user_id: str,
+        today_str: str,
+    ) -> None:
+        """Annotate active subscriptions with resume_date when vendor leave skips deliveries."""
+        active_subs = [
+            s for s in subs
+            if s.get("status") == "active" and not s.get("canceled_at")
+        ]
+        if not active_subs:
+            return
+        try:
+            urow = (await self._conn.execute(
+                "SELECT assigned_vendor_id FROM users WHERE id = ?",
+                (user_id,),
+            )).fetchone()
+            vid = str(urow["assigned_vendor_id"] or "") if urow else ""
+            if not vid:
+                return
+            leaves = (await self._conn.execute(
+                "SELECT start_date, end_date, cover_vendor_id FROM vendor_leaves"
+                " WHERE vendor_id = ? AND status = 'approved' AND end_date >= ?"
+                " ORDER BY start_date ASC LIMIT 10",
+                (vid, today_str),
+            )).fetchall()
+        except Exception:
+            return
+        if not leaves:
+            return
+        from app.services.dispatch_service import resolve_cover_vendor  # noqa: PLC0415
+
+        for s in active_subs:
+            nr = str(s.get("next_run") or today_str)[:10]
+            matched = None
+            for lr in leaves:
+                sd, ed = str(lr["start_date"]), str(lr["end_date"])
+                if sd <= today_str <= ed or sd <= nr <= ed:
+                    matched = dict(lr)
+                    break
+            if matched is None:
+                continue
+            check_day = max(today_str, str(matched["start_date"]))
+            cover = await resolve_cover_vendor(
+                self._conn,
+                vid,
+                check_day,
+                address_id=str(s.get("address_id") or ""),
+                explicit_cover_id=(
+                    str(matched["cover_vendor_id"])
+                    if matched.get("cover_vendor_id")
+                    else None
+                ),
+            )
+            if cover:
+                continue
+            end_d = _dt.date.fromisoformat(str(matched["end_date"]))
+            try:
+                cur_d = _dt.date.fromisoformat(nr) if nr else end_d
+            except ValueError:
+                cur_d = end_d
+            guard = 0
+            while cur_d <= end_d and guard < 370:
+                guard += 1
+                cur_d = _advance(cur_d, s.get("schedule_type") or "daily", s.get("recurrence") or "")
+            if cur_d <= end_d:
+                cur_d = end_d + _dt.timedelta(days=1)
+            s["vendor_leave"] = {
+                "start_date": str(matched["start_date"]),
+                "end_date": str(matched["end_date"]),
+                "resume_date": cur_d.isoformat(),
+            }
 
     @staticmethod
     def _decorate_sub(

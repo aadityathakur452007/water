@@ -375,9 +375,3 @@ async def admin_ledger(limit: int = Query(default=50, ge=1, le=200),
     return {"data": data, "next_cursor": next_cursor}
 
 
-class LeaveReviewIn(BaseModel):
-    action: str = Field(pattern=r"^(approved|rejected)$")
-    cover_vendor_id: str | None = Field(default=None)
-    note: str = Field(default="", max_length=500)
-
-

@@ -417,6 +417,7 @@ class LeaveRequestIn(BaseModel):
     start_date: str = Field(min_length=1, max_length=32)
     end_date: str = Field(min_length=1, max_length=32)
     reason: str = Field(default="", max_length=500)
+    cover_vendor_id: str | None = Field(default=None, max_length=64)
 
 
 class StockoutIn(BaseModel):
@@ -426,7 +427,10 @@ class StockoutIn(BaseModel):
 @router.post("/vendor/leaves", status_code=201)
 async def request_vendor_leave(payload: LeaveRequestIn, conn=Depends(get_db_conn), user=Depends(_vendor)):
     """Vendor requests planned leave / holidays."""
-    return await _svc(conn).request_leave(_uid(user), payload.start_date, payload.end_date, payload.reason)
+    return await _svc(conn).request_leave(
+        _uid(user), payload.start_date, payload.end_date, payload.reason,
+        cover_vendor_id=payload.cover_vendor_id,
+    )
 
 
 @router.get("/vendor/leaves")

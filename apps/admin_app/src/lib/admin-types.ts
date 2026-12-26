@@ -89,6 +89,23 @@ export type ZoneRow = {
   vendor_count?: number;
 };
 
+export type VendorLeaveRow = {
+  id: string;
+  vendor_id: string;
+  vendor_name?: string | null;
+  vendor_phone?: string | null;
+  start_date: string;
+  end_date: string;
+  reason?: string | null;
+  status: "pending" | "approved" | "rejected" | string;
+  cover_vendor_id?: string | null;
+  cover_name?: string | null;
+  cover_phone?: string | null;
+  reviewed_at?: string | null;
+  reviewed_by?: string | null;
+  created_at: string;
+};
+
 export type UserPricingInfo = {
   sell_paise: number;
   buy_paise: number;

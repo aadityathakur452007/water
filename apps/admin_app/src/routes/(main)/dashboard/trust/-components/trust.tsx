@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { errorMessage, useAdminQuery, useInvalidateAdmin } from "@/hooks/use-admin-api";
-import type { ComplaintRow, Page, QualityRow, StrikeRow } from "@/lib/admin-types";
+import type { ComplaintRow, Page, QualityRow, StrikeRow, UserRow, VendorLeaveRow } from "@/lib/admin-types";
 import { dateTime } from "@/lib/money";
 import { adminPostServer } from "@/server/admin-api";
 
@@ -32,12 +32,19 @@ export function Trust() {
   } = useAdminQuery<Page<QualityRow>>("/v1/admin/quality");
   const { data: strikes } = useAdminQuery<Page<StrikeRow>>("/v1/admin/strikes");
   const { data: complaints } = useAdminQuery<Page<ComplaintRow>>("/v1/admin/complaints");
+  const { data: leavesData } = useAdminQuery<{ data: VendorLeaveRow[] }>("/v1/admin/vendor-leaves");
+  const { data: vendorsData } = useAdminQuery<{ data: UserRow[] }>("/v1/admin/vendors");
   const invalidate = useInvalidateAdmin();
 
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [resolveTarget, setResolveTarget] = React.useState<ComplaintRow | null>(null);
   const [resolveAction, setResolveAction] = React.useState<"note" | "refund" | "redelivery">("note");
   const [resolveNote, setResolveNote] = React.useState("");
+  const [leaveTarget, setLeaveTarget] = React.useState<{ row: VendorLeaveRow; action: "approved" | "rejected" } | null>(
+    null,
+  );
+  const [leaveCoverId, setLeaveCoverId] = React.useState("auto");
+  const [leaveNote, setLeaveNote] = React.useState("");
   const [confirmAct, setConfirmAct] = React.useState<{
     title: string;
     description: string;
@@ -55,6 +62,38 @@ export function Trust() {
   const openComplaints = Object.entries(complaints?.counts ?? {})
     .filter(([status]) => status !== "resolved")
     .reduce((a, [, n]) => a + (n as number), 0);
+  const leaves = leavesData?.data ?? [];
+  const pendingLeaves = leaves.filter((l) => l.status === "pending").length;
+
+  async function submitLeaveReview() {
+    if (!leaveTarget || busyId) return;
+    const { row, action } = leaveTarget;
+    setBusyId(row.id);
+    try {
+      await adminPostServer({
+        data: {
+          path: `/v1/admin/vendor-leaves/${row.id}/review`,
+          body: {
+            action,
+            cover_vendor_id: action === "approved" && leaveCoverId !== "auto" ? leaveCoverId : null,
+            note: leaveNote.trim(),
+          },
+        },
+      });
+      toast.add({
+        title: action === "approved" ? "Leave approved" : "Leave rejected",
+        description: `${row.vendor_name ?? row.vendor_id} (${row.start_date} – ${row.end_date})`,
+      });
+      setLeaveTarget(null);
+      setLeaveCoverId("auto");
+      setLeaveNote("");
+      invalidate("/v1/admin");
+    } catch (err) {
+      toast.add({ title: "Action failed", description: errorMessage(err), type: "error" });
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function act(rowId: string, path: string, description: string, body: Record<string, unknown> = {}) {
     if (busyId) return;
@@ -115,6 +154,7 @@ export function Trust() {
               <TabsTrigger value="quality">{`Quality (${openQuality})`}</TabsTrigger>
               <TabsTrigger value="strikes">{`Strikes (${openStrikes})`}</TabsTrigger>
               <TabsTrigger value="complaints">{`Complaints (${openComplaints})`}</TabsTrigger>
+              <TabsTrigger value="leaves">{`Leaves (${pendingLeaves})`}</TabsTrigger>
             </TabsList>
           </div>
           <TabsContent value="quality">
@@ -205,8 +245,104 @@ export function Trust() {
               }))}
             />
           </TabsContent>
+          <TabsContent value="leaves">
+            <TrustTable
+              busyId={busyId}
+              rows={leaves.map((lv) => ({
+                id: lv.id,
+                line1: `${lv.vendor_name ?? lv.vendor_id} · ${lv.start_date} to ${lv.end_date}`,
+                line2: [
+                  lv.reason || "Planned leave",
+                  lv.cover_vendor_id ? `Cover: ${lv.cover_name ?? lv.cover_vendor_id}` : "Cover: Zone auto-cover",
+                ].join(" · "),
+                badge: lv.status,
+                at: dateTime(lv.created_at),
+                actions:
+                  lv.status === "pending"
+                    ? [
+                        {
+                          label: "Approve",
+                          fn: () => {
+                            setLeaveCoverId(lv.cover_vendor_id || "auto");
+                            setLeaveNote("");
+                            setLeaveTarget({ row: lv, action: "approved" });
+                          },
+                        },
+                        {
+                          label: "Reject",
+                          fn: () => {
+                            setLeaveCoverId("auto");
+                            setLeaveNote("");
+                            setLeaveTarget({ row: lv, action: "rejected" });
+                          },
+                        },
+                      ]
+                    : [],
+              }))}
+            />
+          </TabsContent>
         </Tabs>
       </CardContent>
+
+      <Dialog open={leaveTarget !== null} onOpenChange={(open) => !open && !busyId && setLeaveTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {leaveTarget?.action === "approved"
+                ? `Approve leave for ${leaveTarget.row.vendor_name ?? leaveTarget.row.vendor_id}`
+                : `Reject leave for ${leaveTarget?.row.vendor_name ?? leaveTarget?.row.vendor_id ?? ""}`}
+            </DialogTitle>
+            <DialogDescription>
+              {leaveTarget?.action === "approved"
+                ? `${leaveTarget.row.start_date} to ${leaveTarget.row.end_date}. Leave cover on "Auto" to seamlessly route deliveries to another active vendor in the same zone (or skip with resume date if none is free).`
+                : "Rejecting leaves the vendor's normal schedule active."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            {leaveTarget?.action === "approved" ? (
+              <div className="flex flex-col gap-1.5">
+                <Label>Cover vendor</Label>
+                <Select value={leaveCoverId} onValueChange={(v) => setLeaveCoverId(v ?? "auto")}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto (another active vendor in the same zone)</SelectItem>
+                    {(vendorsData?.data ?? [])
+                      .filter((v) => v.id !== leaveTarget.row.vendor_id && v.suspended === 0 && !v.deleted_at)
+                      .map((v) => (
+                        <SelectItem key={v.id} value={v.id}>
+                          {v.name ?? v.phone ?? v.id}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="trust-leave-note">Note (optional)</Label>
+              <Input
+                id="trust-leave-note"
+                value={leaveNote}
+                onChange={(e) => setLeaveNote(e.target.value)}
+                placeholder="Review reason or handover note"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={busyId !== null} onClick={() => setLeaveTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant={leaveTarget?.action === "rejected" ? "destructive" : "default"}
+              disabled={busyId !== null}
+              onClick={() => void submitLeaveReview()}
+            >
+              {busyId ? "Saving..." : leaveTarget?.action === "approved" ? "Approve leave" : "Reject leave"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={resolveTarget !== null} onOpenChange={(open) => !open && !busyId && setResolveTarget(null)}>
         <DialogContent>
