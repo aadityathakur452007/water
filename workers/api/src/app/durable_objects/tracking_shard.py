@@ -108,12 +108,14 @@ class TrackingShardDO(DurableObject):
             pass
 
     def _persist_state(self, event: dict[str, Any], *, dirty: bool = True) -> None:
+        # Persist first, memory second (durable-objects rule): if the SQL
+        # write throws, in-memory state must not run ahead of storage.
         rid = str(event["rider_id"])
-        self._mem[rid] = dict(event)
-        if dirty:
-            self._dirty.add(rid)
         sql = getattr(getattr(self.ctx, "storage", None), "sql", None)
         if sql is None:
+            self._mem[rid] = dict(event)
+            if dirty:
+                self._dirty.add(rid)
             return
         sql.exec(
             "INSERT INTO rider_live_state("
@@ -156,6 +158,9 @@ class TrackingShardDO(DurableObject):
             str(event.get("server_ts") or utc_now_iso()),
             1 if dirty else 0,
         )
+        self._mem[rid] = dict(event)
+        if dirty:
+            self._dirty.add(rid)
 
     async def _ensure_alarm(self, flush_ms: int = _DEFAULT_FLUSH_MS) -> None:
         storage = getattr(self.ctx, "storage", None)
