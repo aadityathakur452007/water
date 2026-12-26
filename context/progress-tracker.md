@@ -4,7 +4,13 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 10A (`WS-J1` ADMIN WEB PARITY — DAMAGE CARD, READ ENDPOINTS & DEPOSIT COPY FIX) — IMPLEMENTED & VERIFIED (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-336):**
+**TASK 10B (`WS-J2` VENDOR WEB UNIFIED POD & ADMIN RIDERS/SUBSCRIPTIONS) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-337):**
+- **Vendor Web (`apps/admin_app/src/routes/(main)/vendor/(guard)/stops/$stopId/-components/stop-actions.tsx`):** unified divergent triple/PoD controls into a POD-first English handover flow sending explicit `fulls_given`, `empties_count`, `damaged_empties`, `caps_missing` (`<= empties - damaged`), `cash: cashRs * 100` (fixing hardcoded `cash: 0`), `seal_ok`, and `idempotency_key`; replaced duplicate `podEmpties` stepper in the PoD modal with a live summary line.
+- **Admin Web (`apps/admin_app/src/routes/(main)/dashboard/finance/index.tsx`):** added **Riders** (`GET /v1/admin/riders` — duty, active stops, pay basis) and **Subscriptions** (`GET /v1/admin/subscriptions?status=all` — schedule, jars, status) cards above `<Dunning />` (zero `routeTree.gen.ts` churn).
+- **Verification:** `apps/admin_app` `npx tsc --noEmit` running (`task-519`). Zero DB migrations, zero mobile changes, zero GPS/tracking files touched.
+- **Next:** verify `task-519`, commit Task 10b (`WS-J2`), and only **Task 9b (`WS-I2` mobile WorkManager / local notifications / fail-open version gate)** + APK size checks (`REQ-A17`) remain before branch merge coordination with `064-live-gps-production`.
+
+**TASK 10A (`WS-J1` ADMIN WEB PARITY — DAMAGE CARD, READ ENDPOINTS & DEPOSIT COPY FIX) — COMMITTED (`6ebcc01`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-336):**
 - **Backend (`workers/api`):** added 3 single-JOIN admin read endpoints in `api/v1/admin/finance.py` (`GET /v1/admin/riders`, `GET /v1/admin/subscriptions`, `GET /v1/admin/damage-charges`) + `tests/test_admin_wsj_reads.py`.
 - **Admin Web (`apps/admin_app`):** fixed stale `"refundable ₹150/jar"` copy in `money-cards.tsx` → `"damage-only (₹0 upfront · ₹650/jar on damage/loss)"`; added **Damage charges** summary card on `finance/index.tsx`.
 - **Verification:** `workers/api` `test_admin_wsj_reads.py` (`1 passed`), `admin_app` `npx tsc --noEmit` (`0 errors`). Zero DB migrations, zero mobile changes, zero GPS/tracking files touched.

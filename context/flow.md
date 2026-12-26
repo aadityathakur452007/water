@@ -12,6 +12,9 @@
 
 ## Overview
 
+- WS-J2 Vendor Web Unified POD & Admin Riders/Subscriptions Views (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-337 — Task 10b):
+  - **Vendor Web (`stop-actions.tsx`):** POD-first handover sends explicit `fulls_given`, `empties_count`, `damaged_empties`, `caps_missing` (`<= empties - damaged`), `cash` (`cashRs * 100`), `seal_ok`, and `idempotency_key`; removes hardcoded `cash: 0` and duplicate `podEmpties` stepper.
+  - **Admin Finance (`finance/index.tsx`):** renders **Riders** (`GET /v1/admin/riders`) and **Subscriptions** (`GET /v1/admin/subscriptions?status=all`) tables above `<Dunning />` without `routeTree.gen.ts` churn.
 - WS-J1 Admin Web Parity — Riders/Subscriptions/Damage Reads & Finance Copy (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-336 — Task 10a):
   - **Admin reads (`api/v1/admin/finance.py`):** single-JOIN `GET /v1/admin/riders` (with `duty_status`, pay config, vendor name, `active_stops`), `GET /v1/admin/subscriptions` (with status filter, customer/vendor names), and `GET /v1/admin/damage-charges` (sum + recent orders with `damage_charge_paise > 0`).
   - **Admin Finance UI (`money-cards.tsx`, `finance/index.tsx`):** updated Deposit liability hint to damage-only copy and added **Damage charges** summary card.

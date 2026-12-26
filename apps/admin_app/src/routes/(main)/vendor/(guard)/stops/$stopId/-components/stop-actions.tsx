@@ -109,15 +109,16 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
   const [sealOk, setSealOk] = React.useState(true);
   const [cashAmount, setCashAmount] = React.useState("");
   const [podOpen, setPodOpen] = React.useState(false);
+  const [damaged, setDamaged] = React.useState(0);
   const [otp, setOtp] = React.useState("");
-  const [podEmpties, setPodEmpties] = React.useState(prev.empties ?? stop.empties_exp ?? 0);
 
   React.useEffect(() => {
     setFulls(prev.fulls ?? stop.fulls_exp ?? 0);
     setEmpties(prev.empties ?? stop.empties_exp ?? 0);
     setCashRs(Math.round((prev.cash ?? 0) / 100));
     setUpiRs(Math.round((prev.upi ?? 0) / 100));
-    setPodEmpties(prev.empties ?? stop.empties_exp ?? 0);
+    setDamaged(0);
+    setCaps(0);
   }, [stop.fulls_exp, stop.empties_exp, prev.fulls, prev.empties, prev.cash, prev.upi]);
 
   const paidSum = stop.paid_sum ?? 0;
@@ -208,6 +209,15 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
 
   async function submitPod() {
     if (holdBlocked) return;
+    const usableEmpties = Math.max(0, empties - damaged);
+    if (caps > usableEmpties) {
+      toast.add({
+        title: "Invalid missing caps",
+        description: `Missing caps (${caps}) cannot exceed usable empties (${usableEmpties}).`,
+        type: "error",
+      });
+      return;
+    }
     if (!isOffline && !otp.trim()) return;
     setBusy(true);
     try {
@@ -216,9 +226,13 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
           path: `/v1/vendor/stops/${stop.id}/pod`,
           body: {
             delivery_otp: isOffline ? "" : otp.trim(),
-            empties_count: podEmpties,
-            cash: 0,
+            fulls_given: fulls,
+            empties_count: empties,
+            damaged_empties: damaged,
+            caps_missing: caps,
+            cash: Math.max(0, Math.round(cashRs * 100)),
             seal_ok: sealOk,
+            ...(idemKey ? { idempotency_key: idemKey } : {}),
           },
         },
       });
@@ -237,11 +251,11 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Stepper id="sa-fulls" label="Full diye" value={fulls} onChange={setFulls} />
-        <Stepper id="sa-empties" label="Khaali wapas" value={empties} onChange={setEmpties} />
-        <Stepper id="sa-cash" label="Cash (rupaye)" value={cashRs} onChange={setCashRs} />
-        <Stepper id="sa-upi" label="UPI (rupaye)" value={upiRs} onChange={setUpiRs} />
-        <Stepper id="sa-caps" label="Caps missing" value={caps} onChange={setCaps} />
+        <Stepper id="sa-fulls" label="Jars delivered" value={fulls} onChange={setFulls} />
+        <Stepper id="sa-empties" label="Empties returned" value={empties} onChange={setEmpties} />
+        <Stepper id="sa-damaged" label="Damaged empties (₹650/jar)" value={damaged} onChange={setDamaged} />
+        <Stepper id="sa-caps" label="Caps missing (₹3/cap)" value={caps} onChange={setCaps} />
+        <Stepper id="sa-cash" label="Cash received (₹)" value={cashRs} onChange={setCashRs} />
         <div className="flex flex-col gap-1.5">
           <Label>Seal</Label>
           <Button
@@ -250,16 +264,16 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
             aria-pressed={sealOk}
             onClick={() => setSealOk((v) => !v)}
           >
-            {sealOk ? "Seal OK" : "Seal kharab"}
+            {sealOk ? "Seal OK" : "Seal damaged"}
           </Button>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={busy || !idemKey} onClick={() => void submitTriple()}>
-          {busy ? "Jama ho raha…" : "Triple jama karo"}
+        <Button disabled={busy || holdBlocked || stop.status === "done"} onClick={() => setPodOpen(true)}>
+          {busy ? "Completing…" : "Complete delivery (PoD)"}
         </Button>
-        <Button variant="outline" disabled={busy || stop.status === "done"} onClick={() => setPodOpen(true)}>
-          PoD (OTP)
+        <Button variant="outline" disabled={busy || !idemKey || holdBlocked} onClick={() => void submitTriple()}>
+          {busy ? "Saving…" : "Save trip tally"}
         </Button>
       </div>
 
@@ -324,7 +338,9 @@ export function StopActions({ stop, onDone }: { stop: VendorStop; onDone: () => 
                 />
               </div>
             ) : null}
-            <Stepper id="sa-pod-empties" label="Empties returned" value={podEmpties} onChange={setPodEmpties} />
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm tabular-nums">
+              {`Delivering ${num(fulls)} · Empties ${num(empties)} · Damaged ${num(damaged)} · Caps missing ${num(caps)} · Cash ${rupees(Math.max(0, Math.round(cashRs * 100)))}`}
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setPodOpen(false)}>

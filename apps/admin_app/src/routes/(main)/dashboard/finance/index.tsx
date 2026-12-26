@@ -36,8 +36,32 @@ function FinancePage() {
   const { data: reco } = useAdminQuery<ReconResponse>("/v1/admin/reconciliation");
   const { data: declarations } = useAdminQuery<{ data: CashDeclarationRow[] }>("/v1/admin/cash-declarations");
   const { data: damage } = useAdminQuery<{ total_damage_paise: number; orders_count: number }>("/v1/admin/damage-charges");
+  const { data: ridersRes } = useAdminQuery<{
+    data: Array<{
+      id: string;
+      name: string | null;
+      phone: string | null;
+      vendor_name: string | null;
+      duty_status: string;
+      active_stops: number;
+      monthly_pay_paise: number | null;
+      per_stop_fee_paise: number;
+    }>;
+  }>("/v1/admin/riders");
+  const { data: subsRes } = useAdminQuery<{
+    data: Array<{
+      id: string;
+      customer_name: string | null;
+      vendor_name: string | null;
+      status: string;
+      qty: number;
+      schedule_type: string;
+    }>;
+  }>("/v1/admin/subscriptions?status=all");
   const rows = reco?.routes ?? [];
   const declRows = declarations?.data ?? [];
+  const riderRows = ridersRes?.data ?? [];
+  const subRows = subsRes?.data ?? [];
   const totalDamagePaise = damage?.total_damage_paise ?? 0;
   const damageOrdersCount = damage?.orders_count ?? 0;
   const duesCollections = reco?.dues_collections ?? [];
@@ -331,6 +355,90 @@ function FinancePage() {
                 <TableRow>
                   <TableCell colSpan={7} className="h-16 text-center text-muted-foreground">
                     No cash declarations submitted yet.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Riders ({riderRows.length})</CardTitle>
+          <CardDescription>Fleet duty status, active stop load, and configured pay basis</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Rider</TableHead>
+                <TableHead>Vendor</TableHead>
+                <TableHead>Duty</TableHead>
+                <TableHead>Active stops</TableHead>
+                <TableHead>Pay basis</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {riderRows.length > 0 ? (
+                riderRows.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>{r.name || r.phone || r.id}</TableCell>
+                    <TableCell>{r.vendor_name || "—"}</TableCell>
+                    <TableCell>{r.duty_status === "on_duty" ? "On duty" : "Off duty"}</TableCell>
+                    <TableCell className="tabular-nums">{num(r.active_stops)}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {r.monthly_pay_paise
+                        ? `${rupees(r.monthly_pay_paise)}/mo`
+                        : r.per_stop_fee_paise > 0
+                          ? `${rupees(r.per_stop_fee_paise)}/stop`
+                          : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-14 text-center text-muted-foreground">
+                    No riders registered yet.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Subscriptions ({subRows.length})</CardTitle>
+          <CardDescription>All recurring Daily & Alternate customer delivery plans</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Customer</TableHead>
+                <TableHead>Vendor</TableHead>
+                <TableHead>Schedule</TableHead>
+                <TableHead>Jars</TableHead>
+                <TableHead>Status</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {subRows.length > 0 ? (
+                subRows.map((s) => (
+                  <TableRow key={s.id}>
+                    <TableCell>{s.customer_name || s.id}</TableCell>
+                    <TableCell>{s.vendor_name || "Unassigned"}</TableCell>
+                    <TableCell className="capitalize">{s.schedule_type || "daily"}</TableCell>
+                    <TableCell className="tabular-nums">{num(s.qty)}</TableCell>
+                    <TableCell className="capitalize">{s.status}</TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={5} className="h-14 text-center text-muted-foreground">
+                    No subscriptions found.
                   </TableCell>
                 </TableRow>
               )}
