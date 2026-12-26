@@ -195,28 +195,30 @@ class UserRepo:
 
     async def create_register_user(self, *, user_id: str, phone: str, name: str,
                                email: str = "", password_hash: str,
-                               created_via: str = "app") -> dict:
+                               created_via: str = "app",
+                               referred_by_user_id: str | None = None) -> dict:
         """Name+email+phone+password onboarding: role=user, kyc_status=unverified."""
         from app.core.db_utils import table_cols  # noqa: PLC0415
 
         u_cols = await table_cols(self._conn, "users")
         with WRITE_LOCK:
+            cols = [
+                "id", "phone", "name", "email", "password_hash",
+                "password_updated_at", "role", "language", "kyc_status", "suspended",
+                "created_at",
+            ]
+            vals: list[object] = [user_id, phone, name, email, password_hash, _now(), "user", "hi", "unverified", 0, _now()]
             if "created_via" in u_cols:
-                await self._conn.execute(
-                    "INSERT INTO users(id, phone, name, email, password_hash,"
-                    " password_updated_at, role, language, kyc_status, suspended,"
-                    " created_via, created_at) VALUES (?, ?, ?, ?, ?, ?, 'user', 'hi',"
-                    " 'unverified', 0, ?, ?)",
-                    (user_id, phone, name, email, password_hash, _now(), created_via, _now()),
-                )
-            else:
-                await self._conn.execute(
-                    "INSERT INTO users(id, phone, name, email, password_hash,"
-                    " password_updated_at, role, language, kyc_status, suspended,"
-                    " created_at) VALUES (?, ?, ?, ?, ?, ?, 'user', 'hi',"
-                    " 'unverified', 0, ?)",
-                    (user_id, phone, name, email, password_hash, _now(), _now()),
-                )
+                cols.append("created_via")
+                vals.append(created_via)
+            if referred_by_user_id and "referred_by_user_id" in u_cols:
+                cols.append("referred_by_user_id")
+                vals.append(referred_by_user_id)
+            marks = ", ".join("?" for _ in cols)
+            await self._conn.execute(
+                f"INSERT INTO users({', '.join(cols)}) VALUES ({marks})",  # noqa: S608
+                tuple(vals),
+            )
             self._conn.commit()
             result = await self.find_by_id(user_id)
             assert result is not None
@@ -229,6 +231,7 @@ class UserRepo:
         name: str,
         email: str = "",
         password_hash: str,
+        referred_by_user_id: str | None = None,
     ) -> dict:
         """Activate a vendor-onboarded customer row without losing its vendor links.
 
@@ -242,14 +245,23 @@ class UserRepo:
 
         u_cols = await table_cols(self._conn, "users")
         off_set = ", is_offline_customer = 0" if "is_offline_customer" in u_cols else ""
+        ref_set = (
+            ", referred_by_user_id = COALESCE(referred_by_user_id, ?)"
+            if (referred_by_user_id and "referred_by_user_id" in u_cols)
+            else ""
+        )
         o_cols = await table_cols(self._conn, "orders")
         s_cols = await table_cols(self._conn, "stops")
         with WRITE_LOCK:
+            upd_params: list[object] = [name, email, email, password_hash, _now()]
+            if ref_set:
+                upd_params.append(referred_by_user_id)
+            upd_params.append(user_id)
             await self._conn.execute(
                 "UPDATE users SET name = ?,"
                 " email = CASE WHEN ? <> '' THEN ? ELSE COALESCE(email, '') END,"
-                f" password_hash = ?, password_updated_at = ?{off_set} WHERE id = ?",
-                (name, email, email, password_hash, _now(), user_id),
+                f" password_hash = ?, password_updated_at = ?{off_set}{ref_set} WHERE id = ?",
+                tuple(upd_params),
             )
             order_otps: dict[str, str] = {}
             if "delivery_otp" in o_cols:

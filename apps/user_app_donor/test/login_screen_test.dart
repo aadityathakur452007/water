@@ -189,7 +189,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final fields = find.byType(TextFormField);
-      expect(fields, findsNWidgets(3));
+      expect(fields, findsNWidgets(4));
       await tester.enterText(fields.at(0), 'Asha');
       await tester.enterText(fields.at(1), '98765 43210');
       await tester.enterText(fields.at(2), 'water123!');
@@ -269,6 +269,7 @@ class _StubAuthApi implements AuthApi {
     required String phone,
     required String password,
     required String deviceId,
+    String? referrerPhone,
   }) async {
     if (registerError != null) throw registerError!;
     return AuthSession(

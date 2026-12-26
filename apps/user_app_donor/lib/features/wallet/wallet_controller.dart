@@ -87,6 +87,8 @@ class LedgerSnapshot {
     required this.depositHeldPaise,
     required this.duesPaise,
     this.advancePaise = 0,
+    this.referralCount = 0,
+    this.referralCreditsPaise = 0,
     this.isOffice = false,
     this.dailyJarLimit = 10,
     this.monthlyBillPaise = 0,
@@ -114,6 +116,8 @@ class LedgerSnapshot {
   /// Stored advance credit (server `advance_paise`, paise): excess doorstep
   /// cash automatically applied to future charges.
   final int advancePaise;
+  final int referralCount;
+  final int referralCreditsPaise;
 
   final bool isOffice;
   final int dailyJarLimit;
@@ -149,6 +153,8 @@ class LedgerSnapshot {
     ),
     duesPaise: _int(j['dues'] ?? j['dues_paise'] ?? j['d_dues']),
     advancePaise: _int(j['advance_paise']),
+    referralCount: _int(j['referral_count']),
+    referralCreditsPaise: _int(j['referral_credits_paise']),
     isOffice: j['is_office'] == true,
     dailyJarLimit: (j['daily_jar_limit'] as num?)?.toInt() ?? 10,
     monthlyBillPaise: _int(j['monthly_bill_paise'] ?? j['dues']),

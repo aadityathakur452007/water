@@ -931,6 +931,14 @@ class VendorRoutesMixin:
                     pass  # rollup is a read model; never fail a delivery on it
                 await write_audit(self._conn, actor=vendor_id, action="vendor.pod",
                                   entity="stops", entity_id=stop_id)
+                if cust_id:
+                    _fulls_chk = fulls_given if has_atomic_handover else max(0, int(fresh.get("fulls_exp") or 1))
+                    if _fulls_chk > 0 or stop.get("order_id"):
+                        await self.ledger.award_referral_credit_locked(
+                            cust_id,
+                            order_id=str(stop.get("order_id") or "") or None,
+                            actor=vendor_id,
+                        )
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()

@@ -94,6 +94,7 @@ class _NoopAuthApi implements AuthApi {
     required String phone,
     required String password,
     required String deviceId,
+    String? referrerPhone,
   }) async => throw UnimplementedError();
 
   @override

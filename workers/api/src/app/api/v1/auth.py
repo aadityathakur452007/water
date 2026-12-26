@@ -67,6 +67,7 @@ class UserRegisterIn(BaseModel):
     phone: str = Field(min_length=10, max_length=16,
                        pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
     password: str = Field(min_length=8, max_length=128)
+    referrer_phone: str | None = Field(default=None, max_length=16)
     device: DeviceIn
 
 
@@ -224,6 +225,7 @@ async def user_register(
         payload.device.id,
         payload.device.model_dump(),
         ip=ip,
+        referrer_phone=payload.referrer_phone,
     )
 
 

@@ -41,6 +41,7 @@ class ApiBackedAuthApi implements AuthApi {
     required String phone,
     required String password,
     required String deviceId,
+    String? referrerPhone,
   }) async {
     final raw = await _api.send(
       'POST',
@@ -50,6 +51,8 @@ class ApiBackedAuthApi implements AuthApi {
         'email': email,
         'phone': phone,
         'password': password,
+        if (referrerPhone != null && referrerPhone.trim().isNotEmpty)
+          'referrer_phone': referrerPhone.trim(),
         'device': {'id': deviceId},
       },
       authed: false,

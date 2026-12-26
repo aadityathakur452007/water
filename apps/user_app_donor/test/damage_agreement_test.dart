@@ -229,6 +229,7 @@ class _StubAuthApi implements AuthApi {
     required String phone,
     required String password,
     required String deviceId,
+    String? referrerPhone,
   }) async => AuthSession(
     accessToken: 'test-token',
     refreshToken: 'refresh-token',

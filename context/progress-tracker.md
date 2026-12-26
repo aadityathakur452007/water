@@ -4,6 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**WS-E REFERRAL PROGRAM — SIGNUP CAPTURE, FIRST-DELIVERY ₹30 ADVANCE CREDIT & WALLET SURFACE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-322 — Task 5 of `growth-deposit-ops-expansion`):**
+- **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending commit instruction):**
+  - Added migration `053_referrals.sql` (`users.referred_by_user_id`, `referral_credits(referee_id UNIQUE, ...)`, `idx_referral_credits_referrer`).
+  - Added optional `referrer_phone` on `UserRegisterIn` (`auth.py`) and `_resolve_referrer_id()` (`auth_service.py`), resolving active `role='user'` customers (excluding `deleted_at`, `deletion_requested_at`, self, staff, unknown phones with silent no-oracle ignore) to their household entity head and persisting `referred_by_user_id` on both fresh `create_register_user` and `claim_precreated_user` (`user_repo.py`, gated on zero prior delivered orders).
+  - Added `LedgerRepo.award_referral_credit_locked()` (`ledger_repo.py`), called inside `WRITE_LOCK` before commit in both `VendorRoutesMixin.pod_complete()` (covering vendor + rider PoD) and `OrderService.confirm_delivery()` (`received=True`). Uses `INSERT OR IGNORE` on `referee_id UNIQUE` to credit `₹30` (`3000` paise `d_advance`) strictly once, skipping deleted/pending-deletion referrers.
+  - Surfaced `referral_count` and `referral_credits_paise` in `/v1/ledger/me` (`payments.py`) and updated `user_app_donor` (`DonorLoginScreen`, `AuthController`, `ApiBackedAuthApi`, `WalletController`, `DonorWalletScreen`). *(Feed event `referral_credited` deferred to WS-I when `notifications` lands.)*
+  - **Verification:** `workers/api`: `uv run pytest -q tests/test_referral_program.py` (`2 passed`), full `uv run pytest -q` (`667 passed, 1 skipped`); `user_app_donor`: `dart format` (`0 changed`), `flutter analyze` (`No issues found`), `flutter test` (`163 passed`).
+
 **WS-D VENDOR LEAVE SCHEDULING, ZONE AUTO-COVER, NO-REBIND, DISPATCH GUARD & TRUST QUEUE (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-321 — Task 4 of `growth-deposit-ops-expansion`):**
 - **Implemented & Verified on branch `061-growth-deposit-ops-expansion` (uncommitted pending commit instruction):**
   - Added `approved_leave_on()`, `_is_cover_eligible()`, and `resolve_cover_vendor()` in `dispatch_service.py`: when an assigned vendor has an approved leave on due date `d`, resolves explicit `cover_vendor_id` first, then falls back seamlessly to another eligible peer vendor in the same zone via `least_loaded_vendor()` (`rebind_customer=False` so `users.assigned_vendor_id` stays untouched).

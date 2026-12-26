@@ -219,7 +219,7 @@ class AuthService(AuthStaffMixin):
     async def user_register(
         self, name: str | None, phone: str | None, email: str | None,
         password: str | None, device_id: str, device: dict | None = None,
-        ip: str = "unknown",
+        ip: str = "unknown", referrer_phone: str | None = None,
     ) -> dict:
         """Create or claim a customer account from name + optional email + phone + password.
 
@@ -238,6 +238,7 @@ class AuthService(AuthStaffMixin):
         phone_n = normalize_phone(phone or "")
         await self._limit_check(f"register:phone:{phone_n}", *REGISTER_PHONE_LIMIT)
         await self._limit_check(f"register:ip:{ip or 'unknown'}", *REGISTER_IP_LIMIT)
+        referrer_id = await self._resolve_referrer_id(referrer_phone, own_phone=phone_n)
         existing = await self._users.find_for_login_by_phone(phone_n)
         if existing is not None:
             if existing.get("role") != "user":
@@ -250,12 +251,24 @@ class AuthService(AuthStaffMixin):
                     "This number already has an account. Sign in instead.",
                     {"phone": mask_phone(phone_n)},
                 )
+            # Only attach a referrer on claim if no prior deliveries were already completed.
+            if referrer_id is not None:
+                try:
+                    had_deliv = (await self._conn.execute(
+                        "SELECT 1 FROM orders WHERE user_id = ? AND state = 'delivered' LIMIT 1",
+                        (existing["id"],),
+                    )).fetchone()
+                    if had_deliv is not None:
+                        referrer_id = None
+                except Exception:
+                    pass
             password_hash = await hash_password(clean_password)
             user = await self._users.claim_precreated_user(
                 user_id=existing["id"],
                 name=clean_name,
                 email=clean_email,
                 password_hash=password_hash,
+                referred_by_user_id=referrer_id,
             )
             out = await self._issue_session(user, device_id, device)
             out["verified"] = False
@@ -265,6 +278,7 @@ class AuthService(AuthStaffMixin):
             user = await self._users.create_register_user(
                 user_id=new_uuid7(), phone=phone_n, name=clean_name,
                 email=clean_email, password_hash=password_hash,
+                referred_by_user_id=referrer_id,
             )
         except Exception as e:  # noqa: BLE001 — unique race between check and insert
             if "unique" in str(e).lower() or "constraint" in str(e).lower():
@@ -276,6 +290,49 @@ class AuthService(AuthStaffMixin):
         out = await self._issue_session(user, device_id, device)
         out["verified"] = False
         return out
+
+    async def _resolve_referrer_id(
+        self,
+        raw_phone: str | None,
+        *,
+        own_phone: str,
+    ) -> str | None:
+        """Look up an active customer entity row for referrer_phone; invalid/missing returns None."""
+        text = (raw_phone or "").strip()
+        if not text:
+            return None
+        try:
+            ref_phone = normalize_phone(text)
+        except ValidationError:
+            return None
+        if ref_phone == own_phone:
+            return None
+        try:
+            from app.db_schema import user_columns  # noqa: PLC0415
+            from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
+
+            u_cols = await user_columns(self._conn)
+            extra = ""
+            if "deleted_at" in u_cols:
+                extra += " AND (deleted_at IS NULL OR deleted_at = '')"
+            if "deletion_requested_at" in u_cols:
+                extra += " AND (deletion_requested_at IS NULL OR deletion_requested_at = '')"
+            row = (await self._conn.execute(
+                f"SELECT id FROM users WHERE phone = ? AND role = 'user'"
+                f" AND COALESCE(suspended, 0) = 0{extra} LIMIT 1",  # noqa: S608
+                (ref_phone,),
+            )).fetchone()
+            if row is None:
+                return None
+            head_id = await JarLimitRepo(self._conn)._entity_user_id(str(row["id"]))
+            hrow = (await self._conn.execute(
+                f"SELECT id FROM users WHERE id = ? AND role = 'user'"
+                f" AND COALESCE(suspended, 0) = 0{extra} LIMIT 1",  # noqa: S608
+                (head_id,),
+            )).fetchone()
+            return str(hrow["id"]) if hrow is not None else None
+        except Exception:
+            return None
 
     async def user_login(
         self, phone: str | None, password: str | None,

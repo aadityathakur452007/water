@@ -453,6 +453,7 @@ class _FakeAuthApi implements AuthApi {
     required String phone,
     required String password,
     required String deviceId,
+    String? referrerPhone,
   }) async {
     registerName = name;
     registerEmail = email;

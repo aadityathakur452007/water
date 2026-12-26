@@ -339,3 +339,61 @@ class LedgerRepo:
             )
         ).fetchall()
         return [dict(r) for r in rows]
+
+    async def award_referral_credit_locked(
+        self,
+        referee_id: str,
+        *,
+        order_id: str | None = None,
+        actor: str = "system",
+        amount_paise: int = 3000,
+    ) -> dict | None:
+        """Inside WRITE_LOCK (uncommitted): award once-only ₹30 advance credit to referrer."""
+        if not referee_id:
+            return None
+        try:
+            from app.db_schema import user_columns  # noqa: PLC0415
+
+            u_cols = await user_columns(self._conn)
+            if "referred_by_user_id" not in u_cols:
+                return None
+            rrow = (await self._conn.execute(
+                "SELECT referred_by_user_id FROM users WHERE id = ?",
+                (referee_id,),
+            )).fetchone()
+            ref_id = str(rrow["referred_by_user_id"] or "") if rrow else ""
+            if not ref_id or ref_id == referee_id:
+                return None
+            del_sel = ", deleted_at" if "deleted_at" in u_cols else ""
+            req_sel = ", deletion_requested_at" if "deletion_requested_at" in u_cols else ""
+            referrer = (await self._conn.execute(
+                f"SELECT id, role, suspended{del_sel}{req_sel} FROM users WHERE id = ?",  # noqa: S608
+                (ref_id,),
+            )).fetchone()
+            if referrer is None or str(referrer["role"]) != "user" or bool(referrer["suspended"]):
+                return None
+            if "deleted_at" in u_cols and referrer["deleted_at"]:
+                return None
+            if "deletion_requested_at" in u_cols and referrer["deletion_requested_at"]:
+                return None
+            cur = await self._conn.execute(
+                "INSERT OR IGNORE INTO referral_credits"
+                " (id, referee_id, referrer_id, order_id, amount_paise, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (new_uuid7(), referee_id, ref_id, order_id, int(amount_paise), _now()),
+            )
+            if not (cur.rowcount and cur.rowcount > 0):
+                return None
+        except Exception:
+            return None
+        await self._apply(
+            ref_id,
+            0,
+            0,
+            0,
+            int(amount_paise),
+            ref=f"referral:{referee_id}",
+            actor=actor,
+            reason="referral reward credit",
+        )
+        return {"referee_id": referee_id, "referrer_id": ref_id, "amount_paise": int(amount_paise)}

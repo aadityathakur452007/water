@@ -34,6 +34,7 @@ class _StubAuthApi implements AuthApi {
     required String phone,
     required String password,
     required String deviceId,
+    String? referrerPhone,
   }) => throw UnimplementedError();
 
   @override

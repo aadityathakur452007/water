@@ -9,6 +9,9 @@ class _StubWalletApi extends ApiClient {
     this.held = 0,
     this.depositPaid = 0,
     this.dues = 0,
+    this.advancePaise = 0,
+    this.referralCount = 0,
+    this.referralCreditsPaise = 0,
     this.isOffice = false,
     this.dailyJarLimit = 10,
     this.monthlyDueDate,
@@ -18,6 +21,9 @@ class _StubWalletApi extends ApiClient {
   final int held;
   final int depositPaid;
   final int dues;
+  final int advancePaise;
+  final int referralCount;
+  final int referralCreditsPaise;
   final bool isOffice;
   final int dailyJarLimit;
   final String? monthlyDueDate;
@@ -31,6 +37,9 @@ class _StubWalletApi extends ApiClient {
     'deposit_refunded': 0,
     'wallet_held': depositPaid,
     'dues': dues,
+    'advance_paise': advancePaise,
+    'referral_count': referralCount,
+    'referral_credits_paise': referralCreditsPaise,
     'is_office': isOffice,
     'daily_jar_limit': dailyJarLimit,
     if (monthlyDueDate != null) 'monthly_due_date': monthlyDueDate,
@@ -166,5 +175,27 @@ void main() {
     expect(c.containerQty, 40);
     expect(c.isTanker, isFalse);
     expect(c.codAllowed, isTrue);
+  });
+
+  testWidgets('wallet displays referral rewards summary when credits > 0', (
+    tester,
+  ) async {
+    final api = _StubWalletApi(
+      advancePaise: 6000,
+      referralCount: 2,
+      referralCreditsPaise: 6000,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DonorWalletScreen(api: api, onOpenSubscriptions: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Referral rewards (2)'), findsOneWidget);
+    expect(find.text('Advance credit'), findsOneWidget);
+    expect(find.text('₹60'), findsWidgets);
   });
 }

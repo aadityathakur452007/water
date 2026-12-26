@@ -844,6 +844,11 @@ class OrderService:
                 order_id, state, "delivered", act_uid, act_role,
                 f"delivered: customer self-attestation without rider OTP (cash_paid={effective_cash_paid}, notes={notes})"
             )
+            await LedgerRepo(self.orders._conn).award_referral_credit_locked(
+                user_id,
+                order_id=order_id,
+                actor=act_uid,
+            )
             self.orders._conn.commit()
 
         from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415

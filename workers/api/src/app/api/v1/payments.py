@@ -150,6 +150,19 @@ async def ledger_me(conn=Depends(get_db_conn), user=Depends(_user_read)):
     is_office, daily_limit = await limits.get_office_and_limit(uid)
     bill = await limits.monthly_bill_status(uid, dues_paise)
     status_out = await DuesCollectionService(conn).get_customer_status(uid)
+    referral_count = 0
+    referral_credits_paise = 0
+    try:
+        rrow = (await conn.execute(
+            "SELECT COUNT(*) AS c, COALESCE(SUM(amount_paise), 0) AS total"
+            " FROM referral_credits WHERE referrer_id = ?",
+            (uid,),
+        )).fetchone()
+        if rrow is not None:
+            referral_count = int(rrow["c"] or 0)
+            referral_credits_paise = int(rrow["total"] or 0)
+    except Exception:
+        pass
     return {
         "held": int(led.get("held", 0)),
         "deposit_paid": paid,
@@ -157,6 +170,8 @@ async def ledger_me(conn=Depends(get_db_conn), user=Depends(_user_read)):
         "wallet_held": max(0, paid - refunded),
         "dues": dues_paise,
         "advance_paise": int(led.get("advance_paise", 0) or 0),
+        "referral_count": referral_count,
+        "referral_credits_paise": referral_credits_paise,
         "cod_only": True,
         "is_office": is_office,
         "daily_jar_limit": daily_limit,

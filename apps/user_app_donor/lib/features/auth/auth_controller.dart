@@ -200,6 +200,7 @@ abstract class AuthApi {
     required String phone,
     required String password,
     required String deviceId,
+    String? referrerPhone,
   });
 
   /// POST /auth/user/login → session.
@@ -302,6 +303,7 @@ class AuthController extends ChangeNotifier {
     required String rawPhone,
     required String password,
     String? confirmPassword,
+    String? referrerPhone,
   }) async {
     _beginAttempt();
     if (!isValidUserName(name)) {
@@ -326,6 +328,15 @@ class AuthController extends ChangeNotifier {
       _fail(authStringsHi['confirmError']!, AuthStatus.idle);
       return false;
     }
+    final refRaw = (referrerPhone ?? '').trim();
+    final refDigits = refRaw.isEmpty ? null : normalizeIndianPhone(refRaw);
+    if (refRaw.isNotEmpty && refDigits == null) {
+      _fail(
+        'Enter a valid 10-digit friend mobile or leave blank.',
+        AuthStatus.idle,
+      );
+      return false;
+    }
     return _attempt(
       () => _api.register(
         name: name.trim(),
@@ -333,6 +344,9 @@ class AuthController extends ChangeNotifier {
         phone: '+91$digits',
         password: password,
         deviceId: deviceId,
+        referrerPhone: refDigits != null && refDigits != digits
+            ? '+91$refDigits'
+            : null,
       ),
       isRegister: true,
     );

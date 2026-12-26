@@ -45,6 +45,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   final _phone = TextEditingController();
   final _otp = TextEditingController();
   final _password = TextEditingController();
+  final _referrerPhone = TextEditingController();
   final _passwordFocus = FocusNode();
 
   late final AnimationController _shakeCtrl;
@@ -87,6 +88,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     _phone.dispose();
     _otp.dispose();
     _password.dispose();
+    _referrerPhone.dispose();
     _passwordFocus.dispose();
     super.dispose();
   }
@@ -155,6 +157,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
         name: _name.text,
         rawPhone: _phone.text,
         password: _password.text,
+        referrerPhone: _referrerPhone.text,
       ),
       AuthMode.inviteOtp => await _auth.verifyInviteOtp(
         rawPhone: _phone.text,
@@ -696,6 +699,33 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           if (needsProfileAndPassword) ...[
             const SizedBox(height: 10),
             _buildPasswordStrength(),
+          ],
+          if (create) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _label("Friend's mobile (optional · ₹30 reward for them)"),
+            TextFormField(
+              controller: _referrerPhone,
+              enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.done,
+              style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+              decoration: _decoration(
+                hint: '10-digit mobile if referred',
+                prefix: _phonePrefix(),
+              ),
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(10),
+              ],
+              onFieldSubmitted: (_) => _submit(),
+              validator: (value) {
+                final raw = (value ?? '').trim();
+                if (raw.isEmpty) return null;
+                return isValidIndianPhone(raw)
+                    ? null
+                    : authStrings['phoneError'];
+              },
+            ),
           ],
         ],
         const SizedBox(height: AppSpacing.sm),

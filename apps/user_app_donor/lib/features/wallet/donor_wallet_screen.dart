@@ -398,6 +398,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
         if (hasDeposit ||
             ledger.duesPaise > 0 ||
             ledger.advancePaise > 0 ||
+            ledger.referralCount > 0 ||
             ledger.isOffice ||
             ledger.monthlyDueDate != null) ...[
           const SizedBox(height: AppSpacing.md),
@@ -462,6 +463,11 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   ),
                 if (ledger.advancePaise > 0)
                   _row('Advance credit', formatInr(ledger.advancePaise)),
+                if (ledger.referralCount > 0)
+                  _row(
+                    'Referral rewards (${ledger.referralCount})',
+                    formatInr(ledger.referralCreditsPaise),
+                  ),
                 if (ledger.isOverdue && ledger.duesPaise > 0) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Container(
