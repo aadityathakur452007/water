@@ -34,15 +34,12 @@ void main() {
         findsNothing,
       );
 
-      // Let restoreSession complete and AuthGate switch from splash to login
+      // Let restoreSession complete and AuthGate switch from splash to guest home
       await tester.pumpAndSettle();
 
-      // Login screen mounted
-      expect(
-        find.text('Pure 20L water, delivered to your doorstep'),
-        findsOneWidget,
-      );
-      expect(find.text('Login'), findsOneWidget);
+      // Guest home mounted (zero forced login wall on cold boot)
+      expect(find.byKey(const ValueKey('guest-home')), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
 
       // Must NOT show false negative restore failure notice
       expect(find.textContaining("Couldn't restore"), findsNothing);

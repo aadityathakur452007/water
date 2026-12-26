@@ -200,6 +200,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
       },
       home: AuthGate(
         controller: _auth,
+        api: _api,
         home: DonorShell(
           api: _api,
           auth: _auth,

@@ -11,15 +11,23 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
+import '../../core/api_client.dart';
+import '../shell/guest_home_screen.dart';
 import 'auth_api_impl.dart';
 import 'auth_controller.dart';
 import 'login_screen.dart';
 
 class AuthGate extends StatefulWidget {
-  const AuthGate({super.key, required this.controller, required this.home});
+  const AuthGate({
+    super.key,
+    required this.controller,
+    required this.home,
+    this.api,
+  });
 
   final AuthController controller;
   final Widget home;
+  final ApiClient? api;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -27,6 +35,7 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   bool _ready = false;
+  bool _showLogin = false;
 
   String? _gateNotice;
 
@@ -62,7 +71,12 @@ class _AuthGateState extends State<AuthGate> {
   void _onAuthChanged() {
     if (!mounted) return;
     if (widget.controller.isAuthenticated) {
-      if (_gateNotice != null) setState(() => _gateNotice = null);
+      if (_gateNotice != null || _showLogin) {
+        setState(() {
+          _gateNotice = null;
+          _showLogin = false;
+        });
+      }
       return;
     }
     final expiryNotice = widget.controller.sessionNotice;
@@ -100,6 +114,16 @@ class _AuthGateState extends State<AuthGate> {
           child = KeyedSubtree(
             key: const ValueKey('auth-home'),
             child: widget.home,
+          );
+        } else if (!_showLogin && _gateNotice == null) {
+          child = KeyedSubtree(
+            key: const ValueKey('guest-home'),
+            child: GuestHomeScreen(
+              api: widget.api,
+              onRequestAuth: (_, {pincode}) {
+                if (mounted) setState(() => _showLogin = true);
+              },
+            ),
           );
         } else {
           child = KeyedSubtree(

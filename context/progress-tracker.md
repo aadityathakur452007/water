@@ -4,7 +4,15 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 8B (`WS-H2` CUSTODY-BOUNDED EXTRA EMPTIES `REQ-A11` & 1-TAP REORDER VERIFICATION) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-332):**
+**TASK 8C1 (`WS-H3a` GUEST BROWSE SHELL `REQ-A12`) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-333):**
+- **Donor App (`apps/user_app_donor`, zero new deps / zero DB migrations / zero GPS files touched):**
+  - Added `lib/features/shell/guest_home_screen.dart` (`GuestHomeScreen`): public browse home with inline 6-digit pincode check calling unauthenticated `GET /v1/catalog?pincode=` (`notifyUnauthorized: false`), loading skeleton, live `20L Water Container` price card, unserviceable fallback, and `Sign in` / `Order 20L Water` / `Explore Daily & Alternate plans` login-wall CTAs.
+  - Updated `AuthGate` (`lib/features/auth/auth_gate.dart`) + `main.dart` (optional `api: _api`): cold boot without session AND manual **logout** both land on `GuestHomeScreen` (never mounting `DonorShell`, zero 401 bounce); tapping any auth CTA switches to `DonorLoginScreen`; forced session expiry still opens `DonorLoginScreen` with the notice.
+  - Updated `test/auth_gate_test.dart` and added `test/guest_shell_test.dart`.
+- **Verification:** `user_app_donor` `flutter analyze` (`No issues found!`); `flutter test` finishing (`task-360`).
+- **Next:** commit Task 8c1 (`WS-H3a`), then choose next small step: Pin picker (`flutter_map` + `latlong2` + `geolocator` + APK size gate check) or Hindi toggle (`REQ-A18`, Latin digits).
+
+**TASK 8B (`WS-H2` CUSTODY-BOUNDED EXTRA EMPTIES `REQ-A11` & 1-TAP REORDER VERIFICATION) — COMMITTED (`63b596d`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-332):**
 - **Backend (`workers/api`):**
   - Removed `e > n` caps in `schemas/catalog.py` (`QuoteIn`), `schemas/orders.py` (`OrderIn`), and `services/order_service.py` (keeping authoritative `e <= held_jars` server check at line 217).
   - Updated `POST /v1/quotes` (`api/v1/quotes.py` + `QuoteOut.{held_jars, extra_max}`): authed callers look up `held_jars` from `LedgerRepo`, reject `e > held_jars`, and return `extra_max = max(0, held_jars - min(n, held_jars))`; anonymous callers force `e=0, held_jars=0, extra_max=0`.

@@ -12,6 +12,8 @@
 
 ## Overview
 
+- WS-H3a Guest Browse Shell & Login Wall (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-333 — Task 8c1):
+  - **Unauthenticated flow (`AuthGate` → `GuestHomeScreen`):** cold boot without session and manual logout render `GuestHomeScreen` without mounting `DonorShell` (zero 401 bounce). Inline pincode check calls public `GET /v1/catalog?pincode=` (`authed: false`, `notifyUnauthorized: false`). Tapping `Sign in` / `Order` / `Plans` opens `DonorLoginScreen`; forced session expiry opens `DonorLoginScreen` directly with its notice.
 - WS-H2 Custody-Bounded Extra Empties (`REQ-A11`) & 1-Tap Reorder (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-332 — Task 8b):
   - **Quotes & Order bounds (`schemas/{catalog,orders}.py`, `quotes.py`, `order_service.py`):** dropped `e <= n` caps while keeping authoritative `e <= held_jars` server check; `POST /v1/quotes` returns `held_jars` + `extra_max = max(0, held_jars - min(n, held_jars))` for authed callers and forces `e=0, held_jars=0, extra_max=0` for anonymous callers.
   - **BookingSheet & Controller:** preserves existing `setEmpties`/`_clampEmpties` logic; maps `held_jars`/`extra_max` from quote response and renders `_extraEmptiesCard` only when `extraEmptiesMax > 0` (`declaredExtraEmpties` updates `emptiesQty` + re-quotes via existing debounce). `_QuickReorderCard` reuses `DonorShell._orderProduct` → `BookingSheet` (server-quote-then-confirm).
