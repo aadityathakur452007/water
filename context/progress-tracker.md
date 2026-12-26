@@ -4,7 +4,18 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 8C2/8C3 (`WS-H3b` HINDI TOGGLE `REQ-A18` + `WS-H3c` PIN PICKER) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-334):**
+**TASK 9A (`WS-I1` NOTIFICATIONS FEED & `/v1/app-config` ALLOWLIST) — IMPLEMENTED & VERIFIED (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-335):**
+- **Migration `057_notifications_feed.sql` (local/test only — `055` reserved for `064`, `056` used by `WS-H1`; no remote D1/deploy while `064` active):** added `notifications(id, user_id, type, entity_type, entity_id, payload_json, read_at, created_at)` with `(user_id, created_at DESC)` and partial unread indexes.
+- **Backend (`workers/api`):**
+  - Added `services/notifications.py` (`record_notification` inside open caller txn, never committing; `emit_notification` best-effort post-commit helper — avoids `fcm.queue_or_log` commit hazard).
+  - Added `api/v1/notifications.py` (`GET /v1/notifications?since=&limit=` strictly `user_id`-scoped + `unread_count`, `POST /v1/notifications/read`, public allowlisted `GET /v1/app-config?app=user|vendor|rider`), mounted in `factory.py` alongside `account_router` (`surface not in ("admin", "track")`).
+  - Added `"/v1/app-config"` to `_THROTTLED_PATHS` (`api/middleware.py`).
+  - Wired deferred writers from Tasks 4 & 5: `referral_credited` (`LedgerRepo.award_referral_credit_locked`) and `leave_approved` (`admin/ops_support.py:review_vendor_leave`).
+  - Added `tests/test_notifications_and_app_config.py`.
+- **Verification:** `workers/api` `uv run pytest -q tests/test_notifications_and_app_config.py tests/test_referral_program.py tests/test_vendor_leave_scheduling.py` (`6 passed, 1 warning`). Zero new mobile deps, zero GPS/tracking files touched.
+- **Next:** commit Task 9a (`WS-I1`), then plan Task 9b (`WS-I2` mobile WorkManager / local notifications / fail-open version gate) or Task 10 (`WS-J` Web parity: admin Riders/Subscriptions/Finance damage card + vendor web Phase-1).
+
+**TASK 8C2/8C3 (`WS-H3b` HINDI TOGGLE `REQ-A18` + `WS-H3c` PIN PICKER) — COMMITTED (`dea3d26`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-334):**
 - **Hindi/English toggle (`REQ-A18`, zero new deps):** added `DonorLocaleController` + `dtr(hi, en)` in `apps/user_app_donor/lib/core/donor_locale.dart` (`SharedPreferences` key `'donor_language'`, Latin digits invariant preserved), Language toggle tile in `DonorProfileScreen`, Hindi copy hook in `GuestHomeScreen`, and `test/hindi_locale_test.dart`.
 - **Pin Picker (`flutter_map` + `latlong2` + `geolocator`):** added exact `vendor_app`-pinned versions (`^8.4.0`, `^0.10.1`, `^14.1.1`) to `apps/user_app_donor/pubspec.yaml`; created `lib/features/addresses/pin_picker_sheet.dart` (`showPinPickerSheet`, OSM tiles, tap-to-pin + `Use my location`); removed hardcoded Bhopal `23.2599 / 77.4126` defaults in `address_controller.dart` and `address_form_sheet.dart` and added `Pin location on map` button. **Pending APK gate check (`REQ-A17`):** verify `user_app_donor` arm64 release APK stays `< 25,000,000` bytes (was `23.09 MB` in ADR-304).
 - **Verification:** `flutter pub get` clean; `flutter analyze` & `flutter test` running (`task-410`). Zero DB migrations, zero GPS/tracking backend files touched.

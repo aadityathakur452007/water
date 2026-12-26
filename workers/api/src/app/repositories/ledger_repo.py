@@ -396,4 +396,14 @@ class LedgerRepo:
             actor=actor,
             reason="referral reward credit",
         )
+        from app.services.notifications import record_notification  # noqa: PLC0415
+
+        await record_notification(
+            self._conn,
+            user_id=ref_id,
+            event_type="referral_credited",
+            entity_type="referral",
+            entity_id=referee_id,
+            payload={"amount_paise": int(amount_paise), "order_id": order_id},
+        )
         return {"referee_id": referee_id, "referrer_id": ref_id, "amount_paise": int(amount_paise)}

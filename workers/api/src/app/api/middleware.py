@@ -19,7 +19,7 @@ from app.core.worker_env import env_get
 
 log = logging.getLogger(__name__)
 
-_THROTTLED_PATHS = frozenset({"/v1/catalog", "/v1/windows", "/v1/serviceability"})
+_THROTTLED_PATHS = frozenset({"/v1/catalog", "/v1/windows", "/v1/serviceability", "/v1/app-config"})
 _THROTTLE_WINDOW_S = 60
 _THROTTLE_MAX_KEYS = 2048
 

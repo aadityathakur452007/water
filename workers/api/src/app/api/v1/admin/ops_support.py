@@ -288,6 +288,21 @@ async def review_vendor_leave(
         await _audit(conn, user, f"vendor_leave.{payload.action}", "vendor_leaves", leave_id,
                      dict(leave), {"action": payload.action, "cover_vendor_id": cover_id, "note": payload.note})
         conn.commit()
+    if payload.action == "approved":
+        from app.services.notifications import emit_notification  # noqa: PLC0415
+
+        await emit_notification(
+            conn,
+            user_id=str(leave["vendor_id"]),
+            event_type="leave_approved",
+            entity_type="vendor_leave",
+            entity_id=leave_id,
+            payload={
+                "start_date": str(leave["start_date"]),
+                "end_date": str(leave["end_date"]),
+                "cover_vendor_id": cover_id,
+            },
+        )
     row = (await conn.execute("SELECT * FROM vendor_leaves WHERE id = ?", (leave_id,))).fetchone()
     return dict(row)
 

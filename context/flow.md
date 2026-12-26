@@ -12,6 +12,9 @@
 
 ## Overview
 
+- WS-I1 Durable Notifications Feed & Public `/v1/app-config` Allowlist (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-335 — Task 9a):
+  - **Notifications (`services/notifications.py`, `api/v1/notifications.py`, `057` local only):** `record_notification` inserts inside caller txns (zero nested commits); `emit_notification` runs best-effort post-commit. `GET /v1/notifications` and `POST /v1/notifications/read` filter strictly by `user_id = actor_id`. Wired `referral_credited` (`award_referral_credit_locked`) and `leave_approved` (`review_vendor_leave`).
+  - **Public config (`GET /v1/app-config?app=`, `_THROTTLED_PATHS`):** strict allowlist returning support phone/WhatsApp/hours, soft/hard version floors, and display money rates (`deposit`/`cap`/`damage`). Raw `config` table never exposed.
 - WS-H3b/c Hindi Toggle (`REQ-A18`) & Pin Picker (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-334):
   - **Locale (`DonorLocaleController`, `dtr`):** mirrors `VendorLocaleController` (`donor_language` pref), toggled from `DonorProfileScreen`, keeping Latin digits (0–9) mandatory.
   - **Pin picker (`showPinPickerSheet` → `AddressFormSheet` → `AddressController`):** `flutter_map` + `latlong2` + `geolocator` tap-to-pin / GPS; removed hardcoded Bhopal `23.2599 / 77.4126` defaults (`0, 0` when unset).

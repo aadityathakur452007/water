@@ -23,6 +23,7 @@ from app.api.middleware import (
     throttle_middleware,
 )
 from app.api.v1.account import router as account_router
+from app.api.v1.notifications import router as notifications_router
 from app.api.v1.addresses import router as addresses_router
 from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import (
@@ -135,6 +136,7 @@ def create_app(surface: str = "all") -> FastAPI:
     # check lives in the service). Admin/track surfaces never mount it.
     if surface not in ("admin", "track"):
         app.include_router(account_router, prefix=_V1)
+        app.include_router(notifications_router, prefix=_V1)
     if surface in ("all", "customer"):
         _mount_customer(app)
     if surface == "ops":
