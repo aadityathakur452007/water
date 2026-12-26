@@ -39,7 +39,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-path: workers/api/pyproject.toml
+          cache-dependency-glob: workers/api/pyproject.toml
       - name: Backend tests
         run: uv run pytest -q
       - name: Migration safety lint (changed files vs main)
@@ -70,7 +70,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
-          cache-dependency-path: workers/api/pyproject.toml
+          cache-dependency-glob: workers/api/pyproject.toml
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

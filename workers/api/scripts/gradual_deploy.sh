@@ -44,7 +44,11 @@ fi
 for step in "5 $BAKE5" "25 $BAKE25" "50 $BAKE50" "100 0"; do
   set -- $step; pct="$1"; bake="$2"
   log "deploy $NAME @${pct}%"
-  $WCMD versions deploy --config "$CFG" "${vid}@${pct}" -y
+  # wrangler >=4.177 requires specs to sum to 100%: pin remainder to prev version.
+  specs="${vid}@${pct}"
+  if [ "$pct" != "100" ] && [ -n "${prev:-}" ]; then specs="${specs} ${prev}@$((100 - pct))"; fi
+  # shellcheck disable=SC2086
+  $WCMD versions deploy --config "$CFG" $specs -y
   if [ "$bake" -gt 0 ]; then log "baking ${bake}s"; sleep "$bake"; fi
   if [ "$pct" != "100" ]; then
     gate "$PROD$HEALTH" || { log "gate FAILED @${pct}%"; rollback; exit 1; }
