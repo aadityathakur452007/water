@@ -88,6 +88,7 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
     cfg = await load_tracking_config(conn)
     shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
     min_interval = int(cfg.get("tracking_min_ping_interval_s", "5") or 5)
+    flush_s = int(cfg.get("tracking_d1_flush_s", "30") or 30)
 
     if path == "/v1/rider/tracking/ws" and surface in ("all", "ops", "rider", "track"):
         ticket = (qs.get("ticket") or [""])[0].strip()
@@ -109,7 +110,7 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
         stub = _shard_stub(ns, int(policy["shard_id"]))
         target = (
             f"https://track.internal/internal/ws"
-            f"?role=rider&user_id={uid}&vendor_id={policy['vendor_id']}&min_interval_s={min_interval}"
+            f"?role=rider&user_id={uid}&vendor_id={policy['vendor_id']}&min_interval_s={min_interval}&flush_s={flush_s}"
         )
         return await stub.fetch(target, request)
 
@@ -131,7 +132,7 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
 
     if path == "/v1/admin/tracking/ws" and surface in ("all", "admin", "track"):
         ticket = (qs.get("ticket") or [""])[0].strip()
-        user = verify_ws_ticket(ticket, expected_role="admin") if ticket else None
+        user = verify_ws_ticket(ticket, expected_role="admin", burn=False) if ticket else None
         if user is not None:
             uid = str(user["uid"])
         else:

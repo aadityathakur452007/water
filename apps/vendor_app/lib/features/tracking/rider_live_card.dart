@@ -18,6 +18,44 @@ String freshnessLabel(VendorRiderFreshness f) => switch (f) {
       VendorRiderFreshness.idle => 'Idle',
     };
 
+String trackingReasonLabel(String? reason) => switch (reason) {
+      'outside_shift_window' => 'Outside tracking hours',
+      'waiting_for_gps' => 'Waiting for GPS',
+      'rider_not_armed' => 'GPS not started',
+      'shift_not_started' => 'GPS not started',
+      'no_active_stops' => 'Route complete',
+      'rider_off_duty' => 'Off duty',
+      'tracking_disabled_by_admin' => 'Paused by admin',
+      _ => 'No GPS yet',
+    };
+
+class RiderMiniBadge extends StatelessWidget {
+  const RiderMiniBadge({super.key, required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+}
+
 class RiderFreshnessBadge extends StatelessWidget {
   const RiderFreshnessBadge({super.key, required this.freshness});
 
@@ -135,6 +173,25 @@ class RiderLiveCard extends StatelessWidget {
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
+                    if (rider.isMock || rider.trackingReason != null) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (rider.isMock)
+                            const RiderMiniBadge(
+                              label: 'Mock GPS',
+                              color: ShodashaTheme.warning,
+                            ),
+                          if (rider.trackingReason != null)
+                            RiderMiniBadge(
+                              label: trackingReasonLabel(rider.trackingReason),
+                              color: ShodashaTheme.muted,
+                            ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),

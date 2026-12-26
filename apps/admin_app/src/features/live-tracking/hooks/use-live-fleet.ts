@@ -40,8 +40,8 @@ export function useLiveFleet() {
   const [counts, setCounts] = React.useState<LiveCounts>({ live: 0, stale: 0, offline: 0, stopped: 0, idle: 0 });
   const [mapConfig, setMapConfig] = React.useState<MapConfig>({
     tile_style_url: "https://tiles.openfreemap.org/styles/liberty",
-    stale_after_s: 45,
-    offline_after_s: 180,
+    stale_after_s: 120,
+    offline_after_s: 300,
   });
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);

@@ -184,6 +184,17 @@ class TrackingStatusCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (snap.eligible && snap.pendingStops > 0) ...[
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  'Location sharing stays on until today\'s deliveries are complete.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: ShodashaTheme.muted,
+                  ),
+                ),
+              ],
               if (snap.needsAction) ...[
                 const SizedBox(height: AppSpacing.md),
                 AppButton(

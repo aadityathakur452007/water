@@ -1,6 +1,7 @@
 // ignore_for_file: prefer_initializing_formals
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,7 @@ class LocationPingBuffer {
   static const int maxEntries = 100;
   static const String _bufferKey = 'rider_tracking_buffer_v1';
   static const String _seqKey = 'rider_tracking_seq_v1';
+  static const String _sessionKey = 'rider_tracking_session_v1';
 
   SharedPreferences? _prefs;
   final List<Map<String, dynamic>> _items = [];
@@ -23,6 +25,9 @@ class LocationPingBuffer {
   int get length => _items.length;
   int get currentSeq => _seq;
 
+  String? _sessionId;
+  String? get sessionId => _sessionId;
+
   Future<void> ensureLoaded() {
     if (_loaded) return Future.value();
     return _loadFuture ??= _loadInner();
@@ -32,6 +37,12 @@ class LocationPingBuffer {
     if (_loaded) return;
     _prefs ??= await SharedPreferences.getInstance();
     _seq = _prefs!.getInt(_seqKey) ?? 0;
+    _sessionId = _prefs!.getString(_sessionKey);
+    if (_sessionId == null || _sessionId!.isEmpty) {
+      _sessionId =
+          '${DateTime.now().microsecondsSinceEpoch}-${math.Random().nextInt(1 << 30)}';
+      await _prefs!.setString(_sessionKey, _sessionId!);
+    }
     final raw = _prefs!.getString(_bufferKey);
     if (raw != null && raw.isNotEmpty) {
       try {

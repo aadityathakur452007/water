@@ -156,6 +156,9 @@ class OrdersController extends ChangeNotifier {
   int _pollSeconds = pollBaseSeconds;
   String? _liveFreshness;
   int? _liveAgeSeconds;
+  double? _liveLat;
+  double? _liveLng;
+  double? _liveHeadingDeg;
   bool _liveStreamConnected = false;
   bool _disposed = false;
 
@@ -188,6 +191,9 @@ class OrdersController extends ChangeNotifier {
   int get pollSeconds => _pollSeconds;
   String? get liveFreshness => _liveFreshness;
   int? get liveAgeSeconds => _liveAgeSeconds;
+  double? get liveLat => _liveLat;
+  double? get liveLng => _liveLng;
+  double? get liveHeadingDeg => _liveHeadingDeg;
   bool get liveStreamConnected => _liveStreamConnected;
   String get query => _query;
   int get totalCount => _all.length;
@@ -239,6 +245,9 @@ class OrdersController extends ChangeNotifier {
     _trackingId = null;
     _liveFreshness = null;
     _liveAgeSeconds = null;
+    _liveLat = null;
+    _liveLng = null;
+    _liveHeadingDeg = null;
     _pollSeconds = pollBaseSeconds;
     _all.clear();
     _stats = null;
@@ -652,6 +661,9 @@ class OrdersController extends ChangeNotifier {
     _trackingPaused = false;
     _liveFreshness = null;
     _liveAgeSeconds = null;
+    _liveLat = null;
+    _liveLng = null;
+    _liveHeadingDeg = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     _closeTrackingWs();
@@ -689,6 +701,10 @@ class OrdersController extends ChangeNotifier {
               _liveFreshness = msg['freshness']?.toString() ?? _liveFreshness;
               _liveAgeSeconds =
                   (msg['age_seconds'] as num?)?.toInt() ?? _liveAgeSeconds;
+              _liveLat = (msg['lat'] as num?)?.toDouble() ?? _liveLat;
+              _liveLng = (msg['lng'] as num?)?.toDouble() ?? _liveLng;
+              _liveHeadingDeg =
+                  (msg['heading_deg'] as num?)?.toDouble() ?? _liveHeadingDeg;
               _notify();
             } else if (type == 'order_state') {
               unawaited(refreshOrder(id));

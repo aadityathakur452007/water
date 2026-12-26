@@ -64,6 +64,9 @@ async def trace_middleware(request: Request, call_next):
         )
         if freshness:
             response.headers["X-DB-Consistency"] = str(freshness)
+        shed_class = getattr(db_conn, "shed_class", None) if db_conn is not None else None
+        if shed_class:
+            response.headers["X-Shed-Class"] = str(shed_class)
         return response
     finally:
         try:

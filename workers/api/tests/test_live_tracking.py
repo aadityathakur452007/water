@@ -187,8 +187,9 @@ def test_validation_dedup_jump_and_freshness():
     assert st_jump == "jump_ignored"
 
     assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=20))[0] == "live"
-    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=90))[0] == "stale"
-    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=220))[0] == "offline"
+    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=90))[0] == "live"
+    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=150))[0] == "stale"
+    assert compute_freshness(t0.isoformat(), "transmitting", now_utc=t0 + _dt.timedelta(seconds=400))[0] == "offline"
 
 
 def test_tracking_http_ping_isolation_and_rate_limit():
@@ -320,3 +321,97 @@ def test_role_surfaces_and_sqlite_pool(tmp_path):
     mode = c1.execute("PRAGMA journal_mode").fetchone()[0]
     assert str(mode).lower() == "wal"
     c1.close()
+
+
+def test_golden_dart_payloads_and_session_seq():
+    """Exact rider-app payload shapes (nulls, http_fallback) must validate."""
+    t0 = _dt.datetime.now(_dt.timezone.utc)
+    stationary = LocationPingIn.model_validate({
+        "seq": 5, "lat": 23.251, "lng": 77.411, "accuracy_m": 12.0,
+        "heading_deg": None, "speed_mps": None,
+        "connectivity": "http_fallback",
+        "device_ts": t0.isoformat(), "session_id": "sess-old",
+    })
+    ev, status = validate_location_event(
+        stationary, rider_id="r1", vendor_id="v1", now_utc=t0,
+    )
+    assert status == "accepted"
+    assert ev["heading_deg"] == 0.0 and ev["speed_mps"] == 0.0
+    assert ev["session_id"] == "sess-old"
+
+    # Same session, replayed seq -> duplicate
+    _, dup = validate_location_event(
+        LocationPingIn.model_validate({
+            "seq": 5, "lat": 23.251, "lng": 77.411,
+            "connectivity": "reconnected", "device_ts": t0.isoformat(),
+            "session_id": "sess-old",
+        }),
+        rider_id="r1", vendor_id="v1", last_state=ev, now_utc=t0,
+    )
+    assert dup == "duplicate"
+
+    # New device/session: seq reset to 1 accepted (F1 fix)
+    ev2, status2 = validate_location_event(
+        LocationPingIn.model_validate({
+            "seq": 1, "lat": 23.260, "lng": 77.420,
+            "device_ts": (t0 + _dt.timedelta(seconds=90)).isoformat(),
+            "session_id": "sess-new",
+        }),
+        rider_id="r1", vendor_id="v1", last_state=ev, now_utc=t0,
+    )
+    assert status2 == "accepted"
+    assert ev2["last_seq"] == 1
+
+
+def test_gps_lock_and_customer_coords_and_reason():
+    from app.services.tracking_service import (
+        TrackingService,
+        mint_ws_ticket,
+        verify_ws_ticket,
+    )
+
+    conn = _seed()
+    conn.execute(
+        "INSERT INTO sessions (id, user_id, role, device_fp, token_hash, refresh_hash, family_id, expires_at, refresh_expires_at, session_expires_at, created_at)"
+        " VALUES ('su1', 'u1', 'user', 'd', ?, 'ru1', 'fu1', ?, ?, ?, ?)",
+        (_h("tok-u1"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO),
+    )
+    conn.commit()
+    client = _client(conn)
+
+    # r1 is on_duty + armed with a pending stop: manual GPS stop is locked (409)
+    locked = client.post(
+        "/v1/rider/tracking/session",
+        headers={"Authorization": "Bearer tok-r1"},
+        json={"action": "stop"},
+    )
+    assert locked.status_code == 409
+
+    # Live ping lands, then customer tracking exposes coords while dispatched
+    ping = client.post(
+        "/v1/rider/tracking/ping",
+        headers={"Authorization": "Bearer tok-r1"},
+        json={
+            "seq": 1, "lat": 23.251, "lng": 77.411, "accuracy_m": 8.0,
+            "heading_deg": 42.0, "device_ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        },
+    )
+    assert ping.status_code == 200
+    cust = _client(conn, "track").get("/v1/orders/o1/tracking", headers={"Authorization": "Bearer tok-u1"})
+    assert cust.status_code == 200
+    body = cust.json()
+    assert body["lat"] == 23.251 and body["lng"] == 77.411
+    assert body["is_active"] if "is_active" in body else body["freshness"] in ("live", "stale", "idle")
+
+    # Snapshot carries a tracking_reason for riders without coords (r2 has none yet)
+    adm = client.get("/v1/admin/tracking/live", headers={"Authorization": "Bearer tok-admin"}).json()
+    r2 = next(r for r in adm["riders"] if r["rider_id"] == "r2")
+    assert r2["tracking_reason"] in ("waiting_for_gps", "outside_shift_window", "no_active_stops")
+
+    # Admin multi-shard ticket: burn=False verifies twice, burn=True only once
+    minted = mint_ws_ticket({"id": "admin1", "role": "admin"}, ttl_s=60)
+    ticket = minted["ticket"]
+    assert verify_ws_ticket(ticket, expected_role="admin", burn=False) is not None
+    assert verify_ws_ticket(ticket, expected_role="admin", burn=False) is not None
+    assert verify_ws_ticket(ticket, expected_role="admin") is not None
+    assert verify_ws_ticket(ticket, expected_role="admin") is None

@@ -17,11 +17,22 @@
 		{ "binding": "WATER_RIDER_STANDBY", "service": "water-rider-2" },
 		{ "binding": "WATER_ADMIN", "service": "water-admin" },
 		{ "binding": "WATER_ADMIN_STANDBY", "service": "water-admin-2" },
-		{ "binding": "WATER_TRACK", "service": "water-track" }
+		{ "binding": "WATER_TRACK", "service": "water-track" },
+		{ "binding": "WATER_TRACK_STANDBY", "service": "water-track-2" }
 	],
+	"kv_namespaces": [
+		{
+			"binding": "PRICING_CACHE",
+			"id": "cfaa68427c774452a7729f71b84f3331"
+		}
+	],
+	"triggers": {
+		"crons": ["*/5 * * * *"]
+	},
 	"vars": {
 		"APP_ENV": "prod",
-		"GATEWAY_NAME": "water-gateway"
+		"GATEWAY_NAME": "water-gateway",
+		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
 	},
 	"observability": {
 		"enabled": true,
@@ -32,7 +43,7 @@
 			"persist": true
 		},
 		"traces": {
-			"enabled": false,
+			"enabled": true,
 			"head_sampling_rate": 1,
 			"persist": true
 		}

@@ -57,6 +57,8 @@ class TrackingShardDO(DurableObject):
         self._dirty: set[str] = set()
         self._last_ping_ms: dict[str, float] = {}
         self._last_notify_ms: dict[str, float] = {}
+        self._flush_ms: int = _DEFAULT_FLUSH_MS
+        self._send_fails: dict[int, int] = {}
         self._init_storage()
 
     def _init_storage(self) -> None:
@@ -106,12 +108,14 @@ class TrackingShardDO(DurableObject):
             pass
 
     def _persist_state(self, event: dict[str, Any], *, dirty: bool = True) -> None:
+        # Persist first, memory second (durable-objects rule): if the SQL
+        # write throws, in-memory state must not run ahead of storage.
         rid = str(event["rider_id"])
-        self._mem[rid] = dict(event)
-        if dirty:
-            self._dirty.add(rid)
         sql = getattr(getattr(self.ctx, "storage", None), "sql", None)
         if sql is None:
+            self._mem[rid] = dict(event)
+            if dirty:
+                self._dirty.add(rid)
             return
         sql.exec(
             "INSERT INTO rider_live_state("
@@ -154,6 +158,9 @@ class TrackingShardDO(DurableObject):
             str(event.get("server_ts") or utc_now_iso()),
             1 if dirty else 0,
         )
+        self._mem[rid] = dict(event)
+        if dirty:
+            self._dirty.add(rid)
 
     async def _ensure_alarm(self, flush_ms: int = _DEFAULT_FLUSH_MS) -> None:
         storage = getattr(self.ctx, "storage", None)
@@ -187,8 +194,15 @@ class TrackingShardDO(DurableObject):
                 sent.add(oid)
                 try:
                     ws.send(raw)
+                    self._send_fails.pop(oid, None)
                 except Exception:
-                    pass
+                    fails = self._send_fails.get(oid, 0) + 1
+                    self._send_fails[oid] = fails
+                    if fails >= 5:
+                        try:
+                            ws.close(1008, "Slow consumer")
+                        except Exception:
+                            pass
         if order_id:
             try:
                 order_sockets = self.ctx.getWebSockets(f"order:{order_id}")
@@ -207,6 +221,12 @@ class TrackingShardDO(DurableObject):
                         "age_seconds": 0,
                         "server_ts": rider_obj.get("server_ts") or utc_now_iso(),
                         "tracking_active": True,
+                        "lat": rider_obj.get("lat"),
+                        "lng": rider_obj.get("lng"),
+                        "heading_deg": rider_obj.get("heading_deg"),
+                        "speed_mps": rider_obj.get("speed_mps"),
+                        "accuracy_m": rider_obj.get("accuracy_m"),
+                        "is_mock": bool(rider_obj.get("is_mock")),
                     }
                 )
                 for ws in order_sockets:
@@ -241,7 +261,7 @@ class TrackingShardDO(DurableObject):
         if status == "accepted":
             self._last_ping_ms[rider_id] = now_ms
             self._persist_state(normalized, dirty=True)
-            await self._ensure_alarm()
+            await self._ensure_alarm(self._flush_ms)
             self._broadcast(
                 vendor_id,
                 {"type": "rider_location", "rider": normalized},
@@ -292,6 +312,54 @@ class TrackingShardDO(DurableObject):
                     "strikes": 0,
                 })
             )
+            try:
+                flush_s = int((qs.get("flush_s") or ["30"])[0] or 30)
+                self._flush_ms = max(30_000, flush_s * 1000)
+            except ValueError:
+                pass
+            if role in ("admin", "vendor"):
+                riders = [
+                    dict(v) for v in self._mem.values()
+                    if role == "admin" or not vendor_id or v.get("vendor_id") == vendor_id
+                ]
+                try:
+                    server.send(json.dumps({"type": "snapshot", "riders": riders}))
+                except Exception:
+                    pass
+            elif role == "user" and order_id:
+                rider = next(
+                    (v for v in self._mem.values() if v.get("active_order_id") == order_id),
+                    None,
+                )
+                try:
+                    if rider is not None:
+                        server.send(json.dumps({
+                            "type": "order_snapshot",
+                            "order_id": order_id,
+                            "rider_assigned": True,
+                            "freshness": "live",
+                            "age_seconds": 0,
+                            "server_ts": rider.get("server_ts") or utc_now_iso(),
+                            "tracking_active": True,
+                            "lat": rider.get("lat"),
+                            "lng": rider.get("lng"),
+                            "heading_deg": rider.get("heading_deg"),
+                            "speed_mps": rider.get("speed_mps"),
+                            "accuracy_m": rider.get("accuracy_m"),
+                            "is_mock": bool(rider.get("is_mock")),
+                        }))
+                    else:
+                        server.send(json.dumps({
+                            "type": "order_snapshot",
+                            "order_id": order_id,
+                            "rider_assigned": False,
+                            "freshness": "idle",
+                            "age_seconds": None,
+                            "server_ts": utc_now_iso(),
+                            "tracking_active": False,
+                        }))
+                except Exception:
+                    pass
             return Response(None, status=101, webSocket=client)
 
         if path == "/internal/snapshot":
@@ -305,6 +373,10 @@ class TrackingShardDO(DurableObject):
 
         if path == "/internal/ingest":
             body = json.loads(await request.text())
+            try:
+                self._flush_ms = max(30_000, int(body.get("flush_s") or 30) * 1000)
+            except (TypeError, ValueError):
+                pass
             try:
                 res = await self._process_ping(
                     rider_id=str(body["rider_id"]),
@@ -326,7 +398,7 @@ class TrackingShardDO(DurableObject):
             if rid and rid in self._mem and ev_type == "rider_stopped":
                 cur = {**self._mem[rid], "tracking_state": "ended", "server_ts": utc_now_iso()}
                 self._persist_state(cur, dirty=True)
-                await self._ensure_alarm()
+                await self._ensure_alarm(self._flush_ms)
             if vid:
                 self._broadcast(vid, {"type": ev_type, "rider_id": rid, "vendor_id": vid})
             return _json_response({"ok": True})

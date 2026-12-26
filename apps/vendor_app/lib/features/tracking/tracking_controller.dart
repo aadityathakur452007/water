@@ -68,10 +68,9 @@ class VendorTrackingController extends ChangeNotifier {
     await refresh();
     if (!_running || _disposed) return;
     _startFreshnessTick();
+    _startPolling();
     if (enableWebSocket) {
       unawaited(_connectWs());
-    } else {
-      _startPolling();
     }
   }
 
@@ -172,8 +171,6 @@ class VendorTrackingController extends ChangeNotifier {
       }
       _ws = socket;
       _reconnectAttempt = 0;
-      _pollTimer?.cancel();
-      _pollTimer = null;
       _state = VendorStreamState.live;
       notifyListeners();
 
@@ -204,6 +201,11 @@ class VendorTrackingController extends ChangeNotifier {
         notifyListeners();
       } else if (type == 'location') {
         _applyLocationDelta(msg);
+      } else if (type == 'rider_location') {
+        final rider = msg['rider'];
+        if (rider is Map) {
+          _applyLocationDelta(Map<String, dynamic>.from(rider));
+        }
       } else if (type == 'rider_stopped' || type == 'rider_paused') {
         final rid = (msg['rider_id'] ?? '').toString();
         _riders = _riders
@@ -256,6 +258,7 @@ class VendorTrackingController extends ChangeNotifier {
       speedMps: (ev['speed_mps'] as num?)?.toDouble(),
       trackingState: (ev['tracking_state'] ?? 'transmitting').toString(),
       connectivity: (ev['connectivity'] ?? 'online').toString(),
+      isMock: ev['is_mock'] == true || ev['is_mock'] == 1,
       batteryPct: (ev['battery_pct'] as num?)?.toInt(),
       lastSeq: nextSeq?.toInt(),
       serverTs: ev['server_ts']?.toString(),
@@ -289,7 +292,7 @@ class VendorTrackingController extends ChangeNotifier {
   void _startPolling() {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (_running && !_disposed && _ws == null) {
+      if (_running && !_disposed) {
         unawaited(refresh(silent: true));
       }
     });

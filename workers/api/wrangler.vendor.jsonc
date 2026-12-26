@@ -32,7 +32,13 @@
 	},
 	"vars": {
 		"APP_ENV": "prod",
-		"FIREBASE_PROJECT_ID": "water-delivery-system-26"
+		"FIREBASE_PROJECT_ID": "water-delivery-system-26",
+		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
+	},
+	"queues": {
+		"producers": [
+			{ "binding": "NOTIFY_QUEUE", "queue": "shodasha-notify-dispatch" }
+		]
 	},
 	"observability": {
 		"enabled": true,
@@ -43,7 +49,7 @@
 			"persist": true
 		},
 		"traces": {
-			"enabled": false,
+			"enabled": true,
 			"head_sampling_rate": 1,
 			"persist": true
 		}
