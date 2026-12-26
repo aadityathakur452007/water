@@ -56,7 +56,9 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: uv run pywrangler deploy --config wrangler.track.jsonc
+        run: |
+          uv run pywrangler deploy --config wrangler.track.jsonc
+          uv run pywrangler deploy --config wrangler.track-standby.jsonc
 
       - name: Deploy Customer Workers (water + standby water-2)
         env:
