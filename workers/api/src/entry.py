@@ -57,3 +57,35 @@ class Default(WorkerEntrypoint):
         finally:
             gc.collect(1)
         return summary
+
+    async def queue(self, batch):
+        """Notify-dispatch consumer (ADR-327): deliver queued sync signals to
+        TrackingShardDOs. At-least-once; delivery is coalesced/idempotent."""
+        set_worker_env(self.env)
+        from app.services.realtime_notify import deliver_sync_payload
+
+        for msg in getattr(batch, "messages", []) or []:
+            body = getattr(msg, "body", None)
+            try:
+                if isinstance(body, str):
+                    import json as _json  # noqa: PLC0415
+
+                    body = _json.loads(body)
+                if isinstance(body, dict):
+                    await deliver_sync_payload(self.env, body)
+                ack = getattr(msg, "ack", None)
+                if callable(ack):
+                    ack()
+            except Exception:
+                attempts = int(getattr(msg, "attempts", 1) or 1)
+                retry = getattr(msg, "retry", None)
+                if callable(retry) and attempts < 5:
+                    try:
+                        retry()
+                        continue
+                    except Exception:
+                        pass
+                ack = getattr(msg, "ack", None)
+                if callable(ack):
+                    ack()
+                print(f"water: notify queue drop after {attempts} attempts")

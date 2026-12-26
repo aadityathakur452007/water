@@ -44,6 +44,56 @@ async def _post_notify(ns: Any, shard_name: str, payload: dict[str, Any]) -> Non
         pass
 
 
+async def _deliver_tags(
+    env: Any | None,
+    *,
+    shard_tags: list[str],
+    hub_tags: list[str],
+    scope: str,
+    resource_id: Any,
+    vendor_id: str | None,
+    pool_broadcast: bool,
+    admin: bool,
+    order_id: str | None,
+) -> None:
+    """Direct DO delivery (queue consumer path + no-queue fallback)."""
+    target_env = env if env is not None else current_env()
+    ns = getattr(target_env, "TRACKING_SHARD", None) if target_env is not None else None
+    if ns is None:
+        return
+    sc = _shard_count(target_env)
+    if shard_tags:
+        base_payload = {"tags": shard_tags, "scope": scope, "id": resource_id}
+        if vendor_id and not pool_broadcast and not admin:
+            await _post_notify(ns, f"shard-{shard_for_vendor(vendor_id, sc)}", base_payload)
+        else:
+            for idx in range(sc):
+                await _post_notify(ns, f"shard-{idx}", base_payload)
+    if hub_tags:
+        await _post_notify(
+            ns,
+            "signal-hub",
+            {"tags": hub_tags, "scope": scope, "id": resource_id},
+        )
+
+
+async def deliver_sync_payload(env: Any | None, payload: dict[str, Any]) -> None:
+    """Queue-consumer entry: deliver one queued sync-signal payload (ADR-327)."""
+    if not isinstance(payload, dict):
+        return
+    await _deliver_tags(
+        env,
+        shard_tags=list(payload.get("shard_tags") or []),
+        hub_tags=list(payload.get("hub_tags") or []),
+        scope=str(payload.get("scope") or "orders"),
+        resource_id=payload.get("id") or payload.get("resource_id"),
+        vendor_id=payload.get("vendor_id"),
+        pool_broadcast=bool(payload.get("pool_broadcast")),
+        admin=bool(payload.get("admin")),
+        order_id=payload.get("order_id"),
+    )
+
+
 async def emit_sync_signal(
     env: Any | None = None,
     *,
@@ -88,21 +138,31 @@ async def emit_sync_signal(
         pass
 
     target_env = env if env is not None else current_env()
-    ns = getattr(target_env, "TRACKING_SHARD", None) if target_env is not None else None
-    if ns is None:
-        return
-
-    sc = _shard_count(target_env)
-    if shard_tags:
-        base_payload = {"tags": shard_tags, "scope": scope, "id": resource_id or order_id}
-        if vendor_id and not pool_broadcast and not admin:
-            await _post_notify(ns, f"shard-{shard_for_vendor(vendor_id, sc)}", base_payload)
-        else:
-            for idx in range(sc):
-                await _post_notify(ns, f"shard-{idx}", base_payload)
-    if hub_tags:
-        await _post_notify(
-            ns,
-            "signal-hub",
-            {"tags": hub_tags, "scope": scope, "id": resource_id or order_id},
-        )
+    payload: dict[str, Any] = {
+        "shard_tags": shard_tags,
+        "hub_tags": hub_tags,
+        "scope": scope,
+        "id": resource_id or order_id,
+        "vendor_id": vendor_id,
+        "admin": admin,
+        "pool_broadcast": pool_broadcast,
+        "order_id": order_id,
+    }
+    queue = getattr(target_env, "NOTIFY_QUEUE", None) if target_env is not None else None
+    if queue is not None:
+        try:
+            await queue.send(payload)
+            return
+        except Exception:
+            pass
+    await _deliver_tags(
+        target_env,
+        shard_tags=shard_tags,
+        hub_tags=hub_tags,
+        scope=scope,
+        resource_id=resource_id or order_id,
+        vendor_id=vendor_id,
+        pool_broadcast=pool_broadcast,
+        admin=admin,
+        order_id=order_id,
+    )

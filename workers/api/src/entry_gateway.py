@@ -3,6 +3,12 @@
 Routes incoming API & WebSocket traffic across role-isolated Workers via
 zero-latency Service Bindings with per-binding health circuit breakers and
 automatic active-passive failover across primary -> standby -> backup Workers.
+
+Breaker v2 (ADR-327): exponential backoff + single-probe half-open, breaker
+state shared across isolates via KV transition-only writes (Free-plan KV
+write budget), cron `/health` monitor publishing transitions, and D1-overload
+shedding — `X-Shed-Class: d1-overload` responses never trip/retry across
+bindings (all bindings share one D1; the DB, not the worker, is overloaded).
 """
 
 from __future__ import annotations
@@ -19,11 +25,22 @@ _AUTH_MAX_PER_IP = 60
 _TRACKING_MAX_PER_IP = 900
 _MAX_BODY_BYTES = 2 * 1024 * 1024
 _CIRCUIT_COOLDOWN_S = 20.0
+_CIRCUIT_MAX_COOLDOWN_S = 120.0
+_SHARED_POLL_S = 10.0
+_SHARED_TTL_S = 150
+_OVERLOAD_WINDOW_S = 10.0
+_OVERLOAD_SHED_THRESHOLD = 10
 _SAFE_RETRY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _RETRYABLE_STATUSES = frozenset({502, 503, 504})
 
 _edge_hits: dict[str, list[float]] = {}
 _circuit_until: dict[str, float] = {}
+_trip_counts: dict[str, int] = {}
+_shared_cache: dict[str, tuple[float, float]] = {}
+_reported_state: dict[str, bool] = {}
+_half_open_pending: set[str] = set()
+_half_open_inflight: set[str] = set()
+_overload_hits: list[float] = []
 
 
 def _seg(path: str, prefix: str) -> bool:
@@ -64,18 +81,125 @@ def _is_circuit_open(binding_name: str, now: float | None = None) -> bool:
     return False
 
 
+def _cooldown_for(binding_name: str) -> float:
+    n = max(1, _trip_counts.get(binding_name, 1))
+    return min(_CIRCUIT_COOLDOWN_S * (2 ** (n - 1)), _CIRCUIT_MAX_COOLDOWN_S)
+
+
 def _trip_circuit(binding_name: str, now: float | None = None) -> None:
     ts = now if now is not None else time.monotonic()
-    _circuit_until[binding_name] = ts + _CIRCUIT_COOLDOWN_S
+    _trip_counts[binding_name] = _trip_counts.get(binding_name, 0) + 1
+    _circuit_until[binding_name] = ts + _cooldown_for(binding_name)
+    _half_open_pending.discard(binding_name)
+    _half_open_inflight.discard(binding_name)
 
 
 def _clear_circuit(binding_name: str) -> None:
     _circuit_until.pop(binding_name, None)
+    _trip_counts.pop(binding_name, None)
+    _half_open_pending.discard(binding_name)
+    _half_open_inflight.discard(binding_name)
 
 
 def reset_circuits() -> None:
     """Test hook to clear gateway circuit state."""
     _circuit_until.clear()
+    _trip_counts.clear()
+    _shared_cache.clear()
+    _reported_state.clear()
+    _half_open_pending.clear()
+    _half_open_inflight.clear()
+    _overload_hits.clear()
+
+
+def _halfopen_begin(binding_name: str) -> bool:
+    if binding_name in _half_open_inflight:
+        return False
+    _half_open_inflight.add(binding_name)
+    return True
+
+
+def _halfopen_end(binding_name: str) -> None:
+    _half_open_inflight.discard(binding_name)
+    _half_open_pending.discard(binding_name)
+
+
+def _note_overload() -> None:
+    _overload_hits.append(time.monotonic())
+
+
+def _overload_count(now: float | None = None) -> int:
+    ts = now if now is not None else time.monotonic()
+    return sum(1 for t in _overload_hits if ts - t < _OVERLOAD_WINDOW_S)
+
+
+def _resp_header(resp, name: str) -> str:
+    try:
+        return str(resp.headers.get(name) or "")
+    except Exception:
+        return ""
+
+
+def _health_key(binding_name: str) -> str:
+    return f"health:{binding_name}"
+
+
+def _kv_of(env):
+    return getattr(env, "PRICING_CACHE", None) if env is not None else None
+
+
+def _parse_shared_until(raw) -> float:
+    if not raw:
+        return 0.0
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+        return float(data.get("until") or 0) if float(data.get("until") or 0) > time.time() and data.get("open") else 0.0
+    except Exception:
+        return 0.0
+
+
+async def _shared_open_until(env, binding_name: str) -> float:
+    """Shared breaker horizon (epoch seconds) for a binding; 0 = closed/unknown."""
+    kv = _kv_of(env)
+    if kv is None:
+        return 0.0
+    now_m = time.monotonic()
+    cached = _shared_cache.get(binding_name)
+    if cached is not None and now_m - cached[1] < _SHARED_POLL_S:
+        return cached[0]
+    until = 0.0
+    try:
+        until = _parse_shared_until(await kv.get(_health_key(binding_name)))
+    except Exception:
+        pass
+    _shared_cache[binding_name] = (until, now_m)
+    return until
+
+
+async def _publish_health(env, binding_name: str, is_open: bool, until_epoch: float | None = None) -> None:
+    """Publish breaker state to KV — transition-only (Free KV write budget)."""
+    if _reported_state.get(binding_name) == is_open:
+        return
+    kv = _kv_of(env)
+    if kv is None:
+        _reported_state[binding_name] = is_open
+        return
+    until = float(until_epoch if until_epoch is not None else (time.time() + 120.0 if is_open else 0.0))
+    try:
+        current_until = _parse_shared_until(await kv.get(_health_key(binding_name)))
+        if (current_until > time.time()) == is_open:
+            _reported_state[binding_name] = is_open
+            _shared_cache[binding_name] = (current_until, time.monotonic())
+            return
+        await kv.put(
+            _health_key(binding_name),
+            json.dumps({"open": is_open, "until": until if is_open else 0.0}),
+            expirationTtl=_SHARED_TTL_S,
+        )
+        _reported_state[binding_name] = is_open
+        _shared_cache[binding_name] = (until if is_open else 0.0, time.monotonic())
+    except Exception:
+        pass
 
 
 def _limit_for_path(path: str) -> int:
@@ -150,6 +274,8 @@ class Default(WorkerEntrypoint):
                     "open_circuits": [
                         name for name in list(_circuit_until) if _is_circuit_open(name)
                     ],
+                    "trip_counts": dict(_trip_counts),
+                    "overload_hits_10s": _overload_count(),
                 }),
                 status=200,
                 headers={"content-type": "application/json", "X-Gateway-Worker": gateway_name},
@@ -170,6 +296,14 @@ class Default(WorkerEntrypoint):
                 headers={"content-type": "application/json", "Retry-After": "15"},
             )
 
+        method = str(getattr(request, "method", "GET") or "GET").upper()
+        if method not in _SAFE_RETRY_METHODS and _overload_count() >= _OVERLOAD_SHED_THRESHOLD:
+            return Response(
+                json.dumps({"error": {"code": "D1_OVERLOADED", "message": "Database is busy — retry shortly."}}),
+                status=503,
+                headers={"content-type": "application/json", "Retry-After": "10", "X-Gateway-Worker": gateway_name},
+            )
+
         chain = route_chain_for_path(path)
         bound = [(name, getattr(self.env, name, None)) for name in chain if getattr(self.env, name, None) is not None]
         if not bound:
@@ -180,11 +314,23 @@ class Default(WorkerEntrypoint):
             )
 
         now = time.monotonic()
-        healthy = [(n, b) for n, b in bound if not _is_circuit_open(n, now)]
-        tripped = [(n, b) for n, b in bound if _is_circuit_open(n, now)]
-        ordered = healthy + tripped
+        healthy: list[tuple[str, object]] = []
+        halfopen: list[tuple[str, object]] = []
+        tripped: list[tuple[str, object]] = []
+        for n, b in bound:
+            raw_until = _circuit_until.get(n, 0.0)
+            if raw_until > now:
+                tripped.append((n, b))
+            elif raw_until > 0.0:
+                _circuit_until.pop(n, None)
+                _half_open_pending.add(n)
+                (tripped if n in _half_open_inflight else halfopen).append((n, b))
+            elif await _shared_open_until(self.env, n) > time.time():
+                tripped.append((n, b))
+            else:
+                healthy.append((n, b))
+        ordered = healthy + halfopen + tripped
 
-        method = str(getattr(request, "method", "GET") or "GET").upper()
         has_idem = bool(request.headers.get("idempotency-key"))
         can_retry_status = (method in _SAFE_RETRY_METHODS) or has_idem
 
@@ -193,17 +339,30 @@ class Default(WorkerEntrypoint):
         for idx, (name, binding) in enumerate(ordered):
             has_more = idx < len(ordered) - 1
             req_for_attempt = _clone_request_for_attempt(request, has_more)
+            is_probe = name in _half_open_pending and _halfopen_begin(name)
             try:
                 resp = await binding.fetch(req_for_attempt)
                 status = int(getattr(resp, "status", 200) or 200)
+                if _resp_header(resp, "x-shed-class") == "d1-overload":
+                    _note_overload()
+                    if is_probe:
+                        _halfopen_end(name)
+                    return _with_gateway_headers(
+                        resp,
+                        gateway_name=gateway_name,
+                        upstream_name=name,
+                        failover_from=failover_from,
+                    )
                 if status in _RETRYABLE_STATUSES:
                     _trip_circuit(name)
+                    await _publish_health(self.env, name, True, time.time() + _cooldown_for(name))
                     if has_more and (can_retry_status or status == 503):
                         failover_from = failover_from or name
                         last_resp = resp
                         continue
                 else:
                     _clear_circuit(name)
+                    await _publish_health(self.env, name, False)
                 return _with_gateway_headers(
                     resp,
                     gateway_name=gateway_name,
@@ -212,6 +371,7 @@ class Default(WorkerEntrypoint):
                 )
             except Exception:
                 _trip_circuit(name)
+                await _publish_health(self.env, name, True, time.time() + _cooldown_for(name))
                 failover_from = failover_from or name
                 continue
 
@@ -227,3 +387,32 @@ class Default(WorkerEntrypoint):
             status=503,
             headers={"content-type": "application/json", "Retry-After": "5", "X-Gateway-Worker": gateway_name},
         )
+
+    async def scheduled(self, controller=None, env=None, ctx=None):
+        """Cron health monitor (water-gateway only, `*/5`): probe each bound
+        surface `/health` sequentially and publish breaker transitions to KV.
+        Writes happen only on state change (Free KV write budget)."""
+        env = getattr(self, "env", None) or env
+        if env is None:
+            return
+        names = (
+            "WATER_USER", "WATER_USER_STANDBY", "WATER_VENDOR", "WATER_VENDOR_STANDBY",
+            "WATER_RIDER", "WATER_RIDER_STANDBY", "WATER_ADMIN", "WATER_ADMIN_STANDBY",
+            "WATER_OPS", "WATER_TRACK",
+        )
+        changed: list[str] = []
+        for name in names:
+            binding = getattr(env, name, None)
+            if binding is None:
+                continue
+            healthy = True
+            try:
+                resp = await binding.fetch("https://worker.internal/health")
+                healthy = int(getattr(resp, "status", 500) or 500) < 500
+            except Exception:
+                healthy = False
+            before = _reported_state.get(name)
+            await _publish_health(env, name, not healthy, time.time() + 60.0 if not healthy else 0.0)
+            if _reported_state.get(name) != before:
+                changed.append(name)
+        print(json.dumps({"event": "health_monitor", "changed": changed}))

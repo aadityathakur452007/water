@@ -41,6 +41,11 @@
 		"TRACK_WS_ORIGIN": "https://water-track.adityathakur452007.workers.dev"
 	},
 	// No triggers block on purpose: cron runs only on `water`.
+	"queues": {
+		"producers": [
+			{ "binding": "NOTIFY_QUEUE", "queue": "shodasha-notify-dispatch" }
+		]
+	},
 	"observability": {
 		"logs": {
 			"enabled": true,

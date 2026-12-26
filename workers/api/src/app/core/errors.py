@@ -116,6 +116,14 @@ async def request_validation_handler(request: Request, exc: RequestValidationErr
 
 async def unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
     trace_id = get_trace_id(request)
+    from app.db_d1 import is_overload_error  # noqa: PLC0415
+
+    if is_overload_error(exc):
+        return JSONResponse(
+            status_code=503,
+            content=error_envelope("D1_OVERLOADED", "Database is busy — retry shortly.", {}, trace_id),
+            headers={"Retry-After": "5"},
+        )
     return JSONResponse(
         status_code=500,
         content=error_envelope("SERVER", "Internal error", {}, trace_id),

@@ -38,6 +38,20 @@
 			"id": "cfaa68427c774452a7729f71b84f3331"
 		}
 	],
+	"queues": {
+		"producers": [
+			{ "binding": "NOTIFY_QUEUE", "queue": "shodasha-notify-dispatch" }
+		],
+		"consumers": [
+			{
+				"queue": "shodasha-notify-dispatch",
+				"max_batch_size": 100,
+				"max_batch_timeout": 5,
+				"max_retries": 10,
+				"dead_letter_queue": "shodasha-notify-dlq"
+			}
+		]
+	},
 	"durable_objects": {
 		"bindings": [
 			{

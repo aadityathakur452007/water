@@ -35,6 +35,11 @@
 			}
 		]
 	},
+	"queues": {
+		"producers": [
+			{ "binding": "NOTIFY_QUEUE", "queue": "shodasha-notify-dispatch" }
+		]
+	},
 	"observability": {
 		"logs": {
 			"enabled": true,

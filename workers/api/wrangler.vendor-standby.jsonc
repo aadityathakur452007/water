@@ -34,6 +34,11 @@
 		"APP_ENV": "prod",
 		"FIREBASE_PROJECT_ID": "water-delivery-system-26"
 	},
+	"queues": {
+		"producers": [
+			{ "binding": "NOTIFY_QUEUE", "queue": "shodasha-notify-dispatch" }
+		]
+	},
 	"observability": {
 		"enabled": true,
 		"logs": {

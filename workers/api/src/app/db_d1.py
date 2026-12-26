@@ -22,6 +22,15 @@ class PrimaryDbUnavailableError(D1BatchError):
     """Primary D1 node unavailable for a write mutation."""
 
 
+_OVERLOAD_MARKERS = ("overloaded", "too many requests", "too many api requests", "rate limit", "database is locked")
+
+
+def is_overload_error(exc: BaseException | str) -> bool:
+    """True when a D1 failure is capacity shedding, not a code/SQL bug (ADR-327)."""
+    msg = str(exc).lower()
+    return any(m in msg for m in _OVERLOAD_MARKERS)
+
+
 _PRIMARY_CIRCUIT_COOLDOWN_S = 15.0
 _primary_circuit_until: float = 0.0
 
@@ -133,6 +142,7 @@ class D1Conn:
         self._constraint = session_constraint or "first-unconstrained"
         self._session = None
         self.wrote = False
+        self.shed_class: str | None = None
         self.consistency_mode = (
             "primary" if self._constraint == "first-primary" else "replica"
         )
@@ -193,7 +203,7 @@ class D1Conn:
         if _is_read(sql):
             try:
                 return await self._run_read_once(self._db, sql, params)
-            except Exception:
+            except Exception as sys_exc:
                 # If a primary-pinned read fails transiently, fall back to read
                 # replica or optional secondary DR D1 binding instead of crashing reads.
                 if self._constraint == "first-primary":
@@ -212,14 +222,24 @@ class D1Conn:
                         self._db = dr_handle
                         self.consistency_mode = "replica-fallback"
                         return await self._run_read_once(dr_handle, sql, params)
+                if is_overload_error(sys_exc):
+                    self.shed_class = "d1-overload"
                 raise
 
         stmt = self._db.prepare(sql)
         if params:
             stmt = stmt.bind(*params)
-        res = await stmt.run()
+        try:
+            res = await stmt.run()
+        except Exception as write_exc:
+            if is_overload_error(write_exc):
+                self.shed_class = "d1-overload"
+            raise
         if not _result_ok(res):
-            raise D1BatchError(f"D1 write failed: {_result_error(res)}")
+            err_msg = _result_error(res)
+            if is_overload_error(err_msg):
+                self.shed_class = "d1-overload"
+            raise D1BatchError(f"D1 write failed: {err_msg}")
         self.wrote = True
         meta = _result_meta(res)
         changes = _meta_int(meta, "changes")
@@ -249,8 +269,11 @@ class D1Conn:
             )
         for index, res in enumerate(res_list):
             if not _result_ok(res):
+                err_msg = _result_error(res)
+                if is_overload_error(err_msg):
+                    self.shed_class = "d1-overload"
                 raise D1BatchError(
-                    f"D1 batch statement {index} failed: {_result_error(res)}"
+                    f"D1 batch statement {index} failed: {err_msg}"
                 )
         out = []
         rows_read = 0
@@ -291,6 +314,7 @@ class AsyncSqliteConn:
     def __init__(self, conn: sqlite3.Connection):
         self._conn = conn
         self.wrote = False
+        self.shed_class: str | None = None
 
     async def execute(self, sql: str, params: tuple = ()) -> Rows:
         cur = self._conn.execute(sql, params)

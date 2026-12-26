@@ -19,6 +19,12 @@
 		{ "binding": "WATER_ADMIN_STANDBY", "service": "water-admin" },
 		{ "binding": "WATER_TRACK", "service": "water-track" }
 	],
+	"kv_namespaces": [
+		{
+			"binding": "PRICING_CACHE",
+			"id": "cfaa68427c774452a7729f71b84f3331"
+		}
+	],
 	"vars": {
 		"APP_ENV": "prod",
 		"GATEWAY_NAME": "water-gateway-2"
