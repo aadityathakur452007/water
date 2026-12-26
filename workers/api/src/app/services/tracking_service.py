@@ -109,7 +109,7 @@ async def load_tracking_config(conn) -> dict[str, str]:
 def invalidate_tracking_config_cache() -> None:
     global _config_cache
     _config_cache = None
-    _memo.set("tracking_config", None, 0.0)
+    _memo.invalidate("tracking_config")
 
 
 def shard_for_vendor(vendor_id: str, shard_count: int) -> int:
@@ -370,7 +370,8 @@ class TrackingService:
         duty_status = str(prof.get("duty_status") or "on_duty")
         armed = bool(int(prof.get("tracking_armed") or 0))
         stops = ctx["active_stops"]
-        has_stops = len(stops) > 0
+        stop_count = int(ctx.get("active_stop_count") or len(stops))
+        has_stops = stop_count > 0
 
         if cfg.get("tracking_enabled", "1") != "1":
             eligible, reason = False, "tracking_disabled_by_admin"
@@ -393,6 +394,7 @@ class TrackingService:
             duty_status=duty_status,
             tracking_armed=armed,
             active_stops=stops,
+            active_stop_count=stop_count,
         )
 
     def _policy_payload(
@@ -406,6 +408,7 @@ class TrackingService:
         duty_status: str,
         tracking_armed: bool,
         active_stops: list[dict[str, Any]],
+        active_stop_count: int | None = None,
     ) -> dict[str, Any]:
         shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
         shard_id = shard_for_vendor(vendor_id, shard_count) if vendor_id else 0
@@ -417,15 +420,15 @@ class TrackingService:
             "reason": reason,
             "duty_status": duty_status,
             "tracking_armed": tracking_armed,
-            "active_stop_count": len(active_stops),
+            "active_stop_count": active_stop_count if active_stop_count is not None else len(active_stops),
             "active_order_id": primary_stop.get("order_id") if primary_stop else None,
             "active_stop_id": primary_stop.get("stop_id") if primary_stop else None,
             "shard_id": shard_id,
             "shard_count": shard_count,
             "policy": {
                 "enabled": cfg.get("tracking_enabled", "1") == "1",
-                "window_start_ist": cfg.get("tracking_window_start_ist", "07:45"),
-                "window_end_ist": cfg.get("tracking_window_end_ist", "12:30"),
+                "window_start_ist": cfg.get("tracking_window_start_ist", "05:00"),
+                "window_end_ist": cfg.get("tracking_window_end_ist", "22:00"),
                 "post_window_grace_min": int(cfg.get("tracking_post_window_grace_min", "60") or 60),
                 "moving_interval_s": int(cfg.get("tracking_moving_interval_s", "10") or 10),
                 "stationary_interval_s": int(cfg.get("tracking_stationary_interval_s", "45") or 45),
@@ -441,11 +444,11 @@ class TrackingService:
         if action in ("stop", "pause"):
             ctx = await self._repo.get_rider_context(rider_id)
             prof = (ctx or {}).get("profile") or {}
-            stops = (ctx or {}).get("active_stops") or []
-            if str(prof.get("duty_status") or "") == "on_duty" and stops:
+            pending = int((ctx or {}).get("active_stop_count") or 0)
+            if str(prof.get("duty_status") or "") == "on_duty" and pending > 0:
                 raise ConflictError(
                     "GPS stays on until today's deliveries are complete.",
-                    {"code": "GPS_LOCKED_ACTIVE_ROUTE", "pending_stops": len(stops)},
+                    {"code": "GPS_LOCKED_ACTIVE_ROUTE", "pending_stops": pending},
                 )
         if action == "start":
             await self._repo.set_tracking_armed(rider_id, True)
@@ -665,19 +668,13 @@ class TrackingService:
             if do_namespace is not None and vendor_id:
                 try:
                     stub = _get_shard_stub(do_namespace, shard_id)
-                    resp = await stub.fetch(f"https://track.internal/internal/snapshot?vendor_id={vendor_id}")
+                    resp = await stub.fetch(f"https://track.internal/internal/rider?rider_id={rider_id}")
                     if resp.status == 200:
-                        for item in json.loads(await resp.text()).get("riders", []):
-                            if str(item.get("rider_id")) == rider_id:
-                                hot = item
-                                break
+                        hot = json.loads(await resp.text()).get("rider")
                 except Exception:
                     hot = None
             else:
-                for item in _LOCAL_SHARD_HUB.snapshot(vendor_id=vendor_id or None):
-                    if str(item.get("rider_id")) == rider_id:
-                        hot = item
-                        break
+                hot = _LOCAL_SHARD_HUB.get_rider(rider_id)
             if hot and (not server_ts or str(hot.get("server_ts") or "") >= str(server_ts or "")):
                 server_ts = hot.get("server_ts")
                 tracking_state = hot.get("tracking_state")
@@ -790,6 +787,10 @@ class _LocalShardHub:
         if vendor_id:
             return [dict(v) for v in self._state.values() if v.get("vendor_id") == vendor_id]
         return [dict(v) for v in self._state.values()]
+
+    def get_rider(self, rider_id: str) -> dict[str, Any] | None:
+        item = self._state.get(rider_id)
+        return dict(item) if item else None
 
     def subscribe(self, tag: str, ws: Any) -> None:
         self._subscribers.setdefault(tag, set()).add(ws)

@@ -415,3 +415,20 @@ def test_gps_lock_and_customer_coords_and_reason():
     assert verify_ws_ticket(ticket, expected_role="admin", burn=False) is not None
     assert verify_ws_ticket(ticket, expected_role="admin") is not None
     assert verify_ws_ticket(ticket, expected_role="admin") is None
+
+
+def test_tracking_config_memo_invalidation_and_count():
+    from app.core import memo as _memo
+    from app.services.tracking_service import invalidate_tracking_config_cache
+
+    _memo.set("tracking_config", {"tracking_enabled": "1"}, 30.0)
+    assert _memo.get("tracking_config") is not None
+    invalidate_tracking_config_cache()
+    assert _memo.get("tracking_config") is None
+
+    conn = _seed()
+    client = _client(conn)
+    pol = client.get("/v1/rider/tracking/policy", headers={"Authorization": "Bearer tok-r1"})
+    assert pol.status_code == 200
+    assert pol.json()["active_stop_count"] == 1
+    assert pol.json()["active_stop_id"] == "s1"

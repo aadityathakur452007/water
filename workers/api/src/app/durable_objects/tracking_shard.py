@@ -362,6 +362,11 @@ class TrackingShardDO(DurableObject):
                     pass
             return Response(None, status=101, webSocket=client)
 
+        if path == "/internal/rider":
+            rider_id = (qs.get("rider_id") or [None])[0]
+            item = self._mem.get(rider_id) if rider_id else None
+            return _json_response({"rider": dict(item) if item else None})
+
         if path == "/internal/snapshot":
             vendor_id = (qs.get("vendor_id") or [None])[0]
             riders = [

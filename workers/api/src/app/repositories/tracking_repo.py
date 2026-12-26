@@ -99,19 +99,27 @@ class TrackingRepo:
             ),
         ]
         if has_rider_id:
-            stmts.append((
-                "SELECT s.id AS stop_id, s.order_id, s.status, s.seq, o.state AS order_state,"
-                " a.formatted AS address_text"
-                " FROM stops s"
-                " JOIN routes r ON r.id = s.route_id"
-                " LEFT JOIN orders o ON o.id = s.order_id"
-                " LEFT JOIN addresses a ON a.id = o.address_id"
-                " WHERE (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+            # Eligibility consumers need only the count + primary stop
+            # (ADR-348 perf): return COUNT(*) + LIMIT 1 instead of every
+            # matching pending stop row (no addresses join).
+            _pred = (
+                "(r.date = ? OR substr(o.window_start, 1, 10) = ?)"
                 " AND s.status = 'pending'"
                 " AND (s.rider_id = ? OR (s.rider_id IS NULL AND r.vendor_id = "
                 "      (SELECT assigned_vendor_id FROM users WHERE id = ?)))"
-                " ORDER BY CASE WHEN s.rider_id = ? THEN 0 ELSE 1 END, s.seq ASC",
-                (today, today, rider_id, rider_id, rider_id),
+            )
+            stmts.append((
+                "SELECT"
+                f" (SELECT COUNT(*) FROM stops s JOIN routes r ON r.id = s.route_id"
+                f"  LEFT JOIN orders o ON o.id = s.order_id WHERE {_pred}) AS active_stop_count,"
+                " s.id AS stop_id, s.order_id AS order_id, s.seq AS seq, s.rider_id AS rider_id"
+                " FROM stops s"
+                " JOIN routes r ON r.id = s.route_id"
+                " LEFT JOIN orders o ON o.id = s.order_id"
+                f" WHERE {_pred}"
+                " ORDER BY CASE WHEN s.rider_id = ? THEN 0 ELSE 1 END, s.seq ASC LIMIT 1",
+                (today, today, rider_id, rider_id,
+                 today, today, rider_id, rider_id, rider_id),
             ))
 
         res = await self._conn.batch(stmts)
@@ -119,11 +127,13 @@ class TrackingRepo:
         if urow is None:
             return None
         prow = res[1].fetchone()
-        stops = [dict(r) for r in res[2].fetchall()] if has_rider_id and len(res) > 2 else []
+        stop_rows = [dict(r) for r in res[2].fetchall()] if has_rider_id and len(res) > 2 else []
+        active_stop_count = int(stop_rows[0].get("active_stop_count") or 0) if stop_rows else 0
         return {
             "user": dict(urow),
             "profile": dict(prow) if prow else None,
-            "active_stops": stops,
+            "active_stops": stop_rows,
+            "active_stop_count": active_stop_count,
         }
 
     async def set_tracking_armed(self, rider_id: str, armed: bool) -> None:
@@ -215,10 +225,18 @@ class TrackingRepo:
         has_rp = bool(rp_cols)
 
         u_cols = await user_columns(self._conn)
-        clauses = ["u.role = 'rider'", "COALESCE(u.suspended, 0) = 0", "u.assigned_vendor_id IS NOT NULL"]
+        # suspended/is_archived are NOT NULL DEFAULT 0 (verified prod schema
+        # 2026-12-26) so plain equality lets existing indexes serve the filter.
+        clauses = ["u.role = 'rider'", "u.suspended = 0", "u.assigned_vendor_id IS NOT NULL"]
         if "is_archived" in u_cols:
-            clauses.append("COALESCE(u.is_archived, 0) = 0")
+            clauses.append("u.is_archived = 0")
         args: list[Any] = [today]
+        sc_vendor_sql = ""
+        if vendor_id:
+            # Push vendor scope into the stop-count subquery (its placeholder
+            # precedes outer WHERE placeholders in SQL text order).
+            sc_vendor_sql = " AND r.vendor_id = ?"
+            args.append(vendor_id)
 
         if vendor_id:
             clauses.append("u.assigned_vendor_id = ?")
@@ -273,7 +291,7 @@ class TrackingRepo:
             f"          SUM(CASE WHEN s.status = 'pending' THEN 1 ELSE 0 END) AS pending_stops,"
             f"          SUM(CASE WHEN s.status = 'done' THEN 1 ELSE 0 END) AS done_stops"
             f"   FROM routes r JOIN stops s ON s.route_id = r.id"
-            f"   WHERE r.date = ? AND s.rider_id IS NOT NULL"
+            f"   WHERE r.date = ?{sc_vendor_sql} AND s.rider_id IS NOT NULL"
             f"   GROUP BY s.rider_id"
             f" ) sc ON sc.rider_id = u.id"
             f"{rp_join}{live_join}"
