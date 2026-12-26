@@ -21,6 +21,9 @@ dependencies:
   table_calendar: ^3.2.1
   shared_preferences: ^2.5.5
   audioplayers: ^6.1.0
+  geolocator: ^14.1.1
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
   shadcn_ui: ">=0.40.0 <0.60.0"
   shodasha_core:
     path: ../../packages/shodasha_core

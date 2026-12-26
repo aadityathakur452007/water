@@ -111,6 +111,26 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     });
   }
 
+  late double _lat = widget.existing?.lat ?? 0;
+  late double _lng = widget.existing?.lng ?? 0;
+  bool _hasPin = false;
+
+  Future<void> _pickPin() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final pt = await showPinPickerSheet(
+      context,
+      initial: (_lat != 0 || _lng != 0) ? LatLng(_lat, _lng) : null,
+    );
+    if (pt != null && mounted) {
+      setState(() {
+        _lat = pt.latitude;
+        _lng = pt.longitude;
+        _hasPin = true;
+        _saveError = null;
+      });
+    }
+  }
+
   Future<void> _save() async {
     setState(() {
       _touched = true;
@@ -160,8 +180,8 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
       landmark: landmark,
       lift: _lift,
       isDefault: widget.existing?.isDefault ?? false,
-      lat: widget.existing?.lat ?? 23.2599,
-      lng: widget.existing?.lng ?? 77.4126,
+      lat: _lat,
+      lng: _lng,
     );
 
     final ok = await widget.controller.save(entry, isNew: _isNew);
@@ -478,6 +498,14 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                   ],
                 ),
 
+                const SizedBox(height: AppSpacing.sm),
+                AppButton(
+                  label: (_lat != 0 || _lng != 0 || _hasPin)
+                      ? 'Update map pin (${_lat.toStringAsFixed(4)}, ${_lng.toStringAsFixed(4)})'
+                      : 'Pin location on map',
+                  kind: AppButtonKind.secondary,
+                  onPressed: _busy ? null : _pickPin,
+                ),
                 // Serviceability feedback
                 AnimatedSize(
                   duration: Duration(

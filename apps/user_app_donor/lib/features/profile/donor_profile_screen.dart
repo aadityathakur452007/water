@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
+import '../../core/donor_locale.dart';
 import '../../shared/ui/app_banner.dart';
 import '../../shared/ui/app_card.dart';
 import '../../shared/ui/app_state_view.dart';
@@ -420,6 +421,19 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 title: 'Water quality',
                                 subtitle: 'RO + UV + Ozone · 20L sealed jars',
                                 onTap: () => _showQuality(),
+                              ),
+                              ListenableBuilder(
+                                listenable: DonorLocaleController.instance,
+                                builder: (context, _) {
+                                  final hi = DonorLocaleController.instance.isHindi;
+                                  return _menuTile(
+                                    icon: Icons.translate_rounded,
+                                    title: dtr('भाषा (Language)', 'Language'),
+                                    subtitle: hi ? 'हिंदी (Hindi)' : 'English',
+                                    onTap: () => DonorLocaleController.instance
+                                        .setLanguage(hi ? 'en' : 'hi'),
+                                  );
+                                },
                               ),
                               _menuTile(
                                 icon: Icons.shield_outlined,

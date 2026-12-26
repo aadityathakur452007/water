@@ -13,10 +13,12 @@
 // WHY: the public `api:` parameter must stay public while the field is
 // private; a private initializing formal is unusable from other libraries.
 
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/api_client.dart';
+import 'pin_picker_sheet.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 

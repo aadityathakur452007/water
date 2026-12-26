@@ -27,8 +27,8 @@ class AddressEntry {
     this.landmark,
     this.lift = false,
     this.isDefault = false,
-    this.lat = 23.2599,
-    this.lng = 77.4126,
+    this.lat = 0,
+    this.lng = 0,
     this.house,
     this.street,
     this.area,
@@ -48,7 +48,7 @@ class AddressEntry {
   final String? street;
   final String? area;
 
-  /// Map pin coordinates (defaults to central Bhopal to satisfy backend non-null).
+  /// Map pin coordinates (0, 0 when unset — caller picks pin before saving).
   final double lat;
   final double lng;
 
@@ -61,8 +61,8 @@ class AddressEntry {
     'pincode': pincode,
     'landmark': landmark,
     'lift_flag': lift,
-    'lat': (lat == 0) ? 23.2599 : lat,
-    'lng': (lng == 0) ? 77.4126 : lng,
+    'lat': lat,
+    'lng': lng,
     'house': house,
     'street': street,
     'area': area,
@@ -79,8 +79,8 @@ class AddressEntry {
     landmark: j['landmark'] as String?,
     lift: (j['lift_flag'] ?? j['has_lift'] ?? false) as bool,
     isDefault: (j['is_default'] ?? false) as bool,
-    lat: ((j['lat'] ?? 23.2599) as num).toDouble(),
-    lng: ((j['lng'] ?? 77.4126) as num).toDouble(),
+    lat: ((j['lat'] ?? 0) as num).toDouble(),
+    lng: ((j['lng'] ?? 0) as num).toDouble(),
     house: j['house'] as String?,
     street: j['street'] as String?,
     area: j['area'] as String?,

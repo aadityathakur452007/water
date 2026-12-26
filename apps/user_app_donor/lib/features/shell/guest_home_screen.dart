@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
+import '../../core/donor_locale.dart';
 
 class GuestHomeScreen extends StatefulWidget {
   const GuestHomeScreen({
@@ -93,6 +94,13 @@ class _GuestHomeScreenState extends State<GuestHomeScreen> {
   @override
   Widget build(BuildContext context) {
     final pin = _checkedPin ?? (_pinCtrl.text.trim().length == 6 ? _pinCtrl.text.trim() : null);
+    return ListenableBuilder(
+      listenable: DonorLocaleController.instance,
+      builder: (context, _) => _buildBody(context, pin),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, String? pin) {
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
       body: Stack(
@@ -125,9 +133,12 @@ class _GuestHomeScreenState extends State<GuestHomeScreen> {
                 ],
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Pure 20L water,\ndelivered to your doorstep.',
-                style: TextStyle(
+              Text(
+                dtr(
+                  'शुद्ध 20L पानी,\nआपके दरवाजे पर।',
+                  'Pure 20L water,\ndelivered to your doorstep.',
+                ),
+                style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
                   height: 1.15,

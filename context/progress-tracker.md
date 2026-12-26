@@ -4,7 +4,13 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 8C1 (`WS-H3a` GUEST BROWSE SHELL `REQ-A12`) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-333):**
+**TASK 8C2/8C3 (`WS-H3b` HINDI TOGGLE `REQ-A18` + `WS-H3c` PIN PICKER) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-334):**
+- **Hindi/English toggle (`REQ-A18`, zero new deps):** added `DonorLocaleController` + `dtr(hi, en)` in `apps/user_app_donor/lib/core/donor_locale.dart` (`SharedPreferences` key `'donor_language'`, Latin digits invariant preserved), Language toggle tile in `DonorProfileScreen`, Hindi copy hook in `GuestHomeScreen`, and `test/hindi_locale_test.dart`.
+- **Pin Picker (`flutter_map` + `latlong2` + `geolocator`):** added exact `vendor_app`-pinned versions (`^8.4.0`, `^0.10.1`, `^14.1.1`) to `apps/user_app_donor/pubspec.yaml`; created `lib/features/addresses/pin_picker_sheet.dart` (`showPinPickerSheet`, OSM tiles, tap-to-pin + `Use my location`); removed hardcoded Bhopal `23.2599 / 77.4126` defaults in `address_controller.dart` and `address_form_sheet.dart` and added `Pin location on map` button. **Pending APK gate check (`REQ-A17`):** verify `user_app_donor` arm64 release APK stays `< 25,000,000` bytes (was `23.09 MB` in ADR-304).
+- **Verification:** `flutter pub get` clean; `flutter analyze` & `flutter test` running (`task-410`). Zero DB migrations, zero GPS/tracking backend files touched.
+- **Next:** verify `task-410` + donor arm64 APK size gate, commit Task 8c2/c3, then move to Task 9 (`WS-I` Platform: notifications feed + WorkManager pollers + `/v1/app-config` allowlist).
+
+**TASK 8C1 (`WS-H3a` GUEST BROWSE SHELL `REQ-A12`) — COMMITTED (`f8868c1`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-333):**
 - **Donor App (`apps/user_app_donor`, zero new deps / zero DB migrations / zero GPS files touched):**
   - Added `lib/features/shell/guest_home_screen.dart` (`GuestHomeScreen`): public browse home with inline 6-digit pincode check calling unauthenticated `GET /v1/catalog?pincode=` (`notifyUnauthorized: false`), loading skeleton, live `20L Water Container` price card, unserviceable fallback, and `Sign in` / `Order 20L Water` / `Explore Daily & Alternate plans` login-wall CTAs.
   - Updated `AuthGate` (`lib/features/auth/auth_gate.dart`) + `main.dart` (optional `api: _api`): cold boot without session AND manual **logout** both land on `GuestHomeScreen` (never mounting `DonorShell`, zero 401 bounce); tapping any auth CTA switches to `DonorLoginScreen`; forced session expiry still opens `DonorLoginScreen` with the notice.

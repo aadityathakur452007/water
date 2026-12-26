@@ -12,6 +12,9 @@
 
 ## Overview
 
+- WS-H3b/c Hindi Toggle (`REQ-A18`) & Pin Picker (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-334):
+  - **Locale (`DonorLocaleController`, `dtr`):** mirrors `VendorLocaleController` (`donor_language` pref), toggled from `DonorProfileScreen`, keeping Latin digits (0–9) mandatory.
+  - **Pin picker (`showPinPickerSheet` → `AddressFormSheet` → `AddressController`):** `flutter_map` + `latlong2` + `geolocator` tap-to-pin / GPS; removed hardcoded Bhopal `23.2599 / 77.4126` defaults (`0, 0` when unset).
 - WS-H3a Guest Browse Shell & Login Wall (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-333 — Task 8c1):
   - **Unauthenticated flow (`AuthGate` → `GuestHomeScreen`):** cold boot without session and manual logout render `GuestHomeScreen` without mounting `DonorShell` (zero 401 bounce). Inline pincode check calls public `GET /v1/catalog?pincode=` (`authed: false`, `notifyUnauthorized: false`). Tapping `Sign in` / `Order` / `Plans` opens `DonorLoginScreen`; forced session expiry opens `DonorLoginScreen` directly with its notice.
 - WS-H2 Custody-Bounded Extra Empties (`REQ-A11`) & 1-Tap Reorder (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-332 — Task 8b):
