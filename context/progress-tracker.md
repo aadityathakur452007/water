@@ -4,7 +4,13 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 9A (`WS-I1` NOTIFICATIONS FEED & `/v1/app-config` ALLOWLIST) — IMPLEMENTED & VERIFIED (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-335):**
+**TASK 10A (`WS-J1` ADMIN WEB PARITY — DAMAGE CARD, READ ENDPOINTS & DEPOSIT COPY FIX) — IMPLEMENTED & VERIFIED (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-336):**
+- **Backend (`workers/api`):** added 3 single-JOIN admin read endpoints in `api/v1/admin/finance.py` (`GET /v1/admin/riders`, `GET /v1/admin/subscriptions`, `GET /v1/admin/damage-charges`) + `tests/test_admin_wsj_reads.py`.
+- **Admin Web (`apps/admin_app`):** fixed stale `"refundable ₹150/jar"` copy in `money-cards.tsx` → `"damage-only (₹0 upfront · ₹650/jar on damage/loss)"`; added **Damage charges** summary card on `finance/index.tsx`.
+- **Verification:** `workers/api` `test_admin_wsj_reads.py` (`1 passed`), `admin_app` `npx tsc --noEmit` (`0 errors`). Zero DB migrations, zero mobile changes, zero GPS/tracking files touched.
+- **Next:** commit Task 10a (`WS-J1`), then plan Task 10b (`WS-J2`: Admin `/dashboard/riders` + `/dashboard/subscriptions` pages + Vendor Web Phase-1 unified POD stop actions) or Task 9b (`WS-I2` mobile WorkManager / version gate).
+
+**TASK 9A (`WS-I1` NOTIFICATIONS FEED & `/v1/app-config` ALLOWLIST) — COMMITTED (`7bb91aa`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-335):**
 - **Migration `057_notifications_feed.sql` (local/test only — `055` reserved for `064`, `056` used by `WS-H1`; no remote D1/deploy while `064` active):** added `notifications(id, user_id, type, entity_type, entity_id, payload_json, read_at, created_at)` with `(user_id, created_at DESC)` and partial unread indexes.
 - **Backend (`workers/api`):**
   - Added `services/notifications.py` (`record_notification` inside open caller txn, never committing; `emit_notification` best-effort post-commit helper — avoids `fcm.queue_or_log` commit hazard).

@@ -37,7 +37,7 @@ export function MoneyCards() {
       icon: Droplets,
       label: "Deposit liability",
       value: rupees(m.deposit_liability_paise),
-      hint: `${num(m.jars_held)} jars at homes — refundable ₹150/jar`,
+      hint: `${num(m.jars_held)} jars at homes — damage-only (₹0 upfront · ₹650/jar on damage/loss)`,
       tone: "text-sky-600",
     },
     {

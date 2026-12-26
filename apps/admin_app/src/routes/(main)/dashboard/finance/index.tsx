@@ -35,8 +35,11 @@ function istTodayIso(): string {
 function FinancePage() {
   const { data: reco } = useAdminQuery<ReconResponse>("/v1/admin/reconciliation");
   const { data: declarations } = useAdminQuery<{ data: CashDeclarationRow[] }>("/v1/admin/cash-declarations");
+  const { data: damage } = useAdminQuery<{ total_damage_paise: number; orders_count: number }>("/v1/admin/damage-charges");
   const rows = reco?.routes ?? [];
   const declRows = declarations?.data ?? [];
+  const totalDamagePaise = damage?.total_damage_paise ?? 0;
+  const damageOrdersCount = damage?.orders_count ?? 0;
   const duesCollections = reco?.dues_collections ?? [];
   const duesCollectedToday = reco?.dues_cash_collected_today ?? 0;
   const platformMarginToday = reco?.platform_margin_today_paise ?? 0;
@@ -89,6 +92,15 @@ function FinancePage() {
           <CardTitle>Admin margin & vendor split today</CardTitle>
           <CardDescription className="tabular-nums">
             {`Admin margin: ${rupees(platformMarginToday)} · Vendor buy share: ${rupees(vendorBuyToday)} · COD margin owed by vendors: ${rupees(marginOwedToday)} (vendor-entered customers are exempt)`}
+          </CardDescription>
+        </CardHeader>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Damage charges (damage-only model)</CardTitle>
+          <CardDescription className="tabular-nums">
+            {`Total posted: ${rupees(totalDamagePaise)} across ${num(damageOrdersCount)} order${damageOrdersCount === 1 ? "" : "s"} (₹650/jar on damaged/contaminated/lost jars)`}
           </CardDescription>
         </CardHeader>
       </Card>

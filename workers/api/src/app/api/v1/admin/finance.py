@@ -331,6 +331,116 @@ async def admin_review_cash_declaration(
     return {"declaration": decl}
 
 
+@router.get("/admin/riders")
+async def admin_list_riders(
+    limit: int = Query(default=200, ge=1, le=500),
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    """Single-JOIN admin list of riders with duty, pay config, vendor, and active stops."""
+    from app.db_schema import rider_profile_columns, user_columns  # noqa: PLC0415
+
+    u_cols = await user_columns(conn)
+    rp_cols = await rider_profile_columns(conn)
+    day = ist_today()
+    del_filter = " AND u.deleted_at IS NULL" if "deleted_at" in u_cols else ""
+    duty_sel = "COALESCE(rp.duty_status, 'off_duty') AS duty_status" if "duty_status" in rp_cols else "'off_duty' AS duty_status"
+    pay_sel = (
+        ", rp.monthly_pay_paise, COALESCE(rp.per_stop_fee_paise, 0) AS per_stop_fee_paise"
+        if ("monthly_pay_paise" in rp_cols and "per_stop_fee_paise" in rp_cols)
+        else ", NULL AS monthly_pay_paise, 0 AS per_stop_fee_paise"
+    )
+    rp_join = " LEFT JOIN rider_profile rp ON rp.user_id = u.id" if rp_cols else ""
+    rows = (await conn.execute(
+        f"SELECT u.id, u.name, u.phone, u.suspended, u.assigned_vendor_id,"  # noqa: S608
+        f" v.name AS vendor_name, {duty_sel}{pay_sel},"
+        " COALESCE(st.active_stops, 0) AS active_stops"
+        " FROM users u"
+        " LEFT JOIN users v ON v.id = u.assigned_vendor_id"
+        f"{rp_join}"
+        " LEFT JOIN ("
+        "   SELECT s.rider_id, COUNT(*) AS active_stops"
+        "   FROM stops s JOIN routes r ON r.id = s.route_id"
+        "   WHERE r.date = ? AND s.status = 'pending' AND s.rider_id IS NOT NULL"
+        "   GROUP BY s.rider_id"
+        " ) st ON st.rider_id = u.id"
+        f" WHERE u.role = 'rider'{del_filter}"
+        " ORDER BY u.created_at DESC LIMIT ?",
+        (day, limit),
+    )).fetchall()
+    return {"data": [dict(r) for r in rows]}
+
+
+@router.get("/admin/subscriptions")
+async def admin_list_subscriptions(
+    status: str | None = Query(default=None, pattern=r"^(active|paused|canceled|all)$"),
+    limit: int = Query(default=200, ge=1, le=500),
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    """Single-JOIN admin list of subscriptions with customer and vendor names."""
+    from app.db_schema import subscription_columns  # noqa: PLC0415
+
+    sc = await subscription_columns(conn)
+    ca_sel = ", s.canceled_at" if "canceled_at" in sc else ", NULL AS canceled_at"
+    bm_sel = ", s.billing_mode" if "billing_mode" in sc else ", 'monthly_postpaid' AS billing_mode"
+    bc_sel = ", s.billing_cycle" if "billing_cycle" in sc else ", 'monthly' AS billing_cycle"
+    st_sel = ", s.schedule_type" if "schedule_type" in sc else ", 'daily' AS schedule_type"
+    where = ""
+    params: list[object] = []
+    if status == "canceled" and "canceled_at" in sc:
+        where = " WHERE s.canceled_at IS NOT NULL"
+    elif status in ("active", "paused"):
+        if "canceled_at" in sc:
+            where = " WHERE s.status = ? AND s.canceled_at IS NULL"
+        else:
+            where = " WHERE s.status = ?"
+        params.append(status)
+    params.append(limit)
+    rows = (await conn.execute(
+        f"SELECT s.id, s.user_id, s.status, s.qty, s.sku_mix{st_sel}{bm_sel}{bc_sel}{ca_sel},"  # noqa: S608
+        " u.name AS customer_name, u.phone AS customer_phone,"
+        " u.assigned_vendor_id, v.name AS vendor_name"
+        " FROM subscriptions s"
+        " LEFT JOIN users u ON u.id = s.user_id"
+        " LEFT JOIN users v ON v.id = u.assigned_vendor_id"
+        f"{where} ORDER BY s.rowid DESC LIMIT ?",
+        tuple(params),
+    )).fetchall()
+    return {"data": [dict(r) for r in rows]}
+
+
+@router.get("/admin/damage-charges")
+async def admin_damage_charges(
+    limit: int = Query(default=100, ge=1, le=200),
+    conn=Depends(get_db_conn),
+    user=Admin,
+):
+    """Summary total and recent orders carrying damage_charge_paise > 0."""
+    from app.db_schema import order_columns  # noqa: PLC0415
+
+    o_cols = await order_columns(conn)
+    if "damage_charge_paise" not in o_cols:
+        return {"total_damage_paise": 0, "orders_count": 0, "items": []}
+    tot = (await conn.execute(
+        "SELECT COALESCE(SUM(damage_charge_paise), 0) AS total_p, COUNT(*) AS cnt"
+        " FROM orders WHERE damage_charge_paise > 0"
+    )).fetchone()
+    rows = (await conn.execute(
+        "SELECT o.id, o.user_id, u.name AS customer_name, o.damage_charge_paise,"
+        " o.cap_charge, o.total, o.state, o.created_at"
+        " FROM orders o LEFT JOIN users u ON u.id = o.user_id"
+        " WHERE o.damage_charge_paise > 0"
+        " ORDER BY o.created_at DESC LIMIT ?",
+        (limit,),
+    )).fetchall()
+    return {
+        "total_damage_paise": int(tot["total_p"] or 0) if tot else 0,
+        "orders_count": int(tot["cnt"] or 0) if tot else 0,
+        "items": [dict(r) for r in rows],
+    }
+
+
 class RecoCloseIn(BaseModel):
     route: str = Field(default="")
     date: str = Field(default="")

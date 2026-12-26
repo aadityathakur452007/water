@@ -12,6 +12,9 @@
 
 ## Overview
 
+- WS-J1 Admin Web Parity — Riders/Subscriptions/Damage Reads & Finance Copy (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-336 — Task 10a):
+  - **Admin reads (`api/v1/admin/finance.py`):** single-JOIN `GET /v1/admin/riders` (with `duty_status`, pay config, vendor name, `active_stops`), `GET /v1/admin/subscriptions` (with status filter, customer/vendor names), and `GET /v1/admin/damage-charges` (sum + recent orders with `damage_charge_paise > 0`).
+  - **Admin Finance UI (`money-cards.tsx`, `finance/index.tsx`):** updated Deposit liability hint to damage-only copy and added **Damage charges** summary card.
 - WS-I1 Durable Notifications Feed & Public `/v1/app-config` Allowlist (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-335 — Task 9a):
   - **Notifications (`services/notifications.py`, `api/v1/notifications.py`, `057` local only):** `record_notification` inserts inside caller txns (zero nested commits); `emit_notification` runs best-effort post-commit. `GET /v1/notifications` and `POST /v1/notifications/read` filter strictly by `user_id = actor_id`. Wired `referral_credited` (`award_referral_credit_locked`) and `leave_approved` (`review_vendor_leave`).
   - **Public config (`GET /v1/app-config?app=`, `_THROTTLED_PATHS`):** strict allowlist returning support phone/WhatsApp/hours, soft/hard version floors, and display money rates (`deposit`/`cap`/`damage`). Raw `config` table never exposed.
