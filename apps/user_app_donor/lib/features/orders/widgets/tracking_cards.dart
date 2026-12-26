@@ -211,7 +211,6 @@ class _TrackingSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final boxes = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -226,14 +225,7 @@ class _TrackingSkeleton extends StatelessWidget {
     );
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      child: reduceMotion
-          ? boxes
-          : boxes
-                .animate(onPlay: (c) => c.repeat())
-                .shimmer(
-                  duration: const Duration(milliseconds: 1200),
-                  color: const Color(0x88FFFFFF),
-                ),
+      child: boxes,
     );
   }
 

@@ -8,7 +8,6 @@ import 'dart:async' show Timer, unawaited;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -421,12 +420,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       ),
     };
 
-    return ShadTheme(
-      data: ShadThemeData(
-        colorScheme: const ShadBlueColorScheme.light(),
-        brightness: Brightness.light,
-      ),
-      child: PopScope(
+    return PopScope(
         canPop: !isSubmitting,
         child: Padding(
           padding: EdgeInsets.only(bottom: bottomInset),
@@ -517,7 +511,6 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             ),
           ),
         ),
-      ),
     );
   }
 
@@ -555,12 +548,18 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
         Expanded(
           child: Row(
             children: [
-              ShadBadge.secondary(
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(999),
+                ),
                 child: Text(
                   'Step $stepNum of 2',
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
+                    color: ShodashaTheme.ink,
                   ),
                 ),
               ),
@@ -773,7 +772,12 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
                     ),
                   ),
                 ),
-                ShadBadge.secondary(
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEFF6FF),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: Text(
                     '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
                     style: const TextStyle(
@@ -1033,9 +1037,10 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       ),
     );
     if (reduceMotion) return box;
-    return box
-        .animate(onPlay: (c) => c.repeat())
-        .shimmer(duration: 1200.ms, color: Colors.white.withValues(alpha: 0.7));
+    return const ShimmerSkeleton(
+      height: ShodashaTheme.minTarget,
+      radius: ShodashaTheme.radius,
+    );
   }
 
   Widget _estimateCard() => _DoubleBezelCard(

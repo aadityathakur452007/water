@@ -6,7 +6,6 @@
 // Primary action uses canonical AppButton.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
@@ -113,15 +112,16 @@ class _ConfirmSheet extends StatelessWidget {
                 if (reduceMotion)
                   badge
                 else
-                  badge
-                      .animate()
-                      .fadeIn(duration: const Duration(milliseconds: 220))
-                      .scale(
-                        begin: const Offset(0.82, 0.82),
-                        end: const Offset(1.0, 1.0),
-                        duration: const Duration(milliseconds: 260),
-                        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                      ),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 260),
+                    curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                    builder: (_, t, child) => Opacity(
+                      opacity: t,
+                      child: Transform.scale(scale: 0.82 + 0.18 * t, child: child),
+                    ),
+                    child: badge,
+                  ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(

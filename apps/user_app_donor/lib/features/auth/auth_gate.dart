@@ -7,7 +7,6 @@
 // transient network failures never get that copy.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
 
@@ -343,23 +342,16 @@ class _AuthSplash extends StatelessWidget {
         child: Center(
           child: reduceMotion
               ? logo
-              : logo
-                    .animate()
-                    .fadeIn(
-                      duration: const Duration(milliseconds: 360),
-                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                    )
-                    .scale(
-                      begin: const Offset(0.88, 0.88),
-                      end: const Offset(1.0, 1.0),
-                      duration: const Duration(milliseconds: 420),
-                      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                    )
-                    .shimmer(
-                      delay: const Duration(milliseconds: 220),
-                      duration: const Duration(milliseconds: 900),
-                      color: const Color(0x55FFFFFF),
-                    ),
+              : TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 380),
+                  curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                  builder: (_, t, child) => Opacity(
+                    opacity: t,
+                    child: Transform.scale(scale: 0.88 + 0.12 * t, child: child),
+                  ),
+                  child: logo,
+                ),
         ),
       ),
     );

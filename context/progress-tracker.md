@@ -4,7 +4,23 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
-**TASK 9B (`WS-I2a` SHARED FAIL-OPEN VERSION GATE & CLIENT NOTIFICATIONS/CONFIG APIS) — IMPLEMENTED & VERIFYING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-338):**
+**DONOR APP DE-BLOAT — 29 PACKAGES REMOVED + R8 RESOURCE SHRINKING (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-339/340):**
+- **Enabled `isShrinkResources = true`** across all 3 Android apps (`user_app_donor`, `vendor_app`, `rider_app`).
+- **Removed `audioplayers` & `shadcn_ui` from `apps/user_app_donor` (`-29` packages total incl. `audioplayers_android`, `extended_image`, `flutter_animate`, `flutter_svg`, duplicate `lucide_icons_flutter 3.1.25`, `slang`, `two_dimensional_scrollables`, `vector_graphics*`):**
+  - Replaced `ConfirmSound` (`audioplayers`) with native `SystemSound.play(SystemSoundType.click)` + `HapticFeedback.mediumImpact()`.
+  - Replaced `shadcn_ui` across `auth_gate.dart`, `quote_confirm.dart`, `plan_builder_sheet.dart`, `tracking_screen.dart`, and `tracking_cards.dart` with zero-dep `TweenAnimationBuilder`, `ShimmerSkeleton`, and native `ShodashaTheme` pills.
+- **Verification:** `user_app_donor` `flutter pub get` (`-29` packages); `flutter analyze` + `flutter test` running (`task-635`).
+- **Next:** verify `task-635`, commit cleanup, then add `workmanager` + `flutter_local_notifications` (`WS-I2b`) and measure real arm64 release APK sizes against **25 / 25 / 22 MB**.
+
+**APK SIZE OPTIMIZATION — R8 RESOURCE SHRINKING + AUDIT (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-339):**
+- **Enabled `isShrinkResources = true`** (alongside existing `isMinifyEnabled = true`) in all 3 Android apps (`apps/{user_app_donor,vendor_app,rider_app}/android/app/build.gradle.kts`) — zero behavior change, strips unused plugin Android resources.
+- **Evidence-based size-reduction opportunities identified (awaiting owner OK before removing deps):**
+  1. `user_app_donor`: `audioplayers` used strictly for 1 `38 KB` `confirm_chime.wav` (`shared/audio/confirm_sound.dart`) → replaceable with native `SystemSound`/`HapticFeedback`.
+  2. `user_app_donor`: `shadcn_ui` only imported in 4 files (`plan_builder_sheet.dart` for 2 `ShadBadge.secondary`, `tracking_screen.dart`, `quote_confirm.dart`, `auth_gate.dart`) → replaceable with lightweight `ShodashaTheme` widgets.
+  3. Oversized PNGs: `vendor_app/assets/logo.png` (`344 KB`), `rider_app/assets/logo.png` (`343 KB`), `user_app_donor/assets/delivery_hero.png` (`174 KB`) → WebP/compression saves ~500 KB.
+- **Next:** owner approves `audioplayers`/`shadcn_ui` cleanup + whether to add `workmanager` + `flutter_local_notifications` (`WS-I2b`) and run arm64 release APK size measurements (`25/25/22 MB`).
+
+**TASK 9B (`WS-I2a` SHARED FAIL-OPEN VERSION GATE & CLIENT NOTIFICATIONS/CONFIG APIS) — COMMITTED (`010a592`, `061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-338):**
 - **Shared Core (`packages/shodasha_core`):** added `lib/src/config/app_config_gate.dart` (`compareVersions`, `VersionGateStatus`, strictly fail-open `evaluateVersionGate`, `AppConfigSnapshot.fromJson`), exported in `shodasha_core.dart`, plus `test/app_config_gate_test.dart`.
 - **All 3 Flutter Apps (`user_app_donor`, `vendor_app`, `rider_app`):** added `fetchAppConfig()`, `fetchNotifications({since, limit})`, and `markNotificationsRead({ids, all})` to each app's `ApiClient` (zero new dependencies yet; `package_info_plus` already transitive in all 3 lockfiles).
 - **Verification:** `shodasha_core` analyze+test and `flutter analyze` across all 3 apps running (`task-548`). Zero DB migrations, zero GPS/tracking files touched, zero remote D1/deploy.
