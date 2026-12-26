@@ -1,6 +1,6 @@
 # Safe Deployment — Gradual Rollouts, Migration Playbook & Resilience/Efficiency Upgrades
 
-**Status:** SPEC v2 — amended 2026-12-26 with senior-scale research + flaw audit (§10–§11, ADR-329); awaiting owner approval (Design-First gate). No code/CI changes before approval.
+**Status:** APPROVED v2 + IMPLEMENTED 2026-12-26 — Phase A (gradual CI pipeline + migration lint/playbook) and Phase B quick wins B3 (traces on) + B5 (KV poll 30s) deployed to all Workers via the new pipeline (drill + primaries/gateways/standbys runs green). B1/B2/B4 + Phase C remain planned slices (`plan.md`).
 **Date:** 2026-12-26
 **Branch (proposed):** `063-safe-deployment`, stacked on `062-worker-auto-healing` tip.
 **Skills applied:** `workers-best-practices` (observability: logs **and** traces on; no unbounded buffering), `cloudflare` (verified limits/products), `wrangler` (verified `versions upload` / `versions deploy <id>@<pct>` mechanics locally).
