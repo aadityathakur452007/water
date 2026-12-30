@@ -958,6 +958,213 @@ class RiderService:
             actor_role="rider",
         )
 
+    async def collect_empties(self, rider_id: str, customer_id: str, payload: dict) -> dict:
+        """Collect standalone empty jars from an assigned customer (0 full jars delivered)."""
+        import uuid as _uuid
+        from app.core.db_utils import table_cols  # noqa: PLC0415
+        from app.core.time_utils import utc_now_iso  # noqa: PLC0415
+        from app.db import WRITE_LOCK  # noqa: PLC0415
+        from app.repositories.customer_rate_repo import db_money_rates  # noqa: PLC0415
+        from app.repositories.ledger_repo import LedgerRepo  # noqa: PLC0415
+        from app.services.dispatch_service import write_audit  # noqa: PLC0415
+        from app.services.vendor._common import PayloadMismatchError, apply_stop_cap_and_damage_charges  # noqa: PLC0415
+
+        rider = await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        if prof.get("duty_status") != "on_duty":
+            raise ValidationError(
+                "Rider must be on duty to collect empty jars.",
+                details={"duty_status": prof.get("duty_status")},
+            )
+        vendor_id = str(rider.get("assigned_vendor_id") or "").strip()
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+
+        u_cols = await table_cols(self._conn, "users")
+        susp_sel = ", suspended" if "suspended" in u_cols else ""
+        del_sel = ", deleted_at" if "deleted_at" in u_cols else ""
+        cust = (await self._conn.execute(
+            f"SELECT id, assigned_vendor_id{susp_sel}{del_sel} FROM users WHERE id = ? AND role = 'user'",  # noqa: S608
+            (customer_id,),
+        )).fetchone()
+        if cust is None or str(cust["assigned_vendor_id"] or "") != vendor_id:
+            raise NotFoundError("Customer not found.", {"customer_id": customer_id})
+        if "deleted_at" in u_cols and cust["deleted_at"]:
+            raise NotFoundError("Customer not found.", {"customer_id": customer_id})
+        if "suspended" in u_cols and cust["suspended"]:
+            raise ConflictError("Account is suspended.", {"customer_id": customer_id})
+
+        empties_collected = int(payload.get("empties_collected") or 0)
+        damaged_empties = max(0, int(payload.get("damaged_empties") or 0))
+        caps_missing = max(0, int(payload.get("caps_missing") or 0))
+        empty_cond = str(payload.get("empty_condition") or "cracked").strip().lower()
+        note = str(payload.get("note") or "").strip()[:240]
+        if empties_collected < 1 or empties_collected > 50:
+            raise ValidationError(
+                "empties_collected must be between 1 and 50.",
+                {"empties_collected": empties_collected},
+            )
+        if damaged_empties > empties_collected:
+            raise ValidationError(
+                "Damaged jars cannot exceed empty jars collected.",
+                {"damaged_empties": damaged_empties, "empties_collected": empties_collected},
+            )
+        usable_empties = max(0, empties_collected - damaged_empties)
+        if caps_missing > usable_empties:
+            raise ValidationError(
+                "Missing caps cannot exceed usable empty jars collected.",
+                {"caps_missing": caps_missing, "usable_empties": usable_empties},
+            )
+
+        idem_key = str(payload.get("idempotency_key") or "").strip()
+        scoped_idem = (
+            f"POST /v1/rider/customers/{customer_id}/collect-empties:{idem_key}"
+            if idem_key
+            else ""
+        )
+        phash = (
+            hashlib.sha256(
+                json.dumps(
+                    {
+                        "customer_id": customer_id,
+                        "empties_collected": empties_collected,
+                        "damaged_empties": damaged_empties,
+                        "caps_missing": caps_missing,
+                        "empty_condition": empty_cond if damaged_empties > 0 else "",
+                    },
+                    sort_keys=True,
+                ).encode()
+            ).hexdigest()
+            if scoped_idem
+            else ""
+        )
+
+        mr = await db_money_rates(self._conn)
+        ledger = LedgerRepo(self._conn)
+        collect_id = _uuid.uuid4().hex
+        now = utc_now_iso()
+
+        with WRITE_LOCK:
+            if scoped_idem:
+                stored = (await self._conn.execute(
+                    "SELECT payload_hash, result FROM idempotency_keys WHERE user_id = ? AND scoped_key = ?",
+                    (rider_id, scoped_idem),
+                )).fetchone()
+                if stored is not None:
+                    if stored["payload_hash"] != phash:
+                        raise PayloadMismatchError(
+                            message="Idempotency-Key was already used with a different payload.",
+                            details={"customer_id": customer_id},
+                        )
+                    return {**json.loads(stored["result"]), "replay": True}
+
+            led = await ledger.get(customer_id)
+            cur_held = max(0, int(led.get("held") or 0))
+            if cur_held <= 0:
+                raise ValidationError(
+                    "Customer has no held jars to collect.",
+                    {"held": cur_held},
+                )
+            if empties_collected > cur_held:
+                raise ValidationError(
+                    f"Cannot collect {empties_collected} empty jars; customer only holds {cur_held}.",
+                    {"empties_collected": empties_collected, "held": cur_held},
+                )
+
+            try:
+                updated_led = await ledger.apply_event(
+                    customer_id,
+                    d_held=-empties_collected,
+                    ref=f"rider_collect:{collect_id}",
+                    actor=rider_id,
+                    reason=note or "rider empty jar collection",
+                    commit=False,
+                )
+                if caps_missing > 0 or damaged_empties > 0:
+                    await apply_stop_cap_and_damage_charges(
+                        self._conn,
+                        ledger,
+                        stop_id=f"collect:{collect_id}",
+                        order_id=None,
+                        customer_id=customer_id,
+                        actor_id=rider_id,
+                        caps_missing=caps_missing,
+                        damaged_empties=damaged_empties,
+                        cap_rate=int(mr["cap"]),
+                        damage_rate=int(mr["damage"]),
+                    )
+                    updated_led = await ledger.get(customer_id)
+                if damaged_empties > 0:
+                    try:
+                        await self._conn.execute(
+                            "INSERT INTO damaged_containers (id, order_id, stop_id, customer_id, vendor_id, qty, condition, note, created_at)"
+                            " VALUES (?, NULL, NULL, ?, ?, ?, ?, ?, ?)",
+                            (
+                                _uuid.uuid4().hex,
+                                customer_id,
+                                vendor_id,
+                                damaged_empties,
+                                empty_cond,
+                                note,
+                                now,
+                            ),
+                        )
+                    except Exception:
+                        pass
+                await write_audit(
+                    self._conn,
+                    actor=rider_id,
+                    actor_role="rider",
+                    action="rider.collect_empties",
+                    entity="ledger",
+                    entity_id=customer_id,
+                    after=json.dumps({
+                        "collect_id": collect_id,
+                        "empties_collected": empties_collected,
+                        "damaged_empties": damaged_empties,
+                        "caps_missing": caps_missing,
+                    }),
+                )
+                out_resp = {
+                    "collect_id": collect_id,
+                    "customer_id": customer_id,
+                    "empties_collected": empties_collected,
+                    "damaged_empties": damaged_empties,
+                    "caps_missing": caps_missing,
+                    "held": int(updated_led.get("held") or 0),
+                    "dues": int(updated_led.get("dues") or 0),
+                    "replay": False,
+                }
+                if scoped_idem:
+                    await self._conn.execute(
+                        "INSERT OR IGNORE INTO idempotency_keys(user_id, scoped_key, order_id,"
+                        " payload_hash, result, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                        (
+                            rider_id,
+                            scoped_idem,
+                            collect_id,
+                            phash,
+                            json.dumps(out_resp),
+                            now,
+                        ),
+                    )
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+
+        from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        await emit_sync_signal(
+            vendor_id=vendor_id,
+            rider_id=rider_id,
+            entity_user_id=customer_id,
+            admin=True,
+            scope="wallet",
+            resource_id=customer_id,
+        )
+        return out_resp
+
     async def create_quick_order(self, rider_id: str, customer_id: str, payload: dict) -> dict:
         """Create an OTP-verified dispatched order + stop for an app-joined customer."""
         import uuid as _uuid
@@ -1008,7 +1215,7 @@ class RiderService:
                 {"qty": raw_qty, "max_qty": MAX_RIDER_EXTRA_JARS},
             )
         qty = raw_qty
-        empties = max(0, min(MAX_RIDER_EXTRA_JARS, int(payload.get("empties_returned") or 0)))
+        empties = max(0, min(50, int(payload.get("empties_returned") or 0)))
 
         from app.repositories.customer_rate_repo import resolve_customer_pricing  # noqa: PLC0415
 

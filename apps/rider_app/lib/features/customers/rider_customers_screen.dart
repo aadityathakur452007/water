@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_core/shodasha_core.dart'
@@ -668,7 +670,285 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
             kind: AppButtonKind.secondary,
             onPressed: () => _openQuickDeliver(customer: c),
           ),
+          if (held > 0) ...[
+            const SizedBox(height: 8),
+            AppButton(
+              label: 'Collect Empties ($held)',
+              kind: AppButtonKind.primary,
+              onPressed: () => _openCollectEmpties(c),
+            ),
+          ],
         ],
+      ),
+    );
+  }
+
+  Future<void> _openCollectEmpties(Map<String, dynamic> customer) async {
+    if (widget.dutyStatus != 'on_duty') {
+      if (widget.onOpenShift != null) {
+        widget.onOpenShift!();
+      } else {
+        showAppToast(
+          context,
+          'Off duty. Turn on duty in Shift.',
+          tone: AppToastTone.info,
+        );
+      }
+      return;
+    }
+    final held = (customer['held'] as num?)?.toInt() ?? 0;
+    if (held <= 0) return;
+
+    var collected = held;
+    var damaged = 0;
+    var capsMissing = 0;
+    var busy = false;
+    var succeeded = false;
+    String? sheetError;
+    final sheetIdemKey = newIdempotencyKey();
+
+    await showAppSheet<void>(
+      context: context,
+      builder: (sCtx) => StatefulBuilder(
+        builder: (sCtx, setS) {
+          final maxCaps = math.max(0, collected - damaged);
+          if (capsMissing > maxCaps) capsMissing = maxCaps;
+          return PopScope(
+            canPop: !busy && !succeeded,
+            child: AppSheet(
+              title: 'Collect Empty Jars · ${customer['customer_name'] ?? 'Customer'}',
+              onClose: (busy || succeeded) ? null : () => Navigator.of(sCtx).pop(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Currently held by customer: $held ${held == 1 ? 'jar' : 'jars'}',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: ShodashaTheme.muted,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Empty jars collected',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        onPressed: !busy && collected > 1
+                            ? () => setS(() {
+                                  collected--;
+                                  if (damaged > collected) damaged = collected;
+                                  final mc = math.max(0, collected - damaged);
+                                  if (capsMissing > mc) capsMissing = mc;
+                                })
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text(
+                        '$collected',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        onPressed: !busy && collected < held
+                            ? () => setS(() => collected++)
+                            : null,
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Damaged jars',
+                              style: TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                            Text(
+                              '₹650/jar billed on damage',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: ShodashaTheme.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        onPressed: !busy && damaged > 0
+                            ? () => setS(() => damaged--)
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text(
+                        '$damaged',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        onPressed: !busy && damaged < collected
+                            ? () => setS(() {
+                                  damaged++;
+                                  final mc = math.max(0, collected - damaged);
+                                  if (capsMissing > mc) capsMissing = mc;
+                                })
+                            : null,
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Caps missing',
+                              style: TextStyle(fontWeight: FontWeight.w500),
+                            ),
+                            Text(
+                              '₹3/cap on intact jars (max $maxCaps)',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: ShodashaTheme.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        onPressed: !busy && capsMissing > 0
+                            ? () => setS(() => capsMissing--)
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text(
+                        '$capsMissing',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      IconButton(
+                        constraints: const BoxConstraints(
+                          minWidth: ShodashaTheme.minTarget,
+                          minHeight: ShodashaTheme.minTarget,
+                        ),
+                        onPressed: !busy && capsMissing < maxCaps
+                            ? () => setS(() => capsMissing++)
+                            : null,
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+                  if (sheetError != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      sheetError!,
+                      style: const TextStyle(
+                        color: ShodashaTheme.danger,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  AppButton(
+                    label: 'Confirm Empty Collection',
+                    kind: AppButtonKind.primary,
+                    busy: busy,
+                    success: succeeded,
+                    busyLabel: 'Recording…',
+                    successLabel: 'Collected',
+                    onPressed: busy || succeeded
+                        ? null
+                        : () async {
+                            setS(() {
+                              busy = true;
+                              sheetError = null;
+                            });
+                            try {
+                              await widget.api.collectCustomerEmpties(
+                                customerId: customer['customer_id'].toString(),
+                                emptiesCollected: collected,
+                                damagedEmpties: damaged,
+                                capsMissing: capsMissing,
+                                emptyCondition: damaged > 0 ? 'cracked' : null,
+                                idempotencyKey: sheetIdemKey,
+                              );
+                              if (sCtx.mounted) {
+                                setS(() {
+                                  busy = false;
+                                  succeeded = true;
+                                });
+                              }
+                              await Future<void>.delayed(
+                                const Duration(milliseconds: 480),
+                              );
+                              if (sCtx.mounted) Navigator.of(sCtx).pop();
+                              await _load(silent: true);
+                              await widget.onSyncedAction(silent: true);
+                              if (mounted) {
+                                showAppToast(
+                                  context,
+                                  'Collected $collected empty ${collected == 1 ? 'jar' : 'jars'}',
+                                  tone: AppToastTone.success,
+                                );
+                              }
+                            } on ApiException catch (e) {
+                              if (sCtx.mounted) {
+                                setS(() {
+                                  busy = false;
+                                  sheetError = friendlyErrorText(e);
+                                });
+                              }
+                            } catch (_) {
+                              if (sCtx.mounted) {
+                                setS(() {
+                                  busy = false;
+                                  sheetError = 'Could not record empty jar collection';
+                                });
+                              }
+                            }
+                          },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

@@ -1047,7 +1047,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         if (_isOnce) ...[
           _moneyCard(),
           const SizedBox(height: 12),
-          if (c.extraEmptiesMax > 0) ...[
+          if (c.heldJars > 0) ...[
             _extraEmptiesCard(busy),
             const SizedBox(height: 12),
           ],
@@ -1383,13 +1383,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Widget _extraEmptiesCard(bool busy) {
-    final maxExtra = c.extraEmptiesMax;
-    final val = c.declaredExtraEmpties;
+    final maxEmpties = c.heldJars;
+    final val = c.emptiesQty.clamp(0, maxEmpties);
     void step(int delta) {
-      final next = (val + delta).clamp(0, maxExtra);
+      final next = (val + delta).clamp(0, maxEmpties);
       if (next == val) return;
       HapticFeedback.selectionClick();
-      c.setDeclaredExtraEmpties(next);
+      c.setReturnedEmpties(next);
       setState(() {
         _quote = null;
         _quoteError = '';
@@ -1414,7 +1414,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Extra empty jars to return',
+                  'Empty jars to return',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
@@ -1422,7 +1422,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                   ),
                 ),
                 Text(
-                  'You have ${c.heldJars} held — up to $maxExtra extra',
+                  'You have $maxEmpties held ${maxEmpties == 1 ? 'jar' : 'jars'} — select how many to return',
                   style: const TextStyle(
                     fontSize: 12,
                     color: ShodashaTheme.muted,
@@ -1444,7 +1444,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             ),
           ),
           IconButton(
-            onPressed: busy || val >= maxExtra ? null : () => step(1),
+            onPressed: busy || val >= maxEmpties ? null : () => step(1),
             icon: const Icon(Icons.add_circle_outline),
           ),
         ],

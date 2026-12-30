@@ -77,6 +77,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   bool _routeBusy = false;
   bool _openingCheckout = false;
   Timer? _restoredTimer;
+  Timer? _resumeTimer;
   Timer? _autoRefreshTimer;
   Timer? _eventsReconnectTimer;
   Timer? _eventsDebounce;
@@ -241,14 +242,24 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.auth.isAuthenticated) {
-      widget.household?.load(silent: true);
-      widget.orders.load(silent: true);
-      widget.booking.refreshRates();
-      _refreshLedger();
-      if (!_eventsLive) unawaited(_connectEventsWs());
+    if (state == AppLifecycleState.resumed) {
+      widget.api.setAppBackground(false);
+      if (!widget.auth.isAuthenticated) return;
+      _resumeTimer?.cancel();
+      // Let Android finish restoring network & evicting dead keep-alive sockets
+      // before firing the foreground refresh burst.
+      _resumeTimer = Timer(const Duration(milliseconds: 350), () {
+        if (!mounted || !widget.auth.isAuthenticated) return;
+        widget.household?.load(silent: true);
+        widget.orders.load(silent: true);
+        widget.booking.refreshRates();
+        _refreshLedger();
+        if (!_eventsLive) unawaited(_connectEventsWs());
+      });
     } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.hidden) {
+      widget.api.setAppBackground(true);
+      _resumeTimer?.cancel();
       _eventsReconnectTimer?.cancel();
       _closeEventsWs();
     }
@@ -259,6 +270,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.api.offline.removeListener(_onOffline);
     _restoredTimer?.cancel();
+    _resumeTimer?.cancel();
     _autoRefreshTimer?.cancel();
     _eventsReconnectTimer?.cancel();
     _closeEventsWs();
@@ -275,6 +287,9 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       _restoredTimer?.cancel();
       setState(() => _showRestored = false);
     } else if (_wasOffline) {
+      if (widget.booking.ratesOffline) {
+        unawaited(widget.booking.refreshRates());
+      }
       setState(() => _showRestored = true);
       _restoredTimer?.cancel();
       _restoredTimer = Timer(const Duration(seconds: 3), () {

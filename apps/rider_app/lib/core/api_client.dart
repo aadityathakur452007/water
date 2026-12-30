@@ -640,6 +640,39 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> collectCustomerEmpties({
+    required String customerId,
+    required int emptiesCollected,
+    int damagedEmpties = 0,
+    int capsMissing = 0,
+    String? emptyCondition,
+    String note = '',
+    String? idempotencyKey,
+  }) async {
+    final url = Uri.parse(
+      '$_activeBase/v1/rider/customers/$customerId/collect-empties',
+    );
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: {
+          ...headers,
+          if (idempotencyKey != null && idempotencyKey.isNotEmpty)
+            'Idempotency-Key': idempotencyKey,
+        },
+        body: jsonEncode({
+          'empties_collected': emptiesCollected,
+          'damaged_empties': damagedEmpties,
+          'caps_missing': capsMissing,
+          if (emptyCondition != null && emptyCondition.isNotEmpty)
+            'empty_condition': emptyCondition,
+          if (note.trim().isNotEmpty) 'note': note.trim(),
+          'idempotency_key': ?idempotencyKey,
+        }),
+      ),
+    );
+  }
+
   Future<Map<String, dynamic>> getRiderMoneyPos({String? date}) async {
     final uri = Uri.parse('$_activeBase/v1/rider/money').replace(
       queryParameters: date != null && date.isNotEmpty ? {'date': date} : null,

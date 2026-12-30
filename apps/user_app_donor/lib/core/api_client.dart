@@ -154,8 +154,14 @@ class ApiClient {
   /// failed at the socket/timeout layer. Any HTTP response — including 4xx/5xx
   /// — proves the network is up, so it flips back to false.
   final ValueNotifier<bool> offline = ValueNotifier<bool>(false);
+  bool _inBackground = false;
+
+  void setAppBackground(bool inBackground) {
+    _inBackground = inBackground;
+  }
 
   void _markTransport({required bool online}) {
+    if (!online && _inBackground) return;
     if (offline.value != !online) offline.value = !online;
   }
 
@@ -321,7 +327,7 @@ class ApiClient {
         path,
         query: query,
         authed: authed,
-        maxAttempts: cached == null ? 3 : 1,
+        maxAttempts: (cached == null || forceFresh) ? 3 : 1,
       )) as Map<String, dynamic>;
       final now = DateTime.now();
       _readCache.removeWhere(
@@ -412,7 +418,10 @@ class ApiClient {
             attempt < maxAttempts &&
             _retryable(e) &&
             !(method == 'GET' && e.statusCode == 429);
-        if (!canRetry) rethrow;
+        if (!canRetry) {
+          if (e.isOffline) _markTransport(online: false);
+          rethrow;
+        }
         if (_bases.length > 1 && (e.code == 'NETWORK' || e.statusCode >= 502)) {
           _activeBaseIdx = (_activeBaseIdx + 1) % _bases.length;
         }
@@ -454,14 +463,12 @@ class ApiClient {
           .then(http.Response.fromStream)
           .timeout(timeout);
     } on TimeoutException {
-      _markTransport(online: false);
       throw ApiException(
         code: 'NETWORK',
         message: 'Request timed out',
         statusCode: 0,
       );
     } catch (_) {
-      _markTransport(online: false);
       throw ApiException(
         code: 'NETWORK',
         message: 'Network unavailable',
@@ -588,10 +595,25 @@ class ApiClient {
     required String id,
     String reason = '',
     String upiId = '',
+    bool settleLostJars = false,
   }) async => (await send(
     'POST',
     '/subscriptions/$id/cancel',
-    body: {'reason': reason, 'upi_id': upiId},
+    body: {
+      'reason': reason,
+      'upi_id': upiId,
+      if (settleLostJars) 'settle_lost_jars': true,
+    },
+  )) as Map<String, dynamic>;
+
+  /// POST /account/settle-lost-jars → converts unreturned held jars into dues.
+  Future<Map<String, dynamic>> settleLostJars({
+    required String exitId,
+    String reason = 'unreturned jars settled by customer',
+  }) async => (await send(
+    'POST',
+    '/account/settle-lost-jars',
+    body: {'exit_id': exitId, 'reason': reason},
   )) as Map<String, dynamic>;
 
   // ── Ledger / returns (§4.6) ───────────────────────────────────────────────

@@ -67,7 +67,7 @@ class RiderCounterSaleIn(BaseModel):
     customer_label: str = Field(default="", max_length=100)
     sku: str = Field(default="container_20l", max_length=24)
     qty: int = Field(ge=1, le=5)
-    empties_returned: int = Field(default=0, ge=0, le=5)
+    empties_returned: int = Field(default=0, ge=0, le=50)
     unit_paise: int | None = Field(default=None, ge=2000, le=10000)
     payment_mode: str = Field(default="cash", pattern=r"^(cash|udhaar)$")
     collected_paise: int | None = Field(default=None, ge=0, le=999900)
@@ -78,7 +78,16 @@ class RiderCounterSaleIn(BaseModel):
 class RiderQuickOrderIn(BaseModel):
     sku: str = Field(default="container_20l", max_length=24)
     qty: int = Field(default=1, ge=1, le=5)
-    empties_returned: int = Field(default=0, ge=0, le=5)
+    empties_returned: int = Field(default=0, ge=0, le=50)
+    idempotency_key: str | None = Field(default=None, max_length=80)
+
+
+class RiderCollectEmptiesIn(BaseModel):
+    empties_collected: int = Field(ge=1, le=50)
+    damaged_empties: int = Field(default=0, ge=0, le=50)
+    caps_missing: int = Field(default=0, ge=0, le=50)
+    empty_condition: str | None = Field(default=None, max_length=32)
+    note: str = Field(default="", max_length=240)
     idempotency_key: str | None = Field(default=None, max_length=80)
 
 
@@ -201,6 +210,20 @@ async def rider_create_quick_order(
     user=Depends(_rider),
 ):
     return await _svc(conn).create_quick_order(_uid(user), customer_id, payload.model_dump(mode="json"))
+
+
+@router.post("/rider/customers/{customer_id}/collect-empties")
+async def rider_collect_empties(
+    customer_id: str,
+    payload: RiderCollectEmptiesIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+    idem: str | None = Header(default=None, alias="Idempotency-Key"),
+):
+    data = payload.model_dump(mode="json")
+    if idem and not data.get("idempotency_key"):
+        data["idempotency_key"] = idem
+    return await _svc(conn).collect_empties(_uid(user), customer_id, data)
 
 
 @router.get("/rider/money")

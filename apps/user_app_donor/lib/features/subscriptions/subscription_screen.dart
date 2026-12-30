@@ -239,13 +239,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Future<void> _cancelSheet(SubscriptionEntry sub) async {
     final picked = await showAppSheet<Map<String, String>>(
       context: context,
-      builder: (_) => const _CancelSheet(),
+      builder: (_) => _CancelSheet(heldJars: _controller.heldJars),
     );
     if (picked == null || !mounted) return;
     final outcome = await _controller.cancelSubscription(
       sub.id,
       picked['reason'] ?? '',
       picked['upi_id'] ?? '',
+      settleLostJars: picked['settle_lost_jars'] == 'true',
     );
     if (!mounted) return;
     if (outcome == null) {
@@ -261,6 +262,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final postedDues =
         (outcome['unpaid_dues_posted_paise'] as num?)?.toInt() ?? 0;
     final effectiveDues = totalDues > 0 ? totalDues : postedDues;
+    final lostCharge = (outcome['lost_jars_charge_paise'] as num?)?.toInt() ?? 0;
     final jars = (outcome['jars_to_return'] as num?)?.toInt();
     await showAppSheet<void>(
       context: context,
@@ -307,6 +309,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
                     ),
                   ],
+                ),
+              ),
+            ],
+            if (lostCharge > 0) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Unreturned jar settlement added: ${rupeesLabel(lostCharge)}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],

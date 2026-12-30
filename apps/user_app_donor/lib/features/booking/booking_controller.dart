@@ -179,8 +179,8 @@ int computeQuoteTotalPaise({
     ) +
     capsMissing * rates.capPaise;
 
-/// COD gate: held > 3, dues over cap, or quote over cap → UPI only.
-/// Never a dead end — callers must offer the UPI / pay-dues path.
+/// COD gate: dues over cap or quote over cap → UPI only.
+/// Held jars no longer block COD (driver collects empties or customer settles).
 bool isCodAllowed({
   required int quoteTotalPaise,
   required int duesPaise,
@@ -188,7 +188,6 @@ bool isCodAllowed({
   bool isOffice = false,
 }) {
   if (isOffice) return true;
-  if (heldJars > kHoldBlockLimit) return false;
   if (duesPaise > kCodCapPaise) return false;
   if (quoteTotalPaise > kCodCapPaise) return false;
   return true;
@@ -327,6 +326,7 @@ class BookingController extends ChangeNotifier {
     if (dailyLimit != null && dailyLimit >= 1) {
       dailyJarLimit = dailyLimit.clamp(1, 100);
     }
+    if (emptiesQty > heldJars) emptiesQty = heldJars;
     _clampEmpties();
     notifyListeners();
   }
@@ -390,9 +390,10 @@ class BookingController extends ChangeNotifier {
 
   int get totalJars => containerQty;
 
-  /// E ≤ N invariant: clamp live on every stepper change.
+  /// Clamp empties to valid bounds without dropping extra-empty returns.
   void _clampEmpties() {
-    if (emptiesQty > totalJars) emptiesQty = totalJars;
+    final maxAllowed = heldJars > totalJars ? heldJars : totalJars;
+    if (emptiesQty > maxAllowed) emptiesQty = maxAllowed;
     if (emptiesQty < 0) emptiesQty = 0;
   }
 
@@ -407,6 +408,19 @@ class BookingController extends ChangeNotifier {
   void setEmpties(int v) {
     emptiesQty = v.clamp(kStepperMin, effectiveStepperMax);
     _clampEmpties();
+    clearServerQuote();
+    refreshIdempotencyKey();
+    notifyListeners();
+  }
+
+  void setReturnedEmpties(int v) {
+    final next = v.clamp(0, heldJars);
+    if (next == emptiesQty) return;
+    emptiesQty = next;
+    final base = totalJars < heldJars ? totalJars : heldJars;
+    final derivedMax = (heldJars - base).clamp(0, heldJars);
+    if (extraEmptiesMax < derivedMax) extraEmptiesMax = derivedMax;
+    declaredExtraEmpties = (emptiesQty - base).clamp(0, extraEmptiesMax);
     clearServerQuote();
     refreshIdempotencyKey();
     notifyListeners();
