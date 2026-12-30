@@ -46,6 +46,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   bool _paymentsLoading = true;
   String? _paymentsError;
   bool _pushing = false;
+  bool _settlingJars = false;
 
   @override
   void initState() {
@@ -305,6 +306,49 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
     );
   }
 
+  Future<void> _settleHeldJars(LedgerSnapshot ledger) async {
+    if (_settlingJars || ledger.heldJars <= 0) return;
+    final ok = await showConfirmSheet(
+      context: context,
+      title: 'Settle unreturned jars?',
+      message:
+          'This clears ${ledger.heldJars} held ${ledger.heldJars == 1 ? 'jar' : 'jars'} '
+          'and adds the unreturned jar charge to your dues so you can pay via cash pickup.',
+      confirmLabel: 'Settle & add to dues',
+      cancelLabel: 'Keep held jars',
+      destructive: true,
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _settlingJars = true);
+    try {
+      final exitId = 'wallet_${DateTime.now().millisecondsSinceEpoch}';
+      await widget.api.settleLostJars(exitId: exitId);
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'Unreturned jar balance added to dues',
+        tone: AppToastTone.success,
+      );
+      await _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        friendlyErrorText(e, fallback: 'Could not settle jar balance'),
+        tone: AppToastTone.error,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'Could not settle jar balance',
+        tone: AppToastTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _settlingJars = false);
+    }
+  }
+
   Widget _ledgerBody(LedgerSnapshot ledger) {
     if (ledger.isEmpty) {
       return AppStateView.empty(
@@ -396,6 +440,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
           ),
         ),
         if (hasDeposit ||
+            ledger.heldJars > 0 ||
             ledger.duesPaise > 0 ||
             ledger.advancePaise > 0 ||
             ledger.referralCount > 0 ||
@@ -491,6 +536,19 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                  ),
+                ],
+                if (ledger.heldJars > 0) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  AppButton(
+                    label:
+                        'Can\'t return ${ledger.heldJars} ${ledger.heldJars == 1 ? 'jar' : 'jars'}? Settle jar balance',
+                    kind: AppButtonKind.secondary,
+                    busy: _settlingJars,
+                    busyLabel: 'Settling…',
+                    onPressed: _settlingJars
+                        ? null
+                        : () => _settleHeldJars(ledger),
                   ),
                 ],
               ],

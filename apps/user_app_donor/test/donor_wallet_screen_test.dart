@@ -198,4 +198,32 @@ void main() {
     expect(find.text('Advance credit'), findsOneWidget);
     expect(find.text('₹60'), findsWidgets);
   });
+
+  test('BookingController allows COD when held > 3 and sets returned empties up to held', () {
+    final c = BookingController();
+    c.applyLedger(dues: 0, held: 5, depositPaid: 0);
+    c.setContainer(1);
+    c.serverTotalPaise = 3000;
+
+    expect(c.codAllowed, isTrue);
+    c.setReturnedEmpties(4);
+    expect(c.emptiesQty, 4);
+    expect(c.declaredExtraEmpties, 3);
+  });
+
+  testWidgets('wallet shows Settle jar balance button when heldJars > 0 and dues == 0', (
+    tester,
+  ) async {
+    final api = _StubWalletApi(held: 2, depositPaid: 0, dues: 0);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DonorWalletScreen(api: api, onOpenSubscriptions: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text("Can't return 2 jars? Settle jar balance"), findsOneWidget);
+  });
 }

@@ -4,6 +4,19 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**USER APP RESUME OFFLINE FIX, JAR HOLD/SETTLE PARITY & RIDER STANDALONE EMPTY JAR COLLECTION (`fix/offline-resume-jar-hold-rider-empties`, `2026-12-30`, ADR-350):**
+- **User App resume offline fix (`apps/user_app_donor`):**
+  - Added `ApiClient.setAppBackground(bool)` and moved `_markTransport(online: false)` to post-retry failure in `_sendWithRetry` (never tripping offline while backgrounded or during transient keep-alive socket retries); enabled retries (`maxAttempts: 3`) when `forceFresh: true` in `_cachedMapGet`.
+  - Updated `DonorShell.didChangeAppLifecycleState` to set background on `paused`/`hidden`, debounce resume refresh by `350ms`, and auto-call `booking.refreshRates()` when `offline` clears if `ratesOffline` was set.
+- **Jar return, settle & COD hold unlock (`apps/user_app_donor`):**
+  - Removed stale client-side `if (heldJars > kHoldBlockLimit) return false` from `isCodAllowed()` (`booking_controller.dart`, matching backend `order_service.py`), added `BookingController.setReturnedEmpties()`, and updated `BookingSheet._extraEmptiesCard` to render whenever `heldJars > 0` (stepping `0..heldJars`).
+  - Wired `settle_lost_jars` into `ApiClient.cancelSubscription()`, `SubscriptionController.cancelSubscription()`, `_CancelSheet` (`heldJars > 0` switch), and `DonorWalletScreen` (`POST /v1/account/settle-lost-jars` button when `heldJars > 0`, even with `dues == 0`).
+- **Rider standalone empty jar collection (`workers/api` + `apps/rider_app`):**
+  - Added `POST /v1/rider/customers/{customer_id}/collect-empties` (`RiderCollectEmptiesIn` in `rider.py`, `RiderService.collect_empties()` in `rider_service.py` — on-duty/vendor-scoped, idempotent, decrements `ledger.held` safely and applies optional damaged/missing-cap charges + audit + sync signal) and widened `empties_returned` cap (`le=50`) on `RiderCounterSaleIn`/`RiderQuickOrderIn`.
+  - Added `ApiClient.collectCustomerEmpties()` and `Collect Empties ($held)` CTA + sheet on `RiderCustomersScreen` while keeping `Quick Deliver (No OTP)` untouched.
+- **GitHub security compare investigation:** Verified `git ls-remote https://github.com/ayushsingh930/water.git security-fixes main` returns `Repository not found` (private fork, unpushed branch, or 0 commits ahead of `aadityathakur452007/water:main`).
+- **Verification:** backend `pytest` (`32 passed` incl. `test_rider_collect_empties.py`), `user_app_donor` (`flutter analyze` 0, `169 passed`), `rider_app` (`flutter analyze` 0, tests completing).
+
 **APK ASSET COMPRESSION & ALL-3 ARM64 RELEASE GATE MEASUREMENT (`061-growth-deposit-ops-expansion`, `2026-12-26`, ADR-341):**
 - **Assets cleaned/compressed (`~848 KB` saved, identical pixel dimensions):**
   - `apps/vendor_app/assets/logo.png`: `344,486 → 70,449` bytes (`-79.5%`)

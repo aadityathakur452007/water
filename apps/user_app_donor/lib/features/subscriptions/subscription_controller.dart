@@ -425,6 +425,7 @@ class SubscriptionController extends ChangeNotifier {
   /// Outstanding dues from `GET /billing/dues`; null = unknown (hidden, never
   /// a fake Rs 0).
   int? _duesPaise;
+  int _heldJars = 0;
   String? _activeDuesRequestId;
   int? _activeDuesRequestAmountPaise;
   String? _activeDuesRequestCode;
@@ -437,6 +438,7 @@ class SubscriptionController extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   bool get busy => _busy;
   int? get duesPaise => _duesPaise;
+  int get heldJars => _heldJars;
   String? get activeDuesRequestId => _activeDuesRequestId;
   int? get activeDuesRequestAmountPaise => _activeDuesRequestAmountPaise;
   String? get activeDuesRequestCode => _activeDuesRequestCode;
@@ -656,8 +658,9 @@ class SubscriptionController extends ChangeNotifier {
   Future<Map<String, dynamic>?> cancelSubscription(
     String id,
     String reason,
-    String upiId,
-  ) async {
+    String upiId, {
+    bool settleLostJars = false,
+  }) async {
     _busy = true;
     _notify();
     try {
@@ -665,6 +668,7 @@ class SubscriptionController extends ChangeNotifier {
         id: id,
         reason: reason,
         upiId: upiId,
+        settleLostJars: settleLostJars,
       );
       await load();
       return res;
@@ -713,10 +717,15 @@ class SubscriptionController extends ChangeNotifier {
         try {
           final ledger = await _api.ledgerMe();
           payable = (ledger['dues'] as num?)?.toInt();
+          _heldJars = (ledger['held'] ?? ledger['held_jars'] as num?)?.toInt() ?? 0;
         } catch (_) {
           payable = (dues['dues'] as num?)?.toInt();
         }
       }
+      try {
+        final ledger = await _api.ledgerMe();
+        _heldJars = ((ledger['held'] ?? ledger['held_jars']) as num?)?.toInt() ?? _heldJars;
+      } catch (_) {}
       _duesPaise = payable != null && payable > 0 ? payable : null;
       final req = dues['active_request'];
       if (req is Map) {

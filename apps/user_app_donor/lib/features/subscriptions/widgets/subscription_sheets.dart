@@ -235,7 +235,9 @@ class _PauseSheetState extends State<_PauseSheet> {
 
 /// Cancellation reason; the server computes any final settlement.
 class _CancelSheet extends StatefulWidget {
-  const _CancelSheet();
+  const _CancelSheet({this.heldJars = 0});
+
+  final int heldJars;
 
   @override
   State<_CancelSheet> createState() => _CancelSheetState();
@@ -243,9 +245,13 @@ class _CancelSheet extends StatefulWidget {
 
 class _CancelSheetState extends State<_CancelSheet> {
   String _reason = 'I don\'t need jars anymore';
+  bool _settleLostJars = false;
 
   void _confirm() {
-    Navigator.of(context).pop({'reason': _reason});
+    Navigator.of(context).pop({
+      'reason': _reason,
+      'settle_lost_jars': _settleLostJars ? 'true' : 'false',
+    });
   }
 
   static const List<String> _reasons = [
@@ -345,6 +351,26 @@ class _CancelSheetState extends State<_CancelSheet> {
               if (value != null) setState(() => _reason = value);
             },
           ),
+          if (widget.heldJars > 0) ...[
+            const SizedBox(height: 12),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: _settleLostJars,
+              onChanged: (v) => setState(() => _settleLostJars = v),
+              title: Text(
+                'Cannot return ${widget.heldJars} held ${widget.heldJars == 1 ? 'jar' : 'jars'}',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.ink,
+                ),
+              ),
+              subtitle: const Text(
+                'Settle unreturned jar charge on bill & clear jar hold',
+                style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           AppButton(
             label: subStrings['cancelConfirm']!,

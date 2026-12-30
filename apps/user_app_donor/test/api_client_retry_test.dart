@@ -166,4 +166,38 @@ void main() {
       expect(calls, 2);
     });
   });
+
+  group('resume offline protection', () {
+    test('catalogFresh retries transient socket failure without marking offline', () async {
+      var calls = 0;
+      final api = _api(
+        MockClient((request) async {
+          calls += 1;
+          if (calls == 2) throw http.ClientException('stale socket');
+          return _json({'version': 'v$calls'});
+        }),
+        tokenGetter: () => 'tok-a',
+      );
+
+      await api.catalogFresh();
+      await api.catalogFresh();
+      expect(calls, 3);
+      expect(api.offline.value, isFalse);
+    });
+
+    test('setAppBackground suppresses offline banner on backgrounded socket abort', () async {
+      final api = _api(
+        MockClient((request) async {
+          throw http.ClientException('background abort');
+        }),
+      );
+      api.setAppBackground(true);
+      await expectLater(api.send('GET', '/orders', maxAttempts: 1), throwsA(isA<ApiException>()));
+      expect(api.offline.value, isFalse);
+
+      api.setAppBackground(false);
+      await expectLater(api.send('GET', '/orders', maxAttempts: 1), throwsA(isA<ApiException>()));
+      expect(api.offline.value, isTrue);
+    });
+  });
 }
