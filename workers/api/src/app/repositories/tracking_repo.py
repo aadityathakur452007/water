@@ -26,7 +26,7 @@ TRACKING_CONFIG_DEFAULTS: dict[str, str] = {
     "tracking_shard_count": "2",
     "tracking_d1_flush_s": "30",
     "map_tile_style_url": "https://tiles.openfreemap.org/styles/liberty",
-    "map_raster_tile_url": "",
+    "map_raster_tile_url": "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
 }
 
 
@@ -117,7 +117,7 @@ class TrackingRepo:
                 " JOIN routes r ON r.id = s.route_id"
                 " LEFT JOIN orders o ON o.id = s.order_id"
                 f" WHERE {_pred}"
-                " ORDER BY CASE WHEN s.rider_id = ? THEN 0 ELSE 1 END, s.seq ASC LIMIT 1",
+                " ORDER BY CASE WHEN s.rider_id = ? THEN 0 ELSE 1 END, s.seq ASC LIMIT 50",
                 (today, today, rider_id, rider_id,
                  today, today, rider_id, rider_id, rider_id),
             ))
@@ -157,57 +157,127 @@ class TrackingRepo:
         cols = await rider_live_status_columns(self._conn)
         if not cols:
             return 0
+        has_session_col = "session_id" in cols
         now = utc_now_iso()
         stmts: list[tuple[str, tuple]] = []
         for ev in events:
-            stmts.append((
-                "INSERT INTO rider_live_status("
-                "rider_id, vendor_id, active_order_id, active_stop_id, lat, lng,"
-                " accuracy_m, heading_deg, speed_mps, tracking_state, connectivity,"
-                " is_mock, battery_pct, last_seq, device_ts, server_ts, updated_at"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-                " ON CONFLICT(rider_id) DO UPDATE SET"
-                " vendor_id = excluded.vendor_id,"
-                " active_order_id = excluded.active_order_id,"
-                " active_stop_id = excluded.active_stop_id,"
-                " lat = excluded.lat,"
-                " lng = excluded.lng,"
-                " accuracy_m = excluded.accuracy_m,"
-                " heading_deg = excluded.heading_deg,"
-                " speed_mps = excluded.speed_mps,"
-                " tracking_state = excluded.tracking_state,"
-                " connectivity = excluded.connectivity,"
-                " is_mock = excluded.is_mock,"
-                " battery_pct = excluded.battery_pct,"
-                " last_seq = CASE WHEN excluded.last_seq > rider_live_status.last_seq"
-                "           THEN excluded.last_seq ELSE rider_live_status.last_seq END,"
-                " device_ts = excluded.device_ts,"
-                " server_ts = excluded.server_ts,"
-                " updated_at = excluded.updated_at",
-                (
-                    str(ev["rider_id"]),
-                    str(ev["vendor_id"]),
-                    ev.get("active_order_id"),
-                    ev.get("active_stop_id"),
-                    float(ev["lat"]),
-                    float(ev["lng"]),
-                    float(ev.get("accuracy_m") or 0.0),
-                    float(ev.get("heading_deg") or 0.0),
-                    float(ev.get("speed_mps") or 0.0),
-                    str(ev.get("tracking_state") or "transmitting"),
-                    str(ev.get("connectivity") or "online"),
-                    1 if ev.get("is_mock") else 0,
-                    int(ev["battery_pct"]) if ev.get("battery_pct") is not None else None,
-                    int(ev.get("seq") or ev.get("last_seq") or 0),
-                    str(ev.get("device_ts") or now),
-                    str(ev.get("server_ts") or now),
-                    now,
-                ),
-            ))
+            if has_session_col:
+                stmts.append((
+                    "INSERT INTO rider_live_status("
+                    "rider_id, vendor_id, active_order_id, active_stop_id, lat, lng,"
+                    " accuracy_m, heading_deg, speed_mps, tracking_state, connectivity,"
+                    " is_mock, battery_pct, last_seq, session_id, device_ts, server_ts, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    " ON CONFLICT(rider_id) DO UPDATE SET"
+                    " vendor_id = excluded.vendor_id,"
+                    " active_order_id = excluded.active_order_id,"
+                    " active_stop_id = excluded.active_stop_id,"
+                    " lat = excluded.lat,"
+                    " lng = excluded.lng,"
+                    " accuracy_m = excluded.accuracy_m,"
+                    " heading_deg = excluded.heading_deg,"
+                    " speed_mps = excluded.speed_mps,"
+                    " tracking_state = excluded.tracking_state,"
+                    " connectivity = excluded.connectivity,"
+                    " is_mock = excluded.is_mock,"
+                    " battery_pct = excluded.battery_pct,"
+                    " last_seq = CASE"
+                    "   WHEN excluded.session_id IS NOT NULL AND excluded.session_id != COALESCE(rider_live_status.session_id, '')"
+                    "     THEN excluded.last_seq"
+                    "   WHEN excluded.last_seq > rider_live_status.last_seq"
+                    "     THEN excluded.last_seq"
+                    "   ELSE rider_live_status.last_seq"
+                    " END,"
+                    " session_id = COALESCE(excluded.session_id, rider_live_status.session_id),"
+                    " device_ts = excluded.device_ts,"
+                    " server_ts = excluded.server_ts,"
+                    " updated_at = excluded.updated_at",
+                    (
+                        str(ev["rider_id"]),
+                        str(ev["vendor_id"]),
+                        ev.get("active_order_id"),
+                        ev.get("active_stop_id"),
+                        float(ev["lat"]),
+                        float(ev["lng"]),
+                        float(ev.get("accuracy_m") or 0.0),
+                        float(ev.get("heading_deg") or 0.0),
+                        float(ev.get("speed_mps") or 0.0),
+                        str(ev.get("tracking_state") or "transmitting"),
+                        str(ev.get("connectivity") or "online"),
+                        1 if ev.get("is_mock") else 0,
+                        int(event_bp) if (event_bp := ev.get("battery_pct")) is not None else None,
+                        int(ev.get("seq") or ev.get("last_seq") or 0),
+                        ev.get("session_id"),
+                        str(ev.get("device_ts") or now),
+                        str(ev.get("server_ts") or now),
+                        now,
+                    ),
+                ))
+            else:
+                stmts.append((
+                    "INSERT INTO rider_live_status("
+                    "rider_id, vendor_id, active_order_id, active_stop_id, lat, lng,"
+                    " accuracy_m, heading_deg, speed_mps, tracking_state, connectivity,"
+                    " is_mock, battery_pct, last_seq, device_ts, server_ts, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                    " ON CONFLICT(rider_id) DO UPDATE SET"
+                    " vendor_id = excluded.vendor_id,"
+                    " active_order_id = excluded.active_order_id,"
+                    " active_stop_id = excluded.active_stop_id,"
+                    " lat = excluded.lat,"
+                    " lng = excluded.lng,"
+                    " accuracy_m = excluded.accuracy_m,"
+                    " heading_deg = excluded.heading_deg,"
+                    " speed_mps = excluded.speed_mps,"
+                    " tracking_state = excluded.tracking_state,"
+                    " connectivity = excluded.connectivity,"
+                    " is_mock = excluded.is_mock,"
+                    " battery_pct = excluded.battery_pct,"
+                    " last_seq = CASE WHEN excluded.last_seq > rider_live_status.last_seq"
+                    "           THEN excluded.last_seq ELSE rider_live_status.last_seq END,"
+                    " device_ts = excluded.device_ts,"
+                    " server_ts = excluded.server_ts,"
+                    " updated_at = excluded.updated_at",
+                    (
+                        str(ev["rider_id"]),
+                        str(ev["vendor_id"]),
+                        ev.get("active_order_id"),
+                        ev.get("active_stop_id"),
+                        float(ev["lat"]),
+                        float(ev["lng"]),
+                        float(ev.get("accuracy_m") or 0.0),
+                        float(ev.get("heading_deg") or 0.0),
+                        float(ev.get("speed_mps") or 0.0),
+                        str(ev.get("tracking_state") or "transmitting"),
+                        str(ev.get("connectivity") or "online"),
+                        1 if ev.get("is_mock") else 0,
+                        int(ev["battery_pct"]) if ev.get("battery_pct") is not None else None,
+                        int(ev.get("seq") or ev.get("last_seq") or 0),
+                        str(ev.get("device_ts") or now),
+                        str(ev.get("server_ts") or now),
+                        now,
+                    ),
+                ))
         with WRITE_LOCK:
             await self._conn.batch(stmts)
             self._conn.commit()
         return len(stmts)
+
+    async def mark_live_status_state(self, rider_id: str, tracking_state: str) -> None:
+        """Update live status state on stop/pause without overwriting real coordinates."""
+        cols = await rider_live_status_columns(self._conn)
+        if not cols:
+            return
+        now = utc_now_iso()
+        with WRITE_LOCK:
+            await self._conn.execute(
+                "UPDATE rider_live_status"
+                " SET tracking_state = ?, active_order_id = NULL, active_stop_id = NULL,"
+                " server_ts = ?, updated_at = ?"
+                " WHERE rider_id = ?",
+                (tracking_state, now, now, rider_id),
+            )
+            self._conn.commit()
 
     async def list_live_riders(
         self,
@@ -258,15 +328,17 @@ class TrackingRepo:
                 args.append(like)
 
         where = " AND ".join(clauses)
+        has_session_col = "session_id" in cols
+        session_sel = ", rls.session_id" if has_session_col else ", NULL AS session_id"
         live_select = (
             ", rls.lat, rls.lng, rls.accuracy_m, rls.heading_deg, rls.speed_mps,"
             " rls.tracking_state, rls.connectivity, rls.is_mock, rls.battery_pct,"
-            " rls.last_seq, rls.device_ts, rls.server_ts, rls.updated_at,"
+            f" rls.last_seq{session_sel}, rls.device_ts, rls.server_ts, rls.updated_at,"
             " rls.active_order_id, rls.active_stop_id"
             if has_live
             else ", NULL AS lat, NULL AS lng, NULL AS accuracy_m, NULL AS heading_deg,"
             " NULL AS speed_mps, NULL AS tracking_state, NULL AS connectivity,"
-            " 0 AS is_mock, NULL AS battery_pct, 0 AS last_seq, NULL AS device_ts,"
+            " 0 AS is_mock, NULL AS battery_pct, 0 AS last_seq, NULL AS session_id, NULL AS device_ts,"
             " NULL AS server_ts, NULL AS updated_at, NULL AS active_order_id, NULL AS active_stop_id"
         )
         live_join = " LEFT JOIN rider_live_status rls ON rls.rider_id = u.id" if has_live else ""
@@ -324,10 +396,12 @@ class TrackingRepo:
             else ", NULL AS rider_id, NULL AS rider_name, r.vendor_id AS vendor_id"
         )
         rider_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if has_rider else ""
+        addr_select = ", a.lat AS destination_lat, a.lng AS destination_lng"
         sql = (
             f"SELECT o.id AS order_id, o.state AS order_state, o.window_start, o.window_end"  # noqa: S608
-            f"{rider_select}{live_select}"
+            f"{addr_select}{rider_select}{live_select}"
             f" FROM orders o"
+            f" LEFT JOIN addresses a ON a.id = o.address_id"
             f" LEFT JOIN stops s ON s.order_id = o.id AND s.status != 'failed'"
             f" LEFT JOIN routes r ON r.id = s.route_id"
             f"{rider_join}{live_join}"

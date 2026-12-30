@@ -159,7 +159,12 @@ class OrdersController extends ChangeNotifier {
   double? _liveLat;
   double? _liveLng;
   double? _liveHeadingDeg;
+  double? _liveDestinationLat;
+  double? _liveDestinationLng;
+  String? _liveRasterTileUrl;
   bool _liveStreamConnected = false;
+  Timer? _wsHeartbeatTimer;
+  Timer? _wsPongTimer;
   bool _disposed = false;
 
   /// User boundary: bumped by [reset]; async completions from the previous
@@ -194,6 +199,9 @@ class OrdersController extends ChangeNotifier {
   double? get liveLat => _liveLat;
   double? get liveLng => _liveLng;
   double? get liveHeadingDeg => _liveHeadingDeg;
+  double? get liveDestinationLat => _liveDestinationLat;
+  double? get liveDestinationLng => _liveDestinationLng;
+  String? get liveRasterTileUrl => _liveRasterTileUrl;
   bool get liveStreamConnected => _liveStreamConnected;
   String get query => _query;
   int get totalCount => _all.length;
@@ -248,6 +256,9 @@ class OrdersController extends ChangeNotifier {
     _liveLat = null;
     _liveLng = null;
     _liveHeadingDeg = null;
+    _liveDestinationLat = null;
+    _liveDestinationLng = null;
+    _liveRasterTileUrl = null;
     _pollSeconds = pollBaseSeconds;
     _all.clear();
     _stats = null;
@@ -632,11 +643,12 @@ class OrdersController extends ChangeNotifier {
   }
 
   /// Real-time order tracking: opens order-scoped WebSocket (`order:<id>`)
-  /// via single-use signed ticket when available; falls back cleanly to 60s poll.
+  /// via single-use signed ticket when available; falls back cleanly to REST poll.
   void startTracking(String id) {
     _trackingId = id;
     _trackingPaused = false;
     _armTracking();
+    unawaited(_fetchRestTracking(id));
     unawaited(_connectTrackingWs(id));
   }
 
@@ -653,6 +665,8 @@ class OrdersController extends ChangeNotifier {
     if (id == null) return;
     _trackingPaused = false;
     _armTracking();
+    unawaited(refreshOrder(id));
+    unawaited(_fetchRestTracking(id));
     unawaited(_connectTrackingWs(id));
   }
 
@@ -664,9 +678,45 @@ class OrdersController extends ChangeNotifier {
     _liveLat = null;
     _liveLng = null;
     _liveHeadingDeg = null;
+    _liveDestinationLat = null;
+    _liveDestinationLng = null;
+    _liveRasterTileUrl = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     _closeTrackingWs();
+  }
+
+  Future<void> _fetchRestTracking(String id) async {
+    final repo = _repo;
+    if (_disposed || _trackingPaused || _trackingId != id) return;
+    if (repo is! ApiBackedOrdersRepository) return;
+    final gen = _generation;
+    try {
+      final raw = await repo.fetchLiveTracking(id);
+      if (_disposed || gen != _generation || _trackingId != id) return;
+      _liveFreshness = raw['freshness']?.toString() ?? _liveFreshness;
+      _liveAgeSeconds = (raw['age_seconds'] as num?)?.toInt() ?? _liveAgeSeconds;
+      final lat = (raw['lat'] as num?)?.toDouble();
+      final lng = (raw['lng'] as num?)?.toDouble();
+      if (lat != null && lng != null && !(lat == 0 && lng == 0)) {
+        _liveLat = lat;
+        _liveLng = lng;
+      }
+      _liveHeadingDeg = (raw['heading_deg'] as num?)?.toDouble() ?? _liveHeadingDeg;
+      final dlat = (raw['destination_lat'] as num?)?.toDouble();
+      final dlng = (raw['destination_lng'] as num?)?.toDouble();
+      if (dlat != null && dlng != null && !(dlat == 0 && dlng == 0)) {
+        _liveDestinationLat = dlat;
+        _liveDestinationLng = dlng;
+      }
+      final tileUrl = raw['map_raster_tile_url']?.toString().trim();
+      if (tileUrl != null && tileUrl.isNotEmpty) {
+        _liveRasterTileUrl = tileUrl;
+      }
+      _notify();
+    } catch (_) {
+      // Best-effort REST sync alongside order detail / WS stream.
+    }
   }
 
   Future<void> _connectTrackingWs(String id) async {
@@ -688,6 +738,7 @@ class OrdersController extends ChangeNotifier {
       _ws = socket;
       _wsAttempts = 0;
       _liveStreamConnected = true;
+      _startTrackingHeartbeat(id, socket);
       _notify();
 
       _wsSub = socket.listen(
@@ -697,12 +748,19 @@ class OrdersController extends ChangeNotifier {
             final msg = jsonDecode(raw);
             if (msg is! Map) return;
             final type = msg['type']?.toString() ?? '';
-            if (type == 'order_snapshot' || type == 'order_location') {
+            if (type == 'pong') {
+              _wsPongTimer?.cancel();
+              _wsPongTimer = null;
+            } else if (type == 'order_snapshot' || type == 'order_location') {
               _liveFreshness = msg['freshness']?.toString() ?? _liveFreshness;
               _liveAgeSeconds =
                   (msg['age_seconds'] as num?)?.toInt() ?? _liveAgeSeconds;
-              _liveLat = (msg['lat'] as num?)?.toDouble() ?? _liveLat;
-              _liveLng = (msg['lng'] as num?)?.toDouble() ?? _liveLng;
+              final lat = (msg['lat'] as num?)?.toDouble();
+              final lng = (msg['lng'] as num?)?.toDouble();
+              if (lat != null && lng != null && !(lat == 0 && lng == 0)) {
+                _liveLat = lat;
+                _liveLng = lng;
+              }
               _liveHeadingDeg =
                   (msg['heading_deg'] as num?)?.toDouble() ?? _liveHeadingDeg;
               _notify();
@@ -722,6 +780,26 @@ class OrdersController extends ChangeNotifier {
     }
   }
 
+  void _startTrackingHeartbeat(String id, WebSocket socket) {
+    _wsHeartbeatTimer?.cancel();
+    _wsHeartbeatTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (_disposed || _trackingPaused || _trackingId != id || _ws != socket) {
+        return;
+      }
+      try {
+        socket.add('{"type":"ping"}');
+        _wsPongTimer?.cancel();
+        _wsPongTimer = Timer(const Duration(seconds: 10), () {
+          if (!_disposed && !_trackingPaused && _ws == socket) {
+            _onTrackingWsClosed(id);
+          }
+        });
+      } catch (_) {
+        _onTrackingWsClosed(id);
+      }
+    });
+  }
+
   void _onTrackingWsClosed(String id) {
     _closeTrackingWs();
     if (_disposed || _trackingPaused || _trackingId != id) return;
@@ -738,6 +816,10 @@ class OrdersController extends ChangeNotifier {
   void _closeTrackingWs() {
     _wsReconnectTimer?.cancel();
     _wsReconnectTimer = null;
+    _wsHeartbeatTimer?.cancel();
+    _wsHeartbeatTimer = null;
+    _wsPongTimer?.cancel();
+    _wsPongTimer = null;
     _wsSub?.cancel();
     _wsSub = null;
     _liveStreamConnected = false;
@@ -751,11 +833,37 @@ class OrdersController extends ChangeNotifier {
     final id = _trackingId;
     if (id == null || _trackingPaused || _disposed) return;
     _pollTimer = Timer.periodic(Duration(seconds: _pollSeconds), (_) async {
-      if (_disposed || _trackingPaused) return;
+      if (_disposed || _trackingPaused || _trackingId != id) return;
+      final prevInterval = _pollSeconds;
       await refreshOrder(id);
-      // Re-arm at the (possibly backed-off) cadence.
-      if (!_disposed) _armTracking();
+      if (!_liveStreamConnected) {
+        await _fetchRestTracking(id);
+      }
+      // Only re-arm timer if cadence actually changed due to backoff/recovery.
+      if (!_disposed && !_trackingPaused && _pollSeconds != prevInterval) {
+        _armTracking();
+      }
     });
+  }
+
+  @visibleForTesting
+  void setLiveTrackingForTest({
+    String? freshness,
+    int? ageSeconds,
+    double? lat,
+    double? lng,
+    double? headingDeg,
+    double? destinationLat,
+    double? destinationLng,
+  }) {
+    _liveFreshness = freshness;
+    _liveAgeSeconds = ageSeconds;
+    _liveLat = lat;
+    _liveLng = lng;
+    _liveHeadingDeg = headingDeg;
+    _liveDestinationLat = destinationLat;
+    _liveDestinationLng = destinationLng;
+    _notify();
   }
 
   @visibleForTesting

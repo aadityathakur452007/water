@@ -108,6 +108,8 @@ export function useLiveFleet() {
     let reconnectTimer: number | undefined;
     let freshnessTimer: number | undefined;
     let uiThrottleTimer: number | undefined;
+    let heartbeatTimer: number | undefined;
+    let pongDeadlineTimer: number | undefined;
     let retryDelayMs = 5_000;
 
     const scheduleUiFlush = () => {
@@ -154,6 +156,32 @@ export function useLiveFleet() {
               window.clearInterval(pollTimer);
               pollTimer = undefined;
             }
+            if (heartbeatTimer === undefined) {
+              heartbeatTimer = window.setInterval(() => {
+                if (cancelled) return;
+                const liveSockets = sockets.filter((s) => s.readyState === WebSocket.OPEN);
+                if (liveSockets.length === 0) return;
+                for (const s of liveSockets) {
+                  try {
+                    s.send('{"type":"ping"}');
+                  } catch {
+                    // ignore
+                  }
+                }
+                if (pongDeadlineTimer === undefined) {
+                  pongDeadlineTimer = window.setTimeout(() => {
+                    pongDeadlineTimer = undefined;
+                    for (const s of liveSockets) {
+                      try {
+                        s.close(4000, "Heartbeat timeout");
+                      } catch {
+                        // ignore
+                      }
+                    }
+                  }, 10_000);
+                }
+              }, 25_000);
+            }
           };
 
           ws.onmessage = (evt) => {
@@ -168,6 +196,13 @@ export function useLiveFleet() {
                 map_config?: MapConfig;
                 generated_at?: string;
               };
+              if (msg.type === "pong") {
+                if (pongDeadlineTimer !== undefined) {
+                  window.clearTimeout(pongDeadlineTimer);
+                  pongDeadlineTimer = undefined;
+                }
+                return;
+              }
               if (msg.type === "snapshot" && Array.isArray(msg.riders) && msg.counts && msg.map_config) {
                 applySnapshot({
                   riders: msg.riders,
@@ -305,6 +340,8 @@ export function useLiveFleet() {
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
       if (freshnessTimer !== undefined) window.clearInterval(freshnessTimer);
       if (uiThrottleTimer !== undefined) window.clearTimeout(uiThrottleTimer);
+      if (heartbeatTimer !== undefined) window.clearInterval(heartbeatTimer);
+      if (pongDeadlineTimer !== undefined) window.clearTimeout(pongDeadlineTimer);
     };
   }, [applySnapshot, notifySubscribers, refresh]);
 

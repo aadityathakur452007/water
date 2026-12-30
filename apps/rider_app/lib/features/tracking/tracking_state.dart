@@ -26,8 +26,8 @@ class RiderTrackingSnapshot {
     this.withinWindow = false,
     this.pendingStops = 0,
     this.blockReason,
-    this.windowStartIst = '07:45',
-    this.windowEndIst = '12:30',
+    this.windowStartIst = '05:00',
+    this.windowEndIst = '22:00',
     this.movingIntervalS = 10,
     this.stationaryIntervalS = 45,
     this.distanceFilterM = 25,
@@ -39,6 +39,7 @@ class RiderTrackingSnapshot {
     this.seq = 0,
     this.permissionPermanentlyDenied = false,
     this.backgroundGranted = false,
+    this.batteryOptimizationIgnored = true,
   });
 
   final RiderTrackingState state;
@@ -61,6 +62,7 @@ class RiderTrackingSnapshot {
   final int seq;
   final bool permissionPermanentlyDenied;
   final bool backgroundGranted;
+  final bool batteryOptimizationIgnored;
 
   String get title => switch (state) {
         RiderTrackingState.permissionRequired => 'Location permission needed',
@@ -158,6 +160,7 @@ class RiderTrackingSnapshot {
     int? seq,
     bool? permissionPermanentlyDenied,
     bool? backgroundGranted,
+    bool? batteryOptimizationIgnored,
   }) {
     return RiderTrackingSnapshot(
       state: state ?? this.state,
@@ -182,6 +185,8 @@ class RiderTrackingSnapshot {
       permissionPermanentlyDenied:
           permissionPermanentlyDenied ?? this.permissionPermanentlyDenied,
       backgroundGranted: backgroundGranted ?? this.backgroundGranted,
+      batteryOptimizationIgnored:
+          batteryOptimizationIgnored ?? this.batteryOptimizationIgnored,
     );
   }
 }

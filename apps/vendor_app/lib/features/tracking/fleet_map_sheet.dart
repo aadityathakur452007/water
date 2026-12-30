@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,27 +24,141 @@ class VendorFleetMapScreen extends StatefulWidget {
   State<VendorFleetMapScreen> createState() => _VendorFleetMapScreenState();
 }
 
-class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
+class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
+    with SingleTickerProviderStateMixin {
   final MapController _mapCtrl = MapController();
+  final NetworkTileProvider _tileProvider = NetworkTileProvider(
+    cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
+      maxCacheSize: 200 * 1024 * 1024,
+      overrideFreshAge: const Duration(days: 7),
+    ),
+  );
+
+  late final AnimationController _animCtrl;
+  final Map<String, ({LatLng from, LatLng to, double fromDeg, double toDeg})>
+      _tweens = {};
+  final Map<String, LatLng> _renderedPos = {};
+  final Map<String, double> _renderedDeg = {};
+
   bool _showList = false;
   bool _tileError = false;
+  bool _followSelected = true;
+  bool _initialFitDone = false;
   String? _selectedRiderId;
+  int _tileResetSeed = 0;
 
   @override
   void initState() {
     super.initState();
     _selectedRiderId = widget.initialRiderId;
+    _animCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    )..addListener(_onAnimTick);
+    _syncTweens(widget.controller.riders, snap: true);
     widget.controller.addListener(_onUpdate);
     widget.controller.refresh(silent: true);
   }
 
-  void _onUpdate() {
+  void _onAnimTick() {
     if (mounted) setState(() {});
+  }
+
+  void _onUpdate() {
+    if (!mounted) return;
+    _syncTweens(widget.controller.riders, snap: false);
+    if (!_initialFitDone && !_showList) {
+      final located =
+          widget.controller.riders.where((r) => r.hasCoordinates).toList();
+      if (located.isNotEmpty) {
+        _initialFitDone = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _recenter(widget.controller.riders);
+        });
+      }
+    } else if (_followSelected && _selectedRiderId != null && !_showList) {
+      final target = widget.controller.riderById(_selectedRiderId);
+      if (target != null && target.hasCoordinates) {
+        _mapCtrl.move(
+          LatLng(target.lat!, target.lng!),
+          math.max(_mapCtrl.camera.zoom, 14.5),
+        );
+      }
+    }
+    setState(() {});
+  }
+
+  void _syncTweens(List<VendorLiveRider> riders, {required bool snap}) {
+    final t = Curves.easeOutCubic.transform(_animCtrl.value);
+    var anyMoved = false;
+    final activeIds = <String>{};
+
+    for (final r in riders) {
+      if (!r.hasCoordinates) continue;
+      activeIds.add(r.riderId);
+      final target = LatLng(r.lat!, r.lng!);
+      final targetDeg = r.headingDeg ?? 0.0;
+      final curPos = _lerpPos(r.riderId, t) ?? _renderedPos[r.riderId];
+      final curDeg = _lerpDeg(r.riderId, t) ?? _renderedDeg[r.riderId] ?? targetDeg;
+
+      if (snap || curPos == null) {
+        _tweens[r.riderId] = (
+          from: target,
+          to: target,
+          fromDeg: targetDeg,
+          toDeg: targetDeg,
+        );
+        _renderedPos[r.riderId] = target;
+        _renderedDeg[r.riderId] = targetDeg;
+      } else {
+        final prevTo = _tweens[r.riderId]?.to;
+        final prevDegTo = _tweens[r.riderId]?.toDeg;
+        if (prevTo != target || prevDegTo != targetDeg) {
+          _tweens[r.riderId] = (
+            from: curPos,
+            to: target,
+            fromDeg: curDeg,
+            toDeg: targetDeg,
+          );
+          anyMoved = true;
+        }
+      }
+    }
+
+    _tweens.removeWhere((id, _) => !activeIds.contains(id));
+    _renderedPos.removeWhere((id, _) => !activeIds.contains(id));
+    _renderedDeg.removeWhere((id, _) => !activeIds.contains(id));
+
+    if (anyMoved) {
+      _animCtrl.forward(from: 0);
+    }
+  }
+
+  LatLng? _lerpPos(String riderId, double t) {
+    final pair = _tweens[riderId];
+    if (pair == null) return null;
+    final lat = pair.from.latitude + (pair.to.latitude - pair.from.latitude) * t;
+    final lng =
+        pair.from.longitude + (pair.to.longitude - pair.from.longitude) * t;
+    final p = LatLng(lat, lng);
+    _renderedPos[riderId] = p;
+    return p;
+  }
+
+  double? _lerpDeg(String riderId, double t) {
+    final pair = _tweens[riderId];
+    if (pair == null) return null;
+    final diff = ((pair.toDeg - pair.fromDeg + 540) % 360) - 180;
+    final d = (pair.fromDeg + diff * t) % 360;
+    _renderedDeg[riderId] = d;
+    return d;
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_onUpdate);
+    _animCtrl.dispose();
+    _tileProvider.dispose();
     _mapCtrl.dispose();
     super.dispose();
   }
@@ -55,7 +171,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
     for (final r in riders) {
       if (r.hasCoordinates) return LatLng(r.lat!, r.lng!);
     }
-    return const LatLng(20.5937, 78.9629);
+    return const LatLng(23.2599, 77.4126);
   }
 
   void _recenter(List<VendorLiveRider> riders) {
@@ -73,6 +189,14 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
     );
   }
 
+  void _retryTilesAndRefresh() {
+    setState(() {
+      _tileError = false;
+      _tileResetSeed += 1;
+    });
+    widget.controller.refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
@@ -80,6 +204,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
     final located = riders.where((r) => r.hasCoordinates).toList();
     final selected = c.riderById(_selectedRiderId) ??
         (located.isNotEmpty ? located.first : null);
+    final t = Curves.easeOutCubic.transform(_animCtrl.value);
 
     return Scaffold(
       backgroundColor: ShodashaTheme.bg,
@@ -100,7 +225,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
           IconButton(
             tooltip: vtr('रिफ्रेश करें', 'Refresh'),
             icon: const Icon(Icons.refresh_rounded),
-            onPressed: () => c.refresh(),
+            onPressed: _retryTilesAndRefresh,
           ),
         ],
       ),
@@ -139,8 +264,11 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                 ),
                 if (!_showList && located.isNotEmpty)
                   TextButton.icon(
-                    onPressed: () => _recenter(riders),
-                    icon: const Icon(Icons.my_location_rounded, size: 16),
+                    onPressed: () {
+                      setState(() => _followSelected = false);
+                      _recenter(riders);
+                    },
+                    icon: const Icon(Icons.fit_screen_rounded, size: 16),
                     label: const Text('Fit'),
                   ),
               ],
@@ -161,9 +289,13 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
-                        'Map tiles unavailable. Switch to List view anytime.',
+                        'Map tiles unavailable. Retry or switch to List view.',
                         style: TextStyle(fontSize: 12.5),
                       ),
+                    ),
+                    TextButton(
+                      onPressed: _retryTilesAndRefresh,
+                      child: const Text('Retry'),
                     ),
                     TextButton(
                       onPressed: () => setState(() => _showList = true),
@@ -192,97 +324,188 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen> {
                     children: [
                       RepaintBoundary(
                         child: FlutterMap(
-                        mapController: _mapCtrl,
-                        options: MapOptions(
-                          initialCenter: _initialCenter(riders),
-                          initialZoom: located.isNotEmpty ? 13.5 : 5,
-                          onTap: (_, _) => setState(() => _selectedRiderId = null),
-                        ),
-                        children: [
-                          TileLayer(
-                            urlTemplate: c.mapConfig.rasterTileUrl,
-                            userAgentPackageName: 'com.shodasha.vendor',
-                            errorTileCallback: (_, _, _) {
-                              if (!_tileError && mounted) {
-                                setState(() => _tileError = true);
+                          mapController: _mapCtrl,
+                          options: MapOptions(
+                            initialCenter: _initialCenter(riders),
+                            initialZoom: located.isNotEmpty ? 13.5 : 5,
+                            onTap: (_, _) => setState(() {
+                              _selectedRiderId = null;
+                              _followSelected = false;
+                            }),
+                            onMapEvent: (ev) {
+                              if (ev.source == MapEventSource.dragStart ||
+                                  ev.source == MapEventSource.onDrag ||
+                                  ev.source == MapEventSource.doubleTap ||
+                                  ev.source == MapEventSource.scrollWheel) {
+                                if (_followSelected) {
+                                  setState(() => _followSelected = false);
+                                }
                               }
                             },
                           ),
-                          MarkerLayer(
-                            markers: located.map((r) {
-                              final isSel = r.riderId == selected?.riderId;
-                              final col = freshnessColor(r.freshness);
-                              final pin = Container(
-                                width: isSel ? 46 : 38,
-                                height: isSel ? 46 : 38,
-                                decoration: BoxDecoration(
-                                  color: col,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white,
-                                    width: isSel ? 3 : 2,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Colors.black26,
-                                      blurRadius: 6,
-                                      offset: Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                child: const Icon(
-                                  Icons.two_wheeler_rounded,
-                                  color: Colors.white,
-                                  size: 18,
-                                ),
-                              );
-                              return Marker(
-                                point: LatLng(r.lat!, r.lng!),
-                                width: isSel ? 120 : 38,
-                                height: isSel ? 78 : 38,
-                                alignment: Alignment.topCenter,
-                                child: GestureDetector(
-                                  onTap: () =>
-                                      setState(() => _selectedRiderId = r.riderId),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      pin,
-                                      if (isSel) ...[
-                                        const SizedBox(height: 4),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 3,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: ShodashaTheme.surface,
-                                            borderRadius:
-                                                BorderRadius.circular(999),
-                                            border: Border.all(
-                                              color: ShodashaTheme.border,
+                          children: [
+                            TileLayer(
+                              key: ValueKey('vendor-tiles-$_tileResetSeed'),
+                              urlTemplate: c.mapConfig.rasterTileUrl,
+                              userAgentPackageName: 'com.shodasha.vendor_app',
+                              tileProvider: _tileProvider,
+                              errorTileCallback: (_, _, _) {
+                                if (!_tileError && mounted) {
+                                  setState(() => _tileError = true);
+                                }
+                              },
+                            ),
+                            CircleLayer(
+                              circles: located
+                                  .where((r) => (r.accuracyM ?? 0) > 0 && (r.accuracyM ?? 0) <= 250)
+                                  .map((r) {
+                                final pos = _lerpPos(r.riderId, t) ??
+                                    LatLng(r.lat!, r.lng!);
+                                final col = freshnessColor(r.freshness);
+                                return CircleMarker(
+                                  point: pos,
+                                  radius: r.accuracyM!.clamp(8, 120),
+                                  useRadiusInMeter: true,
+                                  color: col.withValues(alpha: 0.12),
+                                  borderColor: col.withValues(alpha: 0.35),
+                                  borderStrokeWidth: 1.5,
+                                );
+                              }).toList(growable: false),
+                            ),
+                            MarkerLayer(
+                              markers: located.map((r) {
+                                final isSel = r.riderId == selected?.riderId;
+                                final col = freshnessColor(r.freshness);
+                                final pos = _lerpPos(r.riderId, t) ??
+                                    LatLng(r.lat!, r.lng!);
+                                final deg =
+                                    _lerpDeg(r.riderId, t) ?? (r.headingDeg ?? 0.0);
+                                final rad = deg * math.pi / 180.0;
+                                final pinSize = isSel ? 46.0 : 38.0;
+
+                                return Marker(
+                                  point: pos,
+                                  width: pinSize,
+                                  height: pinSize,
+                                  alignment: Alignment.center,
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        _selectedRiderId = r.riderId;
+                                        _followSelected = true;
+                                      });
+                                      _mapCtrl.move(
+                                        pos,
+                                        math.max(_mapCtrl.camera.zoom, 15.0),
+                                      );
+                                    },
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      alignment: Alignment.center,
+                                      children: [
+                                        if (r.freshness == VendorRiderFreshness.live &&
+                                            (r.speedMps ?? 0) >= 0.5)
+                                          Transform.rotate(
+                                            angle: rad,
+                                            child: Transform.translate(
+                                              offset: Offset(0, -pinSize / 2 - 4),
+                                              child: Icon(
+                                                Icons.navigation_rounded,
+                                                size: 14,
+                                                color: col,
+                                              ),
                                             ),
                                           ),
-                                          child: Text(
-                                            r.riderName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: ShodashaTheme.ink,
+                                        Container(
+                                          width: pinSize,
+                                          height: pinSize,
+                                          decoration: BoxDecoration(
+                                            color: col,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: Colors.white,
+                                              width: isSel ? 3 : 2,
+                                            ),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Colors.black26,
+                                                blurRadius: 6,
+                                                offset: Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                          child: const Icon(
+                                            Icons.two_wheeler_rounded,
+                                            color: Colors.white,
+                                            size: 18,
+                                          ),
+                                        ),
+                                        Positioned(
+                                          top: pinSize + 3,
+                                          child: Container(
+                                            constraints:
+                                                const BoxConstraints(maxWidth: 112),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 7,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: isSel
+                                                  ? ShodashaTheme.ink
+                                                  : ShodashaTheme.surface,
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: isSel
+                                                    ? ShodashaTheme.ink
+                                                    : ShodashaTheme.border,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              r.riderName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: isSel
+                                                    ? Colors.white
+                                                    : ShodashaTheme.ink,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ],
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              );
-                            }).toList(growable: false),
-                          ),
-                        ],
+                                );
+                              }).toList(growable: false),
+                            ),
+                          ],
+                        ),
                       ),
+                      const Positioned(
+                        right: 8,
+                        bottom: 6,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(0xCCFFFFFF),
+                            borderRadius: BorderRadius.all(Radius.circular(4)),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              '© OpenStreetMap · CARTO',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: ShodashaTheme.muted,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                       if (located.isEmpty)
                         Positioned(

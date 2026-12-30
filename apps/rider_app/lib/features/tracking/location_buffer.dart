@@ -33,6 +33,16 @@ class LocationPingBuffer {
     return _loadFuture ??= _loadInner();
   }
 
+  /// Refreshes cached SharedPreferences keys from disk (needed across isolates).
+  Future<void> reloadFromDisk() async {
+    _loaded = false;
+    _loadFuture = null;
+    _items.clear();
+    _prefs = await SharedPreferences.getInstance();
+    await _prefs!.reload();
+    await ensureLoaded();
+  }
+
   Future<void> _loadInner() async {
     if (_loaded) return;
     _prefs ??= await SharedPreferences.getInstance();

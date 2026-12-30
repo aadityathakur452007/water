@@ -52,7 +52,7 @@ Future<bool> showLocationPrimerSheet(
             foregroundAlreadyGranted
                 ? 'Choose "Allow all the time" on the next screen so morning deliveries keep sharing live GPS even when your screen is locked.'
                 : 'Step 1: Tap "While using the app".\n'
-                    'Step 2: Choose "Allow all the time" so live GPS stays active with your screen off during 07:45–12:30 IST shifts.',
+                    'Step 2: Choose "Allow all the time" so live GPS stays active with your screen off during active delivery shifts.',
             style: const TextStyle(
               fontSize: 13.5,
               height: 1.45,
@@ -218,6 +218,20 @@ class TrackingStatusCard extends StatelessWidget {
                   icon: const Icon(Icons.my_location_rounded, size: 17),
                   label: const Text(
                     'Allow location all the time (1-tap permission)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ] else if (!snap.batteryOptimizationIgnored) ...[
+                const SizedBox(height: AppSpacing.sm),
+                TextButton.icon(
+                  onPressed: () =>
+                      tracking.requestBatteryOptimizationExemption(),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, ShodashaTheme.minTarget),
+                  ),
+                  icon: const Icon(Icons.battery_saver_rounded, size: 17),
+                  label: const Text(
+                    'Allow unrestricted battery (keeps GPS live in pocket)',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                 ),

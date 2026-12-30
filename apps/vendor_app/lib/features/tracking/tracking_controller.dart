@@ -33,6 +33,8 @@ class VendorTrackingController extends ChangeNotifier {
   Timer? _pollTimer;
   Timer? _reconnectTimer;
   Timer? _freshnessTimer;
+  Timer? _heartbeatTimer;
+  Timer? _pongTimer;
   Timer? _syncDebounce;
   int _reconnectAttempt = 0;
   bool _running = false;
@@ -172,6 +174,8 @@ class VendorTrackingController extends ChangeNotifier {
       _ws = socket;
       _reconnectAttempt = 0;
       _state = VendorStreamState.live;
+      _startPolling(interval: const Duration(seconds: 60));
+      _startHeartbeat(gen);
       notifyListeners();
 
       _wsSub = socket.listen(
@@ -189,6 +193,10 @@ class VendorTrackingController extends ChangeNotifier {
     }
   }
 
+  @visibleForTesting
+  void handleWsMessageForTest(Map<String, dynamic> msg) =>
+      _onWsMessage(jsonEncode(msg));
+
   void _onWsMessage(dynamic raw) {
     if (_disposed || raw is! String) return;
     try {
@@ -196,7 +204,10 @@ class VendorTrackingController extends ChangeNotifier {
       if (decoded is! Map) return;
       final msg = Map<String, dynamic>.from(decoded);
       final type = (msg['type'] ?? '').toString();
-      if (type == 'snapshot') {
+      if (type == 'pong') {
+        _pongTimer?.cancel();
+        _pongTimer = null;
+      } else if (type == 'snapshot') {
         _applySnapshot(msg);
         notifyListeners();
       } else if (type == 'location') {
@@ -245,14 +256,24 @@ class VendorTrackingController extends ChangeNotifier {
     }
     final cur = _riders[idx];
     final nextSeq = (ev['last_seq'] ?? ev['seq']) as num?;
-    if (nextSeq != null &&
+    final incomingSession = ev['session_id']?.toString();
+    final sameSession =
+        incomingSession == null ||
+        incomingSession.isEmpty ||
+        cur.sessionId == null ||
+        cur.sessionId!.isEmpty ||
+        incomingSession == cur.sessionId;
+    if (sameSession &&
+        nextSeq != null &&
         cur.lastSeq != null &&
         nextSeq.toInt() < cur.lastSeq!) {
       return;
     }
+    final nextLat = (ev['lat'] as num?)?.toDouble();
+    final nextLng = (ev['lng'] as num?)?.toDouble();
     final updated = cur.copyWith(
-      lat: (ev['lat'] as num?)?.toDouble(),
-      lng: (ev['lng'] as num?)?.toDouble(),
+      lat: nextLat,
+      lng: nextLng,
       accuracyM: (ev['accuracy_m'] as num?)?.toDouble(),
       headingDeg: (ev['heading_deg'] as num?)?.toDouble(),
       speedMps: (ev['speed_mps'] as num?)?.toDouble(),
@@ -261,12 +282,13 @@ class VendorTrackingController extends ChangeNotifier {
       isMock: ev['is_mock'] == true || ev['is_mock'] == 1,
       batteryPct: (ev['battery_pct'] as num?)?.toInt(),
       lastSeq: nextSeq?.toInt(),
+      sessionId: incomingSession ?? cur.sessionId,
       serverTs: ev['server_ts']?.toString(),
       activeOrderId: ev['active_order_id']?.toString(),
       activeStopId: ev['active_stop_id']?.toString(),
       freshness: VendorRiderFreshness.live,
       ageSeconds: 0,
-      hasLocation: true,
+      hasLocation: (nextLat != null && nextLng != null && !(nextLat == 0 && nextLng == 0)) || cur.hasLocation,
     );
     final next = List<VendorLiveRider>.of(_riders);
     next[idx] = updated;
@@ -289,11 +311,29 @@ class VendorTrackingController extends ChangeNotifier {
     });
   }
 
-  void _startPolling() {
+  void _startPolling({Duration interval = const Duration(seconds: 20)}) {
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+    _pollTimer = Timer.periodic(interval, (_) {
       if (_running && !_disposed) {
         unawaited(refresh(silent: true));
+      }
+    });
+  }
+
+  void _startHeartbeat(int gen) {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (_disposed || !_running || gen != _wsGen || _ws == null) return;
+      try {
+        _ws!.add('{"type":"ping"}');
+        _pongTimer?.cancel();
+        _pongTimer = Timer(const Duration(seconds: 10), () {
+          if (!_disposed && _running && gen == _wsGen) {
+            _onWsClosed();
+          }
+        });
+      } catch (_) {
+        if (gen == _wsGen) _onWsClosed();
       }
     });
   }
@@ -333,6 +373,10 @@ class VendorTrackingController extends ChangeNotifier {
 
   void _closeWs() {
     _wsGen++;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _pongTimer?.cancel();
+    _pongTimer = null;
     _wsSub?.cancel();
     _wsSub = null;
     final sock = _ws;

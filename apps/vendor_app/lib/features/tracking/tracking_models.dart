@@ -33,6 +33,7 @@ class VendorLiveRider {
     this.trackingReason,
     this.batteryPct,
     this.lastSeq,
+    this.sessionId,
     this.serverTs,
     this.freshness = VendorRiderFreshness.idle,
     this.ageSeconds,
@@ -59,6 +60,7 @@ class VendorLiveRider {
   final String? trackingReason;
   final int? batteryPct;
   final int? lastSeq;
+  final String? sessionId;
   final String? serverTs;
   final VendorRiderFreshness freshness;
   final int? ageSeconds;
@@ -100,6 +102,7 @@ class VendorLiveRider {
       trackingReason: j['tracking_reason']?.toString(),
       batteryPct: (j['battery_pct'] as num?)?.toInt(),
       lastSeq: (j['last_seq'] as num?)?.toInt(),
+      sessionId: j['session_id']?.toString(),
       serverTs: j['server_ts']?.toString(),
       freshness: parseVendorFreshness(j['freshness']?.toString()),
       ageSeconds: (j['age_seconds'] as num?)?.toInt(),
@@ -120,6 +123,7 @@ class VendorLiveRider {
     String? trackingReason,
     int? batteryPct,
     int? lastSeq,
+    String? sessionId,
     String? serverTs,
     VendorRiderFreshness? freshness,
     int? ageSeconds,
@@ -148,6 +152,7 @@ class VendorLiveRider {
       trackingReason: trackingReason ?? this.trackingReason,
       batteryPct: batteryPct ?? this.batteryPct,
       lastSeq: lastSeq ?? this.lastSeq,
+      sessionId: sessionId ?? this.sessionId,
       serverTs: serverTs ?? this.serverTs,
       freshness: freshness ?? this.freshness,
       ageSeconds: ageSeconds ?? this.ageSeconds,
@@ -156,10 +161,13 @@ class VendorLiveRider {
   }
 }
 
+const String kDefaultOsmRasterTileUrl =
+    'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+
 @immutable
 class VendorTrackingMapConfig {
   const VendorTrackingMapConfig({
-    this.rasterTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    this.rasterTileUrl = kDefaultOsmRasterTileUrl,
     this.staleAfterS = 120,
     this.offlineAfterS = 300,
   });
@@ -172,9 +180,7 @@ class VendorTrackingMapConfig {
     if (j == null) return const VendorTrackingMapConfig();
     final rawUrl = (j['raster_tile_url'] ?? '').toString().trim();
     return VendorTrackingMapConfig(
-      rasterTileUrl: rawUrl.isNotEmpty
-          ? rawUrl
-          : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      rasterTileUrl: rawUrl.isNotEmpty ? rawUrl : kDefaultOsmRasterTileUrl,
       staleAfterS: (j['stale_after_s'] as num?)?.toInt() ?? 120,
       offlineAfterS: (j['offline_after_s'] as num?)?.toInt() ?? 300,
     );

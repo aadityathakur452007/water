@@ -1,8 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rider_app/core/api_client.dart';
 import 'package:rider_app/features/tracking/location_buffer.dart';
 import 'package:rider_app/features/tracking/permission_primer_sheet.dart';
+import 'package:rider_app/features/tracking/tracking_engine.dart';
 import 'package:rider_app/features/tracking/tracking_service.dart';
 import 'package:rider_app/features/tracking/tracking_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -140,5 +145,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Allow location all the time'), findsOneWidget);
     expect(find.text('Open Location Permission'), findsOneWidget);
+  });
+
+  test('RiderTrackingEngine includes active_order_ids and battery_pct via HTTP fallback',
+      () async {
+    final sentPayloads = <Map<String, dynamic>>[];
+    final mockHttp = MockClient((req) async {
+      sentPayloads.add(jsonDecode(req.body) as Map<String, dynamic>);
+      return http.Response('{"status":"accepted"}', 200);
+    });
+    final api = ApiClient(baseUrl: 'https://example.test', client: mockHttp);
+    final buf = LocationPingBuffer();
+    await buf.ensureLoaded();
+
+    RiderTrackingState? latestState;
+    final engine = RiderTrackingEngine(
+      api: api,
+      buffer: buf,
+      readBatteryPct: () async => 78,
+      onStatus: ({
+        state,
+        lastLat,
+        lastLng,
+        lastAccuracyM,
+        lastSentAt,
+        bufferedCount,
+        seq,
+        wsConnected,
+        pendingStops,
+      }) {
+        if (state != null) latestState = state;
+      },
+    );
+    engine.configure(
+      eligible: true,
+      movingIntervalS: 10,
+      stationaryIntervalS: 45,
+      distanceFilterM: 25,
+      pendingStops: 2,
+      activeOrderId: 'o1',
+      activeStopId: 's1',
+      activeOrderIds: const ['o1', 'o2'],
+    );
+
+    await engine.onRawPosition(
+      lat: 23.255,
+      lng: 77.415,
+      accuracyM: 6.5,
+      headingDeg: 45.0,
+      speedMps: 4.0,
+      deviceTs: DateTime.now().toUtc(),
+      isMock: false,
+    );
+
+    expect(latestState, RiderTrackingState.transmitting);
+    expect(sentPayloads, hasLength(1));
+    expect(sentPayloads.first['active_order_id'], 'o1');
+    expect(sentPayloads.first['active_order_ids'], ['o1', 'o2']);
+    expect(sentPayloads.first['battery_pct'], 78);
+    expect(sentPayloads.first['connectivity'], 'http_fallback');
+    engine.stop();
   });
 }

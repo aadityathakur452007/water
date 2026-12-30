@@ -383,6 +383,10 @@ class _RiderCard extends StatelessWidget {
     this.liveAgeSeconds,
     this.liveLat,
     this.liveLng,
+    this.liveHeadingDeg,
+    this.destinationLat,
+    this.destinationLng,
+    this.rasterTileUrl,
   });
   final Order order;
   final VoidCallback onCall;
@@ -390,6 +394,10 @@ class _RiderCard extends StatelessWidget {
   final int? liveAgeSeconds;
   final double? liveLat;
   final double? liveLng;
+  final double? liveHeadingDeg;
+  final double? destinationLat;
+  final double? destinationLng;
+  final String? rasterTileUrl;
 
   String? get _freshnessText {
     if (liveFreshness == 'live') {
@@ -422,45 +430,14 @@ class _RiderCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (showMap) ...[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-              child: SizedBox(
-                height: 150,
-                child: FlutterMap(
-                  key: ValueKey('rider-pin-$liveLat,$liveLng'),
-                  options: MapOptions(
-                    initialCenter: LatLng(liveLat!, liveLng!),
-                    initialZoom: 15,
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.shodasha.shodasha_donor',
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        Marker(
-                          point: LatLng(liveLat!, liveLng!),
-                          width: 40,
-                          height: 40,
-                          child: Container(
-                            decoration: const BoxDecoration(
-                              color: ShodashaTheme.blue,
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.two_wheeler_rounded,
-                              color: Colors.white,
-                              size: 20,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+            _LiveRiderMapCard(
+              riderLat: liveLat!,
+              riderLng: liveLng!,
+              headingDeg: liveHeadingDeg ?? 0.0,
+              destinationLat: destinationLat,
+              destinationLng: destinationLng,
+              rasterTileUrl: rasterTileUrl,
+              isLive: liveFreshness == 'live',
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
@@ -1100,5 +1077,351 @@ class _ActionsFor extends StatelessWidget {
       );
     }
     return const SizedBox.shrink();
+  }
+}
+
+class _LiveRiderMapCard extends StatefulWidget {
+  const _LiveRiderMapCard({
+    required this.riderLat,
+    required this.riderLng,
+    required this.headingDeg,
+    required this.isLive,
+    this.destinationLat,
+    this.destinationLng,
+    this.rasterTileUrl,
+  });
+
+  final double riderLat;
+  final double riderLng;
+  final double headingDeg;
+  final bool isLive;
+  final double? destinationLat;
+  final double? destinationLng;
+  final String? rasterTileUrl;
+
+  @override
+  State<_LiveRiderMapCard> createState() => _LiveRiderMapCardState();
+}
+
+class _LiveRiderMapCardState extends State<_LiveRiderMapCard>
+    with SingleTickerProviderStateMixin {
+  static const String _defaultTileUrl =
+      'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+
+  final MapController _mapCtrl = MapController();
+  final NetworkTileProvider _tileProvider = NetworkTileProvider(
+    cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
+      maxCacheSize: 200 * 1024 * 1024,
+      overrideFreshAge: const Duration(days: 7),
+    ),
+  );
+
+  late final AnimationController _animCtrl;
+  late LatLng _fromPos;
+  late LatLng _toPos;
+  late double _fromDeg;
+  late double _toDeg;
+  bool _followRider = true;
+  bool _didInitialFit = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fromPos = LatLng(widget.riderLat, widget.riderLng);
+    _toPos = _fromPos;
+    _fromDeg = widget.headingDeg;
+    _toDeg = widget.headingDeg;
+    _animCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fitRouteOnce();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _LiveRiderMapCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextPos = LatLng(widget.riderLat, widget.riderLng);
+    final nextDeg = widget.headingDeg;
+    if (nextPos != _toPos || nextDeg != _toDeg) {
+      final t = Curves.easeOutCubic.transform(_animCtrl.value);
+      _fromPos = _interpPos(_fromPos, _toPos, t);
+      _fromDeg = _interpDeg(_fromDeg, _toDeg, t);
+      _toPos = nextPos;
+      _toDeg = nextDeg;
+      _animCtrl.forward(from: 0);
+      if (_followRider) {
+        _mapCtrl.move(_toPos, math.max(_mapCtrl.camera.zoom, 15.0));
+      }
+    }
+    if (!_didInitialFit &&
+        widget.destinationLat != null &&
+        widget.destinationLng != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _fitRouteOnce();
+      });
+    }
+  }
+
+  void _fitRouteOnce() {
+    final dlat = widget.destinationLat;
+    final dlng = widget.destinationLng;
+    if (dlat == null || dlng == null) return;
+    _didInitialFit = true;
+    final bounds = LatLngBounds.fromPoints([_toPos, LatLng(dlat, dlng)]);
+    _mapCtrl.fitCamera(
+      CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(36)),
+    );
+  }
+
+  void _recenter() {
+    setState(() => _followRider = true);
+    final dlat = widget.destinationLat;
+    final dlng = widget.destinationLng;
+    if (dlat != null && dlng != null) {
+      final bounds = LatLngBounds.fromPoints([_toPos, LatLng(dlat, dlng)]);
+      _mapCtrl.fitCamera(
+        CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(36)),
+      );
+    } else {
+      _mapCtrl.move(_toPos, 15.5);
+    }
+  }
+
+  static LatLng _interpPos(LatLng a, LatLng b, double t) => LatLng(
+    a.latitude + (b.latitude - a.latitude) * t,
+    a.longitude + (b.longitude - a.longitude) * t,
+  );
+
+  static double _interpDeg(double a, double b, double t) {
+    final diff = ((b - a + 540) % 360) - 180;
+    return (a + diff * t) % 360;
+  }
+
+  @override
+  void dispose() {
+    _animCtrl.dispose();
+    _tileProvider.dispose();
+    _mapCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tileUrl =
+        (widget.rasterTileUrl != null && widget.rasterTileUrl!.trim().isNotEmpty)
+        ? widget.rasterTileUrl!.trim()
+        : _defaultTileUrl;
+    final hasDest =
+        widget.destinationLat != null && widget.destinationLng != null;
+    final destPoint = hasDest
+        ? LatLng(widget.destinationLat!, widget.destinationLng!)
+        : null;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      child: SizedBox(
+        height: 180,
+        child: AnimatedBuilder(
+          animation: _animCtrl,
+          builder: (context, _) {
+            final t = Curves.easeOutCubic.transform(_animCtrl.value);
+            final riderPos = _interpPos(_fromPos, _toPos, t);
+            final headingRad = _interpDeg(_fromDeg, _toDeg, t) * math.pi / 180.0;
+
+            return Stack(
+              children: [
+                FlutterMap(
+                  mapController: _mapCtrl,
+                  options: MapOptions(
+                    initialCenter: _toPos,
+                    initialZoom: 15,
+                    onMapEvent: (ev) {
+                      if (ev.source == MapEventSource.dragStart ||
+                          ev.source == MapEventSource.onDrag ||
+                          ev.source == MapEventSource.doubleTap ||
+                          ev.source == MapEventSource.scrollWheel) {
+                        if (_followRider) {
+                          setState(() => _followRider = false);
+                        }
+                      }
+                    },
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate: tileUrl,
+                      userAgentPackageName: 'com.shodasha.shodasha_donor',
+                      tileProvider: _tileProvider,
+                    ),
+                    if (destPoint != null)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: [riderPos, destPoint],
+                            color: ShodashaTheme.blue.withValues(alpha: 0.72),
+                            strokeWidth: 3.5,
+                            pattern: StrokePattern.dashed(
+                              segments: const [8, 6],
+                            ),
+                          ),
+                        ],
+                      ),
+                    MarkerLayer(
+                      markers: [
+                        if (destPoint != null)
+                          Marker(
+                            point: destPoint,
+                            width: 34,
+                            height: 34,
+                            alignment: Alignment.center,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: ShodashaTheme.emeraldDark,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black26,
+                                    blurRadius: 4,
+                                    offset: Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.home_rounded,
+                                color: Colors.white,
+                                size: 17,
+                              ),
+                            ),
+                          ),
+                        Marker(
+                          point: riderPos,
+                          width: 44,
+                          height: 44,
+                          alignment: Alignment.center,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            alignment: Alignment.center,
+                            children: [
+                              if (widget.isLive)
+                                Transform.rotate(
+                                  angle: headingRad,
+                                  child: Transform.translate(
+                                    offset: const Offset(0, -24),
+                                    child: const Icon(
+                                      Icons.navigation_rounded,
+                                      size: 13,
+                                      color: ShodashaTheme.blueDark,
+                                    ),
+                                  ),
+                                ),
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: widget.isLive
+                                      ? ShodashaTheme.blue
+                                      : ShodashaTheme.warning,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2.5,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Colors.black26,
+                                      blurRadius: 5,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: const Icon(
+                                  Icons.two_wheeler_rounded,
+                                  color: Colors.white,
+                                  size: 19,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const Positioned(
+                  left: 8,
+                  bottom: 6,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Color(0xCCFFFFFF),
+                      borderRadius: BorderRadius.all(Radius.circular(4)),
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Text(
+                        '© OpenStreetMap · CARTO',
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: ShodashaTheme.muted,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Semantics(
+                    button: true,
+                    label: 'Recenter map on rider',
+                    child: Material(
+                      color: ShodashaTheme.surface.withValues(alpha: 0.94),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        side: const BorderSide(color: ShodashaTheme.border),
+                      ),
+                      child: InkWell(
+                        onTap: _recenter,
+                        borderRadius: BorderRadius.circular(999),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.my_location_rounded,
+                                size: 14,
+                                color: ShodashaTheme.blueDark,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Center',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: ShodashaTheme.ink,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
 }

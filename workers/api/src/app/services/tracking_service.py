@@ -8,6 +8,7 @@ import datetime as _dt
 import hashlib
 import hmac
 import json
+import logging
 import math
 import time
 from typing import Any
@@ -20,6 +21,8 @@ from app.core.ids import new_uuid7
 from app.core.time_utils import parse_utc_dt, utc_now, utc_now_iso
 from app.core.worker_env import env_get
 from app.repositories.tracking_repo import TRACKING_CONFIG_DEFAULTS, TrackingRepo
+
+log = logging.getLogger(__name__)
 
 MAX_SPEED_MPS = 38.9  # ~140 km/h jump guard
 MAX_CLOCK_FUTURE_S = 120
@@ -46,6 +49,7 @@ class LocationPingIn(BaseModel):
     seq: int = Field(ge=0, le=10_000_000, default=1)
     session_id: str | None = Field(default=None, max_length=64)
     active_order_id: str | None = Field(default=None, max_length=64)
+    active_order_ids: list[str] = Field(default_factory=list, max_length=50)
     active_stop_id: str | None = Field(default=None, max_length=64)
     lat: float = Field(ge=-90.0, le=90.0)
     lng: float = Field(ge=-180.0, le=180.0)
@@ -222,18 +226,34 @@ def validate_location_event(
         if same_session and ping.seq > 0 and ping.seq <= prev_seq:
             return dict(last_state), "duplicate"
         prev_dt = parse_utc_dt(last_state.get("device_ts"))
-        if prev_dt is not None and last_state.get("lat") is not None and last_state.get("lng") is not None:
+        prev_lat = last_state.get("lat")
+        prev_lng = last_state.get("lng")
+        has_prev_coords = (
+            prev_lat is not None
+            and prev_lng is not None
+            and not (float(prev_lat) == 0.0 and float(prev_lng) == 0.0)
+        )
+        if prev_dt is not None and has_prev_coords:
             dt_s = (dev_dt - prev_dt).total_seconds()
             if dt_s > 0:
                 dist_m = haversine_m(
-                    float(last_state["lat"]),
-                    float(last_state["lng"]),
+                    float(prev_lat),
+                    float(prev_lng),
                     float(ping.lat),
                     float(ping.lng),
                 )
                 implied_speed = dist_m / dt_s
                 if implied_speed > MAX_SPEED_MPS and float(ping.accuracy_m or 0.0) > 35.0:
                     return dict(last_state), "jump_ignored"
+
+    order_ids = list(
+        dict.fromkeys(
+            oid
+            for oid in [*(ping.active_order_ids or []), ping.active_order_id]
+            if isinstance(oid, str) and oid.strip()
+        )
+    )[:50]
+    primary_order_id = ping.active_order_id or (order_ids[0] if order_ids else None)
 
     server_ts = now.isoformat()
     normalized = {
@@ -242,7 +262,8 @@ def validate_location_event(
         "last_seq": int(ping.seq),
         "rider_id": rider_id,
         "vendor_id": vendor_id,
-        "active_order_id": ping.active_order_id,
+        "active_order_id": primary_order_id,
+        "active_order_ids": order_ids,
         "active_stop_id": ping.active_stop_id,
         "lat": round(float(ping.lat), 6),
         "lng": round(float(ping.lng), 6),
@@ -262,8 +283,22 @@ def validate_location_event(
 
 # -- Stateless HMAC WS Tickets (60s single-use for Admin BFF -> WS) ------------
 
+_warned_ws_secret = False
+
+
 def _ws_secret() -> bytes:
-    secret = env_get("WS_TICKET_SECRET") or env_get("API_SECRET") or env_get("FIREBASE_PROJECT_ID") or "shodasha-local-ws-secret"
+    global _warned_ws_secret
+    secret = env_get("WS_TICKET_SECRET") or env_get("API_SECRET")
+    if not secret:
+        app_env = (env_get("APP_ENV", "local") or "local").strip().lower()
+        if app_env in ("prod", "production", "staging") and not _warned_ws_secret:
+            _warned_ws_secret = True
+            log.warning(
+                "WS_TICKET_SECRET is missing in %s; falling back to FIREBASE_PROJECT_ID. "
+                "Set identical WS_TICKET_SECRET across workers via wrangler secret put.",
+                app_env,
+            )
+        secret = env_get("FIREBASE_PROJECT_ID") or "shodasha-local-ws-secret"
     return hashlib.sha256(secret.encode("utf-8")).digest()
 
 
@@ -413,6 +448,13 @@ class TrackingService:
         shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
         shard_id = shard_for_vendor(vendor_id, shard_count) if vendor_id else 0
         primary_stop = active_stops[0] if active_stops else None
+        active_order_ids = list(
+            dict.fromkeys(
+                str(s["order_id"])
+                for s in active_stops
+                if s.get("order_id")
+            )
+        )
         return {
             "rider_id": rider_id,
             "vendor_id": vendor_id,
@@ -422,6 +464,7 @@ class TrackingService:
             "tracking_armed": tracking_armed,
             "active_stop_count": active_stop_count if active_stop_count is not None else len(active_stops),
             "active_order_id": primary_stop.get("order_id") if primary_stop else None,
+            "active_order_ids": active_order_ids,
             "active_stop_id": primary_stop.get("stop_id") if primary_stop else None,
             "shard_id": shard_id,
             "shard_count": shard_count,
@@ -459,24 +502,10 @@ class TrackingService:
         vendor_id = policy.get("vendor_id")
         if vendor_id:
             await _LOCAL_SHARD_HUB.mark_ended(rider_id, str(vendor_id))
-            await self._repo.upsert_live_status({
-                "rider_id": rider_id,
-                "vendor_id": vendor_id,
-                "active_order_id": None,
-                "active_stop_id": None,
-                "lat": 0.0,
-                "lng": 0.0,
-                "accuracy_m": 0.0,
-                "heading_deg": 0.0,
-                "speed_mps": 0.0,
-                "tracking_state": "ended" if action == "stop" else "paused",
-                "connectivity": "online",
-                "is_mock": False,
-                "battery_pct": None,
-                "last_seq": 0,
-                "device_ts": utc_now_iso(),
-                "server_ts": utc_now_iso(),
-            })
+            await self._repo.mark_live_status_state(
+                rider_id=rider_id,
+                tracking_state="ended" if action == "stop" else "paused",
+            )
         return policy
 
     async def ingest_http_ping(
@@ -496,14 +525,19 @@ class TrackingService:
         min_interval = int(policy["policy"]["min_ping_interval_s"])
         shard_id = int(policy["shard_id"])
 
-        # Enrich active order/stop from server truth if rider didn't supply one
+        # Enrich active order/stop & full route order list from server truth
+        policy_order_ids = list(policy.get("active_order_ids") or [])
+        merged_order_ids = list(
+            dict.fromkeys([*policy_order_ids, *(ping.active_order_ids or [])])
+        )[:50]
+        update_fields: dict[str, Any] = {}
         if not ping.active_order_id and policy.get("active_order_id"):
-            ping = ping.model_copy(
-                update={
-                    "active_order_id": policy.get("active_order_id"),
-                    "active_stop_id": policy.get("active_stop_id"),
-                }
-            )
+            update_fields["active_order_id"] = policy.get("active_order_id")
+            update_fields["active_stop_id"] = policy.get("active_stop_id")
+        if merged_order_ids and merged_order_ids != list(ping.active_order_ids or []):
+            update_fields["active_order_ids"] = merged_order_ids
+        if update_fields:
+            ping = ping.model_copy(update=update_fields)
 
         if do_namespace is not None:
             stub = _get_shard_stub(do_namespace, shard_id)
@@ -589,8 +623,8 @@ class TrackingService:
             hot = hot_by_rider.get(rid)
             if hot and (not r.get("server_ts") or str(hot.get("server_ts") or "") >= str(r.get("server_ts") or "")):
                 for k in ("lat", "lng", "accuracy_m", "heading_deg", "speed_mps", "tracking_state",
-                          "connectivity", "is_mock", "battery_pct", "last_seq", "device_ts",
-                          "server_ts", "active_order_id", "active_stop_id"):
+                          "connectivity", "is_mock", "battery_pct", "last_seq", "session_id",
+                          "device_ts", "server_ts", "active_order_id", "active_stop_id"):
                     if hot.get(k) is not None:
                         r[k] = hot[k]
 
@@ -627,17 +661,42 @@ class TrackingService:
                     continue
             enriched.append(r)
 
+        raster_url = (cfg.get("map_raster_tile_url") or "").strip() or TRACKING_CONFIG_DEFAULTS["map_raster_tile_url"]
         return {
             "riders": enriched,
             "counts": counts,
             "shard_count": shard_count,
             "map_config": {
                 "tile_style_url": cfg.get("map_tile_style_url", TRACKING_CONFIG_DEFAULTS["map_tile_style_url"]),
-                "raster_tile_url": cfg.get("map_raster_tile_url", ""),
+                "raster_tile_url": raster_url,
                 "stale_after_s": stale_s,
                 "offline_after_s": offline_s,
             },
             "generated_at": utc_now_iso(),
+        }
+
+    async def get_customer_order_ws_context(self, user_id: str, order_id: str) -> dict[str, Any]:
+        """Internal owner-verified WS routing context (never serialized directly to clients)."""
+        row = await self._repo.get_order_tracking_context(order_id, user_id)
+        if row is None:
+            raise NotFoundError("Order not found.", {"order_id": order_id})
+        cfg = await load_tracking_config(self._conn)
+        stale_s = int(cfg.get("tracking_stale_after_s", "120") or 120)
+        offline_s = int(cfg.get("tracking_offline_after_s", "300") or 300)
+        shard_count = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
+        vendor_id = str(row.get("vendor_id") or "")
+        rider_id = str(row.get("rider_id") or "")
+        order_state = str(row.get("order_state") or "")
+        shard_id = shard_for_vendor(vendor_id, shard_count) if vendor_id else 0
+        is_active = order_state in {"assigned", "dispatched"} and bool(rider_id)
+        return {
+            "order_id": str(row["order_id"]),
+            "state": order_state,
+            "shard_id": shard_id,
+            "vendor_id": vendor_id,
+            "rider_id": rider_id if is_active else "",
+            "stale_after_s": stale_s,
+            "offline_after_s": offline_s,
         }
 
     async def get_customer_order_tracking(
@@ -700,6 +759,11 @@ class TrackingService:
         _lng = row.get("lng")
         if _lat is not None and _lng is not None and float(_lat) == 0.0 and float(_lng) == 0.0:
             _lat = _lng = None
+        _dlat = row.get("destination_lat")
+        _dlng = row.get("destination_lng")
+        if _dlat is not None and _dlng is not None and float(_dlat) == 0.0 and float(_dlng) == 0.0:
+            _dlat = _dlng = None
+        raster_url = (cfg.get("map_raster_tile_url") or "").strip() or TRACKING_CONFIG_DEFAULTS["map_raster_tile_url"]
         return {
             "order_id": str(row["order_id"]),
             "state": str(row["order_state"]),
@@ -713,6 +777,9 @@ class TrackingService:
             "tracking_active": freshness == "live",
             "lat": _lat if is_active else None,
             "lng": _lng if is_active else None,
+            "destination_lat": _dlat,
+            "destination_lng": _dlng,
+            "map_raster_tile_url": raster_url,
             "accuracy_m": row.get("accuracy_m") if is_active else None,
             "heading_deg": row.get("heading_deg") if is_active else None,
             "speed_mps": row.get("speed_mps") if is_active else None,
@@ -773,15 +840,23 @@ class _LocalShardHub:
                 vendor_id,
                 {"type": "rider_location", "shard_id": shard_id, "rider": normalized},
                 order_id=normalized.get("active_order_id"),
+                order_ids=list(normalized.get("active_order_ids") or []),
             )
         return {"status": status, "shard_id": shard_id, "event": normalized}
 
     async def mark_ended(self, rider_id: str, vendor_id: str) -> None:
         cur = self._state.get(rider_id)
         if cur:
+            order_ids = list(cur.get("active_order_ids") or [])
+            if cur.get("active_order_id") and cur["active_order_id"] not in order_ids:
+                order_ids.append(cur["active_order_id"])
             cur = {**cur, "tracking_state": "ended", "server_ts": utc_now_iso()}
             self._state[rider_id] = cur
-            await self.broadcast(vendor_id, {"type": "rider_stopped", "rider_id": rider_id, "vendor_id": vendor_id})
+            await self.broadcast(
+                vendor_id,
+                {"type": "rider_stopped", "rider_id": rider_id, "vendor_id": vendor_id},
+                order_ids=order_ids,
+            )
 
     def snapshot(self, *, vendor_id: str | None = None) -> list[dict[str, Any]]:
         if vendor_id:
@@ -806,6 +881,7 @@ class _LocalShardHub:
         message: dict[str, Any],
         *,
         order_id: str | None = None,
+        order_ids: list[str] | None = None,
     ) -> None:
         raw = json.dumps(message)
         targets = set(self._subscribers.get("admin", set())) | set(self._subscribers.get(f"vendor:{vendor_id}", set()))
@@ -815,24 +891,33 @@ class _LocalShardHub:
                 await ws.send_text(raw)
             except Exception:
                 dead.append(ws)
-        if order_id:
-            order_sockets = set(self._subscribers.get(f"order:{order_id}", set()))
-            if order_sockets:
-                rider_obj = message.get("rider") if isinstance(message.get("rider"), dict) else {}
-                order_msg = json.dumps({
-                    "type": "order_location",
-                    "order_id": order_id,
-                    "rider_assigned": True,
-                    "freshness": "live",
-                    "age_seconds": 0,
-                    "server_ts": rider_obj.get("server_ts") or utc_now_iso(),
-                    "tracking_active": True,
-                })
-                for ws in order_sockets:
-                    try:
-                        await ws.send_text(order_msg)
-                    except Exception:
-                        dead.append(ws)
+        all_orders = list(dict.fromkeys([*(order_ids or []), *([order_id] if order_id else [])]))
+        rider_obj = message.get("rider") if isinstance(message.get("rider"), dict) else {}
+        is_stopped = message.get("type") in ("rider_stopped", "rider_paused")
+        for oid in all_orders:
+            order_sockets = set(self._subscribers.get(f"order:{oid}", set()))
+            if not order_sockets:
+                continue
+            order_msg = json.dumps({
+                "type": "order_location",
+                "order_id": oid,
+                "rider_assigned": True,
+                "freshness": "stopped" if is_stopped else "live",
+                "age_seconds": 0,
+                "server_ts": rider_obj.get("server_ts") or utc_now_iso(),
+                "tracking_active": not is_stopped,
+                "lat": rider_obj.get("lat"),
+                "lng": rider_obj.get("lng"),
+                "heading_deg": rider_obj.get("heading_deg"),
+                "speed_mps": rider_obj.get("speed_mps"),
+                "accuracy_m": rider_obj.get("accuracy_m"),
+                "is_mock": bool(rider_obj.get("is_mock")),
+            })
+            for ws in order_sockets:
+                try:
+                    await ws.send_text(order_msg)
+                except Exception:
+                    dead.append(ws)
         for ws in dead:
             for s in self._subscribers.values():
                 s.discard(ws)

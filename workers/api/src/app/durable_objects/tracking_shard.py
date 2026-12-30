@@ -15,6 +15,7 @@ from app.services.tracking_service import (
     MAX_WS_FRAME_BYTES,
     LocationPingIn,
     RateLimitExceededError,
+    compute_freshness,
     validate_location_event,
 )
 
@@ -37,7 +38,20 @@ except Exception:  # pragma: no cover - local unit-test fallback without workerd
             self.webSocket = webSocket
 
 
-_DEFAULT_FLUSH_MS = 120_000
+_DEFAULT_FLUSH_MS = 30_000
+
+
+def _parse_order_ids_json(raw: Any) -> list[str]:
+    if isinstance(raw, list):
+        return [str(x) for x in raw if x]
+    if isinstance(raw, str) and raw.strip():
+        try:
+            decoded = json.loads(raw)
+            if isinstance(decoded, list):
+                return [str(x) for x in decoded if x]
+        except Exception:
+            pass
+    return []
 
 
 def _json_response(payload: dict[str, Any], status: int = 200) -> Response:
@@ -81,11 +95,21 @@ class TrackingShardDO(DurableObject):
             " is_mock INTEGER NOT NULL DEFAULT 0,"
             " battery_pct INTEGER,"
             " last_seq INTEGER NOT NULL DEFAULT 0,"
+            " session_id TEXT,"
+            " active_order_ids_json TEXT,"
             " device_ts TEXT NOT NULL,"
             " server_ts TEXT NOT NULL,"
             " dirty INTEGER NOT NULL DEFAULT 0"
             ")"
         )
+        for alter in (
+            "ALTER TABLE rider_live_state ADD COLUMN session_id TEXT",
+            "ALTER TABLE rider_live_state ADD COLUMN active_order_ids_json TEXT",
+        ):
+            try:
+                sql.exec(alter)
+            except Exception:
+                pass
         sql.exec(
             "CREATE INDEX IF NOT EXISTS idx_do_live_vendor ON rider_live_state (vendor_id, server_ts)"
         )
@@ -93,13 +117,19 @@ class TrackingShardDO(DurableObject):
             rows = sql.exec("SELECT * FROM rider_live_state").toArray()
             for r in rows:
                 item = dict(r) if isinstance(r, dict) else {
-                    k: getattr(r, k) for k in (
+                    k: getattr(r, k, None) for k in (
                         "rider_id", "vendor_id", "active_order_id", "active_stop_id",
                         "lat", "lng", "accuracy_m", "heading_deg", "speed_mps",
                         "tracking_state", "connectivity", "is_mock", "battery_pct",
-                        "last_seq", "device_ts", "server_ts", "dirty",
+                        "last_seq", "session_id", "active_order_ids_json",
+                        "device_ts", "server_ts", "dirty",
                     )
                 }
+                item["active_order_ids"] = _parse_order_ids_json(
+                    item.get("active_order_ids_json")
+                )
+                if item.get("active_order_id") and item["active_order_id"] not in item["active_order_ids"]:
+                    item["active_order_ids"].append(item["active_order_id"])
                 rid = str(item["rider_id"])
                 self._mem[rid] = item
                 if int(item.get("dirty") or 0) == 1:
@@ -117,12 +147,21 @@ class TrackingShardDO(DurableObject):
             if dirty:
                 self._dirty.add(rid)
             return
+        order_ids = list(
+            dict.fromkeys(
+                [
+                    *[str(x) for x in (event.get("active_order_ids") or []) if x],
+                    *([str(event["active_order_id"])] if event.get("active_order_id") else []),
+                ]
+            )
+        )
         sql.exec(
             "INSERT INTO rider_live_state("
             " rider_id, vendor_id, active_order_id, active_stop_id, lat, lng,"
             " accuracy_m, heading_deg, speed_mps, tracking_state, connectivity,"
-            " is_mock, battery_pct, last_seq, device_ts, server_ts, dirty"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " is_mock, battery_pct, last_seq, session_id, active_order_ids_json,"
+            " device_ts, server_ts, dirty"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(rider_id) DO UPDATE SET"
             " vendor_id = excluded.vendor_id,"
             " active_order_id = excluded.active_order_id,"
@@ -137,6 +176,8 @@ class TrackingShardDO(DurableObject):
             " is_mock = excluded.is_mock,"
             " battery_pct = excluded.battery_pct,"
             " last_seq = excluded.last_seq,"
+            " session_id = excluded.session_id,"
+            " active_order_ids_json = excluded.active_order_ids_json,"
             " device_ts = excluded.device_ts,"
             " server_ts = excluded.server_ts,"
             " dirty = excluded.dirty",
@@ -154,6 +195,8 @@ class TrackingShardDO(DurableObject):
             1 if event.get("is_mock") else 0,
             int(event["battery_pct"]) if event.get("battery_pct") is not None else None,
             int(event.get("last_seq") or event.get("seq") or 0),
+            event.get("session_id"),
+            json.dumps(order_ids),
             str(event.get("device_ts") or utc_now_iso()),
             str(event.get("server_ts") or utc_now_iso()),
             1 if dirty else 0,
@@ -179,6 +222,7 @@ class TrackingShardDO(DurableObject):
         payload: dict[str, Any],
         *,
         order_id: str | None = None,
+        order_ids: list[str] | None = None,
     ) -> None:
         raw = json.dumps(payload)
         sent: set[int] = set()
@@ -203,37 +247,40 @@ class TrackingShardDO(DurableObject):
                             ws.close(1008, "Slow consumer")
                         except Exception:
                             pass
-        if order_id:
+        all_orders = list(dict.fromkeys([*(order_ids or []), *([order_id] if order_id else [])]))
+        rider_obj = payload.get("rider") if isinstance(payload.get("rider"), dict) else {}
+        is_stopped = payload.get("type") in ("rider_stopped", "rider_paused")
+        for target_oid in all_orders:
             try:
-                order_sockets = self.ctx.getWebSockets(f"order:{order_id}")
+                order_sockets = self.ctx.getWebSockets(f"order:{target_oid}")
             except Exception:
                 order_sockets = []
-            if order_sockets:
-                rider_obj = payload.get("rider") if isinstance(payload.get("rider"), dict) else {}
-                order_msg = json.dumps(
-                    payload
-                    if payload.get("type") == "order_state"
-                    else {
-                        "type": "order_location",
-                        "order_id": order_id,
-                        "rider_assigned": True,
-                        "freshness": "live",
-                        "age_seconds": 0,
-                        "server_ts": rider_obj.get("server_ts") or utc_now_iso(),
-                        "tracking_active": True,
-                        "lat": rider_obj.get("lat"),
-                        "lng": rider_obj.get("lng"),
-                        "heading_deg": rider_obj.get("heading_deg"),
-                        "speed_mps": rider_obj.get("speed_mps"),
-                        "accuracy_m": rider_obj.get("accuracy_m"),
-                        "is_mock": bool(rider_obj.get("is_mock")),
-                    }
-                )
-                for ws in order_sockets:
-                    try:
-                        ws.send(order_msg)
-                    except Exception:
-                        pass
+            if not order_sockets:
+                continue
+            order_msg = json.dumps(
+                payload
+                if payload.get("type") == "order_state"
+                else {
+                    "type": "order_location",
+                    "order_id": target_oid,
+                    "rider_assigned": True,
+                    "freshness": "stopped" if is_stopped else "live",
+                    "age_seconds": 0,
+                    "server_ts": rider_obj.get("server_ts") or utc_now_iso(),
+                    "tracking_active": not is_stopped,
+                    "lat": rider_obj.get("lat"),
+                    "lng": rider_obj.get("lng"),
+                    "heading_deg": rider_obj.get("heading_deg"),
+                    "speed_mps": rider_obj.get("speed_mps"),
+                    "accuracy_m": rider_obj.get("accuracy_m"),
+                    "is_mock": bool(rider_obj.get("is_mock")),
+                }
+            )
+            for ws in order_sockets:
+                try:
+                    ws.send(order_msg)
+                except Exception:
+                    pass
 
     async def _process_ping(
         self,
@@ -242,6 +289,7 @@ class TrackingShardDO(DurableObject):
         vendor_id: str,
         ping_dict: dict[str, Any],
         min_interval_s: int,
+        fallback_order_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         now_ms = time.time() * 1000.0
         prev_ms = self._last_ping_ms.get(rider_id)
@@ -259,6 +307,17 @@ class TrackingShardDO(DurableObject):
             last_state=prev,
         )
         if status == "accepted":
+            merged_orders = list(
+                dict.fromkeys([
+                    *(normalized.get("active_order_ids") or []),
+                    *(fallback_order_ids or []),
+                    *((prev or {}).get("active_order_ids") or []),
+                    *([normalized["active_order_id"]] if normalized.get("active_order_id") else []),
+                ])
+            )[:50]
+            normalized["active_order_ids"] = merged_orders
+            if not normalized.get("active_order_id") and merged_orders:
+                normalized["active_order_id"] = merged_orders[0]
             self._last_ping_ms[rider_id] = now_ms
             self._persist_state(normalized, dirty=True)
             await self._ensure_alarm(self._flush_ms)
@@ -266,6 +325,7 @@ class TrackingShardDO(DurableObject):
                 vendor_id,
                 {"type": "rider_location", "rider": normalized},
                 order_id=normalized.get("active_order_id"),
+                order_ids=merged_orders,
             )
         return {"status": status, "event": normalized}
 
@@ -282,6 +342,10 @@ class TrackingShardDO(DurableObject):
             vendor_id = (qs.get("vendor_id") or [""])[0]
             order_id = (qs.get("order_id") or [""])[0]
             entity_id = (qs.get("entity_id") or [""])[0]
+            qs_rider_id = (qs.get("rider_id") or [""])[0]
+            qs_order_ids = [x for x in (qs.get("order_ids") or [""])[0].split(",") if x][:50]
+            stale_s = int((qs.get("stale_s") or ["120"])[0] or 120)
+            offline_s = int((qs.get("offline_s") or ["300"])[0] or 300)
             min_interval_s = int((qs.get("min_interval_s") or ["5"])[0] or 5)
             if role not in ("admin", "vendor", "rider", "user") or not user_id:
                 return _json_response({"error": "Invalid WS context"}, status=403)
@@ -308,6 +372,7 @@ class TrackingShardDO(DurableObject):
                     "role": role,
                     "user_id": user_id,
                     "vendor_id": vendor_id,
+                    "active_order_ids": qs_order_ids,
                     "min_interval_s": min_interval_s,
                     "strikes": 0,
                 })
@@ -327,25 +392,44 @@ class TrackingShardDO(DurableObject):
                 except Exception:
                     pass
             elif role == "user" and order_id:
-                rider = next(
-                    (v for v in self._mem.values() if v.get("active_order_id") == order_id),
+                rider = (self._mem.get(qs_rider_id) if qs_rider_id else None) or next(
+                    (
+                        v for v in self._mem.values()
+                        if v.get("active_order_id") == order_id
+                        or order_id in (v.get("active_order_ids") or [])
+                    ),
                     None,
                 )
+                # Ensure future rider pings fan out to this active customer order
+                if rider is not None:
+                    cur_orders = list(rider.get("active_order_ids") or [])
+                    if order_id not in cur_orders:
+                        cur_orders.append(order_id)
+                        rider["active_order_ids"] = cur_orders[:50]
                 try:
                     if rider is not None:
+                        freshness, age_s = compute_freshness(
+                            rider.get("server_ts"),
+                            rider.get("tracking_state"),
+                            stale_after_s=stale_s,
+                            offline_after_s=offline_s,
+                        )
+                        has_coords = rider.get("lat") is not None and rider.get("lng") is not None and not (
+                            float(rider.get("lat") or 0.0) == 0.0 and float(rider.get("lng") or 0.0) == 0.0
+                        )
                         server.send(json.dumps({
                             "type": "order_snapshot",
                             "order_id": order_id,
                             "rider_assigned": True,
-                            "freshness": "live",
-                            "age_seconds": 0,
+                            "freshness": freshness if has_coords else "idle",
+                            "age_seconds": age_s if has_coords else None,
                             "server_ts": rider.get("server_ts") or utc_now_iso(),
-                            "tracking_active": True,
-                            "lat": rider.get("lat"),
-                            "lng": rider.get("lng"),
-                            "heading_deg": rider.get("heading_deg"),
-                            "speed_mps": rider.get("speed_mps"),
-                            "accuracy_m": rider.get("accuracy_m"),
+                            "tracking_active": freshness == "live" and has_coords,
+                            "lat": rider.get("lat") if has_coords else None,
+                            "lng": rider.get("lng") if has_coords else None,
+                            "heading_deg": rider.get("heading_deg") if has_coords else None,
+                            "speed_mps": rider.get("speed_mps") if has_coords else None,
+                            "accuracy_m": rider.get("accuracy_m") if has_coords else None,
                             "is_mock": bool(rider.get("is_mock")),
                         }))
                     else:
@@ -400,25 +484,46 @@ class TrackingShardDO(DurableObject):
             rid = str(body.get("rider_id") or "")
             vid = str(body.get("vendor_id") or "")
             ev_type = str(body.get("type") or "rider_stopped")
-            if rid and rid in self._mem and ev_type == "rider_stopped":
-                cur = {**self._mem[rid], "tracking_state": "ended", "server_ts": utc_now_iso()}
+            order_ids: list[str] = []
+            if rid and rid in self._mem and ev_type in ("rider_stopped", "rider_paused"):
+                existing = self._mem[rid]
+                order_ids = list(existing.get("active_order_ids") or [])
+                if existing.get("active_order_id") and existing["active_order_id"] not in order_ids:
+                    order_ids.append(existing["active_order_id"])
+                cur = {
+                    **existing,
+                    "tracking_state": "ended" if ev_type == "rider_stopped" else "paused",
+                    "server_ts": utc_now_iso(),
+                }
                 self._persist_state(cur, dirty=True)
                 await self._ensure_alarm(self._flush_ms)
             if vid:
-                self._broadcast(vid, {"type": ev_type, "rider_id": rid, "vendor_id": vid})
+                self._broadcast(
+                    vid,
+                    {"type": ev_type, "rider_id": rid, "vendor_id": vid},
+                    order_ids=order_ids,
+                )
             return _json_response({"ok": True})
 
         if path == "/internal/order-event":
             body = json.loads(await request.text())
             oid = str(body.get("order_id") or "")
             vid = str(body.get("vendor_id") or "")
+            new_state = str(body.get("state") or "")
+            if oid and new_state in ("delivered", "cancelled", "failed", "rejected"):
+                for rider in self._mem.values():
+                    orders = list(rider.get("active_order_ids") or [])
+                    if oid in orders:
+                        rider["active_order_ids"] = [x for x in orders if x != oid]
+                        if rider.get("active_order_id") == oid:
+                            rider["active_order_id"] = rider["active_order_ids"][0] if rider["active_order_ids"] else None
             if oid:
                 self._broadcast(
                     vid or "__none__",
                     {
                         "type": "order_state",
                         "order_id": oid,
-                        "state": str(body.get("state") or ""),
+                        "state": new_state,
                         "server_ts": utc_now_iso(),
                     },
                     order_id=oid,
@@ -471,15 +576,26 @@ class TrackingShardDO(DurableObject):
         raw_att = ws.deserializeAttachment()
         att = json.loads(raw_att) if isinstance(raw_att, str) and raw_att else {}
         role = att.get("role")
+        raw_str = message if isinstance(message, str) else str(message)
         if role != "rider":
-            # Admin & vendor sockets are read-only subscribers (allow ping/pong heartbeat)
-            if str(message).strip() == "ping":
+            # Admin, vendor & customer sockets are read-only subscribers (accept text or JSON ping)
+            trimmed = raw_str.strip()
+            if trimmed == "ping":
                 ws.send('{"type":"pong"}')
+                return
+            try:
+                if trimmed.startswith("{") and json.loads(trimmed).get("type") == "ping":
+                    ws.send('{"type":"pong"}')
+            except Exception:
+                pass
             return
 
-        raw_str = message if isinstance(message, str) else str(message)
         if len(raw_str.encode("utf-8")) > MAX_WS_FRAME_BYTES:
             ws.close(1009, "Frame too large")
+            return
+
+        if raw_str.strip() == "ping":
+            ws.send('{"type":"pong"}')
             return
 
         try:
@@ -492,6 +608,7 @@ class TrackingShardDO(DurableObject):
                 vendor_id=str(att["vendor_id"]),
                 ping_dict=payload,
                 min_interval_s=int(att.get("min_interval_s") or 5),
+                fallback_order_ids=list(att.get("active_order_ids") or []),
             )
             ws.send(json.dumps({
                 "type": "ack",

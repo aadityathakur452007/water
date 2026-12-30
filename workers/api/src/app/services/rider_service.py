@@ -98,7 +98,6 @@ class RiderService:
         from app.db import WRITE_LOCK
         from app.db_schema import rider_profile_columns
         from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
-        from app.services.tracking_service import local_shard_hub
 
         rider = await self._get_rider(rider_id)
         prof = await self.ensure_rider_profile(rider_id)
@@ -159,8 +158,44 @@ class RiderService:
                 )
             self._conn.commit()
         if new_status != "on_duty" and rider.get("assigned_vendor_id"):
-            await local_shard_hub().mark_ended(rider_id, str(rider["assigned_vendor_id"]))
+            await self._notify_tracking_ended(rider_id, str(rider["assigned_vendor_id"]))
         return await self.get_duty(rider_id)
+
+    async def _notify_tracking_ended(self, rider_id: str, vendor_id: str) -> None:
+        from app.core.worker_env import current_env  # noqa: PLC0415
+        from app.repositories.tracking_repo import TrackingRepo  # noqa: PLC0415
+        from app.services.tracking_service import (  # noqa: PLC0415
+            load_tracking_config,
+            local_shard_hub,
+            shard_for_vendor,
+        )
+
+        await local_shard_hub().mark_ended(rider_id, vendor_id)
+        try:
+            await TrackingRepo(self._conn).mark_live_status_state(rider_id, "ended")
+        except Exception:
+            pass
+        env = current_env()
+        ns = getattr(env, "TRACKING_SHARD", None) if env is not None else None
+        if ns is None:
+            return
+        try:
+            cfg = await load_tracking_config(self._conn)
+            sc = max(1, int(cfg.get("tracking_shard_count", "2") or 2))
+            sid = shard_for_vendor(vendor_id, sc)
+            stub = ns.getByName(f"shard-{sid}") if hasattr(ns, "getByName") else ns.get(ns.idFromName(f"shard-{sid}"))
+            await stub.fetch(
+                "https://track.internal/internal/rider-event",
+                method="POST",
+                headers={"content-type": "application/json"},
+                body=json.dumps({
+                    "type": "rider_stopped",
+                    "rider_id": rider_id,
+                    "vendor_id": vendor_id,
+                }),
+            )
+        except Exception:
+            pass
 
     async def cash_declaration_preview(self, rider_id: str) -> dict:
         from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
@@ -198,7 +233,6 @@ class RiderService:
         from app.db import WRITE_LOCK
         from app.db_schema import rider_profile_columns
         from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
-        from app.services.tracking_service import local_shard_hub
 
         rider = await self._get_rider(rider_id)
         vendor_id = str(rider.get("assigned_vendor_id") or "").strip()
@@ -250,7 +284,7 @@ class RiderService:
             )
             self._conn.commit()
         if transition_off:
-            await local_shard_hub().mark_ended(rider_id, vendor_id)
+            await self._notify_tracking_ended(rider_id, vendor_id)
         return {
             "declaration": decl,
             "duty": await self.get_duty(rider_id),

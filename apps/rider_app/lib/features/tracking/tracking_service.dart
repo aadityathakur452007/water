@@ -2,10 +2,12 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform, WebSocket;
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' show DartPluginRegistrant;
 
+import 'package:battery_plus/battery_plus.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -13,44 +15,240 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../core/api_client.dart';
 import 'location_buffer.dart';
+import 'tracking_engine.dart';
 import 'tracking_state.dart';
+
+const String _kFgCfgKey = 'rider_tracking_cfg_v1';
+const String _kFgActiveKey = 'rider_tracking_active_v1';
 
 @pragma('vm:entry-point')
 void startRiderTrackingCallback() {
   FlutterForegroundTask.setTaskHandler(_RiderForegroundTaskHandler());
 }
 
+/// Runs GPS capture, buffering, WebSocket + pong watchdog, HTTP fallback,
+/// and connectivity flush completely inside the Android Foreground Service
+/// isolate so screen-off / Google Maps switches never pause live updates.
 class _RiderForegroundTaskHandler extends TaskHandler {
-  StreamSubscription<Position>? _sub;
+  StreamSubscription<Position>? _posSub;
+  StreamSubscription<List<ConnectivityResult>>? _connSub;
+  ApiClient? _api;
+  LocationPingBuffer? _buffer;
+  RiderTrackingEngine? _engine;
+  final Battery _battery = Battery();
+  int _streamMovingS = -1;
+  int _streamDistM = -1;
+  bool _destroyed = false;
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     DartPluginRegistrant.ensureInitialized();
-    _sub = Geolocator.getPositionStream(
-      locationSettings: AndroidSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 12,
-        intervalDuration: const Duration(seconds: 10),
-      ),
-    ).listen((pos) {
-      FlutterForegroundTask.sendDataToMain({
-        'lat': pos.latitude,
-        'lng': pos.longitude,
-        'accuracy_m': pos.accuracy,
-        'heading_deg': pos.heading,
-        'speed_mps': pos.speed,
-        'device_ts': pos.timestamp.toUtc().toIso8601String(),
-        'is_mock': pos.isMocked,
-      });
+    _destroyed = false;
+
+    final rawCfg = await FlutterForegroundTask.getData<String>(key: _kFgCfgKey);
+    final cfg = _decodeCfg(rawCfg);
+    if (cfg == null || cfg['eligible'] != true) {
+      await FlutterForegroundTask.stopService();
+      return;
+    }
+
+    final baseUrl = (cfg['base_url']?.toString() ?? '').trim();
+    final api = ApiClient(
+      baseUrl: baseUrl.isNotEmpty
+          ? baseUrl
+          : const String.fromEnvironment(
+              'SHODASHA_API_BASE',
+              defaultValue: 'https://water-gateway.adityathakur452007.workers.dev',
+            ),
+    );
+    await api.init();
+    final token = cfg['access_token']?.toString();
+    if ((api.accessToken == null || api.accessToken!.isEmpty) &&
+        token != null &&
+        token.isNotEmpty) {
+      await api.adoptTokens(accessToken: token);
+    }
+    _api = api;
+
+    final buf = LocationPingBuffer();
+    await buf.reloadFromDisk();
+    _buffer = buf;
+
+    _engine = RiderTrackingEngine(
+      api: api,
+      buffer: buf,
+      onStatus: ({
+        state,
+        lastLat,
+        lastLng,
+        lastAccuracyM,
+        lastSentAt,
+        bufferedCount,
+        seq,
+        wsConnected,
+        pendingStops,
+      }) {
+        FlutterForegroundTask.sendDataToMain({
+          'type': 'status',
+          if (state != null) 'state': state.name,
+          'last_lat': ?lastLat,
+          'last_lng': ?lastLng,
+          'last_accuracy_m': ?lastAccuracyM,
+          if (lastSentAt != null)
+            'last_sent_at': lastSentAt.toUtc().toIso8601String(),
+          'buffered_count': ?bufferedCount,
+          'seq': ?seq,
+          'ws_connected': ?wsConnected,
+          'pending_stops': ?pendingStops,
+        });
+      },
+      onSyncSignal: () {
+        FlutterForegroundTask.sendDataToMain({'type': 'sync'});
+      },
+      readBatteryPct: () async {
+        try {
+          return await _battery.batteryLevel;
+        } catch (_) {
+          return null;
+        }
+      },
+      onNotificationUpdate: (stopsLeft, text) {
+        FlutterForegroundTask.updateService(
+          notificationTitle: 'Morning Delivery Active',
+          notificationText: text,
+        );
+      },
+    );
+
+    _applyCfg(cfg);
+    _engine!.start();
+
+    _connSub = Connectivity().onConnectivityChanged.listen((results) {
+      if (_destroyed) return;
+      final online = results.any((r) => r != ConnectivityResult.none);
+      if (online) {
+        unawaited(_engine?.flushBuffered());
+      }
     });
   }
 
   @override
-  void onRepeatEvent(DateTime timestamp) {}
+  void onReceiveData(Object data) {
+    if (_destroyed || data is! Map) return;
+    final m = Map<String, dynamic>.from(data);
+    final action = m['action']?.toString();
+    if (action == 'stop') {
+      _engine?.stop();
+      unawaited(_posSub?.cancel());
+      _posSub = null;
+      return;
+    }
+    if (action == 'config') {
+      final token = m['access_token']?.toString();
+      if (token != null && token.isNotEmpty) {
+        unawaited(_api?.adoptTokens(accessToken: token));
+      }
+      _applyCfg(m);
+      if (m['eligible'] == true) {
+        _engine?.eligible = true;
+        if (!(_engine?.isWsConnected ?? false)) {
+          unawaited(_engine?.connectWs());
+        }
+      } else {
+        _engine?.stop();
+      }
+    }
+  }
+
+  void _applyCfg(Map<String, dynamic> cfg) {
+    final movingS = (cfg['moving_interval_s'] as num?)?.toInt() ?? 10;
+    final stationaryS = (cfg['stationary_interval_s'] as num?)?.toInt() ?? 45;
+    final distM = (cfg['distance_filter_m'] as num?)?.toInt() ?? 25;
+    final pending = (cfg['pending_stops'] as num?)?.toInt() ?? 0;
+    final activeOrderId = cfg['active_order_id']?.toString();
+    final activeStopId = cfg['active_stop_id']?.toString();
+    final rawOrders = cfg['active_order_ids'];
+    final activeOrderIds = rawOrders is List
+        ? rawOrders.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
+        : const <String>[];
+
+    _engine?.configure(
+      eligible: cfg['eligible'] == true,
+      movingIntervalS: movingS,
+      stationaryIntervalS: stationaryS,
+      distanceFilterM: distM,
+      pendingStops: pending,
+      activeOrderId: activeOrderId,
+      activeStopId: activeStopId,
+      activeOrderIds: activeOrderIds,
+    );
+
+    if (cfg['eligible'] == true &&
+        (_posSub == null || _streamMovingS != movingS || _streamDistM != distM)) {
+      _startPositionStream(movingS: movingS, distM: distM);
+    }
+  }
+
+  void _startPositionStream({required int movingS, required int distM}) {
+    _streamMovingS = movingS;
+    _streamDistM = distM;
+    unawaited(_posSub?.cancel());
+    _posSub = Geolocator.getPositionStream(
+      locationSettings: AndroidSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: math.max(5, distM ~/ 2),
+        intervalDuration: Duration(seconds: math.max(5, movingS)),
+      ),
+    ).listen(
+      (pos) {
+        if (_destroyed) return;
+        unawaited(
+          _engine?.onRawPosition(
+            lat: pos.latitude,
+            lng: pos.longitude,
+            accuracyM: pos.accuracy,
+            headingDeg: pos.heading,
+            speedMps: pos.speed,
+            deviceTs: pos.timestamp.toUtc(),
+            isMock: pos.isMocked,
+          ),
+        );
+      },
+      onError: (_) {
+        FlutterForegroundTask.sendDataToMain({
+          'type': 'status',
+          'state': RiderTrackingState.locationStale.name,
+        });
+      },
+    );
+  }
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {
+    if (_destroyed) return;
+    _engine?.tickChecks();
+  }
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
-    await _sub?.cancel();
+    _destroyed = true;
+    await _posSub?.cancel();
+    _posSub = null;
+    await _connSub?.cancel();
+    _connSub = null;
+    _engine?.stop();
+    _engine = null;
+    await _buffer?.clear();
+  }
+
+  static Map<String, dynamic>? _decodeCfg(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
   }
 }
 
@@ -71,29 +269,23 @@ class RiderTrackingController extends ChangeNotifier {
 
   StreamSubscription<Position>? _posSub;
   StreamSubscription<ServiceStatus>? _svcSub;
-  Timer? _staleTimer;
-  Timer? _reconnectTimer;
-  Timer? _heartbeatTimer;
-  Timer? _syncDebounce;
+  StreamSubscription<List<ConnectivityResult>>? _connSub;
+  RiderTrackingEngine? _fallbackEngine;
+  final Battery _battery = Battery();
   VoidCallback? onSyncSignal;
 
-  WebSocket? _ws;
-  bool get isWsConnected => _ws != null;
-  // ADR-292: socket generation — stale closes/connects from a superseded
-  // socket must not schedule reconnects or leak (connection-abort fix).
-  int _wsGen = 0;
-  int _reconnectAttempt = 0;
-  DateTime? _lastTransmitAt;
-  double? _lastSentLat;
-  double? _lastSentLng;
+  bool _fgWsConnected = false;
+  bool get isWsConnected =>
+      _fgRunning ? _fgWsConnected : (_fallbackEngine?.isWsConnected ?? false);
+
   bool _fgInitialized = false;
   bool _fgRunning = false;
   bool _fgDataRegistered = false;
-  Map<String, dynamic>? _lastEvent;
   bool _permissionAskedInSession = false;
   bool _disposed = false;
   String? _activeOrderId;
   String? _activeStopId;
+  List<String> _activeOrderIds = const [];
 
   static const MethodChannel _bgPermissionChannel = MethodChannel(
     'shodasha/rider_location_settings',
@@ -119,6 +311,11 @@ class RiderTrackingController extends ChangeNotifier {
     final nextPending = pendingStops.firstOrNull;
     _activeOrderId = nextPending?['order_id']?.toString();
     _activeStopId = nextPending?['id']?.toString();
+    _activeOrderIds = pendingStops
+        .map((s) => s['order_id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
 
     final policyWrap = routeData['tracking_policy'];
     bool armed = _snapshot.trackingArmed;
@@ -166,6 +363,14 @@ class RiderTrackingController extends ChangeNotifier {
       }
     }
 
+    var batteryExempt = _snapshot.batteryOptimizationIgnored;
+    if (isPlatformAndroid) {
+      try {
+        batteryExempt =
+            await FlutterForegroundTask.isIgnoringBatteryOptimizations;
+      } catch (_) {}
+    }
+
     _updateSnapshot(
       _snapshot.copyWith(
         dutyStatus: dutyStatus,
@@ -182,8 +387,11 @@ class RiderTrackingController extends ChangeNotifier {
         distanceFilterM: distM,
         bufferedCount: _buffer.length,
         seq: _buffer.currentSeq,
+        batteryOptimizationIgnored: batteryExempt,
       ),
     );
+
+    await _persistBgConfig(eligible: eligible);
 
     if (!eligible) {
       await stopTracking(
@@ -199,6 +407,35 @@ class RiderTrackingController extends ChangeNotifier {
     }
 
     await _ensureHardwareAndStart(allowPrompt: allowPermissionPrompt);
+  }
+
+  Map<String, dynamic> _buildBgConfigPayload({required bool eligible}) => {
+    'action': 'config',
+    'eligible': eligible,
+    'base_url': _api.baseUrl,
+    if (_api.accessToken != null && _api.accessToken!.isNotEmpty)
+      'access_token': _api.accessToken,
+    'moving_interval_s': _snapshot.movingIntervalS,
+    'stationary_interval_s': _snapshot.stationaryIntervalS,
+    'distance_filter_m': _snapshot.distanceFilterM,
+    'pending_stops': _snapshot.pendingStops,
+    'active_order_id': _activeOrderId,
+    'active_order_ids': _activeOrderIds,
+    'active_stop_id': _activeStopId,
+  };
+
+  Future<void> _persistBgConfig({required bool eligible}) async {
+    if (!isPlatformAndroid) return;
+    try {
+      await FlutterForegroundTask.saveData(
+        key: _kFgActiveKey,
+        value: eligible,
+      );
+      await FlutterForegroundTask.saveData(
+        key: _kFgCfgKey,
+        value: jsonEncode(_buildBgConfigPayload(eligible: eligible)),
+      );
+    } catch (_) {}
   }
 
   RiderTrackingState _inactiveStateForReason({
@@ -247,13 +484,37 @@ class RiderTrackingController extends ChangeNotifier {
     return perm != LocationPermission.always;
   }
 
+  Future<bool> requestBatteryOptimizationExemption() async {
+    if (!isPlatformAndroid) return true;
+    try {
+      final ok = await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+      _updateSnapshot(_snapshot.copyWith(batteryOptimizationIgnored: ok));
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> recheckPermissionsIfEligible() async {
     if (_disposed || !enableHardwarePlugins) return;
     final perm = await currentPermissionLevel();
+    var batteryExempt = _snapshot.batteryOptimizationIgnored;
+    if (isPlatformAndroid) {
+      try {
+        batteryExempt =
+            await FlutterForegroundTask.isIgnoringBatteryOptimizations;
+      } catch (_) {}
+    }
     if (perm != null) {
       final bgGranted = perm == LocationPermission.always;
-      if (bgGranted != _snapshot.backgroundGranted) {
-        _updateSnapshot(_snapshot.copyWith(backgroundGranted: bgGranted));
+      if (bgGranted != _snapshot.backgroundGranted ||
+          batteryExempt != _snapshot.batteryOptimizationIgnored) {
+        _updateSnapshot(
+          _snapshot.copyWith(
+            backgroundGranted: bgGranted,
+            batteryOptimizationIgnored: batteryExempt,
+          ),
+        );
       }
     }
     if (_snapshot.eligible &&
@@ -399,10 +660,6 @@ class RiderTrackingController extends ChangeNotifier {
   }
 
   Future<void> _startForegroundAndStream() async {
-    if (_posSub != null) return;
-    _updateSnapshot(
-      _snapshot.copyWith(state: RiderTrackingState.waitingForGps),
-    );
     _watchServiceStatus();
 
     if (isPlatformAndroid) {
@@ -411,7 +668,8 @@ class RiderTrackingController extends ChangeNotifier {
           androidNotificationOptions: AndroidNotificationOptions(
             channelId: 'shodasha_rider_tracking',
             channelName: 'Delivery Location Sharing',
-            channelDescription: 'Keeps morning delivery GPS updates accurate while screen is off.',
+            channelDescription:
+                'Keeps delivery GPS updates live even while screen is locked or navigating.',
             onlyAlertOnce: true,
           ),
           iosNotificationOptions: const IOSNotificationOptions(
@@ -419,8 +677,8 @@ class RiderTrackingController extends ChangeNotifier {
             playSound: false,
           ),
           foregroundTaskOptions: ForegroundTaskOptions(
-            eventAction: ForegroundTaskEventAction.nothing(),
-            autoRunOnBoot: false,
+            eventAction: ForegroundTaskEventAction.repeat(15000),
+            autoRunOnBoot: true,
             allowWakeLock: true,
             allowWifiLock: true,
           ),
@@ -432,6 +690,9 @@ class RiderTrackingController extends ChangeNotifier {
         _fgDataRegistered = true;
       }
       if (!_fgRunning) {
+        _updateSnapshot(
+          _snapshot.copyWith(state: RiderTrackingState.waitingForGps),
+        );
         try {
           await FlutterForegroundTask.startService(
             serviceId: 4041,
@@ -442,333 +703,164 @@ class RiderTrackingController extends ChangeNotifier {
           );
           _fgRunning = true;
         } catch (_) {
-          // Foreground stream continues even if notification channel is restricted.
+          _fgRunning = false;
         }
+      }
+      if (_fgRunning) {
+        FlutterForegroundTask.sendDataToTask(
+          _buildBgConfigPayload(eligible: true),
+        );
+        return;
       }
     }
 
-    // Background isolate produces fixes when the foreground service runs;
-    // main-isolate stream is the fallback for non-Android / failed start.
-    if (!(isPlatformAndroid && _fgRunning)) {
-      final settings = isPlatformAndroid
-          ? AndroidSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: math.max(5, _snapshot.distanceFilterM ~/ 2),
-              intervalDuration: Duration(
-                seconds: math.max(5, _snapshot.movingIntervalS),
-              ),
-            )
-          : LocationSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: math.max(5, _snapshot.distanceFilterM ~/ 2),
-            );
-
-      _posSub = Geolocator.getPositionStream(locationSettings: settings).listen(
-        _onPosition,
-        onError: (_) {
-          if (_disposed) return;
-          _updateSnapshot(
-            _snapshot.copyWith(state: RiderTrackingState.locationStale),
-          );
-        },
+    // Fallback when running on non-Android platforms or if Android service failed.
+    if (_posSub != null) {
+      _fallbackEngine?.configure(
+        eligible: true,
+        movingIntervalS: _snapshot.movingIntervalS,
+        stationaryIntervalS: _snapshot.stationaryIntervalS,
+        distanceFilterM: _snapshot.distanceFilterM,
+        pendingStops: _snapshot.pendingStops,
+        activeOrderId: _activeOrderId,
+        activeStopId: _activeStopId,
+        activeOrderIds: _activeOrderIds,
       );
+      return;
     }
 
-    _startStaleMonitor();
-    unawaited(_connectWs());
-  }
+    _updateSnapshot(
+      _snapshot.copyWith(state: RiderTrackingState.waitingForGps),
+    );
 
-  Future<void> _onPosition(Position pos) async {
-    await _processFix(
-      lat: pos.latitude,
-      lng: pos.longitude,
-      accuracyM: pos.accuracy,
-      headingDeg: pos.heading,
-      speedMps: pos.speed,
-      deviceTs: pos.timestamp.toUtc(),
-      isMock: pos.isMocked,
+    _fallbackEngine ??= RiderTrackingEngine(
+      api: _api,
+      buffer: _buffer,
+      onStatus: ({
+        state,
+        lastLat,
+        lastLng,
+        lastAccuracyM,
+        lastSentAt,
+        bufferedCount,
+        seq,
+        wsConnected,
+        pendingStops,
+      }) {
+        _updateSnapshot(
+          _snapshot.copyWith(
+            state: state,
+            lastLat: lastLat,
+            lastLng: lastLng,
+            lastAccuracyM: lastAccuracyM,
+            lastSentAt: lastSentAt,
+            bufferedCount: bufferedCount,
+            seq: seq,
+            pendingStops: pendingStops,
+          ),
+        );
+      },
+      onSyncSignal: onSyncSignal,
+      readBatteryPct: () async {
+        try {
+          return await _battery.batteryLevel;
+        } catch (_) {
+          return null;
+        }
+      },
+    );
+    _fallbackEngine!.configure(
+      eligible: true,
+      movingIntervalS: _snapshot.movingIntervalS,
+      stationaryIntervalS: _snapshot.stationaryIntervalS,
+      distanceFilterM: _snapshot.distanceFilterM,
+      pendingStops: _snapshot.pendingStops,
+      activeOrderId: _activeOrderId,
+      activeStopId: _activeStopId,
+      activeOrderIds: _activeOrderIds,
+    );
+    _fallbackEngine!.start();
+
+    _connSub ??= Connectivity().onConnectivityChanged.listen((results) {
+      if (_disposed) return;
+      if (results.any((r) => r != ConnectivityResult.none)) {
+        unawaited(_fallbackEngine?.flushBuffered());
+      }
+    });
+
+    final settings = isPlatformAndroid
+        ? AndroidSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: math.max(5, _snapshot.distanceFilterM ~/ 2),
+            intervalDuration: Duration(
+              seconds: math.max(5, _snapshot.movingIntervalS),
+            ),
+          )
+        : LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: math.max(5, _snapshot.distanceFilterM ~/ 2),
+          );
+
+    _posSub = Geolocator.getPositionStream(locationSettings: settings).listen(
+      (pos) {
+        if (_disposed) return;
+        unawaited(
+          _fallbackEngine?.onRawPosition(
+            lat: pos.latitude,
+            lng: pos.longitude,
+            accuracyM: pos.accuracy,
+            headingDeg: pos.heading,
+            speedMps: pos.speed,
+            deviceTs: pos.timestamp.toUtc(),
+            isMock: pos.isMocked,
+          ),
+        );
+      },
+      onError: (_) {
+        if (_disposed) return;
+        _updateSnapshot(
+          _snapshot.copyWith(state: RiderTrackingState.locationStale),
+        );
+      },
     );
   }
 
   void _onFgData(Object data) {
-    if (data is! Map) return;
+    if (_disposed || data is! Map) return;
     final m = Map<String, dynamic>.from(data);
-    final lat = (m['lat'] as num?)?.toDouble();
-    final lng = (m['lng'] as num?)?.toDouble();
-    if (lat == null || lng == null) return;
-    unawaited(_processFix(
-      lat: lat,
-      lng: lng,
-      accuracyM: (m['accuracy_m'] as num?)?.toDouble() ?? 0,
-      headingDeg: (m['heading_deg'] as num?)?.toDouble() ?? -1,
-      speedMps: (m['speed_mps'] as num?)?.toDouble() ?? -1,
-      deviceTs: DateTime.tryParse(m['device_ts']?.toString() ?? '') ??
-          DateTime.now().toUtc(),
-      isMock: m['is_mock'] == true,
-    ));
-  }
-
-  Future<void> _processFix({
-    required double lat,
-    required double lng,
-    required double accuracyM,
-    required double headingDeg,
-    required double speedMps,
-    required DateTime deviceTs,
-    required bool isMock,
-  }) async {
-    if (_disposed || !_snapshot.eligible) return;
-
-    final now = DateTime.now().toUtc();
-    if (!_shouldTransmit(lat, lng, speedMps, now)) return;
-
-    _lastTransmitAt = now;
-    _lastSentLat = lat;
-    _lastSentLng = lng;
-
-    final seq = await _buffer.nextSeq();
-    final event = <String, dynamic>{
-      'lat': lat,
-      'lng': lng,
-      'accuracy_m': accuracyM,
-      'heading_deg': headingDeg >= 0 ? headingDeg : 0.0,
-      'speed_mps': speedMps >= 0 ? speedMps : 0.0,
-      'device_ts': deviceTs.toUtc().toIso8601String(),
-      'seq': seq,
-      'session_id': _buffer.sessionId,
-      'tracking_state': 'transmitting',
-      'connectivity': _ws != null ? 'online' : 'buffered',
-      'is_mock': isMock,
-      if (_activeOrderId != null) 'active_order_id': _activeOrderId,
-      if (_activeStopId != null) 'active_stop_id': _activeStopId,
-    };
-    _lastEvent = event;
-
+    final type = m['type']?.toString();
+    if (type == 'sync') {
+      onSyncSignal?.call();
+      return;
+    }
+    if (type != 'status') return;
+    final stateName = m['state']?.toString();
+    RiderTrackingState? parsedState;
+    if (stateName != null) {
+      for (final v in RiderTrackingState.values) {
+        if (v.name == stateName) {
+          parsedState = v;
+          break;
+        }
+      }
+    }
+    if (m.containsKey('ws_connected')) {
+      _fgWsConnected = m['ws_connected'] == true;
+    }
     _updateSnapshot(
       _snapshot.copyWith(
-        lastLat: lat,
-        lastLng: lng,
-        lastAccuracyM: accuracyM,
-        seq: seq,
+        state: parsedState,
+        lastLat: (m['last_lat'] as num?)?.toDouble(),
+        lastLng: (m['last_lng'] as num?)?.toDouble(),
+        lastAccuracyM: (m['last_accuracy_m'] as num?)?.toDouble(),
+        lastSentAt: m['last_sent_at'] != null
+            ? DateTime.tryParse(m['last_sent_at'].toString())
+            : null,
+        bufferedCount: (m['buffered_count'] as num?)?.toInt(),
+        seq: (m['seq'] as num?)?.toInt(),
+        pendingStops: (m['pending_stops'] as num?)?.toInt(),
       ),
     );
-
-    await _transmitOrBuffer(event);
-  }
-
-  bool _shouldTransmit(double lat, double lng, double speedMps, DateTime now) {
-    if (_lastTransmitAt == null ||
-        _lastSentLat == null ||
-        _lastSentLng == null) {
-      return true;
-    }
-    final elapsed = now.difference(_lastTransmitAt!).inSeconds;
-    final movedM = _distanceMeters(
-      _lastSentLat!,
-      _lastSentLng!,
-      lat,
-      lng,
-    );
-    final moving = (speedMps >= 0.8) || (movedM >= _snapshot.distanceFilterM);
-    if (moving) {
-      return elapsed >= math.max(5, _snapshot.movingIntervalS);
-    }
-    return elapsed >= math.max(15, _snapshot.stationaryIntervalS);
-  }
-
-  Future<void> _transmitOrBuffer(Map<String, dynamic> event) async {
-    final sock = _ws;
-    if (sock != null) {
-      try {
-        sock.add(jsonEncode(event));
-        _updateSnapshot(
-          _snapshot.copyWith(
-            state: RiderTrackingState.transmitting,
-            lastSentAt: DateTime.now(),
-            bufferedCount: _buffer.length,
-          ),
-        );
-        if (isPlatformAndroid && _fgRunning) {
-          unawaited(
-            FlutterForegroundTask.updateService(
-              notificationTitle: 'Morning Delivery Active',
-              notificationText:
-                  'Live location active · ${_snapshot.pendingStops} stops left',
-            ),
-          );
-        }
-        return;
-      } catch (_) {
-        _onWsClosed();
-      }
-    }
-
-    try {
-      await _api.sendTrackingPing(event);
-      _updateSnapshot(
-        _snapshot.copyWith(
-          state: RiderTrackingState.transmitting,
-          lastSentAt: DateTime.now(),
-          bufferedCount: _buffer.length,
-        ),
-      );
-      if (isPlatformAndroid && _fgRunning) {
-        unawaited(
-          FlutterForegroundTask.updateService(
-            notificationTitle: 'Morning Delivery Active',
-            notificationText:
-                'Live location active · ${_snapshot.pendingStops} stops left',
-          ),
-        );
-      }
-    } catch (_) {
-      await _buffer.push(event);
-      _updateSnapshot(
-        _snapshot.copyWith(
-          state: RiderTrackingState.connectionInterrupted,
-          bufferedCount: _buffer.length,
-        ),
-      );
-    }
-  }
-
-  Future<void> _connectWs() async {
-    if (_disposed || !_snapshot.eligible) return;
-    final token = _api.accessToken;
-    if (token == null || token.isEmpty) return;
-    _closeWs();
-    final gen = _wsGen;
-
-    try {
-      String? ticket;
-      try {
-        ticket = await _api.issueTrackingWsTicket();
-      } catch (_) {
-        if (!_api.isAuthenticated || _disposed) return;
-        ticket = null;
-      }
-      if (gen != _wsGen ||
-          _disposed ||
-          !_snapshot.eligible ||
-          !_api.isAuthenticated) {
-        return;
-      }
-      final pending = WebSocket.connect(
-        _api.wsTrackingUri(ticket: ticket).toString(),
-        headers: ticket == null ? {'Authorization': 'Bearer $token'} : null,
-      );
-      WebSocket sock;
-      try {
-        sock = await pending.timeout(const Duration(seconds: 8));
-      } catch (_) {
-        // Timed-out connect may still complete later: close that socket
-        // instead of leaking it (server-side connection aborts).
-        unawaited(pending.then<void>((s) => s.close()).catchError((_) {}));
-        if (gen == _wsGen) _onWsClosed();
-        return;
-      }
-      if (gen != _wsGen || _disposed || !_snapshot.eligible) {
-        await sock.close();
-        return;
-      }
-      _ws = sock;
-      _reconnectAttempt = 0;
-      _heartbeatTimer?.cancel();
-      _heartbeatTimer = Timer.periodic(const Duration(seconds: 40), (_) {
-        try {
-          _ws?.add('{"type":"ping"}');
-        } catch (_) {
-          // Closed socket handled below.
-        }
-      });
-
-      sock.listen(
-        (raw) async {
-          if (_disposed || raw is! String) return;
-          try {
-            final decoded = jsonDecode(raw);
-            if (decoded is! Map) return;
-            final type = decoded['type']?.toString();
-            if (type == 'sync') {
-              _syncDebounce?.cancel();
-              _syncDebounce = Timer(const Duration(milliseconds: 400), () {
-                if (!_disposed) onSyncSignal?.call();
-              });
-            } else if (type == 'ack') {
-              _lastEvent = null;
-            } else if (type == 'error') {
-              final failed = _lastEvent;
-              _lastEvent = null;
-              if (failed != null) {
-                await _buffer.push(failed);
-                if (!_disposed) {
-                  _updateSnapshot(
-                    _snapshot.copyWith(
-                      state: RiderTrackingState.connectionInterrupted,
-                      bufferedCount: _buffer.length,
-                    ),
-                  );
-                }
-              }
-            }
-          } catch (_) {
-            // Ignore malformed frames.
-          }
-        },
-        onError: (_) {
-          if (gen == _wsGen) _onWsClosed();
-        },
-        onDone: () {
-          if (gen == _wsGen) _onWsClosed();
-        },
-        cancelOnError: true,
-      );
-
-      // Restore the latest valid buffered point first, avoid backfill floods.
-      final latest = await _buffer.takeLatestAndPrune();
-      if (latest != null) {
-        latest['connectivity'] = 'reconnecting';
-        await _transmitOrBuffer(latest);
-      } else if (_snapshot.lastLat != null) {
-        _updateSnapshot(
-          _snapshot.copyWith(
-            state: RiderTrackingState.transmitting,
-            bufferedCount: _buffer.length,
-          ),
-        );
-      }
-    } catch (_) {
-      if (gen == _wsGen) _onWsClosed();
-    }
-  }
-
-  void _onWsClosed() {
-    _closeWs();
-    if (_disposed || !_snapshot.eligible) return;
-    _updateSnapshot(_snapshot.copyWith(state: RiderTrackingState.reconnecting));
-    _reconnectAttempt += 1;
-    final delayS = (2 * (1 << (_reconnectAttempt.clamp(0, 4)))).clamp(2, 30);
-    _reconnectTimer?.cancel();
-    _reconnectTimer = Timer(Duration(seconds: delayS), () {
-      if (!_disposed && _snapshot.eligible) unawaited(_connectWs());
-    });
-  }
-
-  void _startStaleMonitor() {
-    _staleTimer?.cancel();
-    _staleTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (_disposed || !_snapshot.eligible) return;
-      final last = _snapshot.lastSentAt;
-      final staleAfterS =
-          (_snapshot.stationaryIntervalS * 2).clamp(60, 300);
-      if (last != null &&
-          DateTime.now().difference(last).inSeconds >= staleAfterS &&
-          _snapshot.state == RiderTrackingState.transmitting) {
-        _updateSnapshot(
-          _snapshot.copyWith(state: RiderTrackingState.locationStale),
-        );
-      }
-    });
   }
 
   Future<void> stopTracking({
@@ -778,12 +870,14 @@ class RiderTrackingController extends ChangeNotifier {
     _posSub = null;
     await _svcSub?.cancel();
     _svcSub = null;
-    _staleTimer?.cancel();
-    _staleTimer = null;
-    _reconnectTimer?.cancel();
-    _reconnectTimer = null;
-    _closeWs();
-    _lastEvent = null;
+    await _connSub?.cancel();
+    _connSub = null;
+    _fallbackEngine?.stop();
+    _fgWsConnected = false;
+
+    if (isPlatformAndroid) {
+      await _persistBgConfig(eligible: false);
+    }
 
     if (_fgDataRegistered) {
       FlutterForegroundTask.removeTaskDataCallback(_onFgData);
@@ -792,6 +886,7 @@ class RiderTrackingController extends ChangeNotifier {
 
     if (isPlatformAndroid && _fgRunning) {
       try {
+        FlutterForegroundTask.sendDataToTask(const {'action': 'stop'});
         await FlutterForegroundTask.stopService();
       } catch (_) {
         // Ignore stop errors if service already terminated.
@@ -800,17 +895,6 @@ class RiderTrackingController extends ChangeNotifier {
     }
 
     _updateSnapshot(_snapshot.copyWith(state: targetState));
-  }
-
-  void _closeWs() {
-    _wsGen++;
-    _heartbeatTimer?.cancel();
-    _heartbeatTimer = null;
-    _syncDebounce?.cancel();
-    _syncDebounce = null;
-    final sock = _ws;
-    _ws = null;
-    if (sock != null) unawaited(sock.close());
   }
 
   void _updateSnapshot(RiderTrackingSnapshot next) {
@@ -827,24 +911,4 @@ class RiderTrackingController extends ChangeNotifier {
     unawaited(stopTracking());
     super.dispose();
   }
-
-  static double _distanceMeters(
-    double lat1,
-    double lon1,
-    double lat2,
-    double lon2,
-  ) {
-    const r = 6371000.0;
-    final dLat = _deg2rad(lat2 - lat1);
-    final dLon = _deg2rad(lon2 - lon1);
-    final a =
-        math.sin(dLat / 2) * math.sin(dLat / 2) +
-        math.cos(_deg2rad(lat1)) *
-            math.cos(_deg2rad(lat2)) *
-            math.sin(dLon / 2) *
-            math.sin(dLon / 2);
-    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
-  }
-
-  static double _deg2rad(double deg) => deg * (math.pi / 180.0);
 }
