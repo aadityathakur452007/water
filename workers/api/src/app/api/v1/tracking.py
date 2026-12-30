@@ -204,11 +204,28 @@ async def rider_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
             if len(raw.encode("utf-8")) > MAX_WS_FRAME_BYTES:
                 await websocket.close(code=1009)
                 return
+            if raw.strip() == "ping":
+                await websocket.send_text('{"type":"pong"}')
+                continue
             data = json.loads(raw)
             if data.get("type") == "ping":
                 await websocket.send_text('{"type":"pong"}')
                 continue
             ping = LocationPingIn.model_validate(data)
+            if policy.get("active_order_ids"):
+                merged = list(
+                    dict.fromkeys([
+                        *policy["active_order_ids"],
+                        *(ping.active_order_ids or []),
+                    ])
+                )[:50]
+                ping = ping.model_copy(
+                    update={
+                        "active_order_id": ping.active_order_id or policy.get("active_order_id"),
+                        "active_stop_id": ping.active_stop_id or policy.get("active_stop_id"),
+                        "active_order_ids": merged,
+                    }
+                )
             try:
                 res = await hub.ingest(
                     shard_id=shard_id,
@@ -280,7 +297,7 @@ async def vendor_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
         await websocket.send_text(json.dumps({"type": "snapshot", **snapshot}))
         while True:
             msg = await websocket.receive_text()
-            if msg.strip() == "ping":
+            if _is_ws_ping(msg):
                 await websocket.send_text('{"type":"pong"}')
     except WebSocketDisconnect:
         pass
@@ -370,7 +387,7 @@ async def admin_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
         await websocket.send_text(json.dumps({"type": "snapshot", **snapshot}))
         while True:
             msg = await websocket.receive_text()
-            if msg.strip() == "ping":
+            if _is_ws_ping(msg):
                 await websocket.send_text('{"type":"pong"}')
     except WebSocketDisconnect:
         pass
@@ -378,8 +395,16 @@ async def admin_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
         hub.unsubscribe("admin", websocket)
 
 
-def compute_ws_shard_for_rider(vendor_id: str, shard_count: int) -> int:
-    return shard_for_vendor(vendor_id, shard_count)
+def _is_ws_ping(msg: str) -> bool:
+    t = msg.strip()
+    if t == "ping":
+        return True
+    if t.startswith("{"):
+        try:
+            return json.loads(t).get("type") == "ping"
+        except Exception:
+            return False
+    return False
 
 
 # -- Customer Order Tracking Routes (strictly owner-scoped) --------------------
@@ -444,7 +469,7 @@ async def customer_order_tracking_ws(order_id: str, websocket: WebSocket, conn=D
         await websocket.send_text(json.dumps({"type": "order_snapshot", **snapshot}))
         while True:
             msg = await websocket.receive_text()
-            if msg.strip() == "ping":
+            if _is_ws_ping(msg):
                 await websocket.send_text('{"type":"pong"}')
     except WebSocketDisconnect:
         pass
@@ -491,7 +516,7 @@ async def customer_events_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
         await websocket.send_text(json.dumps({"type": "connected", "entity_user_id": entity_uid}))
         while True:
             msg = await websocket.receive_text()
-            if msg.strip() == "ping":
+            if _is_ws_ping(msg):
                 await websocket.send_text('{"type":"pong"}')
     except WebSocketDisconnect:
         pass

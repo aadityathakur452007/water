@@ -108,9 +108,11 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
         if not policy["eligible"]:
             return Response(f"Tracking inactive: {policy['reason']}", status=403)
         stub = _shard_stub(ns, int(policy["shard_id"]))
+        order_ids_csv = ",".join(str(x) for x in (policy.get("active_order_ids") or []))
         target = (
             f"https://track.internal/internal/ws"
-            f"?role=rider&user_id={uid}&vendor_id={policy['vendor_id']}&min_interval_s={min_interval}&flush_s={flush_s}"
+            f"?role=rider&user_id={uid}&vendor_id={policy['vendor_id']}"
+            f"&min_interval_s={min_interval}&flush_s={flush_s}&order_ids={order_ids_csv}"
         )
         return await stub.fetch(target, request)
 
@@ -165,11 +167,16 @@ async def maybe_handle_ws_upgrade(request, env, *, surface: str):
                 return Response("Unauthorized", status=401)
             uid = str(authed["id"])
         try:
-            snap = await TrackingService(conn).get_customer_order_tracking(uid, order_id)
+            ws_ctx = await TrackingService(conn).get_customer_order_ws_context(uid, order_id)
         except Exception:
             return Response("Order not found", status=404)
-        stub = _shard_stub(ns, int(snap["shard_id"]))
-        target = f"https://track.internal/internal/ws?role=user&user_id={uid}&order_id={order_id}"
+        stub = _shard_stub(ns, int(ws_ctx["shard_id"]))
+        target = (
+            f"https://track.internal/internal/ws"
+            f"?role=user&user_id={uid}&order_id={order_id}"
+            f"&rider_id={ws_ctx['rider_id']}"
+            f"&stale_s={ws_ctx['stale_after_s']}&offline_s={ws_ctx['offline_after_s']}"
+        )
         return await stub.fetch(target, request)
 
     if path == "/v1/customer/events/ws" and surface in ("all", "customer", "track"):

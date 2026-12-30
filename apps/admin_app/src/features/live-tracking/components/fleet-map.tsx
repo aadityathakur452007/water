@@ -33,6 +33,8 @@ function toGeoJson(riders: LiveRider[]) {
           freshness: r.freshness,
           color: FRESHNESS_META[r.freshness]?.colorHex ?? "#64748b",
           pending_stops: r.pending_stops,
+          heading_deg: Number(r.heading_deg ?? 0),
+          moving: r.freshness === "live" && Number(r.speed_mps ?? 0) >= 0.5 ? 1 : 0,
         },
       })),
   };
@@ -42,6 +44,7 @@ export function FleetMap({ styleUrl, filteredRiders, selectedRiderId, onSelectRi
   const containerRef = React.useRef<HTMLDivElement | null>(null);
   const mapRef = React.useRef<MapLibreMap | null>(null);
   const readyRef = React.useRef(false);
+  const initialFitDoneRef = React.useRef(false);
   const latestRidersRef = React.useRef<LiveRider[]>(filteredRiders);
   latestRidersRef.current = filteredRiders;
 
@@ -151,6 +154,26 @@ export function FleetMap({ styleUrl, filteredRiders, selectedRiderId, onSelectRi
             },
           });
 
+          activeMap.addLayer({
+            id: "rider-headings",
+            type: "symbol",
+            source: "riders",
+            filter: ["all", ["!", ["has", "point_count"]], ["==", ["get", "moving"], 1]],
+            layout: {
+              "text-field": "▲",
+              "text-size": 10,
+              "text-rotate": ["get", "heading_deg"],
+              "text-offset": [0, -1.35],
+              "text-allow-overlap": true,
+              "text-ignore-placement": true,
+            },
+            paint: {
+              "text-color": ["get", "color"],
+              "text-halo-color": "#ffffff",
+              "text-halo-width": 1,
+            },
+          });
+
           activeMap.on("click", "rider-clusters", async (e) => {
             const features = activeMap.queryRenderedFeatures(e.point, { layers: ["rider-clusters"] });
             const clusterId = features[0]?.properties?.cluster_id;
@@ -198,13 +221,40 @@ export function FleetMap({ styleUrl, filteredRiders, selectedRiderId, onSelectRi
     };
   }, [styleUrl]);
 
-  // Direct source.setData() mutation without re-creating the map instance
+  // Direct source.setData() mutation without re-creating the map instance + one-shot fitBounds
   React.useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
     const src = map.getSource("riders") as GeoJSONSource | undefined;
     if (src) {
       void src.setData(toGeoJson(filteredRiders));
+    }
+    if (!initialFitDoneRef.current) {
+      const located = filteredRiders.filter((r) => r.has_location && r.lat != null && r.lng != null);
+      if (located.length > 0) {
+        initialFitDoneRef.current = true;
+        if (located.length === 1) {
+          map.easeTo({ center: [Number(located[0].lng), Number(located[0].lat)], zoom: 14, duration: 300 });
+        } else {
+          let minLng = Number(located[0].lng);
+          let maxLng = minLng;
+          let minLat = Number(located[0].lat);
+          let maxLat = minLat;
+          for (const r of located) {
+            minLng = Math.min(minLng, Number(r.lng));
+            maxLng = Math.max(maxLng, Number(r.lng));
+            minLat = Math.min(minLat, Number(r.lat));
+            maxLat = Math.max(maxLat, Number(r.lat));
+          }
+          map.fitBounds(
+            [
+              [minLng, minLat],
+              [maxLng, maxLat],
+            ],
+            { padding: 60, maxZoom: 15, duration: 350 },
+          );
+        }
+      }
     }
   }, [filteredRiders]);
 

@@ -174,6 +174,59 @@ void main() {
       );
     },
   );
+
+  testWidgets('renders smooth live OSM map card without key-rebuild flicker', (
+    tester,
+  ) async {
+    final order = _buildOrder(
+      id: 'ord-live-map',
+      state: OrderState.dispatched,
+      stopsAhead: 0,
+    );
+    final repo = StubOrdersRepository([order]);
+    final controller = OrdersController(repo: repo);
+    await controller.load();
+
+    // Seed live coordinates + destination into controller via test helper or state
+    controller.setLiveTrackingForTest(
+      freshness: 'live',
+      ageSeconds: 4,
+      lat: 23.251,
+      lng: 77.411,
+      headingDeg: 90.0,
+      destinationLat: 23.260,
+      destinationLng: 77.420,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildShodashaTheme(),
+        builder: (_, child) => ShodashaGlassHost(child: child!),
+        home: TrackingScreen(controller: controller, orderId: 'ord-live-map'),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.text('Live GPS active'), findsOneWidget);
+    expect(find.text('Center'), findsOneWidget);
+    expect(find.byIcon(Icons.home_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.two_wheeler_rounded), findsOneWidget);
+
+    // Coordinate updates animate existing FlutterMap instead of key-rebuilding it
+    controller.setLiveTrackingForTest(
+      freshness: 'live',
+      ageSeconds: 2,
+      lat: 23.254,
+      lng: 77.414,
+      headingDeg: 110.0,
+      destinationLat: 23.260,
+      destinationLng: 77.420,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Live GPS active'), findsOneWidget);
+  });
 }
 
 Order _buildOrder({

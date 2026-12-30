@@ -51,6 +51,7 @@ MIGS = [
     "031_users_role_rider.sql",
     "033_rider_profile_and_vendor_capacity.sql",
     "040_live_tracking.sql",
+    "059_tracking_session_id.sql",
 ]
 
 DAY = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=5, minutes=30)).date().isoformat()
@@ -365,7 +366,6 @@ def test_golden_dart_payloads_and_session_seq():
 
 def test_gps_lock_and_customer_coords_and_reason():
     from app.services.tracking_service import (
-        TrackingService,
         mint_ws_ticket,
         verify_ws_ticket,
     )
@@ -427,8 +427,89 @@ def test_tracking_config_memo_invalidation_and_count():
     assert _memo.get("tracking_config") is None
 
     conn = _seed()
-    client = _client(conn)
-    pol = client.get("/v1/rider/tracking/policy", headers={"Authorization": "Bearer tok-r1"})
+    pol = _client(conn).get("/v1/rider/tracking/policy", headers={"Authorization": "Bearer tok-r1"})
     assert pol.status_code == 200
     assert pol.json()["active_stop_count"] == 1
     assert pol.json()["active_stop_id"] == "s1"
+
+
+def test_multistop_customer_ws_fanout_and_preserve_last_coords(monkeypatch):
+    conn = _seed()
+    conn.execute(
+        "INSERT INTO users (id, phone, name, role, assigned_vendor_id, created_at) "
+        "VALUES ('u2', '+919800000006', 'Customer Two', 'user', 'v1', ?)",
+        (NOW_ISO,),
+    )
+    conn.execute(
+        "INSERT INTO orders (id, user_id, address_id, items, n, e, water_bill, total, payment_mode, payment_status, state, window_start, idempotency_key, created_at) "
+        "VALUES ('o2', 'u2', 'a1', '[]', 1, 0, 2800, 2800, 'cod', 'unpaid', 'dispatched', ?, 'k2', ?)",
+        (NOW_ISO, NOW_ISO),
+    )
+    conn.execute(
+        "INSERT INTO stops (id, route_id, order_id, customer_id, seq, fulls_exp, empties_exp, status, rider_id) "
+        "VALUES ('s3', 'rt1', 'o2', 'u2', 2, 1, 0, 'pending', 'r1')",
+    )
+    conn.execute(
+        "INSERT INTO sessions (id, user_id, role, device_fp, token_hash, refresh_hash, family_id, expires_at, refresh_expires_at, session_expires_at, created_at) VALUES "
+        "('su1', 'u1', 'user', 'd', ?, 'ru1', 'fu1', ?, ?, ?, ?),"
+        "('su2', 'u2', 'user', 'd', ?, 'ru2', 'fu2', ?, ?, ?, ?)",
+        (_h("tok-u1"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO, _h("tok-u2"), EXPIRY, EXPIRY, EXPIRY, NOW_ISO),
+    )
+    conn.commit()
+    client = _client(conn)
+
+    r1_ticket = client.post("/v1/rider/tracking/ws-ticket", headers={"Authorization": "Bearer tok-r1"}).json()["ticket"]
+    o2_ticket = client.post("/v1/orders/o2/tracking/ws-ticket", headers={"Authorization": "Bearer tok-u2"}).json()["ticket"]
+    v1_ticket = client.post("/v1/vendor/tracking/ws-ticket", headers={"Authorization": "Bearer tok-v1"}).json()["ticket"]
+
+    with client.websocket_connect(f"/v1/orders/o2/tracking/ws?ticket={o2_ticket}") as ws_o2, \
+         client.websocket_connect(f"/v1/vendor/tracking/ws?ticket={v1_ticket}") as ws_v1, \
+         client.websocket_connect(f"/v1/rider/tracking/ws?ticket={r1_ticket}") as ws_r1:
+        assert json.loads(ws_o2.receive_text())["type"] == "order_snapshot"
+        assert json.loads(ws_v1.receive_text())["type"] == "snapshot"
+        assert json.loads(ws_r1.receive_text())["type"] == "connected"
+
+        # Stop #2 customer WS should receive live order_location even when rider omits active_order_ids
+        ws_r1.send_text(json.dumps({
+            "seq": 12,
+            "session_id": "sess-A",
+            "lat": 23.257,
+            "lng": 77.417,
+            "heading_deg": 90.0,
+            "device_ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        }))
+        assert json.loads(ws_r1.receive_text())["status"] == "accepted"
+        o2_msg = json.loads(ws_o2.receive_text())
+        assert o2_msg["type"] == "order_location"
+        assert o2_msg["order_id"] == "o2"
+        assert o2_msg["lat"] == 23.257
+
+        # JSON heartbeat {"type":"ping"} works on vendor & customer sockets too
+        ws_v1.send_text('{"type":"ping"}')
+        # First frame on ws_v1 might be rider_location from above, drain until pong
+        frames = [json.loads(ws_v1.receive_text()), json.loads(ws_v1.receive_text())]
+        assert any(f.get("type") == "pong" for f in frames)
+
+    # Complete all stops so rider can go off_duty / pause, verify last real coords NOT wiped to 0,0
+    conn.execute("UPDATE stops SET status = 'done' WHERE rider_id = 'r1'")
+    conn.commit()
+    stop_res = client.post(
+        "/v1/rider/tracking/session",
+        headers={"Authorization": "Bearer tok-r1"},
+        json={"action": "stop"},
+    )
+    assert stop_res.status_code == 200
+    row = conn.execute("SELECT lat, lng, tracking_state FROM rider_live_status WHERE rider_id = 'r1'").fetchone()
+    assert row is not None
+    assert float(row["lat"]) == 23.257 and float(row["lng"]) == 77.417
+    assert row["tracking_state"] == "ended"
+
+    # Session reset in D1 updates last_seq cleanly to lower seq under new session_id
+    conn.execute("UPDATE stops SET status = 'pending' WHERE id = 's1'")
+    conn.execute("UPDATE rider_profile SET tracking_armed = 1 WHERE user_id = 'r1'")
+    conn.commit()
+    monkeypatch.setenv("WS_TICKET_SECRET", "strong-custom-secret")
+    from app.services.tracking_service import mint_ws_ticket, verify_ws_ticket
+
+    tk = mint_ws_ticket({"id": "v1", "role": "vendor"})["ticket"]
+    assert verify_ws_ticket(tk, expected_role="vendor") is not None

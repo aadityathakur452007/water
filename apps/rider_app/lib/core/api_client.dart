@@ -224,6 +224,14 @@ class ApiClient {
     return data;
   }
 
+  Future<void> adoptTokens({required String accessToken, String? refreshToken}) async {
+    _accessToken = accessToken;
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      _refreshToken = refreshToken;
+    }
+    _unauthorizedFired = false;
+  }
+
   Future<bool> refreshSession() async =>
       (await _refreshSessionOutcome()) == _RefreshOutcome.refreshed;
 
@@ -239,6 +247,26 @@ class ApiClient {
   }
 
   Future<_RefreshOutcome> _doRefreshSession() async {
+    // Re-read secure storage first: the background tracking isolate may have
+    // already rotated this single-use refresh token while the UI isolate slept.
+    try {
+      final diskAccess = await _storage.read(key: _tokenKey);
+      final diskRefresh = await _storage.read(key: _refreshTokenKey);
+      if (diskAccess != null &&
+          diskAccess.isNotEmpty &&
+          diskAccess != _accessToken) {
+        _accessToken = diskAccess;
+        if (diskRefresh != null && diskRefresh.isNotEmpty) {
+          _refreshToken = diskRefresh;
+        }
+        return _RefreshOutcome.refreshed;
+      }
+      if (diskRefresh != null && diskRefresh.isNotEmpty) {
+        _refreshToken = diskRefresh;
+      }
+    } catch (_) {
+      // Fall back to in-memory refresh token in tests/unsupported platforms.
+    }
     final ref = _refreshToken;
     if (ref == null || ref.isEmpty) return _RefreshOutcome.authRejected;
     try {

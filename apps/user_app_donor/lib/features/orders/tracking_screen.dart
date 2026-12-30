@@ -20,6 +20,7 @@
 // the rating sheet shows its complaint shortcut only when it is wired.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -500,6 +501,14 @@ class _TrackingScreenState extends State<TrackingScreen>
                                         widget.controller.liveAgeSeconds,
                                     liveLat: widget.controller.liveLat,
                                     liveLng: widget.controller.liveLng,
+                                    liveHeadingDeg:
+                                        widget.controller.liveHeadingDeg,
+                                    destinationLat:
+                                        widget.controller.liveDestinationLat,
+                                    destinationLng:
+                                        widget.controller.liveDestinationLng,
+                                    rasterTileUrl:
+                                        widget.controller.liveRasterTileUrl,
                                     onCall: () => _callRider(order),
                                   ),
                                 ),

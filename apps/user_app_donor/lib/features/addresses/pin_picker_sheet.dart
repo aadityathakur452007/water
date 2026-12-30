@@ -104,8 +104,15 @@ class _PinPickerSheetState extends State<_PinPickerSheet> {
                 children: [
                   TileLayer(
                     urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'in.shodasha.donor',
+                        'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.shodasha.shodasha_donor',
+                    tileProvider: NetworkTileProvider(
+                      cachingProvider:
+                          BuiltInMapCachingProvider.getOrCreateInstance(
+                        maxCacheSize: 200 * 1024 * 1024,
+                        overrideFreshAge: const Duration(days: 7),
+                      ),
+                    ),
                   ),
                   if (_picked != null)
                     MarkerLayer(

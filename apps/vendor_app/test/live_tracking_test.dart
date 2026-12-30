@@ -95,6 +95,56 @@ void main() {
     ctrl.dispose();
   });
 
+  test('VendorTrackingController accepts new session_id with seq reset to 1', () async {
+    final api = _FakeVendorApi({
+      'riders': [
+        {
+          'rider_id': 'r1',
+          'rider_name': 'Suresh',
+          'vendor_id': 'v1',
+          'pending_stops': 2,
+          'lat': 23.250,
+          'lng': 77.410,
+          'last_seq': 42,
+          'session_id': 'sess-old',
+          'freshness': 'live',
+          'age_seconds': 5,
+          'has_location': true,
+        },
+      ],
+    });
+    final ctrl = VendorTrackingController(api: api, enableWebSocket: false);
+    await ctrl.start();
+
+    // Same session lower seq -> ignored
+    ctrl.handleWsMessageForTest({
+      'type': 'rider_location',
+      'rider': {
+        'rider_id': 'r1',
+        'lat': 23.251,
+        'lng': 77.411,
+        'last_seq': 10,
+        'session_id': 'sess-old',
+      },
+    });
+    expect(ctrl.riderById('r1')?.lat, 23.250);
+
+    // New session with seq = 1 -> accepted immediately!
+    ctrl.handleWsMessageForTest({
+      'type': 'rider_location',
+      'rider': {
+        'rider_id': 'r1',
+        'lat': 23.262,
+        'lng': 77.422,
+        'last_seq': 1,
+        'session_id': 'sess-new',
+      },
+    });
+    expect(ctrl.riderById('r1')?.lat, 23.262);
+    expect(ctrl.riderById('r1')?.sessionId, 'sess-new');
+    ctrl.dispose();
+  });
+
   testWidgets('VendorFleetMapScreen switches to List view cleanly',
       (tester) async {
     final api = _FakeVendorApi({

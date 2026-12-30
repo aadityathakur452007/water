@@ -4,6 +4,18 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**OSM & LIVE RIDER TRACKING PRODUCTION FIXES (`fix/osm-rider-live-tracking-audit`, `2026-12-30`, ADR-351):**
+- **Audit Report & Benchmark:** Documented full root-cause audit ([audit-report.md](file:///c:/Users/Hp/Water/Feature_docs/osm-live-tracking-audit/audit-report.md)) comparing Water against Traccar, OwnTracks, `flutter_map`, and OSM Tile Usage Policy.
+- **Backend & `TrackingShardDO` (`workers/api`):**
+  - Added migration `059_tracking_session_id.sql` (`rider_live_status.session_id` + default Carto Voyager `map_raster_tile_url` when blank) — passed `check_migration_safety.py` expand-only lint.
+  - Enabled multi-stop `active_order_ids` fanout across `TrackingRepo.get_rider_context`, `TrackingService`, `TrackingShardDO`, `_LocalShardHub`, and `ws_edge.py`; computed real customer `order_snapshot` freshness instead of hardcoded `"live"`/`0`; broadcast `rider_stopped`/`rider_paused` to `order:{id}`; exposed customer `destination_lat`/`destination_lng` + `map_raster_tile_url`.
+  - Fixed stop/pause `(0.0, 0.0)` coordinate overwrite via `TrackingRepo.mark_live_status_state`; wired `RiderService.set_duty`/`submit_cash_declaration` to notify `TrackingShardDO /internal/rider-event`; hydrated DO default flush to `30s`; added `WS_TICKET_SECRET` prod warning & uniform JSON/text WS `ping`/`pong` handling.
+- **Rider App (`apps/rider_app`):**
+  - Extracted shared `RiderTrackingEngine` (`tracking_engine.dart`) and moved GPS capture (`Geolocator`), `LocationPingBuffer`, WebSocket + **25s/10s pong watchdog**, HTTPS fallback, `battery_plus` telemetry, and `connectivity_plus` reconnect flush completely into `_RiderForegroundTaskHandler` (Android background isolate), with `autoRunOnBoot: true` + cross-isolate `FlutterSecureStorage` token-rotation guard and 1-tap `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` prompt.
+- **Vendor, Customer & Admin OSM Maps (`vendor_app`, `user_app_donor`, `admin_app`):**
+  - Switched default Flutter raster tiles to OSM-attributed **Carto Voyager** with `BuiltInMapCachingProvider` (200 MB, 7-day cache) + fixed mismatched `userAgentPackageName`s (`com.shodasha.vendor_app`, `com.shodasha.shodasha_donor`) and resettable `_tileError`.
+  - Added 650ms `Tween` position + shortest-angle heading animation, accuracy halo rings, centered marker anchors, persistent `MapController` on Customer `_LiveRiderMapCard` (fixing `ValueKey` rebuild flicker) + home destination pin & dashed route line, `session_id`-aware `seq` checks on Vendor, clean single-timer fallback + 25s WS heartbeats on Vendor/Customer/Admin, and one-shot `fitBounds` + heading markers on Admin MapLibre GL.
+
 **USER APP RESUME OFFLINE FIX, JAR HOLD/SETTLE PARITY & RIDER STANDALONE EMPTY JAR COLLECTION (`fix/offline-resume-jar-hold-rider-empties`, `2026-12-30`, ADR-350):**
 - **User App resume offline fix (`apps/user_app_donor`):**
   - Added `ApiClient.setAppBackground(bool)` and moved `_markTransport(online: false)` to post-retry failure in `_sendWithRetry` (never tripping offline while backgrounded or during transient keep-alive socket retries); enabled retries (`maxAttempts: 3`) when `forceFresh: true` in `_cachedMapGet`.
