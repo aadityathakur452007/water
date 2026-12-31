@@ -9,6 +9,8 @@ export 'src/widgets/app_gradient_button.dart';
 export 'src/widgets/app_icon_button.dart';
 export 'src/widgets/app_sheet.dart';
 export 'src/widgets/app_toast.dart';
+export 'src/widgets/button_motion_parts.dart'
+    show JellyPressMotion, rubberBandDisplacement;
 export 'src/widgets/dew_flow.dart';
 export 'src/widgets/glass_host.dart';
 export 'src/widgets/liquid_glass.dart';

@@ -105,7 +105,7 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
     for (final path in const [
       'assets/logo.png',
       'assets/20l.jpg',
-      'assets/delivery_hero.png',
+      'assets/delivery_hero.webp',
     ]) {
       unawaited(precacheImage(AssetImage(path), context));
     }

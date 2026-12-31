@@ -13,7 +13,7 @@ void main() {
   });
 
   testWidgets(
-    'cold boot without prior session enters real app shell as Guest without false error notice',
+    'fresh install shows 3-step onboarding with step-by-step back, skip, and guest/auth fork',
     (tester) async {
       final controller = AuthController(
         api: _NoopAuthApi(),
@@ -23,6 +23,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          theme: buildShodashaTheme(),
           home: AuthGate(
             controller: controller,
             home: Builder(
@@ -42,14 +43,75 @@ void main() {
         ),
       );
 
-      // Unified sky-water splash while restore is in flight (no second text screen)
       expect(find.byKey(const ValueKey('auth-splash')), findsOneWidget);
-      expect(
-        find.text('Pure 20L water, delivered each morning'),
-        findsNothing,
+      await tester.pumpAndSettle();
+
+      // Step 1 of onboarding appears on fresh install.
+      expect(find.byKey(const ValueKey('auth-onboarding')), findsOneWidget);
+      expect(find.text('Pure 20L water, every morning'), findsOneWidget);
+      expect(find.text('Skip'), findsOneWidget);
+
+      // Next -> Step 2 (flexible plans + ₹0 deposit truth).
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Flexible plans, ₹0 upfront deposit'), findsOneWidget);
+
+      // System Back steps back cleanly from Step 2 -> Step 1.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Pure 20L water, every morning'), findsOneWidget);
+
+      // Advance to Step 3 fork: Guest vs Sign In / Create Account.
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Live rider tracking & doorstep OTP'), findsOneWidget);
+      expect(find.text('Explore App First (Guest)'), findsOneWidget);
+      expect(find.text('Sign In / Create Account'), findsOneWidget);
+
+      // Choose Guest Mode -> enters DonorShell directly and marks onboarding seen.
+      await tester.tap(find.text('Explore App First (Guest)'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('guest-shell')), findsOneWidget);
+      expect(find.text('HOME_SHELL'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'returning guest skips onboarding straight to Guest Home and steps back cleanly from Login',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        AuthGate.onboardingSeenPrefKey: true,
+      });
+      final controller = AuthController(
+        api: _NoopAuthApi(),
+        store: InMemorySessionStore(),
+      );
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          home: AuthGate(
+            controller: controller,
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: Column(
+                  children: [
+                    const Text('HOME_SHELL'),
+                    TextButton(
+                      onPressed: () => AuthGate.requestLogin(ctx),
+                      child: const Text('Go Login'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       );
 
-      // Let restoreSession complete and AuthGate switch straight to guest shell
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('guest-shell')), findsOneWidget);
@@ -64,7 +126,23 @@ void main() {
         findsOneWidget,
       );
 
-      // Must NOT show false negative restore failure notice
+      // Enter Sign in form, then step back: SignIn -> Welcome -> Guest Home.
+      await tester.tap(find.text('Sign in'));
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Pure 20L water, delivered each morning'),
+        findsOneWidget,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('guest-shell')), findsOneWidget);
+
+      // Must NOT show false negative restore failure notice.
       expect(find.textContaining("Couldn't restore"), findsNothing);
       expect(find.textContaining('Sign in again'), findsNothing);
     },

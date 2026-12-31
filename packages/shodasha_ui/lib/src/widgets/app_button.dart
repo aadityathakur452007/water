@@ -357,7 +357,7 @@ class _AppButtonState extends State<AppButton>
       label: activeLabel,
       value: semanticValue,
       child: ExcludeSemantics(
-        child: _PressScaleWrap(
+        child: JellyPressMotion(
           enabled: interactive,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -370,53 +370,6 @@ class _AppButtonState extends State<AppButton>
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _PressScaleWrap extends StatefulWidget {
-  const _PressScaleWrap({required this.enabled, required this.child});
-
-  final bool enabled;
-  final Widget child;
-
-  @override
-  State<_PressScaleWrap> createState() => _PressScaleWrapState();
-}
-
-class _PressScaleWrapState extends State<_PressScaleWrap> {
-  bool _pressed = false;
-
-  @override
-  void didUpdateWidget(_PressScaleWrap oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.enabled && _pressed) {
-      _pressed = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return Listener(
-      onPointerDown: widget.enabled
-          ? (_) {
-              HapticFeedback.lightImpact();
-              setState(() => _pressed = true);
-            }
-          : null,
-      onPointerUp: widget.enabled
-          ? (_) => setState(() => _pressed = false)
-          : null,
-      onPointerCancel: widget.enabled
-          ? (_) => setState(() => _pressed = false)
-          : null,
-      child: AnimatedScale(
-        scale: _pressed && !reduceMotion ? 0.97 : 1.0,
-        duration: reduceMotion ? Duration.zero : AppMotion.press,
-        curve: AppMotion.spring,
-        child: widget.child,
       ),
     );
   }

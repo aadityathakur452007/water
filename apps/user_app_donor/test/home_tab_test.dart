@@ -55,10 +55,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Verify Hero & RO + UV trust pill
+      // 1. Verify Hero, plain unboxed top-bar logo & RO + UV trust pill
       expect(find.text('Pure water, delivered.'), findsOneWidget);
       expect(find.text('Morning delivery • 7 AM – 12 PM'), findsOneWidget);
       expect(find.widgetWithText(StatusPill, 'RO + UV'), findsOneWidget);
+      final logoFinder = find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName == 'assets/logo.png',
+      );
+      expect(logoFinder, findsOneWidget);
+      expect(
+        find.ancestor(of: logoFinder, matching: find.byType(Container)),
+        findsNothing,
+      );
 
       // 2. Verify Single 20L Water Container Card
       expect(find.text('Order 20L Water'), findsOneWidget);

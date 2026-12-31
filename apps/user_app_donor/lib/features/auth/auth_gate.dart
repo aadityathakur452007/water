@@ -4,13 +4,18 @@
 // Guest (endowment-first onboarding). Forced 401/403 session expiry or explicit
 // sign-in prompts transition cleanly into DonorLoginScreen.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
+import '../booking/booking_controller.dart';
 import 'auth_api_impl.dart';
 import 'auth_controller.dart';
 import 'login_screen.dart';
+import 'onboarding_screen.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({
@@ -18,11 +23,15 @@ class AuthGate extends StatefulWidget {
     required this.controller,
     required this.home,
     this.api,
+    this.catalogRates,
   });
+
+  static const String onboardingSeenPrefKey = 'shodasha_onboarding_seen_v1';
 
   final AuthController controller;
   final Widget home;
   final ApiClient? api;
+  final CatalogRates? catalogRates;
 
   /// Opens the redesigned login/signup flow from any descendant screen
   /// while in Guest Mode. Returns `false` if no [AuthGate] ancestor is mounted.
@@ -43,6 +52,7 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> {
   bool _ready = false;
+  bool _onboardingSeen = true;
   bool _showLogin = false;
   AuthMode? _loginInitialMode;
   String? _promptContext;
@@ -61,6 +71,13 @@ class _AuthGateState extends State<AuthGate> {
     });
   }
 
+  Future<void> _markOnboardingSeen() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(AuthGate.onboardingSeenPrefKey, true);
+    } catch (_) {}
+  }
+
   @override
   void initState() {
     super.initState();
@@ -75,6 +92,11 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _boot() async {
+    var seen = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      seen = prefs.getBool(AuthGate.onboardingSeenPrefKey) ?? false;
+    } catch (_) {}
     try {
       await widget.controller.restoreSession();
     } catch (_) {
@@ -84,6 +106,7 @@ class _AuthGateState extends State<AuthGate> {
     if (!mounted) return;
     final expiryNotice = widget.controller.sessionNotice;
     setState(() {
+      _onboardingSeen = seen;
       _gateNotice = expiryNotice;
       _ready = true;
     });
@@ -157,6 +180,30 @@ class _AuthGateState extends State<AuthGate> {
                       });
                     }
                   : null,
+            ),
+          );
+        } else if (!_onboardingSeen) {
+          child = KeyedSubtree(
+            key: const ValueKey('auth-onboarding'),
+            child: OnboardingScreen(
+              catalogRates: widget.catalogRates,
+              onExploreGuest: () {
+                unawaited(_markOnboardingSeen());
+                if (!mounted) return;
+                setState(() {
+                  _onboardingSeen = true;
+                  _showLogin = false;
+                });
+              },
+              onSignIn: () {
+                unawaited(_markOnboardingSeen());
+                if (!mounted) return;
+                setState(() {
+                  _onboardingSeen = true;
+                  _loginInitialMode = AuthMode.welcome;
+                  _showLogin = true;
+                });
+              },
             ),
           );
         } else {

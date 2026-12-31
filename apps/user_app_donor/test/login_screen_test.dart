@@ -232,6 +232,55 @@ void main() {
       expect(find.byType(Image), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'welcome hero fills 40-55% width-edge-to-edge without floating back button and steps back via PopScope',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var backToGuestCount = 0;
+      final controller = _controller(_StubAuthApi());
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DonorLoginScreen(
+            controller: controller,
+            onBackToGuest: () => backToGuestCount++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final heroImage = tester.widget<Image>(find.byType(Image));
+      expect(heroImage.fit, BoxFit.cover);
+      final heroSize = tester.getSize(find.byType(Image));
+      expect(heroSize.width, 390.0);
+      expect(heroSize.height / 844.0, greaterThanOrEqualTo(0.40));
+      expect(heroSize.height / 844.0, lessThanOrEqualTo(0.55));
+      expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
+
+      // Go to Create account, then step back via system PopScope -> Welcome -> Guest.
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create your account'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Pure 20L water, delivered each morning'),
+        findsOneWidget,
+      );
+      expect(backToGuestCount, 0);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(backToGuestCount, 1);
+    },
+  );
 }
 
 AuthController _controller(_StubAuthApi api) => AuthController(

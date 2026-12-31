@@ -13,17 +13,17 @@ abstract final class ShodashaTheme {
   static const Color border = Color(0xFFE2E8F0);
   static const Color skeleton = Color(0xFFE2E8F0);
 
-  // Abyssal Ocean Neutral Ramp (Dark — avoids pure #000000 per guardrails)
-  static const Color bgDark = Color(0xFF0B1220);
-  static const Color surfaceDark = Color(0xFF131E33);
-  static const Color surfaceElevatedDark = Color(0xFF1A2842);
+  // Luminous Deep-Ocean Neutral Ramp (Dark — avoids pure #000000 per guardrails)
+  static const Color bgDark = Color(0xFF081629);
+  static const Color surfaceDark = Color(0xFF0F243E);
+  static const Color surfaceElevatedDark = Color(0xFF163152);
   static const Color inkDark = Color(0xFFF1F5F9);
   static const Color inkSecondaryDark = Color(0xFFCBD5E1);
-  static const Color mutedDark = Color(0xFF94A3B8);
-  static const Color borderDark = Color(0x337DD3FC);
-  static const Color skeletonDark = Color(0xFF1E293B);
+  static const Color mutedDark = Color(0xFF9FB1C8);
+  static const Color borderDark = Color(0x21E0F2FE);
+  static const Color skeletonDark = Color(0xFF162C4A);
   static const Color blueAccentDark = Color(0xFF38BDF8);
-  static const Color blueTintDark = Color(0xFF0F2942);
+  static const Color blueTintDark = Color(0xFF113257);
 
   static bool isDark(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark;
@@ -45,13 +45,13 @@ abstract final class ShodashaTheme {
   static Color blueTintOf(BuildContext context) =>
       isDark(context) ? blueTintDark : blueTint;
   static Color glassTintOf(BuildContext context) =>
-      isDark(context) ? const Color(0xCC16243B) : const Color(0xB8FFFFFF);
+      isDark(context) ? const Color(0xF50F243E) : const Color(0xF2FFFFFF);
   static Color glassBorderTopOf(BuildContext context) =>
-      isDark(context) ? const Color(0x477DD3FC) : const Color(0xE6FFFFFF);
+      isDark(context) ? borderDark : const Color(0xFFE2E8F0);
   static Color skeletonOf(BuildContext context) =>
       isDark(context) ? skeletonDark : skeleton;
   static Color softBlueTintOf(BuildContext context) =>
-      isDark(context) ? const Color(0xFF102742) : const Color(0xFFEFF6FF);
+      isDark(context) ? const Color(0xFF112D4E) : const Color(0xFFEFF6FF);
   static Color successTintOf(BuildContext context) =>
       isDark(context) ? const Color(0xFF0E2A1E) : greenSoft;
   static Color successInkOf(BuildContext context) =>
@@ -482,40 +482,40 @@ ThemeData buildShodashaTheme() {
     ),
   );
   return base.copyWith(
-    iconTheme: const IconThemeData(color: ShodashaTheme.inkDark),
+    iconTheme: const IconThemeData(color: ShodashaTheme.ink),
     textTheme: base.textTheme.apply(
-      bodyColor: ShodashaTheme.inkDark,
-      displayColor: ShodashaTheme.inkDark,
+      bodyColor: ShodashaTheme.ink,
+      displayColor: ShodashaTheme.ink,
     ),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: ShodashaTheme.surfaceDark,
+      backgroundColor: ShodashaTheme.surface,
       surfaceTintColor: Colors.transparent,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: ShodashaTheme.surfaceDark,
+      backgroundColor: ShodashaTheme.surface,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: const TextStyle(
-        color: ShodashaTheme.inkDark,
+        color: ShodashaTheme.ink,
         fontSize: 18,
         fontWeight: FontWeight.w700,
       ),
       contentTextStyle: const TextStyle(
-        color: ShodashaTheme.inkSecondaryDark,
+        color: ShodashaTheme.inkSecondary,
         fontSize: 14,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: ShodashaTheme.surfaceElevatedDark,
-      textStyle: const TextStyle(color: ShodashaTheme.inkDark, fontSize: 14),
+      color: ShodashaTheme.surface,
+      textStyle: const TextStyle(color: ShodashaTheme.ink, fontSize: 14),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: ShodashaTheme.borderDark),
+        side: const BorderSide(color: ShodashaTheme.border),
       ),
     ),
     listTileTheme: const ListTileThemeData(
-      iconColor: ShodashaTheme.inkSecondaryDark,
-      textColor: ShodashaTheme.inkDark,
+      iconColor: ShodashaTheme.inkSecondary,
+      textColor: ShodashaTheme.ink,
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
@@ -601,40 +601,40 @@ ThemeData buildShodashaDarkTheme() {
     ),
   );
   return base.copyWith(
-    iconTheme: const IconThemeData(color: ShodashaTheme.inkDark),
+    iconTheme: const IconThemeData(color: ShodashaTheme.ink),
     textTheme: base.textTheme.apply(
-      bodyColor: ShodashaTheme.inkDark,
-      displayColor: ShodashaTheme.inkDark,
+      bodyColor: ShodashaTheme.ink,
+      displayColor: ShodashaTheme.ink,
     ),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: ShodashaTheme.surfaceDark,
+      backgroundColor: ShodashaTheme.surface,
       surfaceTintColor: Colors.transparent,
     ),
     dialogTheme: DialogThemeData(
-      backgroundColor: ShodashaTheme.surfaceDark,
+      backgroundColor: ShodashaTheme.surface,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: const TextStyle(
-        color: ShodashaTheme.inkDark,
+        color: ShodashaTheme.ink,
         fontSize: 18,
         fontWeight: FontWeight.w700,
       ),
       contentTextStyle: const TextStyle(
-        color: ShodashaTheme.inkSecondaryDark,
+        color: ShodashaTheme.inkSecondary,
         fontSize: 14,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     popupMenuTheme: PopupMenuThemeData(
-      color: ShodashaTheme.surfaceElevatedDark,
-      textStyle: const TextStyle(color: ShodashaTheme.inkDark, fontSize: 14),
+      color: ShodashaTheme.surface,
+      textStyle: const TextStyle(color: ShodashaTheme.ink, fontSize: 14),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: ShodashaTheme.borderDark),
+        side: const BorderSide(color: ShodashaTheme.border),
       ),
     ),
     listTileTheme: const ListTileThemeData(
-      iconColor: ShodashaTheme.inkSecondaryDark,
-      textColor: ShodashaTheme.inkDark,
+      iconColor: ShodashaTheme.inkSecondary,
+      textColor: ShodashaTheme.ink,
     ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
