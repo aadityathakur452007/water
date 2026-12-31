@@ -237,7 +237,12 @@ class _RouteScreenState extends State<RouteScreen> {
     switch (c.state) {
       case RouteState.loading:
         return ListView(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 116),
+          padding: const EdgeInsets.fromLTRB(
+            AppGrid.page,
+            4,
+            AppGrid.page,
+            116,
+          ),
           children: const [
             ShimmerSkeleton(height: 148, radius: 22),
             SizedBox(height: 16),
@@ -251,7 +256,12 @@ class _RouteScreenState extends State<RouteScreen> {
       case RouteState.empty:
         return Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 116),
+            padding: const EdgeInsets.fromLTRB(
+              AppGrid.page,
+              24,
+              AppGrid.page,
+              116,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
               child: Column(
@@ -306,7 +316,12 @@ class _RouteScreenState extends State<RouteScreen> {
       case RouteState.error:
         return Center(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 116),
+            padding: const EdgeInsets.fromLTRB(
+              AppGrid.page,
+              24,
+              AppGrid.page,
+              116,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -372,9 +387,9 @@ class _RouteScreenState extends State<RouteScreen> {
             child: ListView(
               controller: _scrollCtrl,
               padding: EdgeInsets.fromLTRB(
-                20,
+                AppGrid.page,
                 4,
-                20,
+                AppGrid.page,
                 BottomPadding.of(context, minimum: 116),
               ),
               children: [

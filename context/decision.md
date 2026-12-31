@@ -399,6 +399,13 @@
 
 ## Decision Entries
 
+### ADR-355 — Skill-Audited 4/8/12/16 Modular Spacing, Unified 16dp Page Rails & Form Fit on 360dp Phones (2026-12-31)
+
+- **Context**: TinyDroid verification (`540×960 @ 240 dpi` = `360×640 dp`) and a multi-skill audit (`impeccable` `android.md`/`ios.md`/`operate.md`/`layout.md`, `unslop` `tokens.md`, `flutter-ui-essentials`, `apple-design`, `design-basics`) uncovered four spacing defects: (1) `AppSpacing` had collapsed `4dp` and `12dp` steps (`xs = 8`, `md = 16`); (2) Customer Home, Vendor Route, Rider Delivery, and Wallet mixed `14dp`, `16dp`, `20dp`, and `24dp` horizontal edges on the same scroll column; (3) oversized `16/24/32dp` radii + `24dp` margins squeezed 360dp inputs; (4) `156dp` fixed form hero height cropped artwork edges and pushed Create Account submit offscreen at `1.0x`.
+- **Decision**: Restored `AppSpacing` (`4/8/12/16/24/32`), added `AppGrid.{mid: 12, page: 16}`, aligned `ShodashaTheme` radii (`12/16/20/24`) and `ShodashaType` (`32/17/14/12sp`), unified horizontal page rails to `16dp` across all 3 apps, and compacted `DonorLoginScreen` form-mode hero (`92dp`) and field cadence (`12dp`) while keeping `textScaler` unclamped (`minScaleFactor: 0.85`).
+- **Why**: Restores comfortable `1.0x` reading density matching `main` on normal and compact (`360×640dp`) phones without removing full accessibility scaling when older/low-vision users raise OS text size.
+- **Affects**: `packages/shodasha_ui` (`shodasha_theme.dart`, `liquid_glass.dart`, `section_header.dart`), `apps/user_app_donor`, `apps/rider_app`, `apps/vendor_app`, `context/{progress-tracker,flow,decision}.md`.
+
 ### ADR-354 — Guest-First App Entry, Unslopped Cinematic Auth & 1.0x Baseline Font Restoration (2026-12-31)
 
 - **Context**: Review of cold-start onboarding identified two blockers: (1) `GuestHomeScreen` forced users onto a narrow, separate pre-login landing screen before seeing real app features or building any investment; (2) `DonorLoginScreen` stacked gradient/glow slop over its hero-value-action layout; and (3) `ShodashaType` (`20sp` title / `15sp` body / `44sp` hero) slightly enlarged text even at standard `1.0x` phone font size.

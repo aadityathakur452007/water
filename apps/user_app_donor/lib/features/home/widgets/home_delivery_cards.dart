@@ -129,9 +129,9 @@ class _ActiveDeliveryCard extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppGrid.x3,
+        AppGrid.page,
         0,
-        AppGrid.x3,
+        AppGrid.page,
         AppGrid.x2,
       ),
       child: LayeredGlassSurface(

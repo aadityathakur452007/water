@@ -102,11 +102,11 @@ abstract final class ShodashaTheme {
   static const Color dangerDark = Color(0xFFB91C1C);
   static const Color dangerTint = Color(0xFFFEF2F2);
 
-  // Metrics (8pt grid locked)
-  static const double radiusSm = 16.0;
-  static const double radius = 24.0;
-  static const double radiusLg = 24.0;
-  static const double radiusSheet = 32.0;
+  // Metrics (modular 4/8pt mobile grid locked)
+  static const double radiusSm = 12.0;
+  static const double radius = 16.0;
+  static const double radiusLg = 20.0;
+  static const double radiusSheet = 24.0;
   static const double minTarget = 48.0;
 
   static const List<BoxShadow> subtleCardShadow = [
@@ -198,22 +198,22 @@ class ShodashaThemeController extends ChangeNotifier {
 }
 
 /// Strict 4-size typographic scale across all Shodasha mobile surfaces:
-/// Hero (`36sp`), Title (`17.5sp`), Body (`14sp`), Micro (`12sp`).
+/// Hero (`32sp`), Title (`17sp`), Body (`14sp`), Micro (`12sp`).
 abstract final class ShodashaType {
   static const TextStyle hero = TextStyle(
-    fontSize: 36.0,
-    height: 1.08,
+    fontSize: 32.0,
+    height: 1.1,
     fontWeight: FontWeight.w700,
-    letterSpacing: -1.1,
+    letterSpacing: -0.8,
     color: ShodashaTheme.ink,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
   static const TextStyle title = TextStyle(
-    fontSize: 17.5,
+    fontSize: 17.0,
     height: 1.25,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.3,
+    letterSpacing: -0.25,
     color: ShodashaTheme.ink,
   );
 
@@ -221,7 +221,7 @@ abstract final class ShodashaType {
     fontSize: 14.0,
     height: 1.45,
     fontWeight: FontWeight.w500,
-    letterSpacing: -0.1,
+    letterSpacing: 0.0,
     color: ShodashaTheme.ink,
   );
 
@@ -229,7 +229,7 @@ abstract final class ShodashaType {
     fontSize: 14.0,
     height: 1.45,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.1,
+    letterSpacing: 0.0,
     color: ShodashaTheme.ink,
   );
 
@@ -237,7 +237,7 @@ abstract final class ShodashaType {
     fontSize: 12.0,
     height: 1.35,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.2,
+    letterSpacing: 0.15,
     color: ShodashaTheme.muted,
   );
 
@@ -253,25 +253,27 @@ abstract final class ShodashaType {
       micro.copyWith(color: ShodashaTheme.mutedOf(context));
 }
 
-/// Strict 8-point spatial grid (`4dp` strictly for micro icon-label gaps).
+/// 4-unit modular grid rhythm: 4 · 8 · 12 · 16 · 24 · 32 · 48.
 abstract final class AppGrid {
   static const double iconGap = 4.0;
   static const double x1 = 8.0;
+  static const double mid = 12.0;
   static const double x2 = 16.0;
+  static const double page = 16.0;
   static const double x3 = 24.0;
   static const double x4 = 32.0;
   static const double x6 = 48.0;
 
-  static const double rInner = 16.0;
-  static const double rCard = 24.0;
-  static const double rSheet = 32.0;
+  static const double rInner = 12.0;
+  static const double rCard = 16.0;
+  static const double rSheet = 24.0;
 }
 
-/// Backwards-compatible spacing scale aligned to 8pt multiples.
+/// Canonical 4/8/12/16/24/32 spacing scale.
 abstract final class AppSpacing {
-  static const double xs = 8.0;
+  static const double xs = 4.0;
   static const double sm = 8.0;
-  static const double md = 16.0;
+  static const double md = 12.0;
   static const double lg = 16.0;
   static const double xl = 24.0;
   static const double xxl = 32.0;

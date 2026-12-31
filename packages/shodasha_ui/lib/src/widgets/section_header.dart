@@ -9,7 +9,7 @@ class SectionHeader extends StatelessWidget {
     required this.title,
     this.trailing,
     this.topPadding,
-    this.padding = const EdgeInsets.only(top: AppGrid.x3, bottom: AppGrid.x1),
+    this.padding = const EdgeInsets.only(top: AppGrid.x2, bottom: AppGrid.x1),
   });
 
   final String title;

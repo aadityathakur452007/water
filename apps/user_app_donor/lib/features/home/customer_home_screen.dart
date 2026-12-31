@@ -244,9 +244,9 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                   if (ratesOffline)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
-                        AppGrid.x3,
+                        AppGrid.page,
                         AppGrid.x1,
-                        AppGrid.x3,
+                        AppGrid.page,
                         0,
                       ),
                       child: AppBanner.offline(
@@ -469,10 +469,10 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                           ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(
-                            AppGrid.x3,
+                            AppGrid.page,
                             AppGrid.x1,
-                            AppGrid.x3,
-                            AppGrid.x3,
+                            AppGrid.page,
+                            AppGrid.x2,
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,9 +503,9 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                             widget.booking.rates != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
-                              AppGrid.x3,
+                              AppGrid.page,
                               AppGrid.x2,
-                              AppGrid.x3,
+                              AppGrid.page,
                               0,
                             ),
                             child: AppBanner.stale(
@@ -515,7 +515,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                           ),
                         Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: AppGrid.x3,
+                            horizontal: AppGrid.page,
                           ),
                           child: canOrder
                               ? FeaturedProductsShowcase(
@@ -543,9 +543,9 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                           child: _shouldShowAllowance
                               ? Padding(
                                   padding: const EdgeInsets.fromLTRB(
-                                    AppGrid.x3,
+                                    AppGrid.page,
                                     AppGrid.x2,
-                                    AppGrid.x3,
+                                    AppGrid.page,
                                     0,
                                   ),
                                   child: _DailyAllowanceStrip(
@@ -559,7 +559,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                         if (canOrder)
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: AppGrid.x3,
+                              horizontal: AppGrid.page,
                             ),
                             child: _SubscriptionCtaButton(
                               onTap: widget.onSubscribe,

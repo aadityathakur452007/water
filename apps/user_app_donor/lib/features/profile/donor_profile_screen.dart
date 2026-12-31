@@ -188,15 +188,15 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
-                              24,
+                              AppGrid.page,
                               0,
-                              24,
+                              AppGrid.page,
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
                               if (_isGuest)
                                 LayeredGlassSurface(
-                                  padding: const EdgeInsets.all(AppGrid.x3),
+                                  padding: const EdgeInsets.all(AppGrid.x2),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.stretch,

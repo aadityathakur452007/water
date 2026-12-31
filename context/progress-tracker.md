@@ -4,6 +4,12 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**UNIFIED 4/8/12/16 SPACING, 16DP RAILS & 1.0X / LARGE-TEXT PARITY (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-355):**
+- Audited across `impeccable` (`android`/`ios`/`operate`/`layout`), `unslop` (`tokens`), `flutter-ui-essentials`, `apple-design`, and `design-basics`:
+  - Restored `AppSpacing` `4/8/12/16/24/32` steps, added `AppGrid.mid` (`12`) + `AppGrid.page` (`16`), aligned radii (`12/16/20/24`) and `ShodashaType` (`32/17/14/12sp`) for compact `1.0x` phone readability.
+  - Unified horizontal page edges to **`16dp` (`AppGrid.page`)** across `CustomerHomeTab`, `MyOrdersScreen`, `SubscriptionScreen`, `DonorWalletScreen`, `DonorProfileScreen`, `DeliveryScreen`, `RouteScreen`, `LiquidGlassPageHeader`, and `SectionHeader`.
+  - Compacted `DonorLoginScreen` form-mode hero (`92dp`) and `12dp` field spacing so Create Account / Sign In fit comfortably on `360×640dp` screens at `1.0x` while expanding cleanly when OS `font_scale` is raised.
+
 **GUEST-FIRST REAL APP ENTRY, UNSLOPPED CINEMATIC AUTH & 1.0x BASELINE TYPOGRAPHY (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-354):**
 - **Removed Separate Pre-Login Wall:** Deleted deprecated `apps/user_app_donor/lib/features/shell/guest_home_screen.dart` and `test/guest_shell_test.dart`; updated `AuthGate` to boot cold-start unauthenticated users directly into `DonorShell` (`guest-shell`) with static `AuthGate.requestLogin(...)` and auth-transition data hydration in `DonorShell`.
 - **Endowment-First Guest Capabilities Across All 5 Tabs:**

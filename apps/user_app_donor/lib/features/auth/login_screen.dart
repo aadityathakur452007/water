@@ -475,13 +475,14 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
       child: SafeArea(
         bottom: false,
         child: Stack(
-          alignment: Alignment.topCenter,
+          alignment: Alignment.center,
           children: [
             AnimatedContainer(
               duration: Duration(milliseconds: reduceMotion ? 0 : 340),
               curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-              height: compact ? 156 : 232,
+              height: compact ? 92 : 204,
               width: double.infinity,
+              padding: EdgeInsets.only(top: compact ? 4 : 8, bottom: 4),
               child: ShaderMask(
                 shaderCallback: (bounds) => LinearGradient(
                   begin: Alignment.topCenter,
@@ -491,12 +492,11 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                     Colors.white,
                     Colors.white.withValues(alpha: 0.0),
                   ],
-                  stops: const [0.0, 0.72, 1.0],
+                  stops: const [0.0, 0.85, 1.0],
                 ).createShader(bounds),
                 blendMode: BlendMode.dstIn,
                 child: Image.asset(
                   'assets/delivery_hero.png',
-                  width: double.infinity,
                   fit: BoxFit.contain,
                 ),
               ),
@@ -551,54 +551,59 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     final mutedColor = ShodashaTheme.mutedOf(context);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppGrid.x3, AppGrid.x1, AppGrid.x3, AppGrid.x2),
+      padding: const EdgeInsets.fromLTRB(
+        AppGrid.page,
+        AppGrid.x1,
+        AppGrid.page,
+        AppGrid.x2,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.notice != null) ...[
             _banner(widget.notice!, tone: _BannerTone.warning),
-            const SizedBox(height: AppGrid.x2),
+            const SizedBox(height: AppSpacing.md),
           ],
           if (widget.contextPrompt != null) ...[
             _banner(widget.contextPrompt!, tone: _BannerTone.info),
-            const SizedBox(height: AppGrid.x2),
+            const SizedBox(height: AppSpacing.md),
           ],
           if (_localNotice != null) ...[
             _banner(_localNotice!, tone: _BannerTone.info),
-            const SizedBox(height: AppGrid.x2),
+            const SizedBox(height: AppSpacing.md),
           ],
           Text(
             'Shodasha · 20L Delivery',
             style: ShodashaType.micro.copyWith(color: accentColor),
           ),
-          const SizedBox(height: AppGrid.x1),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             'Pure 20L water, delivered each morning',
             style: ShodashaType.titleOf(context).copyWith(
-              fontSize: 24,
+              fontSize: 22,
               height: 1.18,
               color: inkColor,
             ),
           ),
-          const SizedBox(height: AppGrid.x3),
+          const SizedBox(height: AppSpacing.lg),
           const _WelcomePromiseRow(
             icon: Icons.wb_sunny_outlined,
             title: 'Morning doorstep delivery',
             subtitle: '7 AM – 12 PM across your neighborhood route',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           const _WelcomePromiseRow(
             icon: Icons.verified_outlined,
             title: 'Sealed RO + UV purification',
             subtitle: 'Tested daily before morning dispatch',
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           const _WelcomePromiseRow(
             icon: Icons.payments_outlined,
             title: '₹0 upfront jar deposit',
             subtitle: 'Pay cash on delivery or monthly postpaid',
           ),
-          const SizedBox(height: AppGrid.x3),
+          const SizedBox(height: AppSpacing.lg),
           AppButton(
             label: 'Sign in',
             kind: AppButtonKind.primary,
@@ -671,8 +676,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           _banner(_localNotice!, tone: _BannerTone.info),
         Padding(
           padding: const EdgeInsets.symmetric(
-            horizontal: AppGrid.x3,
-            vertical: AppGrid.x2,
+            horizontal: AppGrid.page,
+            vertical: AppSpacing.md,
           ),
           child: Form(
             key: _formKey,
@@ -726,7 +731,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             color: muted,
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
         if (needsProfileAndPassword) ...[
           _label(authStrings['nameLabel']!),
           TextFormField(
@@ -745,7 +750,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                 replacementString: ' ',
               ),
             ],
-            style: TextStyle(fontSize: 16, color: ink),
+            style: TextStyle(fontSize: 15, color: ink),
             decoration: _decoration(
               hint: authStrings['nameHint']!,
               icon: Icons.person_outline,
@@ -753,7 +758,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             validator: (value) =>
                 isValidUserName(value ?? '') ? null : authStrings['nameError'],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
         ],
         _label(authStrings['phoneLabel']!),
         TextFormField(
@@ -765,7 +770,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.telephoneNumber],
-          style: TextStyle(fontSize: 16, color: ink),
+          style: TextStyle(fontSize: 15, color: ink),
           decoration: _decoration(
             hint: authStrings['phoneHint']!,
             prefix: _phonePrefix(),
@@ -779,7 +784,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
               : authStrings['phoneError'],
         ),
         if (invite && _inviteOtpSent) ...[
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
           _label('6-digit OTP'),
           TextFormField(
             controller: _otp,
@@ -790,7 +795,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             maxLength: 6,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             style: TextStyle(
-              fontSize: 16,
+              fontSize: 15,
               color: ink,
               letterSpacing: 3,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -805,7 +810,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           ),
         ],
         if (!invite || _inviteOtpSent) ...[
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
           _label(authStrings['passwordLabel']!),
           TextFormField(
             controller: _password,
@@ -818,7 +823,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                   ? AutofillHints.newPassword
                   : AutofillHints.password,
             ],
-            style: TextStyle(fontSize: 16, color: ink),
+            style: TextStyle(fontSize: 15, color: ink),
             decoration:
                 _decoration(
                   hint: authStrings['passwordHint']!,
@@ -843,18 +848,18 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             },
           ),
           if (needsProfileAndPassword) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _buildPasswordStrength(),
           ],
           if (create) ...[
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
             _label("Friend's mobile (optional · ₹30 reward for them)"),
             TextFormField(
               controller: _referrerPhone,
               enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.done,
-              style: TextStyle(fontSize: 16, color: ink),
+              style: TextStyle(fontSize: 15, color: ink),
               decoration: _decoration(
                 hint: '10-digit mobile if referred',
                 prefix: _phonePrefix(),
@@ -1018,7 +1023,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
       suffixIcon: suffix,
       filled: true,
       fillColor: surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
         borderSide: BorderSide(color: border),

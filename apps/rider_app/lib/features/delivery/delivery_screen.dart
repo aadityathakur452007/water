@@ -235,7 +235,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }) {
     if (widget.loadState == RouteLoadState.loading) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 116),
+        padding: const EdgeInsets.fromLTRB(
+          AppGrid.page,
+          0,
+          AppGrid.page,
+          116,
+        ),
         children: const [
           ShimmerSkeleton(height: 92, borderRadius: ShodashaTheme.radius),
           SizedBox(height: AppSpacing.lg),
@@ -292,9 +297,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         onRefresh: () => widget.onRefresh(silent: false),
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-            AppGrid.x3,
+            AppGrid.page,
             0,
-            AppGrid.x3,
+            AppGrid.page,
             64 + MediaQuery.viewPaddingOf(context).bottom + 24,
           ),
           children: [

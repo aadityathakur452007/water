@@ -57,10 +57,10 @@ class DonorTopBar extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppGrid.x3,
+        AppGrid.page,
         AppGrid.x2,
-        AppGrid.x3,
-        AppGrid.x2,
+        AppGrid.page,
+        AppGrid.mid,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

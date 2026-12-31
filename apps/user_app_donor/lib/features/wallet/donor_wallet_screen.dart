@@ -176,7 +176,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                 Expanded(
                   child: !(widget.household?.state.canAccessWallet ?? true)
                       ? Padding(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppGrid.page),
                           child: ListView(
                             children: [
                               CapabilityLockedBanner(
@@ -191,14 +191,14 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                       : !widget.api.hasToken
                       ? ListView(
                           padding: EdgeInsets.fromLTRB(
-                            AppGrid.x3,
+                            AppGrid.page,
                             AppGrid.x1,
-                            AppGrid.x3,
+                            AppGrid.page,
                             MediaQuery.viewPaddingOf(context).bottom + 92,
                           ),
                           children: [
                             LayeredGlassSurface(
-                              padding: const EdgeInsets.all(AppGrid.x3),
+                              padding: const EdgeInsets.all(AppGrid.x2),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -230,10 +230,10 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                                 ledger == null) {
                               return ListView(
                                 padding: const EdgeInsets.fromLTRB(
-                                  24,
+                                  AppGrid.page,
                                   0,
-                                  24,
-                                  24,
+                                  AppGrid.page,
+                                  AppGrid.x3,
                                 ),
                                 children: [
                                   AppStateView.loading(
@@ -247,7 +247,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                                 ledger == null) {
                               return Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
+                                  horizontal: AppGrid.page,
                                 ),
                                 child: AppStateView.error(
                                   isNetwork: c.isOffline,
@@ -267,9 +267,9 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
                                   padding: EdgeInsets.fromLTRB(
-                                    24,
+                                    AppGrid.page,
                                     0,
-                                    24,
+                                    AppGrid.page,
                                     MediaQuery.viewPaddingOf(context).bottom +
                                         92,
                                   ),

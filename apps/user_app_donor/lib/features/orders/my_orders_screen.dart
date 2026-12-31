@@ -187,14 +187,14 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                   child: widget.isGuest
                       ? ListView(
                           padding: EdgeInsets.fromLTRB(
-                            AppGrid.x3,
+                            AppGrid.page,
                             AppGrid.x1,
-                            AppGrid.x3,
+                            AppGrid.page,
                             MediaQuery.viewPaddingOf(context).bottom + 92,
                           ),
                           children: [
                             LayeredGlassSurface(
-                              padding: const EdgeInsets.all(AppGrid.x3),
+                              padding: const EdgeInsets.all(AppGrid.x2),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
@@ -242,7 +242,12 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                       if (c.status == OrdersListStatus.loading &&
                           c.totalCount == 0) {
                         return ListView(
-                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppGrid.page,
+                            0,
+                            AppGrid.page,
+                            AppGrid.x3,
+                          ),
                           children: [
                             AppStateView.loading(
                               lines: 4,
@@ -254,7 +259,9 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                       if (c.status == OrdersListStatus.error &&
                           c.totalCount == 0) {
                         return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppGrid.page,
+                          ),
                           child: AppStateView.error(
                             isNetwork: c.isOffline,
                             title: c.isOffline ? null : 'Could not load orders',
@@ -276,9 +283,9 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
-                              24,
+                              AppGrid.page,
                               0,
-                              24,
+                              AppGrid.page,
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [

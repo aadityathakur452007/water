@@ -176,10 +176,10 @@ class LiquidGlassPageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppGrid.x3,
-        AppGrid.x2,
-        AppGrid.x3,
-        AppGrid.x2,
+        AppGrid.page,
+        AppGrid.mid,
+        AppGrid.page,
+        AppGrid.mid,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,

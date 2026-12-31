@@ -366,9 +366,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   child: !widget.api.hasToken
                       ? ListView(
                           padding: EdgeInsets.fromLTRB(
-                            AppGrid.x3,
+                            AppGrid.page,
                             AppGrid.x1,
-                            AppGrid.x3,
+                            AppGrid.page,
                             MediaQuery.viewPaddingOf(context).bottom + 92,
                           ),
                           children: [
@@ -395,7 +395,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       final isPendingInvite = hhState?.isPendingInvite ?? false;
                       if (isPendingInvite) {
                         return Padding(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppGrid.page),
                           child: CapabilityLockedBanner(
                             title: 'Household invite pending',
                             message: householdStrings['plansLocked']!,
@@ -406,7 +406,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       final c = _controller;
                       if (c.status == SubStatus.loading && c.items.isEmpty) {
                         return const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 24),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppGrid.page,
+                          ),
                           child: _SubsSkeleton(),
                         );
                       }
@@ -422,9 +424,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
-                              24,
+                              AppGrid.page,
                               0,
-                              24,
+                              AppGrid.page,
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
