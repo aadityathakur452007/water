@@ -42,6 +42,7 @@ class RouteStop {
     this.lat,
     this.lng,
     this.cashCollectedPaise = 0,
+    this.riderId = '',
     this.riderName = '',
     this.jarsHeld,
     this.isSubscription = false,
@@ -96,6 +97,7 @@ class RouteStop {
   final double? lat;
   final double? lng;
   final int cashCollectedPaise;
+  final String riderId;
   final String riderName;
   final int? jarsHeld;
   final bool isSubscription;
@@ -175,6 +177,7 @@ class RouteStop {
     lat: (j['lat'] as num?)?.toDouble(),
     lng: (j['lng'] as num?)?.toDouble(),
     cashCollectedPaise: (j['cash_collected'] as num?)?.toInt() ?? 0,
+    riderId: (j['rider_id'] ?? '') as String,
     riderName: (j['rider_name'] ?? '') as String,
     jarsHeld: (j['jars_held'] as num?)?.toInt(),
     isSubscription: j['is_subscription'] == true,

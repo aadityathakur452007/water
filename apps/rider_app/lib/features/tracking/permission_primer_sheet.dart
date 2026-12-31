@@ -41,8 +41,8 @@ Future<bool> showLocationPrimerSheet(
     context: context,
     builder: (ctx) => AppSheet(
       title: foregroundAlreadyGranted
-          ? 'Allow location all the time'
-          : 'Allow background location',
+          ? 'Allow location all the time (optional)'
+          : 'Allow location for deliveries',
       onClose: () => Navigator.of(ctx).pop(false),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -50,9 +50,9 @@ Future<bool> showLocationPrimerSheet(
         children: [
           Text(
             foregroundAlreadyGranted
-                ? 'Choose "Allow all the time" on the next screen so morning deliveries keep sharing live GPS even when your screen is locked.'
-                : 'Step 1: Tap "While using the app".\n'
-                    'Step 2: Choose "Allow all the time" so live GPS stays active with your screen off during active delivery shifts.',
+                ? 'Optional: choose "Allow all the time" only if your phone keeps closing the app during a shift. Most riders never need this step.'
+                : 'Tap "While using the app" so deliveries can share live GPS and show your route stops on the in-app map.\n'
+                    'Sharing works with your screen locked during a shift and stops when your route is done.',
             style: TextStyle(
               fontSize: 13.5,
               height: 1.45,
@@ -217,7 +217,7 @@ class TrackingStatusCard extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.my_location_rounded, size: 17),
                   label: const Text(
-                    'Allow location all the time (1-tap permission)',
+                    'Optional: allow location all the time',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                 ),

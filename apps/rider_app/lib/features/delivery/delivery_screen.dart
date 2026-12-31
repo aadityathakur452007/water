@@ -4,6 +4,7 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
+import '../route_map/route_map_screen.dart';
 import '../sync/rider_sync_controller.dart';
 import '../tracking/permission_primer_sheet.dart';
 import '../tracking/tracking_service.dart';
@@ -83,28 +84,25 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     }
   }
 
-  Future<void> _navigateToLocation(
-    String address, {
-    double? lat,
-    double? lng,
-  }) async {
-    final Uri uri;
-    if (lat != null && lng != null && !(lat == 0 && lng == 0)) {
-      uri = Uri.parse(
-        'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
-      );
-    } else if (address.isNotEmpty) {
-      final query = Uri.encodeComponent(address);
-      uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=$query');
-    } else {
-      return;
-    }
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    }
+  Future<void> _openRouteMap(Map<String, dynamic> stop) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => RouteMapScreen(
+          api: widget.api,
+          stops: widget.stops,
+          tracking: widget.tracking,
+          focusStopId: stop['id']?.toString(),
+          onMarkDelivered: _openPodSheet,
+          onCall: _makeCall,
+        ),
+      ),
+    );
+    // Server may have silently re-sequenced stops (auto-optimize): refresh
+    // so this list matches the order the rider just saw on the map.
+    await widget.onRefresh(silent: true);
   }
 
-  void _openPodSheet(Map<String, dynamic> stop) {
+  Future<void> _openPodSheet(Map<String, dynamic> stop) async {
     if (widget.dutyStatus != 'on_duty') {
       if (widget.onOpenShift != null) {
         widget.onOpenShift!();
@@ -117,7 +115,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       }
       return;
     }
-    showAppSheet<void>(
+    await showAppSheet<void>(
       context: context,
       builder: (_) => PodSheet(
         stop: stop,
@@ -524,11 +522,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   tooltip: 'Navigate',
                   size: 40,
                   iconSize: 18,
-                  onPressed: () => _navigateToLocation(
-                    formatted,
-                    lat: (stop['lat'] as num?)?.toDouble(),
-                    lng: (stop['lng'] as num?)?.toDouble(),
-                  ),
+                  onPressed: () => _openRouteMap(stop),
                 ),
               if (!isDelivered && !isCancelled && !isFailed && phone.isNotEmpty)
                 const SizedBox(width: 8),

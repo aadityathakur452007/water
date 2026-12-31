@@ -826,6 +826,29 @@ class ApiClient {
     return Map<String, dynamic>.from(raw as Map);
   }
 
+  /// Road route plan for one of this vendor's riders (ADR-358): shared
+  /// server geometry with the rider app; server re-validates fleet scope.
+  Future<Map<String, dynamic>> getVendorRoutePlan({
+    required String riderId,
+    required double originLat,
+    required double originLng,
+    required List<String> stopIds,
+    String? lockedStopId,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/tracking/route-plan',
+      body: {
+        'rider_id': riderId,
+        'origin_lat': originLat,
+        'origin_lng': originLng,
+        'stop_ids': stopIds,
+        'locked_stop_id': lockedStopId,
+      },
+    );
+    return Map<String, dynamic>.from(raw as Map);
+  }
+
   Future<Map<String, dynamic>> deleteRider(String riderId) async {
     final raw = await send('DELETE', '/vendor/riders/$riderId');
     if (raw is Map) return Map<String, dynamic>.from(raw);

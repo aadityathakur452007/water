@@ -215,32 +215,38 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
       return;
     }
 
-    final fgGranted = perm == LocationPermission.whileInUse;
+    // Foreground-first (ADR-358): While-in-use is enough to run the
+    // location foreground service for a shift. "Allow all the time" stays
+    // an optional on-evidence upgrade from the tracking card, never an
+    // upfront demand at sign-in/startup.
+    if (perm == LocationPermission.whileInUse) return;
     final agreed = await showLocationPrimerSheet(
       context,
-      foregroundAlreadyGranted: fgGranted,
+      foregroundAlreadyGranted: false,
     );
     if (!agreed || !mounted) return;
-    await _tracking.requestAlwaysLocationPermission();
+    await _tracking.requestPermissionsAndStart();
     await _tracking.recheckPermissionsIfEligible();
   }
 
   Future<void> _toggleDuty() async {
     if (_dutyState == DutyToggleState.updating) return;
     final next = _dutyStatus == 'on_duty' ? 'off_duty' : 'on_duty';
-    if (next == 'on_duty' &&
-        await _tracking.needsBackgroundPermission() &&
-        mounted) {
+    if (next == 'on_duty' && mounted) {
+      // Foreground-first: only ask when we have no location permission at
+      // all. Background ("all the time") is never demanded at duty-on.
       final perm = await _tracking.currentPermissionLevel();
       if (!mounted) return;
-      final agreed = await showLocationPrimerSheet(
-        context,
-        foregroundAlreadyGranted: perm == LocationPermission.whileInUse,
-      );
-      if (agreed && mounted) {
-        await _tracking.requestAlwaysLocationPermission();
-        await _tracking.recheckPermissionsIfEligible();
+      if (perm != null && perm != LocationPermission.whileInUse && perm != LocationPermission.always) {
+        final agreed = await showLocationPrimerSheet(
+          context,
+          foregroundAlreadyGranted: false,
+        );
+        if (agreed && mounted) {
+          await _tracking.requestPermissionsAndStart();
+        }
       }
+      if (mounted) await _tracking.recheckPermissionsIfEligible();
     }
     _dutyEpoch++;
     setState(() => _dutyState = DutyToggleState.updating);

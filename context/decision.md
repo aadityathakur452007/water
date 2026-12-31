@@ -4398,3 +4398,47 @@ The user requested an end-to-end load test of the Shodasha water delivery system
 - Decoupled `+`/`-` jar stepper in `booking_sheet.dart` from `_quoteLoading` using the initial server unit rate for frame-0 optimistic totals + rolling `AnimatedSwitcher` numbers + `350ms` debounced `POST /quotes` (flushed in `_pay()`), and removed the redundant `COD` chip.
 - Redesigned `_ConfirmSheet` (`quote_confirm.dart`) with sky-water gradient wash, `Pop in` check badge, and sky-blue OTP/CTA hierarchy.
 
+---
+
+### ADR-358 - Rider In-App Map Navigation: Research Pivot (Build Guidance on Existing flutter_map, Defer Turn-by-Turn Engines) (2026-12-31)
+**Date:** 2026-12-31
+**Status:** Accepted direction (owner decisions locked 2026-12-31; spec in `Feature_docs/rider-inapp-map-navigation/` on branch `066-rider-inapp-map-navigation`; build approval pending — still no code)
+
+**Context:** Rider Navigate launches Google Maps externally (`delivery_screen.dart:86-105`); rider app has no `flutter_map` (vendor/customer do); no road routing exists anywhere in `apps/`; background permissions are demanded at maximum level up front; live-tracking overload has no viewer-facing shed state.
+
+**Decision (proposed, pending owner Q1–Q6):** Build a feature-first `features/route_map/` in rider on the already-shipped `flutter_map ^8.4.0` + `latlong2` (Carto raster, built-in caching, dark_matter in dark mode) with numbered stop beads + next-stop card + existing PodSheet handoff. Add OSRM road geometry/leg distance/ETA with debounced off-route reroute (Fleetbase lesson: routing/rendering is needed now; stop sequencing via VROOM/OSRM-Trip is an optional later preview, not silent auto-reorder). Recommended routing host: Worker proxy + revision cache (shared rider/vendor/admin geometry, breaker sheds routing before tracking ingest); direct public OSRM demo is interim/dev only. Reject adopting `flutter_osrm_navigation` v0.1.0 (Dec 2026, minimal adoption) and `ferrostar_flutter` for Phase 1 — revisit Ferrostar only if voice turn-by-turn becomes a hard requirement. Permissions: foreground-first (While-in-use + FGS started from visible Go-on-duty tap); "Allow all the time" and battery exemption become on-evidence upgrades, not day-one demands. Tracking shed: ingest never shed → coalesced deltas → snapshot polls shed first → routing shed; viewers see age-stamped paused states, never fake-live pins.
+
+**Alternatives rejected:** external Google Maps intent (status quo — loses stop context); full turn-by-turn package adoption now (maintainer risk vs a ≤25-stop route); VROOM optimiser service (over-engineered for dispatch-sequenced morning routes); per-fix D1/KV tracking (already rejected ADR-343); demanding ACCESS_BACKGROUND_LOCATION up front (max friction, Android permits FGS-location from visible start on While-in-use).
+
+**Consequences:** Rider APK (20.82MB vs 22MB gate) must be re-measured in P0 before further build. Pin-less addresses need honest degraded states. Public OSRM demo must not become the permanent prod dependency without Q4 choosing B knowingly.
+
+**Owner decisions locked 2026-12-31 (clarify step):** Q1 guided in-app map (no voice turn-by-turn) · Q2 **silent auto-optimize** (owner override of the fixed-order recommendation; guardrails: remaining pending stops only, ≥5% saving threshold, en-route target locked, new `seq` persisted server-side by the routing proxy so vendor/admin/customer share the order) · Q3 foreground-first permissions · Q4 Worker proxy + cache routing · Q5 rider+vendor scope first · Q6 overload = paused with age-stamped last-seen. Build proceeds only on explicit approval after pack review.
+
+---
+
+### ADR-359 - Role-Based Visibility for Rider Location & Stops: Verified Matrix + Four Hardening Gaps (2026-12-31)
+**Date:** 2026-12-31
+**Status:** Accepted as spec (branch `066-rider-inapp-map-navigation`, docs `07-role-based-visibility-rbac.md` + `08-frontend-backend-matching-and-optimization.md` + `09-failure-register-and-questions.md`; no code yet)
+
+**Context:** Owner requires strict per-role visibility — customer sees only their assigned rider + anonymized stops-ahead count (never other stops' locations/identities or route beyond their own stop), vendor sees only own fleet, rider sees only own vendor's assigned customers, admin sees all — as a critical security property, plus a full accounting of research/failures/questions and frontend↔backend/DB/app optimization for the moving-rider showcase across vendor, admin and customer apps.
+
+**Decision:** Adopt the matrix in doc 07 (scope always derived from the authenticated session server-side; tickets bind role+uid+order; customer route geometry trimmed at own stop). Existing enforcement verified in source (role gates `tracking.py:39-42`, edge-derives-vendor_id `ws_edge.py:132`, owner SQL `tracking_repo.py:408`, DO role filtering `tracking_shard.py:385-434`). Build-phase hardening: G1 intersect rider fan-out to server policy orders only (drop client-supplied `active_order_ids` merge), G2 remove customer-attach mutation of rider state, G3 DO vendor snapshot fail-closed on empty vendor_id, G4 strip `vendor_id`/`shard_id` from customer payload. DB posture unchanged (DO hot state + ≥30s coalesced flush, single-JOIN customer context, revision-cached routing geometry, persisted optimized `seq`); vendor "radar" is calm fleet map + freshness age, no sweep/pulse animation (`animate` frequency gate).
+
+**Alternatives rejected:** client-side filtering of a global feed (leaks cross-tenant minimally via timing/payload); per-ping D1 writes for map freshness; full-route polyline to customer (leaks intermediate stops by geometry); decorative radar/pulse motion on a 100×/day ops surface.
+
+**Consequences:** Failure accounting: 8 product failures (P1–P8) + 4 RBAC hardening items (G1–G4, two source-confirmed, styled honestly in doc 09); research = 4 web threads, ~16 external sources + ADR-287/327/342–345/351 internal; questions asked 6/6 answered round 1, 3 confirmations round 2.
+
+---
+
+### ADR-360 - Rider In-App Route Map Implemented (P0+P1, RBAC G1–G4, Foreground-First Permissions) (2026-12-31)
+**Date:** 2026-12-31
+**Status:** Implemented locally on `066-rider-inapp-map-navigation` (owner approved 2026-12-31); not pushed/merged/deployed; device smoke pending
+
+**Context:** ADR-358/359 spec + owner locks (guided map, silent auto-optimize ≥5% with locked target + server-persisted seq, Worker-proxy routing, foreground-first permissions, paused-with-age overload, RBAC matrix).
+
+**Decision:** Shipped the minimal vertical slice: backend route-plan endpoints (rider + vendor surfaces sharing `TrackingService.route_plan`, OSRM trip+route with 120s revision cache and in-band straight-line fallback, `TRACKING_OSRM_BASE_URL` defaulting to the public demo as interim) + G1–G4 hardening; rider `features/route_map/` on `flutter_map ^8.4.0`/`latlong2 ^0.10.1` (same pins as vendor/customer) with debounced off-route reroute and existing PodSheet handoff; vendor fleet map selected-rider stops/geometry via the vendor proxy (RouteStop now surfaces the already-selected `rider_id`); startup/duty-on permission asks reduced to While-in-use with Always as optional upgrade.
+
+**Alternatives rejected:** adopting flutter_osrm_navigation/Ferrostar (ADR-358); client-side-only optimization without server seq persistence (vendor/customer counts would diverge); always-on "Allow all the time" demand (owner Q3); formatting churn on untouched vendor files (reverted a dart-format pass, kept semantic diff only).
+
+**Consequences:** Rider arm64 APK 21,003,565 B (≤22,000,000 gate, +~185KB net over pre-map baseline). Verification: backend 36 passed (targeted), rider analyze 0 + tests 34/34, vendor analyze 0 + tests 114/114. Remaining risks are device/ops, not code-shape: OEM kill survival, pin quality on vendor-typed addresses, public-demo OSRM dependence until self-hosted, customer/admin route polish deferred.
+

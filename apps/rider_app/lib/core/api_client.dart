@@ -461,6 +461,30 @@ class ApiClient {
     );
   }
 
+  /// Road route plan for own pending stops (ADR-358): server validates stop
+  /// ownership, may silently re-sequence (auto-optimize), and degrades to
+  /// straight-line geometry in-band when routing is unavailable.
+  Future<Map<String, dynamic>> getRoutePlan({
+    required double originLat,
+    required double originLng,
+    required List<String> stopIds,
+    String? lockedStopId,
+  }) async {
+    final url = Uri.parse('$_activeBase/v1/rider/tracking/route-plan');
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({
+          'origin_lat': originLat,
+          'origin_lng': originLng,
+          'stop_ids': stopIds,
+          'locked_stop_id': lockedStopId,
+        }),
+      ),
+    );
+  }
+
   /// Track-worker origin from the latest ws-ticket response (ADR-292).
   String? _wsOrigin;
 
