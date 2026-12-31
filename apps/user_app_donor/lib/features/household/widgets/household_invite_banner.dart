@@ -36,8 +36,9 @@ class HouseholdInviteBanner extends StatelessWidget {
             'Wallet, billing, plans & addresses remain Head-only',
           ];
 
+    final accent = ShodashaTheme.blueAccentOf(context);
     return AppCard(
-      borderColor: ShodashaTheme.blue.withValues(alpha: 0.4),
+      borderColor: accent.withValues(alpha: 0.4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -47,12 +48,12 @@ class HouseholdInviteBanner extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.blueTint,
+                  color: ShodashaTheme.blueTintOf(context),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.group_add_outlined,
-                  color: ShodashaTheme.blue,
+                  color: accent,
                   size: 20,
                 ),
               ),
@@ -61,19 +62,19 @@ class HouseholdInviteBanner extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Household Invite',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     Text(
                       '${invite.headName} invited you',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   ],
@@ -93,19 +94,19 @@ class HouseholdInviteBanner extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_circle_outline,
                     size: 16,
-                    color: ShodashaTheme.blue,
+                    color: accent,
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       line,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         height: 1.35,
-                        color: ShodashaTheme.inkSecondary,
+                        color: ShodashaTheme.inkSecondaryOf(context),
                       ),
                     ),
                   ),

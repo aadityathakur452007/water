@@ -148,6 +148,8 @@ class _AddressGlassCapsule extends StatelessWidget {
         ? '$addressTitle $addressTag'
         : addressTitle;
 
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Semantics(
       button: true,
       label: semanticLabel,
@@ -177,30 +179,28 @@ class _AddressGlassCapsule extends StatelessWidget {
                       end: Alignment.bottomCenter,
                       colors: addressError
                           ? [
-                              ShodashaTheme.danger.withValues(alpha: 0.14),
-                              ShodashaTheme.danger.withValues(alpha: 0.08),
+                              dangerInk.withValues(alpha: 0.14),
+                              dangerInk.withValues(alpha: 0.08),
                             ]
                           : [
-                              const Color(0xFFE0F2FE),
-                              ShodashaTheme.blue.withValues(alpha: 0.18),
+                              ShodashaTheme.softBlueTintOf(context),
+                              accent.withValues(alpha: 0.18),
                             ],
                     ),
                   ),
                   child: addressLoading
-                      ? const Padding(
-                          padding: EdgeInsets.all(9),
+                      ? Padding(
+                          padding: const EdgeInsets.all(9),
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: ShodashaTheme.blue,
+                            color: accent,
                           ),
                         )
                       : Icon(
                           addressError
                               ? Icons.location_off_rounded
                               : Icons.location_on_rounded,
-                          color: addressError
-                              ? ShodashaTheme.danger
-                              : ShodashaTheme.blue,
+                          color: addressError ? dangerInk : accent,
                           size: 18,
                         ),
                 ),
@@ -219,15 +219,13 @@ class _AddressGlassCapsule extends StatelessWidget {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: ShodashaTheme.blue.withValues(
-                                  alpha: 0.12,
-                                ),
+                                color: accent.withValues(alpha: 0.14),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 addressTag.toUpperCase(),
-                                style: const TextStyle(
-                                  color: ShodashaTheme.blue,
+                                style: TextStyle(
+                                  color: accent,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.4,
@@ -271,15 +269,15 @@ class _AddressGlassCapsule extends StatelessWidget {
                   Text(
                     'Retry',
                     style: TextStyle(
-                      color: ShodashaTheme.blueAccentOf(context),
+                      color: accent,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   )
                 else
-                  const Icon(
+                  Icon(
                     Icons.keyboard_arrow_down_rounded,
-                    color: ShodashaTheme.blue,
+                    color: accent,
                     size: 20,
                   ),
               ],

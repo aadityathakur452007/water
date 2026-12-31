@@ -199,9 +199,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                     requiresOtp
                         ? 'App customer · Delivery OTP confirmation shown in their User App · $held jars held'
                         : 'Vendor-added customer · No OTP needed · $held jars held',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(sCtx),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -289,8 +289,8 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     sheetError!,
-                    style: const TextStyle(
-                      color: ShodashaTheme.danger,
+                    style: TextStyle(
+                      color: ShodashaTheme.dangerInkOf(sCtx),
                       fontSize: 12.5,
                     ),
                   ),
@@ -423,7 +423,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
   Widget build(BuildContext context) {
     final visible = _visible;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -465,14 +465,18 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                               prefixIcon: const Icon(Icons.search_rounded, size: 18),
                               isDense: true,
                               filled: true,
-                              fillColor: ShodashaTheme.surface,
+                              fillColor: ShodashaTheme.surfaceOf(context),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: ShodashaTheme.border),
+                                borderSide: BorderSide(
+                                  color: ShodashaTheme.borderOf(context),
+                                ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: ShodashaTheme.border),
+                                borderSide: BorderSide(
+                                  color: ShodashaTheme.borderOf(context),
+                                ),
                               ),
                             ),
                           ),
@@ -526,13 +530,17 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                                   onRefresh: _load,
                                   child: visible.isEmpty
                                       ? ListView(
-                                          children: const [
+                                          children: [
                                             Padding(
-                                              padding: EdgeInsets.all(32),
+                                              padding: const EdgeInsets.all(32),
                                               child: Text(
                                                 'No matching customers',
                                                 textAlign: TextAlign.center,
-                                                style: TextStyle(color: ShodashaTheme.muted),
+                                                style: TextStyle(
+                                                  color: ShodashaTheme.mutedOf(
+                                                    context,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ],
@@ -579,8 +587,8 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
@@ -593,10 +601,10 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -607,7 +615,11 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                     minHeight: ShodashaTheme.minTarget,
                   ),
                   tooltip: 'Call customer',
-                  icon: const Icon(Icons.call_rounded, size: 18, color: ShodashaTheme.blueDark),
+                  icon: Icon(
+                    Icons.call_rounded,
+                    size: 18,
+                    color: ShodashaTheme.blueAccentOf(context),
+                  ),
                   onPressed: () => _call(phone),
                 ),
             ],
@@ -618,7 +630,10 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
               addr,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.inkSecondary),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.inkSecondaryOf(context),
+              ),
             ),
           ],
           const SizedBox(height: 8),
@@ -633,33 +648,35 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
-                  color: isVendor ? ShodashaTheme.blueDark : ShodashaTheme.muted,
+                  color: isVendor
+                      ? ShodashaTheme.blueAccentOf(context)
+                      : ShodashaTheme.mutedOf(context),
                 ),
               ),
               if (subStatus == 'active')
                 Text(
                   'Plan active (${c['subscription_qty'] ?? 1} jars)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
-                    color: ShodashaTheme.successDark,
+                    color: ShodashaTheme.successInkOf(context),
                   ),
                 ),
               Text(
                 'Held $held',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
-                  color: ShodashaTheme.muted,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  color: ShodashaTheme.mutedOf(context),
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               if (duesPaise > 0)
                 Text(
                   '₹${duesPaise ~/ 100} due',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w500,
-                    color: ShodashaTheme.warning,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.warningInkOf(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
             ],
@@ -724,9 +741,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                 children: [
                   Text(
                     'Currently held by customer: $held ${held == 1 ? 'jar' : 'jars'}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(sCtx),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -774,11 +791,11 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                   ),
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            const Text(
                               'Damaged jars',
                               style: TextStyle(fontWeight: FontWeight.w500),
                             ),
@@ -786,7 +803,7 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                               '₹650/jar billed on damage',
                               style: TextStyle(
                                 fontSize: 11.5,
-                                color: ShodashaTheme.muted,
+                                color: ShodashaTheme.mutedOf(sCtx),
                               ),
                             ),
                           ],
@@ -837,9 +854,9 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                             ),
                             Text(
                               '₹3/cap on intact jars (max $maxCaps)',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
-                                color: ShodashaTheme.muted,
+                                color: ShodashaTheme.mutedOf(sCtx),
                               ),
                             ),
                           ],
@@ -878,8 +895,8 @@ class _RiderCustomersScreenState extends State<RiderCustomersScreen> {
                     const SizedBox(height: AppSpacing.sm),
                     Text(
                       sheetError!,
-                      style: const TextStyle(
-                        color: ShodashaTheme.danger,
+                      style: TextStyle(
+                        color: ShodashaTheme.dangerInkOf(sCtx),
                         fontSize: 12.5,
                       ),
                     ),

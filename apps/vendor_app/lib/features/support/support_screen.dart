@@ -134,9 +134,9 @@ class _SupportScreenState extends State<SupportScreen> {
 
   Widget _queueTile(Map<String, Object?> q) {
     return Material(
-      color: ShodashaTheme.surface,
+      color: ShodashaTheme.surfaceOf(context),
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: ShodashaTheme.border),
+        side: BorderSide(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       clipBehavior: Clip.antiAlias,
@@ -151,12 +151,12 @@ class _SupportScreenState extends State<SupportScreen> {
               : (q['text'] ?? '').toString(),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+          style: TextStyle(color: ShodashaTheme.mutedOf(context), fontSize: 13),
         ),
         trailing: Text(
           (q['status'] ?? '').toString(),
-          style: const TextStyle(
-            color: ShodashaTheme.emeraldDark,
+          style: TextStyle(
+            color: ShodashaTheme.successInkOf(context),
             fontWeight: FontWeight.w600,
             fontSize: 12,
           ),
@@ -174,7 +174,7 @@ class _SupportScreenState extends State<SupportScreen> {
     final c = widget.controller;
     final isQuality = _mode == _SupportMode.quality;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 240),
@@ -214,11 +214,11 @@ class _SupportScreenState extends State<SupportScreen> {
                             trailing: !c.queueLoading
                                 ? Text(
                                     '${c.queue.length}',
-                                    style: const TextStyle(
-                                      color: ShodashaTheme.muted,
+                                    style: TextStyle(
+                                      color: ShodashaTheme.mutedOf(context),
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      fontFeatures: [
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -234,9 +234,9 @@ class _SupportScreenState extends State<SupportScreen> {
                             LiquidGlassCard(
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.cloud_off_rounded,
-                                    color: ShodashaTheme.muted,
+                                    color: ShodashaTheme.mutedOf(context),
                                   ),
                                   const SizedBox(width: AppSpacing.md),
                                   Expanded(child: Text(c.queueError!)),
@@ -254,24 +254,28 @@ class _SupportScreenState extends State<SupportScreen> {
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.lg),
                               decoration: BoxDecoration(
-                                color: ShodashaTheme.surface,
+                                color: ShodashaTheme.surfaceOf(context),
                                 borderRadius: BorderRadius.circular(
                                   ShodashaTheme.radius,
                                 ),
-                                border: Border.all(color: ShodashaTheme.border),
+                                border: Border.all(
+                                  color: ShodashaTheme.borderOf(context),
+                                ),
                               ),
-                              child: const Row(
+                              child: Row(
                                 children: [
                                   Icon(
                                     Icons.check_circle_outline_rounded,
-                                    color: ShodashaTheme.emeraldDark,
+                                    color: ShodashaTheme.successInkOf(context),
                                   ),
-                                  SizedBox(width: AppSpacing.md),
+                                  const SizedBox(width: AppSpacing.md),
                                   Expanded(
                                     child: Text(
                                       'No open disputes — you can still verify by ID below.',
                                       style: TextStyle(
-                                        color: ShodashaTheme.inkSecondary,
+                                        color: ShodashaTheme.inkSecondaryOf(
+                                          context,
+                                        ),
                                         fontSize: 13.5,
                                       ),
                                     ),
@@ -399,10 +403,10 @@ class _SupportScreenState extends State<SupportScreen> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
-                          const Text(
+                          Text(
                             'Quantity, deposit, and cap disputes resolve from system records. Quality checks require door verification (3-day window; water quality 24h).',
                             style: TextStyle(
-                              color: ShodashaTheme.muted,
+                              color: ShodashaTheme.mutedOf(context),
                               fontSize: 12.5,
                               height: 1.4,
                             ),

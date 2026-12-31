@@ -145,10 +145,10 @@ class _AppointMemberSheetState extends State<_AppointMemberSheet> {
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     householdStrings['roleSection']!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -177,7 +177,7 @@ class _AppointMemberSheetState extends State<_AppointMemberSheet> {
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.blueTint,
+                      color: ShodashaTheme.blueTintOf(context),
                       borderRadius: BorderRadius.circular(
                         ShodashaTheme.radiusSm,
                       ),
@@ -185,19 +185,19 @@ class _AppointMemberSheetState extends State<_AppointMemberSheet> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.shield_outlined,
                           size: 18,
-                          color: ShodashaTheme.link,
+                          color: ShodashaTheme.blueAccentOf(context),
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Text(
                             householdStrings['headOnlyNote']!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               height: 1.4,
-                              color: ShodashaTheme.link,
+                              color: ShodashaTheme.blueAccentOf(context),
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -238,8 +238,12 @@ class _RoleChoiceCard extends StatelessWidget {
       },
       child: AppCard(
         elevation: false,
-        color: selected ? ShodashaTheme.blueTint : ShodashaTheme.surface,
-        borderColor: selected ? ShodashaTheme.blue : ShodashaTheme.border,
+        color: selected
+            ? ShodashaTheme.blueTintOf(context)
+            : ShodashaTheme.surfaceOf(context),
+        borderColor: selected
+            ? ShodashaTheme.blueAccentOf(context)
+            : ShodashaTheme.borderOf(context),
         padding: const EdgeInsets.all(AppSpacing.md),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: ShodashaTheme.minTarget),
@@ -248,7 +252,9 @@ class _RoleChoiceCard extends StatelessWidget {
             children: [
               Icon(
                 selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: selected ? ShodashaTheme.blue : ShodashaTheme.muted,
+                color: selected
+                    ? ShodashaTheme.blueAccentOf(context)
+                    : ShodashaTheme.mutedOf(context),
                 size: 20,
               ),
               const SizedBox(width: AppSpacing.md),
@@ -258,19 +264,19 @@ class _RoleChoiceCard extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       description,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         height: 1.4,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   ],

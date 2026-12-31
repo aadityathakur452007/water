@@ -144,16 +144,16 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: ShodashaTheme.surface,
-          border: Border.all(color: ShodashaTheme.border),
+          color: ShodashaTheme.surfaceOf(context),
+          border: Border.all(color: ShodashaTheme.borderOf(context)),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.two_wheeler_rounded,
               size: 20,
-              color: ShodashaTheme.emeraldDark,
+              color: ShodashaTheme.successInkOf(context),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -171,10 +171,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                               : vtr('कोई राइडर असाइन नहीं', 'No rider assigned'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.ink,
+                            color: ShodashaTheme.inkOf(context),
                           ),
                         ),
                       ),
@@ -191,9 +191,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                         : hasRider
                             ? 'Assigned to this delivery'
                             : 'Assign one of your riders to track live delivery progress',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                     ),
                   ),
                 ],
@@ -261,61 +261,61 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Material(
-              color: ShodashaTheme.blueTint,
+              color: ShodashaTheme.blueTintOf(sCtx),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
-                  color: ShodashaTheme.blue.withValues(alpha: 0.35),
+                  color: ShodashaTheme.blueAccentOf(sCtx).withValues(alpha: 0.35),
                 ),
               ),
               clipBehavior: Clip.antiAlias,
               child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.vpn_key_outlined,
-                  color: ShodashaTheme.blueDark,
+                  color: ShodashaTheme.blueAccentOf(sCtx),
                 ),
                 title: Text(
                   vtr(
                     'राइडर कैंसिलेशन OTP जारी करें',
                     'Issue Rider Cancellation OTP',
                   ),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.blueDark,
+                    color: ShodashaTheme.blueAccentOf(sCtx),
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   '4-digit code if rider needs to cancel at door',
-                  style: TextStyle(color: ShodashaTheme.inkSecondary),
+                  style: TextStyle(color: ShodashaTheme.inkSecondaryOf(sCtx)),
                 ),
                 onTap: () => Navigator.of(sCtx).pop('cancel_otp'),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
             Material(
-              color: ShodashaTheme.dangerTint,
+              color: ShodashaTheme.dangerTintOf(sCtx),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
                 side: BorderSide(
-                  color: ShodashaTheme.danger.withValues(alpha: 0.35),
+                  color: ShodashaTheme.dangerInkOf(sCtx).withValues(alpha: 0.35),
                 ),
               ),
               clipBehavior: Clip.antiAlias,
               child: ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.report_problem_outlined,
-                  color: ShodashaTheme.danger,
+                  color: ShodashaTheme.dangerInkOf(sCtx),
                 ),
                 title: Text(
                   vtr('समस्या दर्ज करें (RTO)', 'Report Issue (RTO)'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(sCtx),
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Door locked, unreachable, or refused delivery',
-                  style: TextStyle(color: ShodashaTheme.inkSecondary),
+                  style: TextStyle(color: ShodashaTheme.inkSecondaryOf(sCtx)),
                 ),
                 onTap: () => Navigator.of(sCtx).pop('rto'),
               ),
@@ -373,9 +373,12 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Select why this delivery could not be completed:',
-                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: ShodashaTheme.mutedOf(ctx),
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               for (final r in reasons)
@@ -383,13 +386,15 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Material(
                     color: selectedReason == r.$1
-                        ? ShodashaTheme.dangerTint
-                        : ShodashaTheme.bg,
+                        ? ShodashaTheme.dangerTintOf(ctx)
+                        : ShodashaTheme.bgOf(ctx),
                     shape: RoundedRectangleBorder(
                       side: BorderSide(
                         color: selectedReason == r.$1
-                            ? ShodashaTheme.danger.withValues(alpha: 0.45)
-                            : ShodashaTheme.border,
+                            ? ShodashaTheme.dangerInkOf(
+                                ctx,
+                              ).withValues(alpha: 0.45)
+                            : ShodashaTheme.borderOf(ctx),
                       ),
                       borderRadius:
                           BorderRadius.circular(ShodashaTheme.radiusSm),
@@ -413,16 +418,16 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                                       ? FontWeight.w700
                                       : FontWeight.w500,
                                   color: selectedReason == r.$1
-                                      ? ShodashaTheme.danger
-                                      : ShodashaTheme.ink,
+                                      ? ShodashaTheme.dangerInkOf(ctx)
+                                      : ShodashaTheme.inkOf(ctx),
                                 ),
                               ),
                             ),
                             if (selectedReason == r.$1)
-                              const Icon(
+                              Icon(
                                 Icons.check_circle_rounded,
                                 size: 18,
-                                color: ShodashaTheme.danger,
+                                color: ShodashaTheme.dangerInkOf(ctx),
                               ),
                           ],
                         ),
@@ -488,10 +493,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                   'राइडर को यह 4-अंकीय OTP दें। राइडर इस OTP को अपने ऐप में दर्ज करके ही ऑर्डर रद्द कर सकेगा।',
                   'Share this 4-digit OTP with the rider. They must enter it in their app to cancel this delivery.',
                 ),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   height: 1.45,
-                  color: ShodashaTheme.inkSecondary,
+                  color: ShodashaTheme.inkSecondaryOf(ctx),
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -502,20 +507,22 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     vertical: 14,
                   ),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.emeraldTint,
+                    color: ShodashaTheme.successTintOf(ctx),
                     borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                     border: Border.all(
-                      color: ShodashaTheme.emerald.withValues(alpha: 0.35),
+                      color: ShodashaTheme.successInkOf(
+                        ctx,
+                      ).withValues(alpha: 0.35),
                     ),
                   ),
                   child: SelectableText(
                     otp,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 32,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 8,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                      color: ShodashaTheme.emeraldDark,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: ShodashaTheme.successInkOf(ctx),
                     ),
                   ),
                 ),
@@ -524,9 +531,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
               Center(
                 child: Text(
                   vtr('यह OTP 10 मिनट के लिए मान्य है', 'Valid for 10 minutes'),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(ctx),
                   ),
                 ),
               ),
@@ -557,7 +564,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 220),
@@ -600,17 +607,17 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const LiquidGlassIcon(
+              LiquidGlassIcon(
                 icon: Icons.cloud_off_rounded,
                 size: 60,
                 iconSize: 28,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
               ),
               const SizedBox(height: 12),
               Text(
                 c.error ?? vtr('स्टॉप लोड नहीं हुआ', 'Could not load stop'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: ShodashaTheme.inkSecondary),
+                style: TextStyle(color: ShodashaTheme.inkSecondaryOf(context)),
               ),
               const SizedBox(height: 16),
               AppButton(
@@ -721,11 +728,11 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -754,9 +761,7 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: (stopDone && cashCollectedPaise > 0)
-                          ? ShodashaTheme.success
-                          : ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.successInkOf(context),
                       fontWeight: FontWeight.w700,
                       fontSize: 13.5,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -768,10 +773,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       address,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         height: 1.4,
-                        color: ShodashaTheme.inkSecondary,
+                        color: ShodashaTheme.inkSecondaryOf(context),
                       ),
                     ),
                   ],
@@ -781,9 +786,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       'Window: $windowStart',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   ],
@@ -823,10 +828,10 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       items,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                   ],
@@ -836,9 +841,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       'Note: $instructions',
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   ],
@@ -848,9 +853,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                       orderLabel,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   ],
@@ -897,17 +902,19 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.dangerTint,
+                  color: ShodashaTheme.dangerTintOf(context),
                   border: Border.all(
-                    color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                    color: ShodashaTheme.dangerInkOf(
+                      context,
+                    ).withValues(alpha: 0.3),
                   ),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.cancel_outlined,
-                      color: ShodashaTheme.danger,
+                      color: ShodashaTheme.dangerInkOf(context),
                       size: 26,
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -920,9 +927,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                               'ऑर्डर रद्द हो चुका है (Order Cancelled)',
                               'Order Cancelled',
                             ),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.danger,
+                              color: ShodashaTheme.dangerInkOf(context),
                               fontSize: 14,
                             ),
                           ),
@@ -932,9 +939,9 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                               'यह ऑर्डर रद्द कर दिया गया है। कोई डिलीवरी या पेमेंट की आवश्यकता नहीं है।',
                               'This order has been cancelled. No delivery or payment required.',
                             ),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12.5,
-                              color: ShodashaTheme.inkSecondary,
+                              color: ShodashaTheme.inkSecondaryOf(context),
                             ),
                           ),
                         ],
@@ -946,17 +953,17 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
             if (stopDone)
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_circle_rounded,
-                    color: ShodashaTheme.success,
+                    color: ShodashaTheme.successInkOf(context),
                     size: 20,
                   ),
                   const SizedBox(width: 8),
                   Text(
                     vtr('डिलीवरी पूरी हुई', 'Delivery completed'),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.success,
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                   ),
                 ],
@@ -965,9 +972,11 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.dangerTint,
+                  color: ShodashaTheme.dangerTintOf(context),
                   border: Border.all(
-                    color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                    color: ShodashaTheme.dangerInkOf(
+                      context,
+                    ).withValues(alpha: 0.3),
                   ),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
@@ -979,17 +988,17 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                         'डिलीवरी असफल (घर बंद / मना किया)',
                         'Delivery Failed (Door Locked / Refused)',
                       ),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.danger,
+                        color: ShodashaTheme.dangerInkOf(context),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
                       'Reason: ${s['failure_reason'] ?? 'Not delivered'}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: ShodashaTheme.danger,
+                        color: ShodashaTheme.dangerInkOf(context),
                       ),
                     ),
                   ],
@@ -1027,20 +1036,26 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                 ),
               ),
               if (tripleDone)
-                const Padding(
-                  padding: EdgeInsets.only(top: 6),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
                   child: Text(
                     'Bottles recorded — enter customer OTP to complete delivery.',
-                    style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: ShodashaTheme.mutedOf(context),
+                    ),
                   ),
                 ),
             ],
             if (!stopDone && !stopFailed && !isCancelled && isLinkSent)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
                 child: Text(
                   'UPI link sent — do not collect cash; verify payment status.',
-                  style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+                  style: TextStyle(
+                    color: ShodashaTheme.mutedOf(context),
+                    fontSize: 13,
+                  ),
                 ),
               ),
             if (!stopDone && !stopFailed && !isCancelled) ...[
@@ -1094,22 +1109,22 @@ class _StopStatPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.78),
+        color: ShodashaTheme.surfaceElevatedOf(context).withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13.5, color: ShodashaTheme.emeraldDark),
+          Icon(icon, size: 13.5, color: ShodashaTheme.successInkOf(context)),
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.ink,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.inkOf(context),
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

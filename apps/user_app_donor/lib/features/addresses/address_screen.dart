@@ -203,8 +203,12 @@ class _AddressScreenState extends State<AddressScreen> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -230,17 +234,17 @@ class _AddressScreenState extends State<AddressScreen> {
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.error_outline_rounded,
                                   size: 36,
-                                  color: ShodashaTheme.danger,
+                                  color: dangerInk,
                                 ),
                                 const SizedBox(height: AppSpacing.sm),
                                 Text(
                                   c.errorMessage ??
                                       addressStrings['loadFailed']!,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(fontSize: 14),
+                                  style: TextStyle(fontSize: 14, color: ink),
                                 ),
                                 const SizedBox(height: AppSpacing.md),
                                 OutlinedButton(
@@ -261,31 +265,31 @@ class _AddressScreenState extends State<AddressScreen> {
                               children: [
                                 Container(
                                   padding: const EdgeInsets.all(AppSpacing.lg),
-                                  decoration: const BoxDecoration(
-                                    color: Color(0xFFE0F2FE),
+                                  decoration: BoxDecoration(
+                                    color: ShodashaTheme.softBlueTintOf(context),
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.location_on_rounded,
                                     size: 40,
-                                    color: ShodashaTheme.blue,
+                                    color: accent,
                                   ),
                                 ),
                                 const SizedBox(height: AppSpacing.md),
                                 Text(
                                   addressStrings['emptyTitle']!,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 18,
-                                    color: ShodashaTheme.ink,
+                                    color: ink,
                                   ),
                                 ),
                                 const SizedBox(height: AppSpacing.xs),
                                 Text(
                                   addressStrings['emptyHint']!,
                                   textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: ShodashaTheme.muted,
+                                  style: TextStyle(
+                                    color: muted,
                                     fontSize: 14,
                                     height: 1.4,
                                   ),
@@ -341,10 +345,10 @@ class _AddressScreenState extends State<AddressScreen> {
                                       ),
                                       trailing: Text(
                                         '${c.items.length} ${addressStrings['savedCount']!}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12.5,
                                           fontWeight: FontWeight.w700,
-                                          color: ShodashaTheme.blue,
+                                          color: accent,
                                         ),
                                       ),
                                     ),
@@ -367,12 +371,12 @@ class _AddressScreenState extends State<AddressScreen> {
                                   padding: const EdgeInsets.all(AppSpacing.md),
                                   decoration: BoxDecoration(
                                     color: selected
-                                        ? const Color(0xFFEFF6FF)
-                                        : ShodashaTheme.surface,
+                                        ? ShodashaTheme.softBlueTintOf(context)
+                                        : ShodashaTheme.surfaceOf(context),
                                     border: Border.all(
                                       color: selected
-                                          ? ShodashaTheme.blue
-                                          : ShodashaTheme.border,
+                                          ? accent
+                                          : ShodashaTheme.borderOf(context),
                                       width: selected ? 1.5 : 1,
                                     ),
                                     borderRadius: BorderRadius.circular(
@@ -390,9 +394,10 @@ class _AddressScreenState extends State<AddressScreen> {
                                             padding: const EdgeInsets.all(6),
                                             decoration: BoxDecoration(
                                               color: selected
-                                                  ? ShodashaTheme.blue
-                                                        .withValues(alpha: 0.14)
-                                                  : const Color(0xFFEFF6FF),
+                                                  ? accent.withValues(alpha: 0.16)
+                                                  : ShodashaTheme.softBlueTintOf(
+                                                      context,
+                                                    ),
                                               borderRadius:
                                                   BorderRadius.circular(
                                                     ShodashaTheme.radiusSm,
@@ -401,25 +406,28 @@ class _AddressScreenState extends State<AddressScreen> {
                                             child: Icon(
                                               _iconForTag(a.label, a.type),
                                               size: 18,
-                                              color: ShodashaTheme.blue,
+                                              color: accent,
                                             ),
                                           ),
                                           const SizedBox(width: AppSpacing.sm),
                                           Expanded(
                                             child: Text(
                                               a.label,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontWeight: FontWeight.w700,
                                                 fontSize: 14,
-                                                color: Color(0xFF475569),
+                                                color:
+                                                    ShodashaTheme.inkSecondaryOf(
+                                                      context,
+                                                    ),
                                               ),
                                             ),
                                           ),
                                           if (selected)
-                                            const Icon(
+                                            Icon(
                                               Icons.check_circle_rounded,
                                               size: 20,
-                                              color: ShodashaTheme.blue,
+                                              color: accent,
                                             ),
                                           if (a.isDefault)
                                             Container(
@@ -432,7 +440,10 @@ class _AddressScreenState extends State<AddressScreen> {
                                                     vertical: 2,
                                                   ),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFFE0F2FE),
+                                                color:
+                                                    ShodashaTheme.blueTintOf(
+                                                      context,
+                                                    ),
                                                 borderRadius:
                                                     BorderRadius.circular(
                                                       ShodashaTheme.radiusSm,
@@ -440,10 +451,10 @@ class _AddressScreenState extends State<AddressScreen> {
                                               ),
                                               child: Text(
                                                 addressStrings['defaultTick']!,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w700,
-                                                  color: ShodashaTheme.blue,
+                                                  color: accent,
                                                 ),
                                               ),
                                             ),
@@ -452,8 +463,8 @@ class _AddressScreenState extends State<AddressScreen> {
                                       const SizedBox(height: AppSpacing.sm),
                                       Text(
                                         addressDetailLine(a),
-                                        style: const TextStyle(
-                                          color: ShodashaTheme.ink,
+                                        style: TextStyle(
+                                          color: ink,
                                           fontWeight: FontWeight.w700,
                                           fontSize: 15,
                                           height: 1.32,
@@ -462,8 +473,8 @@ class _AddressScreenState extends State<AddressScreen> {
                                       const SizedBox(height: 2),
                                       Text(
                                         'Pincode: ${a.pincode}',
-                                        style: const TextStyle(
-                                          color: ShodashaTheme.muted,
+                                        style: TextStyle(
+                                          color: muted,
                                           fontSize: 12,
                                         ),
                                       ),
@@ -475,17 +486,17 @@ class _AddressScreenState extends State<AddressScreen> {
                                           ),
                                           child: Row(
                                             children: [
-                                              const Icon(
+                                              Icon(
                                                 Icons.near_me_outlined,
                                                 size: 13,
-                                                color: ShodashaTheme.muted,
+                                                color: muted,
                                               ),
                                               const SizedBox(width: 4),
                                               Expanded(
                                                 child: Text(
                                                   'Landmark: ${a.landmark!}',
-                                                  style: const TextStyle(
-                                                    color: ShodashaTheme.muted,
+                                                  style: TextStyle(
+                                                    color: muted,
                                                     fontSize: 12,
                                                   ),
                                                 ),
@@ -500,16 +511,16 @@ class _AddressScreenState extends State<AddressScreen> {
                                           ),
                                           child: Row(
                                             children: [
-                                              const Icon(
+                                              Icon(
                                                 Icons.elevator_outlined,
                                                 size: 14,
-                                                color: ShodashaTheme.blue,
+                                                color: accent,
                                               ),
                                               const SizedBox(width: 4),
-                                              const Text(
+                                              Text(
                                                 'Lift available in building',
                                                 style: TextStyle(
-                                                  color: ShodashaTheme.blue,
+                                                  color: accent,
                                                   fontSize: 11,
                                                   fontWeight: FontWeight.w700,
                                                 ),
@@ -536,8 +547,7 @@ class _AddressScreenState extends State<AddressScreen> {
                                                   48,
                                                   ShodashaTheme.minTarget,
                                                 ),
-                                                foregroundColor:
-                                                    ShodashaTheme.ink,
+                                                foregroundColor: ink,
                                               ),
                                             ),
                                             const SizedBox(
@@ -558,8 +568,7 @@ class _AddressScreenState extends State<AddressScreen> {
                                                   48,
                                                   ShodashaTheme.minTarget,
                                                 ),
-                                                foregroundColor:
-                                                    ShodashaTheme.danger,
+                                                foregroundColor: dangerInk,
                                               ),
                                             ),
                                           ],

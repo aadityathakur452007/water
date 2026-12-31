@@ -25,15 +25,20 @@ import 'features/tracking/tracking_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await precacheShodashaGlass();
-  ErrorWidget.builder = (FlutterErrorDetails details) => const Material(
-        color: ShodashaTheme.bg,
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(AppSpacing.xl),
-            child: Text(
-              'Something went wrong displaying this section. Please pull to refresh.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: ShodashaTheme.muted, fontSize: 14),
+  ErrorWidget.builder = (FlutterErrorDetails details) => Builder(
+        builder: (context) => Material(
+          color: ShodashaTheme.bgOf(context),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Text(
+                'Something went wrong displaying this section. Please pull to refresh.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ShodashaTheme.mutedOf(context),
+                  fontSize: 14,
+                ),
+              ),
             ),
           ),
         ),

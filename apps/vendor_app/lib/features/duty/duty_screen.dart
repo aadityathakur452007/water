@@ -65,12 +65,12 @@ class _DutyScreenState extends State<DutyScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'If your vehicle has run out of water stock, remaining pending stops will be repooled so another partner can deliver them.',
               style: TextStyle(
                 fontSize: 13.5,
                 height: 1.45,
-                color: ShodashaTheme.inkSecondary,
+                color: ShodashaTheme.inkSecondaryOf(ctx),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -122,7 +122,7 @@ class _DutyScreenState extends State<DutyScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 220),
@@ -155,17 +155,17 @@ class _DutyScreenState extends State<DutyScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const LiquidGlassIcon(
+              LiquidGlassIcon(
                 icon: Icons.error_outline_rounded,
                 size: 60,
                 iconSize: 28,
-                color: ShodashaTheme.danger,
+                color: ShodashaTheme.dangerInkOf(context),
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
                 c.error ?? 'Could not load duty status',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: ShodashaTheme.inkSecondary),
+                style: TextStyle(color: ShodashaTheme.inkSecondaryOf(context)),
               ),
               const SizedBox(height: AppSpacing.lg),
               AppButton(
@@ -205,28 +205,28 @@ class _DutyScreenState extends State<DutyScreen> {
                           c.onDuty
                               ? vtr('ड्यूटी पर', 'On Duty')
                               : vtr('छुट्टी', 'Off Duty'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.3,
-                            color: ShodashaTheme.ink,
+                            color: ShodashaTheme.inkOf(context),
                           ),
                         ),
                       ),
                       if (c.updating) ...[
-                        const SizedBox(
+                        SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: ShodashaTheme.blue,
+                            color: ShodashaTheme.blueAccentOf(context),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
                       ],
                       AppSwitch(
                         value: c.onDuty,
-                        activeColor: ShodashaTheme.blue,
+                        activeColor: ShodashaTheme.blueAccentOf(context),
                         semanticLabel: c.onDuty
                             ? vtr('ड्यूटी पर', 'On Duty')
                             : vtr('छुट्टी', 'Off Duty'),
@@ -263,9 +263,9 @@ class _DutyScreenState extends State<DutyScreen> {
                   if (c.since != null)
                     Text(
                       'Since: ${c.since}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   if (!c.onDuty && c.lastRepooled > 0)
@@ -273,22 +273,22 @@ class _DutyScreenState extends State<DutyScreen> {
                       padding: const EdgeInsets.only(top: AppSpacing.sm),
                       child: Text(
                         '${c.lastRepooled} stops returned to pool for dispatch',
-                        style: const TextStyle(
-                          color: ShodashaTheme.warning,
+                        style: TextStyle(
+                          color: ShodashaTheme.warningInkOf(context),
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Stops: ${c.stopsToday}/${c.maxStops} · Jars: ${c.jarsAllocated}/${c.maxJars}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                      color: ShodashaTheme.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
@@ -299,8 +299,8 @@ class _DutyScreenState extends State<DutyScreen> {
                       value: c.maxStops == 0
                           ? 0
                           : (c.stopsToday / c.maxStops).clamp(0.0, 1.0),
-                      backgroundColor: ShodashaTheme.border,
-                      color: ShodashaTheme.emerald,
+                      backgroundColor: ShodashaTheme.borderOf(context),
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -309,11 +309,11 @@ class _DutyScreenState extends State<DutyScreen> {
                       'हाथ में: ${rupees(c.cashInHand)}',
                       'Cash in hand: ${rupees(c.cashInHand)}',
                     ),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                      color: ShodashaTheme.emeraldDark,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                   ),
                 ],
@@ -379,22 +379,22 @@ class _DutyOffCloseSheetState extends State<_DutyOffCloseSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Remaining pending stops for today will be paused and repooled. Declare your physical cash count against agency cash in hand.',
             style: TextStyle(
               fontSize: 13.5,
               height: 1.45,
-              color: ShodashaTheme.inkSecondary,
+              color: ShodashaTheme.inkSecondaryOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
             'System cash in hand: ${rupees(widget.inHandPaise)} · $diffLabel',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              fontFeatures: [FontFeature.tabularFigures()],
-              color: ShodashaTheme.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),

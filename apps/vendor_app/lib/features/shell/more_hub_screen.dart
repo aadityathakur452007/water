@@ -42,7 +42,7 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 240),
@@ -83,30 +83,30 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                                 size: 42,
                                 iconSize: 22,
                                 color: widget.onDuty
-                                    ? ShodashaTheme.emeraldDark
-                                    : ShodashaTheme.warning,
+                                    ? ShodashaTheme.successInkOf(context)
+                                    : ShodashaTheme.warningInkOf(context),
                               ),
                               title: Text(
                                 widget.onDuty
                                     ? vtr('ड्यूटी चालू है', 'Duty: Active')
                                     : vtr('ड्यूटी बंद है', 'Duty: Off'),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.ink,
+                                  color: ShodashaTheme.inkOf(context),
                                 ),
                               ),
                               subtitle: Text(
                                 widget.onDuty
                                     ? 'Deliveries enabled · Tap for duty & SOS'
                                     : 'Turn on duty to receive delivery stops',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                               ),
-                              trailing: const Icon(
+                              trailing: Icon(
                                 Icons.chevron_right_rounded,
-                                color: ShodashaTheme.muted,
+                                color: ShodashaTheme.mutedOf(context),
                               ),
                               onTap: widget.onOpenDuty,
                             ),
@@ -117,11 +117,13 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                               ListTile(
                                 leading: Badge(
                                   isLabelVisible: widget.pendingSyncCount > 0,
-                                  backgroundColor: ShodashaTheme.danger,
+                                  backgroundColor: ShodashaTheme.dangerInkOf(
+                                    context,
+                                  ),
                                   label: Text('${widget.pendingSyncCount}'),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.sync_rounded,
-                                    color: ShodashaTheme.emeraldDark,
+                                    color: ShodashaTheme.successInkOf(context),
                                   ),
                                 ),
                                 title: Text(vtr('सिंक स्थिति', 'Sync Log')),
@@ -130,9 +132,9 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                                       ? '${widget.pendingSyncCount} pending sync'
                                       : 'All offline records synced',
                                 ),
-                                trailing: const Icon(
+                                trailing: Icon(
                                   Icons.chevron_right_rounded,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                                 onTap: widget.onOpenSync,
                               ),
@@ -142,9 +144,9 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                           _MenuCard(
                             children: [
                               ListTile(
-                                leading: const Icon(
+                                leading: Icon(
                                   Icons.support_agent_outlined,
-                                  color: ShodashaTheme.emeraldDark,
+                                  color: ShodashaTheme.successInkOf(context),
                                 ),
                                 title: Text(vtr('सहायता और शिकायत', 'Support & complaints')),
                                 subtitle: Text(
@@ -153,17 +155,17 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                                     'Raise a complaint or ask for help',
                                   ),
                                 ),
-                                trailing: const Icon(
+                                trailing: Icon(
                                   Icons.chevron_right_rounded,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                                 onTap: widget.onOpenSupport,
                               ),
                               const Divider(height: 1),
                               ListTile(
-                                leading: const Icon(
+                                leading: Icon(
                                   Icons.person_outline_rounded,
-                                  color: ShodashaTheme.emeraldDark,
+                                  color: ShodashaTheme.successInkOf(context),
                                 ),
                                 title: Text(vtr('प्रोफ़ाइल', 'Profile')),
                                 subtitle: Text(
@@ -172,37 +174,37 @@ class _MoreHubScreenState extends State<MoreHubScreen> {
                                     'Shop profile, leaves & language',
                                   ),
                                 ),
-                                trailing: const Icon(
+                                trailing: Icon(
                                   Icons.chevron_right_rounded,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                                 onTap: widget.onOpenProfile,
                               ),
                               const Divider(height: 1),
                               ListTile(
-                                leading: const Icon(
+                                leading: Icon(
                                   Icons.support_agent_outlined,
-                                  color: ShodashaTheme.emeraldDark,
+                                  color: ShodashaTheme.successInkOf(context),
                                 ),
                                 title: Text('WhatsApp Help ($kSupportPhone)'),
                                 subtitle: const Text('Direct desk assistance'),
-                                trailing: const Icon(
+                                trailing: Icon(
                                   Icons.open_in_new_rounded,
                                   size: 18,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                                 onTap: widget.onWhatsApp,
                               ),
                               const Divider(height: 1),
                               ListTile(
-                                leading: const Icon(
+                                leading: Icon(
                                   Icons.logout_rounded,
-                                  color: ShodashaTheme.danger,
+                                  color: ShodashaTheme.dangerInkOf(context),
                                 ),
                                 title: Text(
                                   vtr('लॉग आउट', 'Log out'),
-                                  style: const TextStyle(
-                                    color: ShodashaTheme.danger,
+                                  style: TextStyle(
+                                    color: ShodashaTheme.dangerInkOf(context),
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -244,10 +246,10 @@ class _MenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: ShodashaTheme.surface,
+      color: ShodashaTheme.surfaceOf(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        side: const BorderSide(color: ShodashaTheme.border),
+        side: BorderSide(color: ShodashaTheme.borderOf(context)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: children),

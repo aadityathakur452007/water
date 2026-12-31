@@ -65,7 +65,7 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
             Expanded(
               child: Text(
                 'Order 20L Water',
-                style: ShodashaType.title,
+                style: ShodashaType.titleOf(context),
               ),
             ),
             const StatusPill(

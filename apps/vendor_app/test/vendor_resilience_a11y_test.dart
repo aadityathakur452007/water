@@ -134,4 +134,78 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'RouteScreen and AddCustomerSheet render cleanly with dark tokens in ThemeMode.dark',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = ApiClient(
+        client: MockClient((req) async {
+          if (req.url.path.endsWith('/vendor/routes/today')) {
+            return http.Response(
+              jsonEncode({
+                'stops': [
+                  {
+                    'id': 's1',
+                    'seq': 1,
+                    'customer_name': 'Neha Gupta',
+                    'address': '42 MG Road',
+                    'fulls_expected': 1,
+                    'amount_due': 3000,
+                    'status': 'pending',
+                  },
+                ],
+                'skip': [],
+                'loading': {'take_fulls': 1, 'expect_empties': 1},
+              }),
+              200,
+            );
+          }
+          return http.Response('[]', 200);
+        }),
+        deviceId: 'test-dev',
+      );
+      final controller = RouteController(api: api);
+      final customers = CustomersController(api: api);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          darkTheme: buildShodashaDarkTheme(),
+          themeMode: ThemeMode.dark,
+          builder: (context, child) =>
+              ShodashaGlassHost(child: child ?? const SizedBox.shrink()),
+          home: Builder(
+            builder: (ctx) => Stack(
+              children: [
+                RouteScreen(controller: controller, onOpenStop: (_) {}),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: ElevatedButton(
+                    onPressed: () => showAddCustomerSheet(ctx, customers),
+                    child: const Text('Open Add Dark'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      final screenCtx = tester.element(find.byType(RouteScreen));
+      expect(ShodashaTheme.isDark(screenCtx), isTrue);
+      expect(ShodashaTheme.bgOf(screenCtx), ShodashaTheme.bgDark);
+      expect(ShodashaTheme.inkOf(screenCtx), ShodashaTheme.inkDark);
+
+      await tester.tap(find.text('Open Add Dark'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSheet), findsOneWidget);
+      final sheetCtx = tester.element(find.byType(AppSheet));
+      expect(ShodashaTheme.surfaceOf(sheetCtx), ShodashaTheme.surfaceDark);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

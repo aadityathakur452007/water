@@ -986,7 +986,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                     AppIconButton(
                       icon: Icons.close_rounded,
                       tooltip: 'Close checkout',
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                       onPressed: busy
                           ? null
                           : () => Navigator.of(context).pop(),
@@ -1018,9 +1018,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 ),
               ),
               Container(
-                decoration: const BoxDecoration(
-                  color: ShodashaTheme.surface,
-                  border: Border(top: BorderSide(color: ShodashaTheme.border)),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.surfaceOf(context),
+                  border: Border(
+                    top: BorderSide(color: ShodashaTheme.borderOf(context)),
+                  ),
                 ),
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                 child: Row(
@@ -1093,15 +1095,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: const Color(0xFFEFF6FF),
+            color: ShodashaTheme.softBlueTintOf(context),
             borderRadius: BorderRadius.circular(ShodashaTheme.radius),
           ),
-          child: const Text(
+          child: Text(
             'A subscription will be created. Pause or skip any time.',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
         ),
@@ -1119,7 +1121,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           avatar: Icon(
             _deliveryIcons[t],
             size: 18,
-            color: selected ? ShodashaTheme.surface : ShodashaTheme.muted,
+            color: selected ? Colors.white : ShodashaTheme.mutedOf(context),
           ),
           label: Text(_deliveryLabels[t] ?? ''),
           selected: selected,
@@ -1136,17 +1138,19 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               _fetchEstimate();
             }
           },
-          backgroundColor: ShodashaTheme.surface,
+          backgroundColor: ShodashaTheme.surfaceElevatedOf(context),
           selectedColor: ShodashaTheme.blue,
           labelStyle: TextStyle(
-            color: selected ? ShodashaTheme.surface : ShodashaTheme.ink,
+            color: selected ? Colors.white : ShodashaTheme.inkOf(context),
             fontWeight: FontWeight.w700,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             side: BorderSide(
-              color: selected ? ShodashaTheme.blue : ShodashaTheme.border,
+              color: selected
+                  ? ShodashaTheme.blue
+                  : ShodashaTheme.borderOf(context),
             ),
           ),
         );
@@ -1175,25 +1179,27 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF0FDF4),
-              border: Border.all(color: const Color(0xFFBBF7D0)),
+              color: ShodashaTheme.successTintOf(context),
+              border: Border.all(
+                color: ShodashaTheme.successInkOf(context).withValues(alpha: 0.4),
+              ),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Row(
+            child: Row(
               children: [
                 Icon(
                   Icons.payments_outlined,
                   size: 18,
-                  color: Color(0xFF15803D),
+                  color: ShodashaTheme.successInkOf(context),
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Cash on Delivery only — pay cash when your delivery partner arrives.',
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF166534),
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                   ),
                 ),
@@ -1207,8 +1213,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 c.duesPaise > kCodCapPaise
                     ? 'Pending dues exceed Rs 2,000. Open Wallet and tap Pay dues so your rider can collect cash first.'
                     : 'Cash on delivery orders are capped at Rs 2,000 per order. Reduce jars to continue.',
-                style: const TextStyle(
-                  color: ShodashaTheme.danger,
+                style: TextStyle(
+                  color: ShodashaTheme.dangerInkOf(context),
                   fontSize: 13,
                 ),
               ),
@@ -1217,17 +1223,24 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Color(0xFFEFF6FF),
+              color: ShodashaTheme.softBlueTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             ),
-            child: const Row(
+            child: Row(
               children: [
-                Icon(Icons.info_outline, size: 18, color: ShodashaTheme.blue),
-                SizedBox(width: 8),
+                Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: ShodashaTheme.blueAccentOf(context),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'No advance charge today · Pay upon delivery',
-                    style: TextStyle(fontSize: 12),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: ShodashaTheme.inkOf(context),
+                    ),
                   ),
                 ),
               ],
@@ -1239,18 +1252,18 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShodashaTheme.danger.withValues(alpha: 0.06),
+              color: ShodashaTheme.dangerTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 2),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
                   child: Icon(
                     Icons.error_outline,
                     size: 18,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1260,8 +1273,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                     children: [
                       Text(
                         _error,
-                        style: const TextStyle(
-                          color: ShodashaTheme.danger,
+                        style: TextStyle(
+                          color: ShodashaTheme.dangerInkOf(context),
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -1380,11 +1393,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         : _slots.isEmpty
         ? 'No delivery windows for this day'
         : '${_slotDateLabel(_slotDate)} • Morning (7 AM – 12 PM)';
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceElevatedOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Column(
@@ -1396,13 +1411,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                 width: 36,
                 height: 36,
                 alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFEFF6FF),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.softBlueTintOf(context),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.wb_sunny_outlined,
-                  color: ShodashaTheme.blue,
+                  color: accent,
                   size: 20,
                 ),
               ),
@@ -1413,10 +1428,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                   children: [
                     Text(
                       when,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     if (!_loadingSlots &&
@@ -1426,9 +1441,9 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       const SizedBox(height: 2),
                       Text(
                         helperText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: ShodashaTheme.muted,
+                          color: ShodashaTheme.mutedOf(context),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -1439,21 +1454,21 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             ],
           ),
           if (_unserviceable)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
               child: Row(
                 children: [
                   Icon(
                     Icons.error_outline,
                     size: 16,
-                    color: ShodashaTheme.danger,
+                    color: dangerInk,
                   ),
-                  SizedBox(width: 6),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       "We don't deliver to this pincode yet — change your "
                       'address.',
-                      style: TextStyle(color: ShodashaTheme.danger),
+                      style: TextStyle(color: dangerInk),
                     ),
                   ),
                 ],
@@ -1466,26 +1481,27 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Widget _slotsFailureRow() {
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: ShodashaTheme.danger.withValues(alpha: 0.06),
+          color: ShodashaTheme.dangerTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline,
               size: 16,
-              color: ShodashaTheme.danger,
+              color: dangerInk,
             ),
             const SizedBox(width: 8),
-            const Expanded(
+            Expanded(
               child: Text(
                 'Delivery windows did not load — the time is not confirmed.',
-                style: TextStyle(color: ShodashaTheme.danger),
+                style: TextStyle(color: dangerInk),
               ),
             ),
             TextButton(
@@ -1519,8 +1535,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceElevatedOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -1529,19 +1545,19 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Empty jars to return',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
                 Text(
                   'You have $maxEmpties held ${maxEmpties == 1 ? 'jar' : 'jars'} — select how many to return',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
               ],
@@ -1553,10 +1569,11 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           ),
           Text(
             '$val',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w700,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.inkOf(context),
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           IconButton(
@@ -1575,27 +1592,32 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     final hasFreshTotal =
         displayTotal != null && !_quoteLoading && c.currentHash == c.frozenHash;
     final waterDisplay = c.serverWaterPaise ?? (displayTotal ?? 0);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final inkSec = ShodashaTheme.inkSecondaryOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
 
     if (_quoteError.isNotEmpty && displayTotal == null && !_quoteLoading) {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: ShodashaTheme.danger.withValues(alpha: 0.06),
+          color: ShodashaTheme.dangerTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline,
               size: 18,
-              color: ShodashaTheme.danger,
+              color: dangerInk,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 _quoteError,
-                style: const TextStyle(color: ShodashaTheme.danger),
+                style: TextStyle(color: dangerInk),
               ),
             ),
             TextButton(onPressed: _loadQuote, child: const Text('Retry')),
@@ -1623,12 +1645,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: const Color(0xFFBAE6FD)),
+        color: ShodashaTheme.surfaceElevatedOf(context),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: ShodashaTheme.blue.withValues(alpha: 0.06),
+            color: accent.withValues(alpha: 0.08),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -1647,25 +1669,25 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       Text(
                         'Water ${rupeesLabel(waterDisplay)} + Deposit '
                         '${rupeesLabel(c.serverDepositPaise ?? 0)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: ShodashaTheme.muted,
+                          color: muted,
                         ),
                       )
                     else if (hasFreshTotal)
                       Text(
                         'Water ${rupeesLabel(waterDisplay)} · Pay cash on delivery',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: Color(0xFF475569),
+                          color: inkSec,
                         ),
                       )
                     else
                       Text(
                         '$activeQty × 20L Water Container · Pay cash on delivery',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: Color(0xFF475569),
+                          color: inkSec,
                         ),
                       ),
                     const SizedBox(height: 3),
@@ -1673,13 +1695,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text(
+                          Text(
                             'Total ',
                             style: TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 20,
                               letterSpacing: -0.3,
-                              color: ShodashaTheme.ink,
+                              color: ink,
                             ),
                           ),
                           ClipRect(
@@ -1701,12 +1723,14 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                               child: Text(
                                 rupeesLabel(displayTotal),
                                 key: ValueKey('total-$displayTotal-$activeQty'),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w900,
                                   fontSize: 20,
                                   letterSpacing: -0.3,
-                                  color: ShodashaTheme.ink,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  color: ink,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ),
@@ -1714,12 +1738,12 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                         ],
                       )
                     else
-                      const Text(
+                      Text(
                         'Updating price…',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
                           fontSize: 17,
-                          color: ShodashaTheme.blue,
+                          color: accent,
                         ),
                       ),
                   ],
@@ -1727,8 +1751,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               ),
               Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                  color: ShodashaTheme.softBlueTintOf(context),
+                  border: Border.all(color: accent.withValues(alpha: 0.35)),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -1744,10 +1768,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       onPressed: canStep && activeQty > 1
                           ? () => stepActive(-1)
                           : null,
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.remove,
                         size: 18,
-                        color: ShodashaTheme.blue,
+                        color: accent,
                       ),
                     ),
                     Padding(
@@ -1770,11 +1794,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                           child: Text(
                             '$activeQty',
                             key: ValueKey('qty-$activeQty'),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),
@@ -1790,10 +1816,10 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                       onPressed: canStep && activeQty < c.effectiveStepperMax
                           ? () => stepActive(1)
                           : null,
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.add,
                         size: 18,
-                        color: ShodashaTheme.blue,
+                        color: accent,
                       ),
                     ),
                   ],
@@ -1805,7 +1831,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             const SizedBox(height: 6),
             Text(
               c.serverQuoteCapNote,
-              style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: TextStyle(fontSize: 12, color: muted),
             ),
           ],
         ],
@@ -1821,25 +1847,26 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       );
     }
     if (_estimateError.isNotEmpty) {
+      final dangerInk = ShodashaTheme.dangerInkOf(context);
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: ShodashaTheme.danger.withValues(alpha: 0.06),
+          color: ShodashaTheme.dangerTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline,
               size: 18,
-              color: ShodashaTheme.danger,
+              color: dangerInk,
             ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 _estimateError,
-                style: const TextStyle(color: ShodashaTheme.danger),
+                style: TextStyle(color: dangerInk),
               ),
             ),
             TextButton(onPressed: _fetchEstimate, child: const Text('Retry')),
@@ -1858,8 +1885,8 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceElevatedOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Column(
@@ -1867,12 +1894,19 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         children: [
           Text(
             'First delivery ${rupeesLabel(total)}',
-            style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 18,
+              color: ShodashaTheme.inkOf(context),
+            ),
           ),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Billed as usual — nothing is charged now.',
-            style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+            style: TextStyle(
+              fontSize: 12,
+              color: ShodashaTheme.mutedOf(context),
+            ),
           ),
         ],
       ),
@@ -1902,13 +1936,16 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     if (_alreadyAcceptedDamage) {
       return const SizedBox.shrink();
     }
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Container(
       margin: const EdgeInsets.only(top: 14),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _agreedToDamage ? Color(0xFFEFF6FF) : ShodashaTheme.surface,
+        color: _agreedToDamage
+            ? ShodashaTheme.softBlueTintOf(context)
+            : ShodashaTheme.surfaceElevatedOf(context),
         border: Border.all(
-          color: _agreedToDamage ? ShodashaTheme.blue : ShodashaTheme.border,
+          color: _agreedToDamage ? accent : ShodashaTheme.borderOf(context),
           width: _agreedToDamage ? 1.5 : 1.0,
         ),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
@@ -1933,7 +1970,7 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               ),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1942,16 +1979,16 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                       height: 1.3,
                     ),
                   ),
-                  SizedBox(height: 4),
+                  const SizedBox(height: 4),
                   Text(
                     '20L water jars are reusable assets delivered without advance deposit. You agree to return jars in good condition.',
                     style: TextStyle(
                       fontSize: 11,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                       height: 1.35,
                     ),
                   ),

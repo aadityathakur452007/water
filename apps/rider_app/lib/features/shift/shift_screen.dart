@@ -168,7 +168,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
         _earnings != null && (perStopFeePaise > 0 || monthlyPayPaise != null);
 
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -198,22 +198,21 @@ class _ShiftScreenState extends State<ShiftScreen> {
                               Container(
                                 padding: const EdgeInsets.all(AppSpacing.md),
                                 decoration: BoxDecoration(
-                                  color: ShodashaTheme.warningTint,
+                                  color: ShodashaTheme.warningTintOf(context),
                                   borderRadius: BorderRadius.circular(
                                     ShodashaTheme.radiusSm,
                                   ),
                                   border: Border.all(
-                                    color: ShodashaTheme.warning.withValues(
-                                      alpha: 0.4,
-                                    ),
+                                    color: ShodashaTheme.warningInkOf(context)
+                                        .withValues(alpha: 0.4),
                                   ),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.payments_outlined,
                                       size: 18,
-                                      color: ShodashaTheme.warningDark,
+                                      color: ShodashaTheme.warningInkOf(context),
                                     ),
                                     const SizedBox(width: AppGrid.x1),
                                     Expanded(
@@ -221,7 +220,9 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                         'Cash declaration required: declare shift cash (₹${(_pendingSystemPaise / 100).round()}) before starting your next shift.',
                                         style: ShodashaType.micro.copyWith(
                                           fontWeight: FontWeight.w700,
-                                          color: ShodashaTheme.warningDark,
+                                          color: ShodashaTheme.warningInkOf(
+                                            context,
+                                          ),
                                           fontFeatures: const [
                                             FontFeature.tabularFigures(),
                                           ],
@@ -246,8 +247,10 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                             : Icons
                                                   .pause_circle_outline_rounded,
                                         color: isOnDuty
-                                            ? ShodashaTheme.blue
-                                            : ShodashaTheme.warning,
+                                            ? ShodashaTheme.blueAccentOf(context)
+                                            : ShodashaTheme.warningInkOf(
+                                                context,
+                                              ),
                                       ),
                                       const SizedBox(width: AppGrid.x2),
                                       Expanded(
@@ -257,7 +260,11 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                           children: [
                                             Text(
                                               isOnDuty ? 'On duty' : 'Off duty',
-                                              style: ShodashaType.title,
+                                              style: ShodashaType.title.copyWith(
+                                                color: ShodashaTheme.inkOf(
+                                                  context,
+                                                ),
+                                              ),
                                             ),
                                             const SizedBox(
                                               height: AppGrid.iconGap,
@@ -267,7 +274,9 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                                   ? 'Ready to deliver today’s stops'
                                                   : 'Delivery actions are paused',
                                               style: ShodashaType.micro.copyWith(
-                                                color: ShodashaTheme.muted,
+                                                color: ShodashaTheme.mutedOf(
+                                                  context,
+                                                ),
                                               ),
                                             ),
                                           ],
@@ -320,7 +329,9 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                         child: _StatCell(
                                           label: 'Delivered',
                                           value: '$delivered',
-                                          accent: ShodashaTheme.blueDark,
+                                          accent: ShodashaTheme.blueAccentOf(
+                                            context,
+                                          ),
                                         ),
                                       ),
                                       Expanded(
@@ -334,13 +345,15 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                   const Divider(height: 20),
                                   Row(
                                     children: [
-                                      const Expanded(
+                                      Expanded(
                                         child: Text(
                                           'Cash collected today',
                                           style: TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w600,
-                                            color: ShodashaTheme.muted,
+                                            color: ShodashaTheme.mutedOf(
+                                              context,
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -349,11 +362,11 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                         value: (cashCollectedPaise / 100)
                                             .round(),
                                         format: (v) => '₹$v',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.w700,
-                                          color: ShodashaTheme.ink,
-                                          fontFeatures: [
+                                          color: ShodashaTheme.inkOf(context),
+                                          fontFeatures: const [
                                             FontFeature.tabularFigures(),
                                           ],
                                         ),
@@ -485,10 +498,10 @@ class _StatCell extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: ShodashaTheme.muted,
+            color: ShodashaTheme.mutedOf(context),
           ),
         ),
       ],
@@ -516,21 +529,21 @@ class _RiderEarningsCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const LiquidGlassIcon(
+              LiquidGlassIcon(
                 icon: Icons.account_balance_wallet_outlined,
-                color: ShodashaTheme.blue,
+                color: ShodashaTheme.blueAccentOf(context),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Estimated pay',
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     Text(
@@ -539,10 +552,10 @@ class _RiderEarningsCard extends StatelessWidget {
                           : perStopFee > 0
                           ? '₹${perStopFee ~/ 100} per delivered stop'
                           : '₹${(monthlyPay ?? 0) ~/ 100}/mo fixed retainer',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: ShodashaTheme.muted,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.mutedOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -551,15 +564,15 @@ class _RiderEarningsCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.blueTint,
+                  color: ShodashaTheme.blueTintOf(context),
                   borderRadius: BorderRadius.circular(999),
                 ),
-                child: const Text(
+                child: Text(
                   'Estimate',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.blueDark,
+                    color: ShodashaTheme.blueAccentOf(context),
                   ),
                 ),
               ),
@@ -573,7 +586,7 @@ class _RiderEarningsCard extends StatelessWidget {
                   child: _StatCell(
                     label: 'Today ($stopsToday stops)',
                     value: '₹${(estToday / 100).round()}',
-                    accent: ShodashaTheme.blueDark,
+                    accent: ShodashaTheme.blueAccentOf(context),
                   ),
                 ),
                 Expanded(
@@ -731,15 +744,15 @@ class _RiderCashDeclarationSheetState
         ? 'Short ₹${varianceRs.abs()}'
         : 'Excess ₹$varianceRs';
     final varianceColor = varianceRs == 0
-        ? ShodashaTheme.successDark
+        ? ShodashaTheme.successInkOf(context)
         : varianceRs < 0
-        ? ShodashaTheme.dangerDark
-        : ShodashaTheme.blueDark;
+        ? ShodashaTheme.dangerInkOf(context)
+        : ShodashaTheme.blueAccentOf(context);
     final varianceBg = varianceRs == 0
-        ? ShodashaTheme.successTint
+        ? ShodashaTheme.successTintOf(context)
         : varianceRs < 0
-        ? ShodashaTheme.dangerTint
-        : ShodashaTheme.blueTint;
+        ? ShodashaTheme.dangerTintOf(context)
+        : ShodashaTheme.blueTintOf(context);
 
     return AppSheet(
       title: widget.dutyOff ? 'Shift cash declaration' : 'Declare missed shift',
@@ -757,36 +770,39 @@ class _RiderCashDeclarationSheetState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             'Enter the physical cash you are handing over from this shift. Declarations log variance without changing customer balances.',
-            style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+            style: TextStyle(
+              fontSize: 13.5,
+              color: ShodashaTheme.mutedOf(context),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
-              color: ShodashaTheme.bg,
+              color: ShodashaTheme.bgOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-              border: Border.all(color: ShodashaTheme.border),
+              border: Border.all(color: ShodashaTheme.borderOf(context)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
+                Text(
                   'System cash this shift',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
                 Text(
                   _loadingPreview ? '…' : '₹$sysRs',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.inkOf(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -838,10 +854,10 @@ class _RiderCashDeclarationSheetState
             const SizedBox(height: AppSpacing.sm),
             Text(
               _error!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: ShodashaTheme.dangerDark,
+                color: ShodashaTheme.dangerInkOf(context),
               ),
             ),
           ],

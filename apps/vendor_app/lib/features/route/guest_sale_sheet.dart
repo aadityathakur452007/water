@@ -181,8 +181,8 @@ class _GuestSaleSheetState extends State<_GuestSaleSheet> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               _err!,
-              style: const TextStyle(
-                color: ShodashaTheme.danger,
+              style: TextStyle(
+                color: ShodashaTheme.dangerInkOf(context),
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
               ),

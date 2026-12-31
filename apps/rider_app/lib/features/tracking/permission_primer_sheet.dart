@@ -4,18 +4,18 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 import 'tracking_service.dart';
 import 'tracking_state.dart';
 
-Color trackingColor(RiderTrackingState state) => switch (state) {
+Color trackingColor(BuildContext context, RiderTrackingState state) => switch (state) {
       RiderTrackingState.transmitting ||
       RiderTrackingState.gpsAcquired =>
-        ShodashaTheme.blueDark,
+        ShodashaTheme.blueAccentOf(context),
       RiderTrackingState.permissionRequired ||
       RiderTrackingState.locationServicesDisabled ||
       RiderTrackingState.locationStale ||
       RiderTrackingState.connectionInterrupted ||
       RiderTrackingState.reconnecting =>
-        ShodashaTheme.warning,
-      RiderTrackingState.deliveryCompleted => ShodashaTheme.success,
-      _ => ShodashaTheme.muted,
+        ShodashaTheme.warningInkOf(context),
+      RiderTrackingState.deliveryCompleted => ShodashaTheme.successInkOf(context),
+      _ => ShodashaTheme.mutedOf(context),
     };
 
 IconData trackingIcon(RiderTrackingState state) => switch (state) {
@@ -53,21 +53,21 @@ Future<bool> showLocationPrimerSheet(
                 ? 'Choose "Allow all the time" on the next screen so morning deliveries keep sharing live GPS even when your screen is locked.'
                 : 'Step 1: Tap "While using the app".\n'
                     'Step 2: Choose "Allow all the time" so live GPS stays active with your screen off during active delivery shifts.',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.5,
               height: 1.45,
-              color: ShodashaTheme.inkSecondary,
+              color: ShodashaTheme.inkSecondaryOf(ctx),
             ),
           ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShodashaTheme.bg,
+              color: ShodashaTheme.bgOf(ctx),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: ShodashaTheme.border),
+              border: Border.all(color: ShodashaTheme.borderOf(ctx)),
             ),
-            child: const Column(
+            child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
@@ -75,10 +75,10 @@ Future<bool> showLocationPrimerSheet(
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(ctx),
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
                   '• Stops automatically when all today stops finish.\n'
                   '• Never tracks when you are Off Duty.\n'
@@ -86,7 +86,7 @@ Future<bool> showLocationPrimerSheet(
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.45,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(ctx),
                   ),
                 ),
               ],
@@ -145,7 +145,7 @@ class TrackingStatusCard extends StatelessWidget {
       listenable: tracking,
       builder: (context, _) {
         final snap = tracking.snapshot;
-        final col = trackingColor(snap.state);
+        final col = trackingColor(context, snap.state);
 
         return LiquidGlassCard(
           child: Column(
@@ -164,19 +164,19 @@ class TrackingStatusCard extends StatelessWidget {
                       children: [
                         Text(
                           snap.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 15.5,
                             fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.ink,
+                            color: ShodashaTheme.inkOf(context),
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           snap.subtitle,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             height: 1.4,
-                            color: ShodashaTheme.muted,
+                            color: ShodashaTheme.mutedOf(context),
                           ),
                         ),
                       ],
@@ -186,12 +186,12 @@ class TrackingStatusCard extends StatelessWidget {
               ),
               if (snap.eligible && snap.pendingStops > 0) ...[
                 const SizedBox(height: AppSpacing.sm),
-                const Text(
+                Text(
                   'Location sharing stays on until today\'s deliveries are complete.',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
               ],
@@ -258,9 +258,9 @@ class TrackingStatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: tracking,
-      builder: (_, _) {
+      builder: (pillContext, _) {
         final snap = tracking.snapshot;
-        final col = trackingColor(snap.state);
+        final col = trackingColor(pillContext, snap.state);
         return Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
           child: Material(

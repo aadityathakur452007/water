@@ -118,12 +118,12 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Partner access codes are issued by Shodasha Admin. Call or message us on WhatsApp if you need a new code or help signing in.',
               style: TextStyle(
                 fontSize: 14,
                 height: 1.45,
-                color: ShodashaTheme.inkSecondary,
+                color: ShodashaTheme.inkSecondaryOf(context),
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -175,7 +175,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
     final state = _viewState;
 
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 300),
@@ -238,7 +238,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
             child: EmeraldBubbleIconButton(
               icon: Icons.arrow_back_rounded,
               tooltip: 'Back',
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
               onPressed: () => _switchMode(VendorAuthMode.welcome),
             ),
           )
@@ -275,21 +275,21 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 children: [
                   Text(
                     vendorStringsHi['appName']!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Manage daily routes, jars, and cash collections',
                     style: TextStyle(
                       fontSize: 28,
                       height: 1.18,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.6,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -321,12 +321,12 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 Center(
                   child: TextButton(
                     onPressed: _openSupport,
-                    child: const Text(
+                    child: Text(
                       'Need help? Contact Admin',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.emeraldDark,
+                        color: ShodashaTheme.successInkOf(context),
                       ),
                     ),
                   ),
@@ -364,21 +364,21 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
               const SizedBox(height: 16),
               Text(
                 vendorStringsHi['loginTitle']!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 26,
                   height: 1.2,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.5,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 vendorStringsHi['loginSubtitle']!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14.5,
                   height: 1.4,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
               ),
               const SizedBox(height: 28),
@@ -396,10 +396,10 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                   FilteringTextInputFormatter.digitsOnly,
                   LengthLimitingTextInputFormatter(10),
                 ],
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                  color: ShodashaTheme.ink,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: ShodashaTheme.inkOf(context),
                 ),
                 decoration: _decoration(
                   hint: vendorStringsHi['phoneHint']!,
@@ -422,9 +422,9 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 textInputAction: TextInputAction.done,
                 autocorrect: false,
                 maxLength: 32,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
                 decoration: _decoration(
                   hint: vendorStringsHi['codeHint']!,
@@ -439,7 +439,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                           ? Icons.visibility_outlined
                           : Icons.visibility_off_outlined,
                       size: 20,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                     ),
                   ),
                 ),
@@ -454,12 +454,12 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 alignment: Alignment.centerRight,
                 child: TextButton(
                   onPressed: busy ? null : _openSupport,
-                  child: const Text(
+                  child: Text(
                     'Need help? Contact Admin',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                   ),
                 ),
@@ -487,10 +487,10 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
         padding: const EdgeInsets.only(bottom: AppSpacing.xs),
         child: Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
       );
@@ -501,17 +501,18 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
     Widget? prefix,
     Widget? suffix,
   }) {
+    final muted = ShodashaTheme.mutedOf(context);
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 14, color: ShodashaTheme.muted),
+      hintStyle: TextStyle(fontSize: 14, color: muted),
       counterText: '',
       prefixIcon: prefix ??
           (icon == null
               ? null
-              : Icon(icon, size: 20, color: ShodashaTheme.muted)),
+              : Icon(icon, size: 20, color: muted)),
       suffixIcon: suffix,
       filled: true,
-      fillColor: ShodashaTheme.surface,
+      fillColor: ShodashaTheme.surfaceOf(context),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     );
   }
@@ -519,7 +520,7 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
   Widget _phonePrefix() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -527,16 +528,16 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
             style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 14,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           VerticalDivider(
             width: 1,
             thickness: 1,
             indent: 14,
             endIndent: 14,
-            color: ShodashaTheme.border,
+            color: ShodashaTheme.borderOf(context),
           ),
         ],
       ),
@@ -544,25 +545,26 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
   }
 
   Widget _errorPanel(String message, {required int wait}) {
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: ShodashaTheme.dangerTint,
+          color: ShodashaTheme.dangerTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
           border: Border.all(
-            color: ShodashaTheme.danger.withValues(alpha: 0.28),
+            color: dangerInk.withValues(alpha: 0.28),
           ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline_rounded,
               size: 18,
-              color: ShodashaTheme.danger,
+              color: dangerInk,
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
@@ -571,10 +573,10 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                 children: [
                   Text(
                     message,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       height: 1.4,
-                      color: ShodashaTheme.danger,
+                      color: dangerInk,
                     ),
                   ),
                   if (wait > 0)
@@ -584,11 +586,11 @@ class _VendorCodeScreenState extends State<VendorCodeScreen> {
                         wait >= 60
                             ? 'Try again in ${(wait ~/ 60).toString().padLeft(2, '0')}:${(wait % 60).toString().padLeft(2, '0')}'
                             : 'Try again in $wait seconds',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                          color: ShodashaTheme.danger,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: dangerInk,
                         ),
                       ),
                     ),
@@ -612,15 +614,15 @@ class _WelcomePromiseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: ShodashaTheme.emeraldDark),
+        Icon(icon, size: 18, color: ShodashaTheme.successInkOf(context)),
         const SizedBox(width: 12),
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w500,
-              color: ShodashaTheme.inkSecondary,
+              color: ShodashaTheme.inkSecondaryOf(context),
             ),
           ),
         ),

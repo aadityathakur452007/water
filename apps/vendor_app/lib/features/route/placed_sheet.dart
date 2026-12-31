@@ -64,9 +64,9 @@ class _PlacedSheetState extends State<_PlacedSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Accepting an order adds it to today’s route immediately.',
-            style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+            style: TextStyle(color: ShodashaTheme.mutedOf(context), fontSize: 13),
           ),
           const SizedBox(height: 12),
           for (var i = 0; i < rows.length; i++) ...[
@@ -83,20 +83,20 @@ class _PlacedSheetState extends State<_PlacedSheet> {
                           '${rows[i]['address_label'] ?? rows[i]['order_id'] ?? ''} · ${(rows[i]['n'] as num?)?.toInt() ?? 0} jars',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14.5,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                            color: ShodashaTheme.ink,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.inkOf(context),
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           rupees((rows[i]['total'] as num?)?.toInt() ?? 0),
-                          style: const TextStyle(
-                            color: ShodashaTheme.muted,
+                          style: TextStyle(
+                            color: ShodashaTheme.mutedOf(context),
                             fontSize: 13,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ],

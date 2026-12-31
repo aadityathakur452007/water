@@ -97,6 +97,10 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final bg = ShodashaTheme.bgOf(context);
+    final border = ShodashaTheme.borderOf(context);
     return ListenableBuilder(
       listenable: widget.controller,
       builder: (context, _) {
@@ -105,11 +109,11 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
           title: 'Extra jar requests (${requests.length})',
           onClose: () => Navigator.of(context).pop(),
           child: requests.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                   child: Text(
                     'No pending extra jar requests.',
-                    style: TextStyle(color: ShodashaTheme.muted),
+                    style: TextStyle(color: muted),
                   ),
                 )
               : Column(
@@ -120,21 +124,23 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
                         margin: const EdgeInsets.only(bottom: 12),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: ShodashaTheme.bg,
+                          color: bg,
                           borderRadius:
                               BorderRadius.circular(ShodashaTheme.radius),
-                          border: Border.all(color: ShodashaTheme.border),
+                          border: Border.all(color: border),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               '${req['customer_name'] ?? 'Customer'} · +${req['requested_qty'] ?? 1} jars',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 15,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                                color: ShodashaTheme.ink,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: ink,
                               ),
                             ),
                             if ((req['note'] ?? '')
@@ -144,9 +150,9 @@ class _ExtraRequestsSheetState extends State<_ExtraRequestsSheet> {
                               const SizedBox(height: 4),
                               Text(
                                 req['note'].toString(),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
-                                  color: ShodashaTheme.muted,
+                                  color: muted,
                                 ),
                               ),
                             ],

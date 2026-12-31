@@ -4,6 +4,12 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**FULL DARK MODE CONTRAST HARDENING (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-357):**
+- Extended `ShodashaTheme` (`shodasha_theme.dart`) with semantic dark/light tint & ink helpers (`skeletonOf`, `softBlueTintOf`, `successTintOf`, `successInkOf`, `warningTintOf`, `warningInkOf`, `dangerTintOf`, `dangerInkOf`) and explicit dark `ThemeData` overrides (`iconTheme`, `textTheme`, `bottomSheetTheme`, `dialogTheme`, `popupMenuTheme`, `listTileTheme`), plus dark-aware `DewFlow`.
+- Swept **all** screens, modals, bottom sheets, secondary routes, `ErrorWidget.builder`s, map controls/attributions, and custom painters across `apps/user_app_donor`, `apps/rider_app`, and `apps/vendor_app` so no dark ink (`#0F172A`/`#475569`) or light card/wash (`Colors.white`/`#F8FAFC`/`#F5F7FA`/`#EFF6FF`/`#F0F9FF`/`emeraldTint`) traps remain in Dark mode (`>= 4.5:1` WCAG AA contrast verified in `shodasha_ui`).
+- Added dark-mode rendering & contrast tests across `shodasha_ui`, `user_app_donor`, `rider_app`, and `vendor_app`.
+- **Verification (`flutter analyze` + `flutter test` after final edits):** `flutter analyze` `No issues found!` across all 5 packages; `flutter test` **3/3** (`shodasha_core`), **12/12** (`shodasha_ui`), **174/174** (`user_app_donor`), **31/31** (`rider_app`), **114/114** (`vendor_app`) — **334/334 total passing, 0 skipped, 0 failures**.
+
 **RESTORED PURE SKY-WATER GRADIENT BACKDROP (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-356):**
 - Restored `packages/shodasha_ui/pubspec.yaml` from `97621a5` via `git checkout` and removed `packages/shodasha_ui/assets/water_hero_bg.jpg`.
 - Replaced photo backdrop layer in `AmbientWaterCanvas` with the original `kSkyWaterHeaderGradient` light gradient (`skyLight`, `skyWash`, `blueTint`, `bg`) and matching dark-mode ocean gradient.

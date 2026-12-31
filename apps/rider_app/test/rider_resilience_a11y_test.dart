@@ -118,4 +118,74 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'DeliveryScreen and PodSheet render cleanly with dark tokens in ThemeMode.dark',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _StubRiderApi();
+      const stop = {
+        'id': 'stop-dark-1',
+        'customer_name': 'Sonal Verma',
+        'quantity': 2,
+        'amount_due': 6000,
+        'payment_mode': 'cod',
+        'status': 'pending',
+        'address': {'formatted': '21 Lake View'},
+      };
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          darkTheme: buildShodashaDarkTheme(),
+          themeMode: ThemeMode.dark,
+          builder: (context, child) =>
+              ShodashaGlassHost(child: child ?? const SizedBox.shrink()),
+          home: Builder(
+            builder: (ctx) => Stack(
+              children: [
+                DeliveryScreen(
+                  api: api,
+                  loadState: RouteLoadState.ready,
+                  stops: const [stop],
+                  summary: const {'total': 1, 'delivered': 0, 'pending': 1},
+                  dutyStatus: 'on_duty',
+                  errorMessage: null,
+                  onRefresh: ({bool silent = false}) async {},
+                ),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: ElevatedButton(
+                    onPressed: () => showAppSheet<void>(
+                      context: ctx,
+                      builder: (_) => PodSheet(
+                        stop: stop,
+                        api: api,
+                        onSuccess: () {},
+                      ),
+                    ),
+                    child: const Text('Open POD Dark'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final screenCtx = tester.element(find.byType(DeliveryScreen));
+      expect(ShodashaTheme.isDark(screenCtx), isTrue);
+      expect(ShodashaTheme.bgOf(screenCtx), ShodashaTheme.bgDark);
+      expect(ShodashaTheme.inkOf(screenCtx), ShodashaTheme.inkDark);
+
+      await tester.tap(find.text('Open POD Dark'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSheet), findsOneWidget);
+      final sheetCtx = tester.element(find.byType(AppSheet));
+      expect(ShodashaTheme.surfaceOf(sheetCtx), ShodashaTheme.surfaceDark);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

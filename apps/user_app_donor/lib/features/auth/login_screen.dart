@@ -256,9 +256,12 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Enter your registered mobile number. Your assigned vendor or Shodasha support will share a 24-hour temporary password.',
-                style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ShodashaTheme.mutedOf(sheetCtx),
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               TextField(
@@ -279,8 +282,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: isError
-                        ? ShodashaTheme.danger
-                        : ShodashaTheme.emeraldDark,
+                        ? ShodashaTheme.dangerInkOf(sheetCtx)
+                        : ShodashaTheme.successInkOf(sheetCtx),
                   ),
                 ),
               ],
@@ -1085,7 +1088,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
       icon: Icon(
         visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
         size: 20,
-        color: ShodashaTheme.muted,
+        color: ShodashaTheme.mutedOf(context),
       ),
     );
   }
@@ -1247,6 +1250,10 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
   Widget _banner(String message, {required _BannerTone tone}) {
     final warning = tone == _BannerTone.warning;
+    final isDark = ShodashaTheme.isDark(context);
+    final tint = warning
+        ? ShodashaTheme.warningInkOf(context)
+        : ShodashaTheme.blueAccentOf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -1258,12 +1265,16 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: warning ? ShodashaTheme.solarTint : const Color(0xFFEFF6FF),
+          color: warning
+              ? ShodashaTheme.warningTintOf(context)
+              : ShodashaTheme.softBlueTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
           border: Border.all(
             color: warning
-                ? ShodashaTheme.solarBorder
-                : ShodashaTheme.blue.withValues(alpha: 0.25),
+                ? (isDark
+                      ? const Color(0x66FACC15)
+                      : ShodashaTheme.solarBorder)
+                : tint.withValues(alpha: 0.28),
           ),
         ),
         child: Row(
@@ -1272,7 +1283,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             Icon(
               warning ? Icons.info_outline : Icons.check_circle_outline,
               size: 18,
-              color: warning ? ShodashaTheme.warning : ShodashaTheme.blue,
+              color: tint,
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
@@ -1281,7 +1292,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.4,
-                  color: warning ? ShodashaTheme.warning : ShodashaTheme.blue,
+                  color: tint,
                 ),
               ),
             ),

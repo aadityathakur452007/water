@@ -576,25 +576,25 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             children: [
               _Badge(
                 label: '$qty × 20L Jar',
-                bg: ShodashaTheme.blueTint,
-                fg: ShodashaTheme.blueDark,
+                bg: ShodashaTheme.blueTintOf(context),
+                fg: ShodashaTheme.blueAccentOf(context),
                 icon: Icons.water_drop_rounded,
               ),
               if (isOffline)
-                const _Badge(
+                _Badge(
                   label: 'No OTP',
-                  bg: ShodashaTheme.bg,
-                  fg: ShodashaTheme.muted,
+                  bg: ShodashaTheme.bgOf(context),
+                  fg: ShodashaTheme.mutedOf(context),
                   icon: Icons.verified_user_outlined,
                 ),
               if (widget.syncController?.hasPendingStop(
                     stop['id']?.toString() ?? '',
                   ) ??
                   false)
-                const _Badge(
+                _Badge(
                   label: 'Queued offline',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
+                  bg: ShodashaTheme.warningTintOf(context),
+                  fg: ShodashaTheme.warningInkOf(context),
                   icon: Icons.cloud_upload_outlined,
                 ),
               switch (resolveHandoverMode(stop)) {
@@ -602,8 +602,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   label: stop['is_advance_paid'] == true
                       ? 'Advance Paid · ₹0'
                       : 'Monthly Plan · ₹0',
-                  bg: ShodashaTheme.blueTint,
-                  fg: ShodashaTheme.blueDark,
+                  bg: ShodashaTheme.blueTintOf(context),
+                  fg: ShodashaTheme.blueAccentOf(context),
                   icon: Icons.calendar_month_rounded,
                 ),
                 HandoverMode.monthEndDues => () {
@@ -616,22 +616,22 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
                   return _Badge(
                     label: lbl,
-                    bg: ShodashaTheme.warningTint,
-                    fg: ShodashaTheme.warningDark,
+                    bg: ShodashaTheme.warningTintOf(context),
+                    fg: ShodashaTheme.warningInkOf(context),
                     icon: Icons.payments_rounded,
                   );
                 }(),
                 HandoverMode.standardCod => _Badge(
                   label:
                       'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
+                  bg: ShodashaTheme.warningTintOf(context),
+                  fg: ShodashaTheme.warningInkOf(context),
                   icon: Icons.payments_rounded,
                 ),
-                HandoverMode.unpaidUdhaar => const _Badge(
+                HandoverMode.unpaidUdhaar => _Badge(
                   label: 'Unpaid today (Udhaar)',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
+                  bg: ShodashaTheme.warningTintOf(context),
+                  fg: ShodashaTheme.warningInkOf(context),
                   icon: Icons.receipt_long_rounded,
                 ),
                 HandoverMode.paidCash => () {
@@ -643,15 +643,15 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     label: cashAmt > 0
                         ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
                         : 'Paid in Cash',
-                    bg: ShodashaTheme.successTint,
-                    fg: ShodashaTheme.successDark,
+                    bg: ShodashaTheme.successTintOf(context),
+                    fg: ShodashaTheme.successInkOf(context),
                     icon: Icons.payments_rounded,
                   );
                 }(),
-                HandoverMode.prepaid => const _Badge(
+                HandoverMode.prepaid => _Badge(
                   label: 'Paid Online (₹0 Cash)',
-                  bg: ShodashaTheme.successTint,
-                  fg: ShodashaTheme.successDark,
+                  bg: ShodashaTheme.successTintOf(context),
+                  fg: ShodashaTheme.successInkOf(context),
                   icon: Icons.check_circle_outline_rounded,
                 ),
               },
@@ -684,26 +684,26 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: ShodashaTheme.dangerTint,
+                color: ShodashaTheme.dangerTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 border: Border.all(
-                  color: ShodashaTheme.danger.withValues(alpha: 0.4),
+                  color: ShodashaTheme.dangerInkOf(context).withValues(alpha: 0.4),
                 ),
               ),
-              child: const Row(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
                     Icons.block_rounded,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                     size: 18,
                   ),
-                  SizedBox(width: AppSpacing.sm),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       'Order cancelled — do not deliver. Return jar to vehicle stock.',
                       style: TextStyle(
-                        color: ShodashaTheme.dangerDark,
+                        color: ShodashaTheme.dangerInkOf(context),
                         fontWeight: FontWeight.w600,
                         fontSize: 12.5,
                         height: 1.35,
@@ -717,22 +717,22 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: ShodashaTheme.dangerTint,
+                color: ShodashaTheme.dangerTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline_rounded,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                     size: 16,
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
                       'Failed: ${stop['failure_reason'] ?? 'Not delivered'}',
-                      style: const TextStyle(
-                        color: ShodashaTheme.dangerDark,
+                      style: TextStyle(
+                        color: ShodashaTheme.dangerInkOf(context),
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                       ),
@@ -778,11 +778,11 @@ class _SyncOutboxBanner extends StatelessWidget {
             syncController.tone == RiderSyncTone.serverError ||
             syncController.tone == RiderSyncTone.networkError;
         final bg = hasError
-            ? ShodashaTheme.dangerTint
-            : ShodashaTheme.warningTint;
+            ? ShodashaTheme.dangerTintOf(context)
+            : ShodashaTheme.warningTintOf(context);
         final fg = hasError
-            ? ShodashaTheme.dangerDark
-            : ShodashaTheme.warningDark;
+            ? ShodashaTheme.dangerInkOf(context)
+            : ShodashaTheme.warningInkOf(context);
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),

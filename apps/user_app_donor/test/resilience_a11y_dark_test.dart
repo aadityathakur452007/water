@@ -234,4 +234,38 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'AddressScreen & Add delivery address sheet render with dark surface/ink contrast in ThemeMode.dark',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = _OfflineRetryHomeApi();
+      final addresses = AddressController(api: api);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          darkTheme: buildShodashaDarkTheme(),
+          themeMode: ThemeMode.dark,
+          builder: (context, child) =>
+              ShodashaGlassHost(child: child ?? const SizedBox.shrink()),
+          home: Scaffold(body: AddressScreen(controller: addresses)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final screenCtx = tester.element(find.byType(AddressScreen));
+      expect(ShodashaTheme.isDark(screenCtx), isTrue);
+      expect(ShodashaTheme.inkOf(screenCtx), ShodashaTheme.inkDark);
+
+      await tester.tap(find.text('Add delivery address'));
+      await tester.pumpAndSettle();
+      final houseField = find.widgetWithText(TextField, 'Flat / House / Floor no.');
+      expect(houseField, findsOneWidget);
+      final sheetCtx = tester.element(houseField);
+      expect(ShodashaTheme.isDark(sheetCtx), isTrue);
+      expect(ShodashaTheme.surfaceOf(sheetCtx), ShodashaTheme.surfaceDark);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

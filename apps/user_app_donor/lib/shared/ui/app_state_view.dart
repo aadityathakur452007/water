@@ -279,7 +279,7 @@ class _SkeletonBlock extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: ShodashaTheme.skeleton,
+        color: ShodashaTheme.skeletonOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
       ),
     );

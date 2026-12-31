@@ -236,7 +236,7 @@ class _DewPipelineState extends State<DewPipeline>
               height: 8,
               child: Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE2E8F0),
+                  color: ShodashaTheme.skeletonOf(context),
                   borderRadius: BorderRadius.circular(999),
                   boxShadow: const [
                     BoxShadow(
@@ -381,7 +381,7 @@ class _PipelineBeadColumn extends StatelessWidget {
                     Icon(
                       isDone ? Icons.check_rounded : stage.icon,
                       size: 19,
-                      color: active ? Colors.white : ShodashaTheme.muted,
+                      color: active ? Colors.white : ShodashaTheme.mutedOf(context),
                       shadows: active && spec.inkShadow != null
                           ? [spec.inkShadow!]
                           : null,
@@ -401,7 +401,9 @@ class _PipelineBeadColumn extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-            color: active ? ShodashaTheme.ink : ShodashaTheme.muted,
+            color: active
+                ? ShodashaTheme.inkOf(context)
+                : ShodashaTheme.mutedOf(context),
             height: 1.15,
           ),
         ),
@@ -412,11 +414,11 @@ class _PipelineBeadColumn extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w500,
-              color: ShodashaTheme.muted,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.mutedOf(context),
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],

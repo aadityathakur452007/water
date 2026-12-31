@@ -268,6 +268,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
   Widget _buildTagButton(String tag, IconData icon) {
     final selected = _selectedTag == tag;
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -278,9 +279,11 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
           duration: const Duration(milliseconds: 150),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? Color(0xFFEFF6FF) : ShodashaTheme.surface,
+            color: selected
+                ? ShodashaTheme.softBlueTintOf(context)
+                : ShodashaTheme.surfaceElevatedOf(context),
             border: Border.all(
-              color: selected ? ShodashaTheme.blue : ShodashaTheme.border,
+              color: selected ? accent : ShodashaTheme.borderOf(context),
               width: selected ? 1.5 : 1,
             ),
             borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
@@ -291,7 +294,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
               Icon(
                 icon,
                 size: 17,
-                color: selected ? ShodashaTheme.blue : ShodashaTheme.muted,
+                color: selected ? accent : ShodashaTheme.mutedOf(context),
               ),
               const SizedBox(width: 6),
               Text(
@@ -299,7 +302,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? ShodashaTheme.blue : ShodashaTheme.ink,
+                  color: selected ? accent : ShodashaTheme.inkOf(context),
                 ),
               ),
             ],
@@ -311,6 +314,11 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final border = ShodashaTheme.borderOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return PopScope(
       canPop: !_busy && !_saved,
       child: Padding(
@@ -338,7 +346,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.border,
+                      color: border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -356,18 +364,18 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                             _isNew
                                 ? addressStrings['addTitle']!
                                 : addressStrings['editTitle']!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
-                              color: ShodashaTheme.ink,
+                              color: ink,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
+                          Text(
                             'Deliveries in India · Max 3 saved addresses',
                             style: TextStyle(
                               fontSize: 12,
-                              color: ShodashaTheme.muted,
+                              color: muted,
                             ),
                           ),
                         ],
@@ -376,7 +384,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     const SizedBox(width: 8),
                     IconButton(
                       icon: const Icon(Icons.close_rounded, size: 22),
-                      color: ShodashaTheme.muted,
+                      color: muted,
                       onPressed: (_busy || _saved)
                           ? null
                           : () => Navigator.of(context).pop(false),
@@ -386,12 +394,12 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                 const SizedBox(height: AppSpacing.md),
 
                 // Deliver To Tag Selector
-                const Text(
+                Text(
                   'Deliver to',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ink,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -591,9 +599,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                           const SizedBox(width: 8),
                           Text(
                             addressStrings['serviceChecking']!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: ShodashaTheme.muted,
+                              color: muted,
                             ),
                           ),
                         ],
@@ -603,9 +611,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                       padding: const EdgeInsets.only(top: 4, bottom: 4),
                       child: Text(
                         addressStrings['serviceYes']!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: ShodashaTheme.blue,
+                          color: accent,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -614,9 +622,9 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                       padding: const EdgeInsets.only(top: 4, bottom: 4),
                       child: Text(
                         addressStrings['serviceNo']!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: ShodashaTheme.danger,
+                          color: dangerInk,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -634,8 +642,8 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.surface,
-                    border: Border.all(color: ShodashaTheme.border),
+                    color: ShodashaTheme.surfaceElevatedOf(context),
+                    border: Border.all(color: border),
                     borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                   ),
                   child: Row(
@@ -643,15 +651,15 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: Color(0xFFEFF6FF),
+                          color: ShodashaTheme.softBlueTintOf(context),
                           borderRadius: BorderRadius.circular(
                             ShodashaTheme.radiusSm,
                           ),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.elevator_outlined,
                           size: 20,
-                          color: ShodashaTheme.blue,
+                          color: accent,
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -661,17 +669,17 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                           children: [
                             Text(
                               addressStrings['lift']!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
-                                color: ShodashaTheme.ink,
+                                color: ink,
                               ),
                             ),
                             Text(
                               addressStrings['liftHelper']!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
-                                color: ShodashaTheme.muted,
+                                color: muted,
                               ),
                             ),
                           ],
@@ -693,8 +701,8 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       _saveError!,
-                      style: const TextStyle(
-                        color: ShodashaTheme.danger,
+                      style: TextStyle(
+                        color: dangerInk,
                         fontSize: 13,
                       ),
                     ),

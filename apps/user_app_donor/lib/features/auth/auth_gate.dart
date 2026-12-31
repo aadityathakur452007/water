@@ -261,7 +261,7 @@ class _ForcedPasswordChangeScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -269,18 +269,21 @@ class _ForcedPasswordChangeScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'Set a new password',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'You signed in with a temporary password. Choose a permanent password to continue.',
-                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: ShodashaTheme.mutedOf(context),
+                ),
               ),
               const SizedBox(height: 24),
               TextField(
@@ -307,10 +310,10 @@ class _ForcedPasswordChangeScreenState
                 const SizedBox(height: 12),
                 Text(
                   _error!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                   ),
                 ),
               ],
@@ -343,17 +346,23 @@ class _AuthSplash extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final isDark = ShodashaTheme.isDark(context);
     final logo = Container(
       width: 96,
       height: 96,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.88),
+        color: isDark
+            ? ShodashaTheme.surfaceElevatedDark.withValues(alpha: 0.92)
+            : Colors.white.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white, width: 1.5),
+        border: Border.all(
+          color: ShodashaTheme.glassBorderTopOf(context),
+          width: 1.5,
+        ),
         boxShadow: [
           BoxShadow(
-            color: ShodashaTheme.blue.withValues(alpha: 0.16),
+            color: ShodashaTheme.blueAccentOf(context).withValues(alpha: 0.16),
             blurRadius: 28,
             offset: const Offset(0, 12),
           ),
@@ -362,22 +371,24 @@ class _AuthSplash extends StatelessWidget {
       child: Image.asset(
         'assets/logo.png',
         cacheWidth: 192,
-        errorBuilder: (_, _, _) => const Icon(
+        errorBuilder: (_, _, _) => Icon(
           Icons.water_drop_rounded,
           size: 52,
-          color: ShodashaTheme.blue,
+          color: ShodashaTheme.blueAccentOf(context),
         ),
       ),
     );
 
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFBAE6FD), Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-            stops: [0.0, 0.45, 1.0],
+            colors: isDark
+                ? const [Color(0xFF0C2340), Color(0xFF0E1A30), ShodashaTheme.bgDark]
+                : const [Color(0xFFBAE6FD), Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+            stops: const [0.0, 0.45, 1.0],
           ),
         ),
         child: Center(

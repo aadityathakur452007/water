@@ -64,30 +64,38 @@ class _ConfirmSheet extends StatelessWidget {
     final viewBottom = MediaQuery.viewPaddingOf(context).bottom;
     final bottomPad = viewBottom > 20 ? viewBottom : 20.0;
 
+    final isDark = ShodashaTheme.isDark(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final warningInk = ShodashaTheme.warningInkOf(context);
+
     final badge = Container(
       width: 40,
       height: 40,
       decoration: BoxDecoration(
         color: r.attention
-            ? const Color(0xFFFFFBEB)
-            : ShodashaTheme.blue.withValues(alpha: 0.14),
+            ? ShodashaTheme.warningTintOf(context)
+            : ShodashaTheme.blueTintOf(context),
         shape: BoxShape.circle,
       ),
       child: Icon(
         r.attention ? Icons.info_outline_rounded : Icons.check_rounded,
-        color: r.attention ? const Color(0xFFD97706) : ShodashaTheme.blue,
+        color: r.attention ? warningInk : accent,
         size: 22,
       ),
     );
 
     return Container(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-          stops: [0.0, 0.36],
+          colors: isDark
+              ? [ShodashaTheme.blueTintDark, ShodashaTheme.surfaceDark]
+              : const [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+          stops: const [0.0, 0.36],
         ),
       ),
       child: SingleChildScrollView(
@@ -101,7 +109,7 @@ class _ConfirmSheet extends StatelessWidget {
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: ShodashaTheme.borderOf(context),
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -130,11 +138,11 @@ class _ConfirmSheet extends StatelessWidget {
                         : r.attention
                         ? 'Order placed · Awaiting payment'
                         : 'Order confirmed',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 19,
                       letterSpacing: -0.35,
-                      color: ShodashaTheme.ink,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -145,12 +153,12 @@ class _ConfirmSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.blueTint,
+                  color: ShodashaTheme.blueTintOf(context),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
                 child: Text(
                   r.attentionMessage,
-                  style: const TextStyle(fontSize: 12, height: 1.4),
+                  style: TextStyle(fontSize: 12, height: 1.4, color: ink),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -158,8 +166,8 @@ class _ConfirmSheet extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                color: ShodashaTheme.surfaceElevatedOf(context),
+                border: Border.all(color: ShodashaTheme.borderOf(context)),
                 borderRadius: BorderRadius.circular(18),
               ),
               child: Column(
@@ -167,19 +175,19 @@ class _ConfirmSheet extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.schedule_rounded,
                         size: 16,
-                        color: ShodashaTheme.blue,
+                        color: accent,
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
                           r.windowLabel,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 14,
-                            color: ShodashaTheme.ink,
+                            color: ink,
                           ),
                         ),
                       ),
@@ -191,10 +199,10 @@ class _ConfirmSheet extends StatelessWidget {
                       'Water ${rupeesLabel(r.waterPaise)}'
                       '${r.depositPaise > 0 ? ' + Deposit ${rupeesLabel(r.depositPaise)}' : ''}'
                       '${r.capsPaise > 0 ? ' + Cap ${rupeesLabel(r.capsPaise)} (at handover)' : ''}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         height: 1.4,
-                        color: ShodashaTheme.muted,
+                        color: muted,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -202,11 +210,11 @@ class _ConfirmSheet extends StatelessWidget {
                   if (r.totalPaise > 0)
                     Text(
                       'Amount: ${rupeesLabel(r.totalPaise)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   if (r.addressLabel.isNotEmpty) ...[
@@ -214,10 +222,10 @@ class _ConfirmSheet extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.location_on_outlined,
                           size: 16,
-                          color: ShodashaTheme.muted,
+                          color: muted,
                         ),
                         const SizedBox(width: AppSpacing.xs),
                         Expanded(
@@ -225,10 +233,10 @@ class _ConfirmSheet extends StatelessWidget {
                             r.addressLabel,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               height: 1.4,
-                              color: ShodashaTheme.muted,
+                              color: muted,
                             ),
                           ),
                         ),
@@ -237,22 +245,16 @@ class _ConfirmSheet extends StatelessWidget {
                   ],
                   const SizedBox(height: AppSpacing.xs),
                   if (r.isSubscription)
-                    const Text(
+                    Text(
                       'No advance payment today · First delivery billed as usual',
-                      style: TextStyle(
-                        color: ShodashaTheme.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: muted, fontSize: 12),
                     )
                   else if (!r.attention)
                     Text(
                       r.payOnDelivery
                           ? 'Pay ${rupeesLabel(r.totalPaise)} in cash when rider arrives'
                           : 'Rider details will appear once assigned',
-                      style: const TextStyle(
-                        color: ShodashaTheme.muted,
-                        fontSize: 12,
-                      ),
+                      style: TextStyle(color: muted, fontSize: 12),
                     ),
                 ],
               ),
@@ -262,8 +264,10 @@ class _ConfirmSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
-                  border: Border.all(color: const Color(0xFFBAE6FD)),
+                  color: ShodashaTheme.softBlueTintOf(context),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.35),
+                  ),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
@@ -285,22 +289,22 @@ class _ConfirmSheet extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Delivery OTP (share with delivery rider)',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF0369A1),
+                              color: accent,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             r.deliveryOtp,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 4,
-                              color: ShodashaTheme.ink,
+                              color: ink,
                             ),
                           ),
                         ],
@@ -314,23 +318,23 @@ class _ConfirmSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.sm),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.bg,
+                  color: ShodashaTheme.bgOf(context),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(
                       Icons.vpn_key_outlined,
                       size: 16,
-                      color: ShodashaTheme.muted,
+                      color: muted,
                     ),
-                    SizedBox(width: AppSpacing.xs),
+                    const SizedBox(width: AppSpacing.xs),
                     Expanded(
                       child: Text(
                         'Delivery OTP is visible on your Home & Orders screen.',
                         style: TextStyle(
                           fontSize: 11,
-                          color: ShodashaTheme.muted,
+                          color: muted,
                         ),
                       ),
                     ),
@@ -343,12 +347,12 @@ class _ConfirmSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.blueTint,
+                  color: ShodashaTheme.blueTintOf(context),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
-                child: const Text(
+                child: Text(
                   'UPI payment processing — status updates automatically in Orders.',
-                  style: TextStyle(fontSize: 12, height: 1.4),
+                  style: TextStyle(fontSize: 12, height: 1.4, color: ink),
                 ),
               ),
             ],
@@ -369,21 +373,21 @@ class _ConfirmSheet extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: ShodashaTheme.softBlueTintOf(context),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
                     Icon(
                       Icons.shield_outlined,
                       size: 18,
-                      color: ShodashaTheme.blue,
+                      color: accent,
                     ),
-                    SizedBox(width: AppSpacing.sm),
+                    const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
                         'Refundable safety deposit tracked securely in your Wallet',
-                        style: TextStyle(fontSize: 12, height: 1.35),
+                        style: TextStyle(fontSize: 12, height: 1.35, color: ink),
                       ),
                     ),
                   ],
@@ -411,8 +415,8 @@ class _ConfirmSheet extends StatelessWidget {
                   r.isSubscription
                       ? 'Plan ref #${_shortRef(id)}'
                       : 'Order ref #${_shortRef(id)}',
-                  style: const TextStyle(
-                    color: ShodashaTheme.muted,
+                  style: TextStyle(
+                    color: muted,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),

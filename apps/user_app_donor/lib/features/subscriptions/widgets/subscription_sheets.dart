@@ -78,38 +78,42 @@ class _PauseSheetState extends State<_PauseSheet> {
         .pop('${ApiClient.dateOnly(_from)}|${ApiClient.dateOnly(_to)}');
   }
 
-  Widget _scenarioChips() => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final s in const [
-        ('1_day', '1 Day'),
-        ('2_days', '2 Days'),
-        ('1_week', '1 Week'),
-        ('indefinite', 'Until I Resume'),
-        ('custom', 'Custom Dates'),
-      ])
-        ChoiceChip(
-          label: Text(s.$2),
-          selected: _scenario == s.$1,
-          selectedColor: Color(0xFFEFF6FF),
-          labelStyle: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: _scenario == s.$1 ? ShodashaTheme.blue : ShodashaTheme.ink,
+  Widget _scenarioChips() {
+    final accent = ShodashaTheme.blueAccentOf(context);
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final s in const [
+          ('1_day', '1 Day'),
+          ('2_days', '2 Days'),
+          ('1_week', '1 Week'),
+          ('indefinite', 'Until I Resume'),
+          ('custom', 'Custom Dates'),
+        ])
+          ChoiceChip(
+            label: Text(s.$2),
+            selected: _scenario == s.$1,
+            selectedColor: ShodashaTheme.softBlueTintOf(context),
+            labelStyle: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: _scenario == s.$1 ? accent : ShodashaTheme.inkOf(context),
+            ),
+            side: BorderSide(
+              color: _scenario == s.$1
+                  ? accent
+                  : ShodashaTheme.borderOf(context),
+            ),
+            backgroundColor: ShodashaTheme.surfaceElevatedOf(context),
+            onSelected: (_) => _applyScenario(s.$1),
           ),
-          side: BorderSide(
-            color: _scenario == s.$1
-                ? ShodashaTheme.blue
-                : ShodashaTheme.border,
-          ),
-          backgroundColor: ShodashaTheme.surface,
-          onSelected: (_) => _applyScenario(s.$1),
-        ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _scenarioSummary() {
+    final accent = ShodashaTheme.blueAccentOf(context);
     String text;
     if (_scenario == '1_day') {
       text = 'Deliveries will pause for tomorrow only and resume automatically the next day.';
@@ -127,16 +131,16 @@ class _PauseSheetState extends State<_PauseSheet> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: Color(0xFFEFF6FF),
+        color: ShodashaTheme.softBlueTintOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.3)),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
       ),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: ShodashaTheme.blue,
+          color: accent,
           height: 1.35,
         ),
       ),
@@ -157,19 +161,19 @@ class _PauseSheetState extends State<_PauseSheet> {
       children: [
         Text(
           subStrings['pauseTitle']!,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
         const SizedBox(height: 4),
         Text(
           subStrings['pauseBody']!,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             height: 1.35,
-            color: ShodashaTheme.muted,
+            color: ShodashaTheme.mutedOf(context),
           ),
         ),
         const SizedBox(height: 16),
@@ -195,10 +199,10 @@ class _PauseSheetState extends State<_PauseSheet> {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               _error!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: ShodashaTheme.danger,
+                color: ShodashaTheme.dangerInkOf(context),
               ),
             ),
           ),
@@ -221,10 +225,10 @@ class _PauseSheetState extends State<_PauseSheet> {
       Expanded(
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
       ),
@@ -277,19 +281,19 @@ class _CancelSheetState extends State<_CancelSheet> {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.cancel_outlined,
-                color: ShodashaTheme.danger,
+                color: ShodashaTheme.dangerInkOf(context),
                 size: 24,
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   subStrings['cancelTitle']!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -304,26 +308,26 @@ class _CancelSheetState extends State<_CancelSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShodashaTheme.bg,
-              border: Border.all(color: ShodashaTheme.border),
+              color: ShodashaTheme.bgOf(context),
+              border: Border.all(color: ShodashaTheme.borderOf(context)),
               borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             ),
             child: Text(
               subStrings['cancelBody']!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 height: 1.35,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
               ),
             ),
           ),
           const SizedBox(height: 14),
           Text(
             subStrings['cancelReason']!,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: 6),
@@ -359,15 +363,18 @@ class _CancelSheetState extends State<_CancelSheet> {
               onChanged: (v) => setState(() => _settleLostJars = v),
               title: Text(
                 'Cannot return ${widget.heldJars} held ${widget.heldJars == 1 ? 'jar' : 'jars'}',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
-              subtitle: const Text(
+              subtitle: Text(
                 'Settle unreturned jar charge on bill & clear jar hold',
-                style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ShodashaTheme.mutedOf(context),
+                ),
               ),
             ),
           ],
@@ -477,18 +484,24 @@ class _TopUpDialogState extends State<_TopUpDialog> {
       children: [
         TextButton(
           onPressed: _copy,
-          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+          style: TextButton.styleFrom(
+            foregroundColor: ShodashaTheme.blueAccentOf(context),
+          ),
           child: Text(subStrings['topupCopy']!),
         ),
         if (!widget.launched)
           TextButton(
             onPressed: _open,
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+            style: TextButton.styleFrom(
+              foregroundColor: ShodashaTheme.blueAccentOf(context),
+            ),
             child: Text(subStrings['topupOpen']!),
           ),
         TextButton(
           onPressed: _checking ? null : _poll,
-          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+          style: TextButton.styleFrom(
+            foregroundColor: ShodashaTheme.blueAccentOf(context),
+          ),
           child: Text(subStrings['topupCheck']!),
         ),
         FilledButton(
@@ -506,10 +519,10 @@ class _TopUpDialogState extends State<_TopUpDialog> {
           _checking
               ? subStrings['topupPendingBody']!
               : subStrings['topupBody']!,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13.5,
             height: 1.45,
-            color: ShodashaTheme.inkSecondary,
+            color: ShodashaTheme.inkSecondaryOf(context),
           ),
         ),
         if (widget.amountPaise != null) ...[
@@ -517,13 +530,19 @@ class _TopUpDialogState extends State<_TopUpDialog> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Amount', style: TextStyle(fontSize: 13)),
+              Text(
+                'Amount',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ShodashaTheme.mutedOf(context),
+                ),
+              ),
               Text(
                 rupeesLabel(widget.amountPaise!),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
             ],
@@ -531,21 +550,24 @@ class _TopUpDialogState extends State<_TopUpDialog> {
         ],
         if (_checking) ...[
           const SizedBox(height: 12),
-          const Row(
+          Row(
             children: [
               SizedBox(
                 width: 14,
                 height: 14,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  color: ShodashaTheme.blue,
+                  color: ShodashaTheme.blueAccentOf(context),
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Checking for confirmation…',
-                  style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
                 ),
               ),
             ],
@@ -554,11 +576,11 @@ class _TopUpDialogState extends State<_TopUpDialog> {
           const SizedBox(height: 10),
           Text(
             _notice!,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               height: 1.35,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.muted,
+              color: ShodashaTheme.mutedOf(context),
             ),
           ),
         ],
@@ -566,7 +588,10 @@ class _TopUpDialogState extends State<_TopUpDialog> {
           const SizedBox(height: 10),
           Text(
             '${subStrings['duesPayRef']}: ${widget.reference}',
-            style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+            style: TextStyle(
+              fontSize: 12,
+              color: ShodashaTheme.mutedOf(context),
+            ),
           ),
         ],
       ],

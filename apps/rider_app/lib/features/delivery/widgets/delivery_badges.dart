@@ -28,11 +28,13 @@ class _FilterTab extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: active
-              ? ShodashaTheme.blueTint
-              : Colors.white.withValues(alpha: 0.72),
+              ? ShodashaTheme.blueTintOf(context)
+              : ShodashaTheme.surfaceOf(context).withValues(alpha: 0.82),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
-            color: active ? ShodashaTheme.blue : ShodashaTheme.border,
+            color: active
+                ? ShodashaTheme.blueAccentOf(context)
+                : ShodashaTheme.borderOf(context),
             width: active ? 1.5 : 1,
           ),
         ),
@@ -43,7 +45,9 @@ class _FilterTab extends StatelessWidget {
           style: TextStyle(
             fontSize: 13.5,
             fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-            color: active ? ShodashaTheme.blueDark : ShodashaTheme.muted,
+            color: active
+                ? ShodashaTheme.blueAccentOf(context)
+                : ShodashaTheme.mutedOf(context),
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),

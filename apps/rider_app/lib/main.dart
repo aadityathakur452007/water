@@ -8,38 +8,40 @@ import 'features/shell/rider_shell.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    return Material(
-      color: ShodashaTheme.bg,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.water_drop_outlined,
-                size: 40,
-                color: ShodashaTheme.blue,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Text(
-                'Something went wrong',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+    return Builder(
+      builder: (context) => Material(
+        color: ShodashaTheme.bgOf(context),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.water_drop_outlined,
+                  size: 40,
+                  color: ShodashaTheme.blueAccentOf(context),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Please reopen this screen to continue.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: ShodashaTheme.muted,
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Something went wrong',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.inkOf(context),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Please reopen this screen to continue.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

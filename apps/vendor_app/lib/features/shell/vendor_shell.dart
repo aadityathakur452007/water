@@ -269,11 +269,11 @@ class _VendorShellState extends State<VendorShell> with WidgetsBindingObserver {
                   horizontal: AppSpacing.xl,
                   vertical: AppSpacing.sm,
                 ),
-                color: ShodashaTheme.emeraldTint,
+                color: ShodashaTheme.successTintOf(context),
                 child: Text(
                   vendorStringsHi['capExpiring']!,
-                  style: const TextStyle(
-                    color: ShodashaTheme.emeraldDeep,
+                  style: TextStyle(
+                    color: ShodashaTheme.successInkOf(context),
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
@@ -342,9 +342,10 @@ class _DutyErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Container(
       width: double.infinity,
-      color: ShodashaTheme.dangerTint,
+      color: ShodashaTheme.dangerTintOf(context),
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -354,19 +355,19 @@ class _DutyErrorBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.error_outline_rounded,
                 size: 20,
-                color: ShodashaTheme.danger,
+                color: dangerInk,
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
                   message,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -375,7 +376,7 @@ class _DutyErrorBanner extends StatelessWidget {
                 onPressed: onRetry,
                 style: TextButton.styleFrom(
                   minimumSize: const Size(64, 48),
-                  foregroundColor: ShodashaTheme.danger,
+                  foregroundColor: dangerInk,
                 ),
                 child: const Text(
                   'Retry',
@@ -400,7 +401,7 @@ class _OffDutyBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: ShodashaTheme.amberTint,
+      color: ShodashaTheme.warningTintOf(context),
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -410,10 +411,10 @@ class _OffDutyBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.pause_circle_outline_rounded,
                 size: 20,
-                color: ShodashaTheme.warning,
+                color: ShodashaTheme.warningInkOf(context),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
@@ -423,17 +424,17 @@ class _OffDutyBanner extends StatelessWidget {
                   children: [
                     Text(
                       vtr('अभी ड्यूटी बंद है', 'Currently Off Duty'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
-                    const Text(
+                    Text(
                       'Turn on duty to receive delivery stops',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: ShodashaTheme.inkSecondary,
+                        color: ShodashaTheme.inkSecondaryOf(context),
                       ),
                     ),
                   ],
@@ -448,7 +449,7 @@ class _OffDutyBanner extends StatelessWidget {
                     vertical: 8,
                   ),
                   minimumSize: const Size(64, ShodashaTheme.minTarget),
-                  backgroundColor: ShodashaTheme.emerald,
+                  backgroundColor: ShodashaTheme.emeraldDark,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(999),
@@ -503,31 +504,31 @@ class _OffDutyRouteLock extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const LiquidGlassIcon(
+                  LiquidGlassIcon(
                     icon: Icons.pause_circle_rounded,
                     size: 64,
                     iconSize: 32,
-                    color: ShodashaTheme.warning,
+                    color: ShodashaTheme.warningInkOf(context),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  const Text(
+                  Text(
                     'You are currently Off Duty',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.4,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  const Text(
+                  Text(
                     'Delivery stops are paused while off duty.\nEarnings and tools remain accessible.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14,
                       height: 1.45,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xl),

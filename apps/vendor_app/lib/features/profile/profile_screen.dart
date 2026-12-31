@@ -128,26 +128,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Select dates so admin can assign a backup partner for your route.',
-                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: ShodashaTheme.mutedOf(ctx),
+                ),
               ),
               const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(
+                leading: Icon(
                   Icons.calendar_today_rounded,
-                  color: ShodashaTheme.emeraldDark,
+                  color: ShodashaTheme.successInkOf(ctx),
                 ),
                 title: Text(
                   start == null
                       ? 'Start date'
                       : '${start!.year}-${start!.month.toString().padLeft(2, '0')}-${start!.day.toString().padLeft(2, '0')}',
                 ),
-                trailing: const Text(
+                trailing: Text(
                   'Select',
                   style: TextStyle(
-                    color: ShodashaTheme.emeraldDark,
+                    color: ShodashaTheme.successInkOf(ctx),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -168,19 +171,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(
+                leading: Icon(
                   Icons.event_rounded,
-                  color: ShodashaTheme.emeraldDark,
+                  color: ShodashaTheme.successInkOf(ctx),
                 ),
                 title: Text(
                   end == null
                       ? 'End date'
                       : '${end!.year}-${end!.month.toString().padLeft(2, '0')}-${end!.day.toString().padLeft(2, '0')}',
                 ),
-                trailing: const Text(
+                trailing: Text(
                   'Select',
                   style: TextStyle(
-                    color: ShodashaTheme.emeraldDark,
+                    color: ShodashaTheme.successInkOf(ctx),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -430,8 +433,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'ऐप की भाषा चुनें — सभी स्क्रीन तुरंत बदल जाएंगी',
                       'Choose preferred app language — updates all screens instantly',
                     ),
-                    style: const TextStyle(
-                      color: ShodashaTheme.muted,
+                    style: TextStyle(
+                      color: ShodashaTheme.mutedOf(context),
                       fontSize: 13,
                     ),
                   ),
@@ -519,8 +522,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         padding: const EdgeInsets.only(top: 6),
                         child: Text(
                           _profileNotice!,
-                          style: const TextStyle(
-                            color: ShodashaTheme.muted,
+                          style: TextStyle(
+                            color: ShodashaTheme.mutedOf(context),
                             fontSize: 13,
                           ),
                         ),
@@ -542,10 +545,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
+                    Text(
                       'Request leave in advance so a backup partner can cover your route.',
                       style: TextStyle(
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                         fontSize: 13,
                       ),
                     ),
@@ -560,10 +563,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     if (_leavesLoading)
                       const ShimmerSkeleton(height: 54)
                     else if (_leaves.isEmpty)
-                      const Text(
+                      Text(
                         'No planned leave requests yet.',
                         style: TextStyle(
-                          color: ShodashaTheme.muted,
+                          color: ShodashaTheme.mutedOf(context),
                           fontSize: 13,
                         ),
                       )
@@ -572,10 +575,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         final item = l as Map<String, dynamic>;
                         final status = (item['status'] ?? 'pending').toString();
                         final color = status == 'approved'
-                            ? ShodashaTheme.success
+                            ? ShodashaTheme.successInkOf(context)
                             : (status == 'rejected'
-                                ? ShodashaTheme.danger
-                                : ShodashaTheme.warning);
+                                ? ShodashaTheme.dangerInkOf(context)
+                                : ShodashaTheme.warningInkOf(context));
+                        final chipBg = status == 'approved'
+                            ? ShodashaTheme.successTintOf(context)
+                            : (status == 'rejected'
+                                ? ShodashaTheme.dangerTintOf(context)
+                                : ShodashaTheme.warningTintOf(context));
                         final label = status == 'approved'
                             ? vtr('मंज़ूर', 'Approved')
                             : (status == 'rejected'
@@ -588,7 +596,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             borderRadius: BorderRadius.circular(
                               ShodashaTheme.radiusSm,
                             ),
-                            border: Border.all(color: ShodashaTheme.border),
+                            border: Border.all(
+                              color: ShodashaTheme.borderOf(context),
+                            ),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -611,9 +621,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         .isNotEmpty)
                                       Text(
                                         '${item['reason']}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
-                                          color: ShodashaTheme.muted,
+                                          color: ShodashaTheme.mutedOf(context),
                                         ),
                                       ),
                                   ],
@@ -628,7 +638,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                backgroundColor: color.withValues(alpha: 0.1),
+                                backgroundColor: chipBg,
                                 padding: EdgeInsets.zero,
                                 visualDensity: VisualDensity.compact,
                               ),

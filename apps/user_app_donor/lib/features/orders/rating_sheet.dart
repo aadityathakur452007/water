@@ -110,10 +110,10 @@ class _RatingSheetState extends State<RatingSheet> {
             children: [
               Text(
                 ordersStringsHi['rateTitle']!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -148,7 +148,7 @@ class _RatingSheetState extends State<RatingSheet> {
                           i <= _stars ? Icons.star : Icons.star_border,
                           color: i <= _stars
                               ? ShodashaTheme.solarDark
-                              : ShodashaTheme.muted,
+                              : ShodashaTheme.mutedOf(context),
                         ),
                       ),
                     ),
@@ -175,7 +175,7 @@ class _RatingSheetState extends State<RatingSheet> {
                   child: TextButton(
                     onPressed: (_busy || _ratedSuccess) ? null : _complaint,
                     style: TextButton.styleFrom(
-                      foregroundColor: ShodashaTheme.blue, // link only
+                      foregroundColor: ShodashaTheme.blueAccentOf(context),
                       minimumSize: const Size(48, ShodashaTheme.minTarget),
                     ),
                     child: Text(ordersStringsHi['complaintShortcut']!),

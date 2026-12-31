@@ -106,6 +106,10 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final muted = ShodashaTheme.mutedOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
+    final successInk = ShodashaTheme.successInkOf(context);
     return AppSheet(
       title: widget.title ?? vtr('राइडर चुनें', 'Assign rider'),
       onClose: () => Navigator.of(context).pop(false),
@@ -116,7 +120,7 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
           if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
             Text(
               widget.subtitle!,
-              style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+              style: TextStyle(fontSize: 13, color: muted),
             ),
             const SizedBox(height: 10),
           ],
@@ -132,7 +136,7 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Column(
                 children: [
-                  Text(_error!, style: const TextStyle(color: ShodashaTheme.danger)),
+                  Text(_error!, style: TextStyle(color: dangerInk)),
                   const SizedBox(height: 8),
                   AppButton(
                     label: 'Retry',
@@ -143,11 +147,11 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
               ),
             )
           else if (_riders.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 'No riders added yet. Add a rider from More → Riders first.',
-                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+                style: TextStyle(fontSize: 13.5, color: muted),
               ),
             )
           else ...[
@@ -171,13 +175,13 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Material(
                       color: selected
-                          ? ShodashaTheme.emeraldTint
-                          : ShodashaTheme.bg,
+                          ? ShodashaTheme.successTintOf(context)
+                          : ShodashaTheme.bgOf(context),
                       shape: RoundedRectangleBorder(
                         side: BorderSide(
                           color: selected
-                              ? ShodashaTheme.emerald
-                              : ShodashaTheme.border,
+                              ? successInk
+                              : ShodashaTheme.borderOf(context),
                         ),
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -197,19 +201,19 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                                   children: [
                                     Text(
                                       name,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontWeight: FontWeight.w700,
                                         fontSize: 14,
-                                        color: ShodashaTheme.ink,
+                                        color: ink,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
                                       loadLabel,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: ShodashaTheme.muted,
-                                        fontFeatures: [
+                                        color: muted,
+                                        fontFeatures: const [
                                           FontFeature.tabularFigures(),
                                         ],
                                       ),
@@ -222,9 +226,9 @@ class _AssignRiderSheetState extends State<_AssignRiderSheet> {
                                 const SizedBox(width: 8),
                               ],
                               if (selected)
-                                const Icon(
+                                Icon(
                                   Icons.check_circle_rounded,
-                                  color: ShodashaTheme.emeraldDark,
+                                  color: successInk,
                                   size: 20,
                                 ),
                             ],

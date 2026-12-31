@@ -299,7 +299,7 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
 
     return Scaffold(
       extendBody: true,
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: IndexedStack(
         index: _selectedIndex,
         children: [

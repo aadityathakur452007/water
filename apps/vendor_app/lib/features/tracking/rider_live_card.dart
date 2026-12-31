@@ -10,6 +10,15 @@ Color freshnessColor(VendorRiderFreshness f) => switch (f) {
       VendorRiderFreshness.stopped || VendorRiderFreshness.idle => ShodashaTheme.muted,
     };
 
+Color freshnessColorOf(BuildContext context, VendorRiderFreshness f) =>
+    switch (f) {
+      VendorRiderFreshness.live => ShodashaTheme.successInkOf(context),
+      VendorRiderFreshness.stale => ShodashaTheme.warningInkOf(context),
+      VendorRiderFreshness.offline => ShodashaTheme.dangerInkOf(context),
+      VendorRiderFreshness.stopped || VendorRiderFreshness.idle =>
+        ShodashaTheme.mutedOf(context),
+    };
+
 String freshnessLabel(VendorRiderFreshness f) => switch (f) {
       VendorRiderFreshness.live => 'Live',
       VendorRiderFreshness.stale => 'Stale',
@@ -63,7 +72,7 @@ class RiderFreshnessBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = freshnessColor(freshness);
+    final c = freshnessColorOf(context, freshness);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -110,12 +119,13 @@ class RiderLiveCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final speedKmh =
         rider.speedMps != null ? (rider.speedMps! * 3.6).toStringAsFixed(0) : null;
-    final statusColor = freshnessColor(rider.freshness);
+    final statusColor = freshnessColorOf(context, rider.freshness);
+    final muted = ShodashaTheme.mutedOf(context);
 
     return Material(
-      color: ShodashaTheme.surface,
+      color: ShodashaTheme.surfaceOf(context),
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: ShodashaTheme.border),
+        side: BorderSide(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: InkWell(
@@ -146,10 +156,10 @@ class RiderLiveCard extends StatelessWidget {
                             rider.riderName,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
+                              color: ShodashaTheme.inkOf(context),
                             ),
                           ),
                         ),
@@ -167,10 +177,10 @@ class RiderLiveCard extends StatelessWidget {
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: ShodashaTheme.muted,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     if (rider.isMock || rider.trackingReason != null) ...[
@@ -180,14 +190,14 @@ class RiderLiveCard extends StatelessWidget {
                         runSpacing: 4,
                         children: [
                           if (rider.isMock)
-                            const RiderMiniBadge(
+                            RiderMiniBadge(
                               label: 'Mock GPS',
-                              color: ShodashaTheme.warning,
+                              color: ShodashaTheme.warningInkOf(context),
                             ),
                           if (rider.trackingReason != null)
                             RiderMiniBadge(
                               label: trackingReasonLabel(rider.trackingReason),
-                              color: ShodashaTheme.muted,
+                              color: muted,
                             ),
                         ],
                       ),
@@ -197,9 +207,9 @@ class RiderLiveCard extends StatelessWidget {
               ),
               if (onTap != null) ...[
                 const SizedBox(width: 6),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
-                  color: ShodashaTheme.muted,
+                  color: muted,
                 ),
               ],
             ],

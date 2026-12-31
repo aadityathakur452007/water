@@ -551,38 +551,38 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: Color(0xFFEFF6FF),
+                      color: ShodashaTheme.softBlueTintOf(ctx),
                       borderRadius: BorderRadius.circular(
                         ShodashaTheme.radiusSm,
                       ),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.water_drop_rounded,
-                      color: ShodashaTheme.blue,
+                      color: ShodashaTheme.blueAccentOf(ctx),
                       size: 24,
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Active Subscription Found',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(ctx),
                       ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              const Text(
+              Text(
                 'You already receive regular daily water jars under your active subscription plan. '
                 'Do you really want to order an extra water jar for this delivery?',
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.4,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(ctx),
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -876,11 +876,14 @@ class _OfflineStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final warningInk = ShodashaTheme.warningInkOf(context);
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        color: ShodashaTheme.solarTint,
-        border: Border(bottom: BorderSide(color: ShodashaTheme.solar)),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.warningTintOf(context),
+        border: Border(
+          bottom: BorderSide(color: warningInk.withValues(alpha: 0.45)),
+        ),
       ),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
@@ -888,26 +891,26 @@ class _OfflineStrip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.cloud_off_outlined,
             size: 18,
-            color: ShodashaTheme.warning,
+            color: warningInk,
           ),
           const SizedBox(width: AppSpacing.sm),
-          const Expanded(
+          Expanded(
             child: Text(
               "You're offline · Showing saved data",
               style: TextStyle(
                 fontSize: 12,
                 height: 1.35,
-                color: ShodashaTheme.warning,
+                color: warningInk,
               ),
             ),
           ),
           TextButton(
             onPressed: retrying ? null : onRetry,
             style: TextButton.styleFrom(
-              foregroundColor: ShodashaTheme.warning,
+              foregroundColor: warningInk,
               minimumSize: const Size(48, ShodashaTheme.minTarget),
             ),
             child: retrying
@@ -929,27 +932,31 @@ class _RestoredStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = ShodashaTheme.isDark(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFE0F2FE), Color(0xFFEFF6FF)],
+          colors: isDark
+              ? [ShodashaTheme.blueTintDark, ShodashaTheme.surfaceDark]
+              : const [Color(0xFFE0F2FE), Color(0xFFEFF6FF)],
         ),
       ),
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
         vertical: AppSpacing.sm,
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.check_circle_outline, size: 18, color: ShodashaTheme.blue),
-          SizedBox(width: AppSpacing.sm),
+          Icon(Icons.check_circle_outline, size: 18, color: accent),
+          const SizedBox(width: AppSpacing.sm),
           Text(
             'Back online',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.blue,
+              color: accent,
             ),
           ),
         ],

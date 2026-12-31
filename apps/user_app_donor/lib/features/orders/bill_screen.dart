@@ -45,8 +45,11 @@ class BillScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final o = order;
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -74,24 +77,24 @@ class BillScreen extends StatelessWidget {
                           if (o.refundPending) ...[
                             AppCard(
                               padding: const EdgeInsets.all(AppSpacing.md),
-                              color: ShodashaTheme.blueTint,
+                              color: ShodashaTheme.blueTintOf(context),
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.info_outline_rounded,
                                     size: 20,
-                                    color: ShodashaTheme.blue,
+                                    color: accent,
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Expanded(
                                     child: Text(
                                       '${ordersStringsHi['refundPending']!} • '
                                       '${formatRupees(o.refundAmountPaise)}',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13,
                                         height: 1.35,
                                         fontWeight: FontWeight.w600,
-                                        color: ShodashaTheme.blue,
+                                        color: accent,
                                       ),
                                     ),
                                   ),
@@ -128,35 +131,35 @@ class BillScreen extends StatelessWidget {
                                     label: 'Payment received',
                                     amount: '−${formatRupees(o.paymentsPaise)}',
                                   ),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
                                     vertical: AppSpacing.md,
                                   ),
                                   child: Divider(
                                     height: 1,
-                                    color: ShodashaTheme.border,
+                                    color: ShodashaTheme.borderOf(context),
                                   ),
                                 ),
                                 Row(
                                   children: [
-                                    const Expanded(
+                                    Expanded(
                                       child: Text(
                                         'Total',
                                         style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.w700,
-                                          color: ShodashaTheme.ink,
+                                          color: ink,
                                         ),
                                       ),
                                     ),
                                     Text(
                                       formatRupees(o.totalPaise),
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 22,
                                         fontWeight: FontWeight.w800,
-                                        color: ShodashaTheme.ink,
+                                        color: ink,
                                         letterSpacing: -0.4,
-                                        fontFeatures: [
+                                        fontFeatures: const [
                                           FontFeature.tabularFigures(),
                                         ],
                                       ),
@@ -185,9 +188,9 @@ class BillScreen extends StatelessWidget {
                                       o.state == OrderState.delivered
                                           ? 'Bill frozen at delivery'
                                           : 'Final bill is confirmed after delivery',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: ShodashaTheme.muted,
+                                        color: muted,
                                         fontWeight: FontWeight.w500,
                                       ),
                                     ),
@@ -200,10 +203,10 @@ class BillScreen extends StatelessWidget {
                             const SizedBox(height: AppSpacing.md),
                             Text(
                               ordersStringsHi['duesNote']!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 height: 1.45,
-                                color: ShodashaTheme.muted,
+                                color: muted,
                               ),
                               textAlign: TextAlign.center,
                             ),
@@ -244,19 +247,19 @@ class _Line extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
           Text(
             amount,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
         ],

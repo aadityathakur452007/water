@@ -279,15 +279,19 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                             label: 'Profile avatar for $name',
                                             child: CircleAvatar(
                                               radius: 32,
-                                              backgroundColor: ShodashaTheme
-                                                  .blue
-                                                  .withValues(alpha: 0.12),
+                                              backgroundColor:
+                                                  ShodashaTheme.blueTintOf(
+                                                    context,
+                                                  ),
                                               child: Text(
                                                 initials,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 22,
                                                   fontWeight: FontWeight.w900,
-                                                  color: ShodashaTheme.blue,
+                                                  color:
+                                                      ShodashaTheme.blueAccentOf(
+                                                        context,
+                                                      ),
                                                 ),
                                               ),
                                             ),
@@ -341,9 +345,11 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                           IconButton(
                                             tooltip: 'Edit profile',
                                             onPressed: _edit,
-                                            icon: const Icon(
+                                            icon: Icon(
                                               Icons.edit_outlined,
-                                              color: ShodashaTheme.blue,
+                                              color: ShodashaTheme.blueAccentOf(
+                                                context,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -355,9 +361,9 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                           vertical: 12,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: ShodashaTheme.blue.withValues(
-                                            alpha: 0.06,
-                                          ),
+                                          color: ShodashaTheme.blueAccentOf(
+                                            context,
+                                          ).withValues(alpha: 0.10),
                                           borderRadius: BorderRadius.circular(
                                             ShodashaTheme.radiusSm,
                                           ),
@@ -373,7 +379,9 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                             Container(
                                               height: 28,
                                               width: 1,
-                                              color: ShodashaTheme.border,
+                                              color: ShodashaTheme.borderOf(
+                                                context,
+                                              ),
                                             ),
                                             _stat('$addresses', 'Addresses'),
                                           ],
@@ -439,12 +447,12 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 ),
                                 const SizedBox(height: AppSpacing.lg),
                               ],
-                              const Text(
+                              Text(
                                 'Account',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.sm),
@@ -486,12 +494,12 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                   onTap: widget.onOpenNotifications,
                                 ),
                               const SizedBox(height: AppSpacing.xl),
-                              const Text(
+                              Text(
                                 'Help & legal',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.sm),
@@ -556,13 +564,13 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                   onTap: () => PrivacyPolicyScreen.open(context),
                                 ),
                               const SizedBox(height: AppSpacing.md),
-                              const Center(
+                              Center(
                                 child: Text(
                                   'Shodasha · Version 1.0.0 (1)',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: ShodashaTheme.muted,
-                                    fontFeatures: [
+                                    color: ShodashaTheme.mutedOf(context),
+                                    fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],
                                   ),
@@ -713,11 +721,12 @@ class _ProfileSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skeleton = ShodashaTheme.skeletonOf(context);
     Widget box(double width, double height) => Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: ShodashaTheme.skeleton,
+        color: skeleton,
         borderRadius: BorderRadius.circular(8),
       ),
     );
@@ -725,9 +734,9 @@ class _ProfileSkeleton extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -737,8 +746,8 @@ class _ProfileSkeleton extends StatelessWidget {
               Container(
                 width: 64,
                 height: 64,
-                decoration: const BoxDecoration(
-                  color: ShodashaTheme.skeleton,
+                decoration: BoxDecoration(
+                  color: skeleton,
                   shape: BoxShape.circle,
                 ),
               ),

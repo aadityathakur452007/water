@@ -18,8 +18,6 @@ import '../../orders/orders_controller.dart';
 
 enum WalletChartRange { days7, days30 }
 
-const Color _kDueBarColor = ShodashaTheme.warning;
-
 class WalletSpendChart extends StatefulWidget {
   const WalletSpendChart({
     super.key,
@@ -145,12 +143,17 @@ class _WalletSpendChartState extends State<WalletSpendChart>
     }
     final paidTotal = totalCash + totalUpi;
 
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final isDark = ShodashaTheme.isDark(context);
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         boxShadow: ShodashaTheme.subtleCardShadow,
       ),
       child: Column(
@@ -158,13 +161,13 @@ class _WalletSpendChartState extends State<WalletSpendChart>
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Spending & jars',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ink,
                   ),
                 ),
               ),
@@ -203,11 +206,11 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                         children: [
                           Text(
                             '${sel.label} · ${sel.jars} ${sel.jars == 1 ? 'container' : 'containers'}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: ShodashaTheme.blue,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: accent,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                           const SizedBox(height: 2),
@@ -216,11 +219,11 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                                 ? 'No deliveries recorded'
                                 : '${formatInr(dayBilled)} billed'
                                       '${parts.isNotEmpty ? ' · ${parts.join(' · ')}' : ''}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ink,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                         ],
@@ -233,10 +236,10 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                         minHeight: ShodashaTheme.minTarget,
                       ),
                       onPressed: _clearSelection,
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
                         size: 18,
-                        color: ShodashaTheme.muted,
+                        color: muted,
                       ),
                     ),
                   ],
@@ -253,12 +256,12 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                       DewFlow(
                         value: periodBilled,
                         format: (v) => formatInr(v.toInt()),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.4,
-                          color: ShodashaTheme.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: ink,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -268,10 +271,10 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                           '${_range == WalletChartRange.days7 ? '7 days' : '30 days'}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: ShodashaTheme.muted,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: muted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -285,13 +288,13 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                       children: [
                         _StatusPill(
                           label: 'Paid ${formatInr(paidTotal)}',
-                          bg: ShodashaTheme.greenTint,
-                          fg: ShodashaTheme.greenDark,
+                          bg: ShodashaTheme.successTintOf(context),
+                          fg: ShodashaTheme.successInkOf(context),
                         ),
                         _StatusPill(
                           label: 'Due ${formatInr(totalDues)}',
-                          bg: ShodashaTheme.amberTint,
-                          fg: ShodashaTheme.warningDark,
+                          bg: ShodashaTheme.warningTintOf(context),
+                          fg: ShodashaTheme.warningInkOf(context),
                         ),
                       ],
                     ),
@@ -299,26 +302,29 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const _LegendDot(
-                        color: ShodashaTheme.blue,
+                      _LegendDot(
+                        color: accent,
                         label: 'Cash',
                       ),
                       const SizedBox(width: 12),
-                      const _LegendDot(
-                        color: ShodashaTheme.greenDark,
+                      _LegendDot(
+                        color: ShodashaTheme.successInkOf(context),
                         label: 'UPI',
                       ),
                       if (totalDues > 0) ...[
                         const SizedBox(width: 12),
-                        const _LegendDot(color: _kDueBarColor, label: 'Due'),
+                        _LegendDot(
+                          color: ShodashaTheme.warningInkOf(context),
+                          label: 'Due',
+                        ),
                       ],
                       const Spacer(),
                       if (pts.isNotEmpty)
-                        const Text(
+                        Text(
                           'Tap or drag bars',
                           style: TextStyle(
                             fontSize: 11,
-                            color: ShodashaTheme.muted,
+                            color: muted,
                           ),
                         ),
                     ],
@@ -333,12 +339,12 @@ class _WalletSpendChartState extends State<WalletSpendChart>
               height: 104,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: ShodashaTheme.bg,
+                color: ShodashaTheme.bgOf(context),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text(
+              child: Text(
                 'No water deliveries in this period yet',
-                style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                style: TextStyle(fontSize: 12.5, color: muted),
               ),
             )
           else
@@ -375,6 +381,10 @@ class _WalletSpendChartState extends State<WalletSpendChart>
                               maxPaise: maxPaise,
                               selectedIndex: activeIdx,
                               progress: progress,
+                              isDark: isDark,
+                              accentColor: accent,
+                              upiColor: ShodashaTheme.successInkOf(context),
+                              dueColor: ShodashaTheme.warningInkOf(context),
                             ),
                             child: const SizedBox.expand(),
                           );
@@ -392,26 +402,26 @@ class _WalletSpendChartState extends State<WalletSpendChart>
               children: [
                 Text(
                   pts.first.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 Text(
                   'Peak ₹${maxPaise ~/ 100}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 Text(
                   pts.last.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -479,7 +489,7 @@ class _RangeToggle extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: active ? Colors.white : ShodashaTheme.muted,
+              color: active ? Colors.white : ShodashaTheme.mutedOf(context),
             ),
           ),
         ),
@@ -489,9 +499,9 @@ class _RangeToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: ShodashaTheme.bg,
+        color: ShodashaTheme.bgOf(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -522,7 +532,10 @@ class _LegendDot extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: const TextStyle(fontSize: 11.5, color: ShodashaTheme.muted),
+          style: TextStyle(
+            fontSize: 11.5,
+            color: ShodashaTheme.mutedOf(context),
+          ),
         ),
       ],
     );
@@ -535,17 +548,26 @@ class _WalletBarPainter extends CustomPainter {
     required this.maxPaise,
     required this.selectedIndex,
     required this.progress,
+    required this.isDark,
+    required this.accentColor,
+    required this.upiColor,
+    required this.dueColor,
   });
 
   final List<DailySpendPoint> points;
   final int maxPaise;
   final int? selectedIndex;
   final double progress;
+  final bool isDark;
+  final Color accentColor;
+  final Color upiColor;
+  final Color dueColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = ShodashaTheme.ink.withValues(alpha: 0.07)
+      ..color = (isDark ? ShodashaTheme.inkDark : ShodashaTheme.ink)
+          .withValues(alpha: 0.08)
       ..strokeWidth = 1;
     for (var i = 0; i <= 2; i++) {
       final y = size.height * (i / 2);
@@ -562,7 +584,7 @@ class _WalletBarPainter extends CustomPainter {
     if (selectedIndex != null && selectedIndex! >= 0 && selectedIndex! < n) {
       final guideX = selectedIndex! * slotW + slotW / 2;
       final guidePaint = Paint()
-        ..color = ShodashaTheme.blue.withValues(alpha: 0.28)
+        ..color = accentColor.withValues(alpha: 0.30)
         ..strokeWidth = 1.5;
       canvas.drawLine(
         Offset(guideX, 2),
@@ -579,14 +601,11 @@ class _WalletBarPainter extends CustomPainter {
 
       final segments = <(double, Color)>[
         if (p.cashPaise > 0)
-          ((p.cashPaise / maxPaise) * usableH * progress, ShodashaTheme.blue),
+          ((p.cashPaise / maxPaise) * usableH * progress, accentColor),
         if (p.upiPaise > 0)
-          (
-            (p.upiPaise / maxPaise) * usableH * progress,
-            ShodashaTheme.greenDark,
-          ),
+          ((p.upiPaise / maxPaise) * usableH * progress, upiColor),
         if (p.duesPaise > 0)
-          ((p.duesPaise / maxPaise) * usableH * progress, _kDueBarColor),
+          ((p.duesPaise / maxPaise) * usableH * progress, dueColor),
       ];
 
       final x = i * slotW + (slotW - barW) / 2;
@@ -613,7 +632,7 @@ class _WalletBarPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(x + barW / 2, topY),
           3.5,
-          Paint()..color = ShodashaTheme.blue,
+          Paint()..color = accentColor,
         );
       }
     }
@@ -624,5 +643,7 @@ class _WalletBarPainter extends CustomPainter {
       old.points != points ||
       old.maxPaise != maxPaise ||
       old.selectedIndex != selectedIndex ||
-      old.progress != progress;
+      old.progress != progress ||
+      old.isDark != isDark ||
+      old.accentColor != accentColor;
 }

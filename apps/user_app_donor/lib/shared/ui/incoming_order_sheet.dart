@@ -77,21 +77,29 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final viewBottom = MediaQuery.viewPaddingOf(context).bottom;
     final bottomPad = viewBottom > 20 ? viewBottom : 20.0;
+    final isDark = ShodashaTheme.isDark(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final inkSec = ShodashaTheme.inkSecondaryOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final border = ShodashaTheme.borderOf(context);
 
     return Container(
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      decoration: BoxDecoration(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-          stops: [0.0, 0.42],
+          colors: isDark
+              ? [ShodashaTheme.blueTintDark, ShodashaTheme.surfaceDark]
+              : const [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+          stops: const [0.0, 0.42],
         ),
         boxShadow: [
           BoxShadow(
-            color: Color(0x260F172A),
+            color: isDark ? const Color(0x52000000) : const Color(0x260F172A),
             blurRadius: 28,
-            offset: Offset(0, -6),
+            offset: const Offset(0, -6),
           ),
         ],
       ),
@@ -106,7 +114,7 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFCBD5E1),
+                  color: border,
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
@@ -120,7 +128,7 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                    color: ShodashaTheme.blueTintOf(context),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Row(
@@ -130,8 +138,8 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                         Container(
                           width: 7,
                           height: 7,
-                          decoration: const BoxDecoration(
-                            color: ShodashaTheme.blue,
+                          decoration: BoxDecoration(
+                            color: accent,
                             shape: BoxShape.circle,
                           ),
                         )
@@ -144,19 +152,19 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                           child: Container(
                             width: 7,
                             height: 7,
-                            decoration: const BoxDecoration(
-                              color: ShodashaTheme.blue,
+                            decoration: BoxDecoration(
+                              color: accent,
                               shape: BoxShape.circle,
                             ),
                           ),
                         ),
                       const SizedBox(width: 6),
-                      const Text(
+                      Text(
                         'Order incoming',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.blue,
+                          color: accent,
                         ),
                       ),
                     ],
@@ -170,31 +178,31 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                     minWidth: 44,
                     minHeight: 44,
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.close_rounded,
                     size: 20,
-                    color: ShodashaTheme.muted,
+                    color: muted,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Order is already incoming',
               style: TextStyle(
                 fontSize: 19,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.35,
-                color: ShodashaTheme.ink,
+                color: ink,
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Wait for your current delivery to arrive before placing another order.',
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF475569),
+                color: inkSec,
                 height: 1.38,
               ),
             ),
@@ -203,9 +211,9 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFFF0F9FF),
+                color: ShodashaTheme.softBlueTintOf(context),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFBAE6FD)),
+                border: Border.all(color: accent.withValues(alpha: 0.3)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -214,13 +222,13 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                      color: accent.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.local_shipping_outlined,
                       size: 19,
-                      color: ShodashaTheme.blue,
+                      color: accent,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -232,20 +240,20 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                             widget.orderSummary!.isNotEmpty) ...[
                           Text(
                             widget.orderSummary!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
+                              color: ink,
                             ),
                           ),
                           const SizedBox(height: 2),
                         ],
                         Text(
                           widget.statusLine,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF334155),
+                            color: inkSec,
                             height: 1.35,
                           ),
                         ),
@@ -323,26 +331,26 @@ class _IncomingOrderSheetState extends State<_IncomingOrderSheet>
                   width: double.infinity,
                   height: 46,
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: ShodashaTheme.surfaceElevatedOf(context),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                    border: Border.all(color: border),
                   ),
                   alignment: Alignment.center,
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.call_outlined,
                         size: 17,
-                        color: ShodashaTheme.blue,
+                        color: accent,
                       ),
-                      SizedBox(width: 8),
+                      const SizedBox(width: 8),
                       Text(
                         'Call vendor',
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.blue,
+                          color: accent,
                         ),
                       ),
                     ],

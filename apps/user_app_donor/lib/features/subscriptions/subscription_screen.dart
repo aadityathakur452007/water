@@ -288,25 +288,32 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.solarTint,
+                  color: ShodashaTheme.warningTintOf(ctx),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  border: Border.all(color: ShodashaTheme.solarBorder),
+                  border: Border.all(
+                    color: ShodashaTheme.warningInkOf(ctx).withValues(
+                      alpha: 0.4,
+                    ),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Amount to be collected: ${rupeesLabel(effectiveDues)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.onSolar,
+                        color: ShodashaTheme.warningInkOf(ctx),
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Our delivery partner will collect this Cash on Delivery amount at your doorstep.',
-                      style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ShodashaTheme.inkOf(ctx),
+                      ),
                     ),
                   ],
                 ),
@@ -431,12 +438,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                             ),
                             children: [
                               if (c.busy)
-                                const Padding(
-                                  padding: EdgeInsets.only(bottom: 12),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
                                   child: LinearProgressIndicator(
                                     minHeight: 2,
-                                    color: ShodashaTheme.blue,
-                                    backgroundColor: Color(0xFFEFF6FF),
+                                    color: ShodashaTheme.blueAccentOf(context),
+                                    backgroundColor:
+                                        ShodashaTheme.softBlueTintOf(context),
                                   ),
                                 ),
                               if (c.status == SubStatus.error &&
@@ -468,12 +476,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                               if (c.items.isEmpty)
                                 canManagePlans
                                     ? _EmptyState(onBuild: _openBuilder)
-                                    : const AppCard(
+                                    : AppCard(
                                         child: Text(
                                           'No active delivery plan for this household.',
                                           style: TextStyle(
                                             fontSize: 14,
-                                            color: ShodashaTheme.muted,
+                                            color: ShodashaTheme.mutedOf(
+                                              context,
+                                            ),
                                           ),
                                         ),
                                       )
@@ -501,13 +511,15 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                     onTap: _openBuilder,
                                   )
                                 else if (canManagePlans)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 4),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                    ),
                                     child: Text(
                                       'You can have 1 active plan at a time. Cancel your current plan to start a new one.',
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: ShodashaTheme.muted,
+                                        color: ShodashaTheme.mutedOf(context),
                                       ),
                                     ),
                                   ),

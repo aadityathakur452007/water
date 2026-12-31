@@ -275,11 +275,11 @@ class _RouteScreenState extends State<RouteScreen> {
                   const SizedBox(height: AppSpacing.lg),
                   Text(
                     vtr('ऑर्डर की प्रतीक्षा है', 'Waiting for orders'),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -289,10 +289,10 @@ class _RouteScreenState extends State<RouteScreen> {
                       'नए ऑर्डर आते ही यहां दिखाई देंगे।',
                       'New orders assigned to you will appear here automatically.',
                     ),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       height: 1.45,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -331,15 +331,15 @@ class _RouteScreenState extends State<RouteScreen> {
                       : Icons.error_outline_rounded,
                   size: 60,
                   iconSize: 28,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   c.error ?? vtr('रूट लोड नहीं हुआ', 'Could not load route'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
-                    color: ShodashaTheme.inkSecondary,
+                    color: ShodashaTheme.inkSecondaryOf(context),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -457,8 +457,8 @@ class _RouteScreenState extends State<RouteScreen> {
                           _RouteTab.delivered => 'No completed deliveries yet today',
                           _RouteTab.skipped => 'No skipped or cancelled stops today',
                         },
-                        style: const TextStyle(
-                          color: ShodashaTheme.muted,
+                        style: TextStyle(
+                          color: ShodashaTheme.mutedOf(context),
                           fontSize: 13.5,
                         ),
                       ),
@@ -513,14 +513,13 @@ class _RouteScreenState extends State<RouteScreen> {
                   children: [
                     CircleAvatar(
                       radius: 16,
-                      backgroundColor:
-                          ShodashaTheme.emerald.withValues(alpha: 0.14),
+                      backgroundColor: ShodashaTheme.successTintOf(context),
                       child: Icon(
                         isStreaming
                             ? Icons.wifi_tethering_rounded
                             : Icons.map_outlined,
                         size: 18,
-                        color: ShodashaTheme.emeraldDark,
+                        color: ShodashaTheme.successInkOf(context),
                       ),
                     ),
                     const SizedBox(width: AppGrid.x2),
@@ -530,13 +529,13 @@ class _RouteScreenState extends State<RouteScreen> {
                         children: [
                           Text(
                             vtr('लाइव राइडर ट्रैकिंग', 'Live Rider Fleet'),
-                            style: ShodashaType.bodyBold,
+                            style: ShodashaType.bodyBoldOf(context),
                           ),
                           const SizedBox(height: AppGrid.iconGap),
                           Text(
                             statusText,
-                            style: ShodashaType.micro.copyWith(
-                              color: ShodashaTheme.muted,
+                            style: ShodashaType.microOf(context).copyWith(
+                              color: ShodashaTheme.mutedOf(context),
                             ),
                           ),
                         ],
@@ -544,16 +543,16 @@ class _RouteScreenState extends State<RouteScreen> {
                     ),
                     Text(
                       vtr('मैप देखें', 'Open map'),
-                      style: ShodashaType.micro.copyWith(
+                      style: ShodashaType.microOf(context).copyWith(
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.emeraldDark,
+                        color: ShodashaTheme.successInkOf(context),
                       ),
                     ),
                     const SizedBox(width: AppGrid.iconGap),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right_rounded,
                       size: 18,
-                      color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                   ],
                 ),
@@ -757,7 +756,9 @@ class _RouteScreenState extends State<RouteScreen> {
                 Icon(
                   Icons.inbox_outlined,
                   size: 20,
-                  color: hasNew ? ShodashaTheme.emerald : ShodashaTheme.muted,
+                  color: hasNew
+                      ? ShodashaTheme.successInkOf(context)
+                      : ShodashaTheme.mutedOf(context),
                 ),
                 const SizedBox(width: AppGrid.x1),
                 Expanded(
@@ -768,17 +769,17 @@ class _RouteScreenState extends State<RouteScreen> {
                             'New orders (${c.placed.length}) — tap to accept',
                           )
                         : vtr('नए ऑर्डर देखें', 'Check new orders'),
-                    style: ShodashaType.bodyBold.copyWith(
+                    style: ShodashaType.bodyBoldOf(context).copyWith(
                       color: hasNew
-                          ? ShodashaTheme.emeraldDark
-                          : ShodashaTheme.ink,
+                          ? ShodashaTheme.successInkOf(context)
+                          : ShodashaTheme.inkOf(context),
                     ),
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 20,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
               ],
             ),
@@ -790,6 +791,7 @@ class _RouteScreenState extends State<RouteScreen> {
 
   Widget _extraRequestsBanner(RouteController c) {
     final count = c.extraRequests.length;
+    final successInk = ShodashaTheme.successInkOf(context);
     return LayeredGlassSurface(
       borderRadius: AppGrid.rInner,
       accentGlow: true,
@@ -803,10 +805,10 @@ class _RouteScreenState extends State<RouteScreen> {
             padding: const EdgeInsets.all(AppGrid.x2),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.water_drop_outlined,
                   size: 20,
-                  color: ShodashaTheme.emeraldDark,
+                  color: successInk,
                 ),
                 const SizedBox(width: AppGrid.x1),
                 Expanded(
@@ -814,24 +816,24 @@ class _RouteScreenState extends State<RouteScreen> {
                     count == 1
                         ? '1 extra jar request pending'
                         : '$count extra jar requests pending',
-                    style: ShodashaType.bodyBold.copyWith(
+                    style: ShodashaType.bodyBoldOf(context).copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
-                      color: ShodashaTheme.emeraldDeep,
+                      color: successInk,
                     ),
                   ),
                 ),
                 Text(
                   'Review',
-                  style: ShodashaType.micro.copyWith(
+                  style: ShodashaType.microOf(context).copyWith(
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.emeraldDark,
+                    color: successInk,
                   ),
                 ),
                 const SizedBox(width: AppGrid.iconGap),
-                const Icon(
+                Icon(
                   Icons.chevron_right_rounded,
                   size: 18,
-                  color: ShodashaTheme.emeraldDark,
+                  color: successInk,
                 ),
               ],
             ),

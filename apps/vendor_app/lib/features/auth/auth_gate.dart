@@ -48,16 +48,25 @@ class _AuthGateState extends State<AuthGate> {
   @override
   Widget build(BuildContext context) {
     if (_restoring) {
-      return const Scaffold(
+      return Scaffold(
+        backgroundColor: ShodashaTheme.bgOf(context),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.local_drink, size: 64, color: ShodashaTheme.ink),
-              SizedBox(height: 16),
+              Icon(
+                Icons.local_drink,
+                size: 64,
+                color: ShodashaTheme.inkOf(context),
+              ),
+              const SizedBox(height: 16),
               Text(
                 'Shodasha Vendor',
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: ShodashaTheme.inkOf(context),
+                ),
               ),
             ],
           ),

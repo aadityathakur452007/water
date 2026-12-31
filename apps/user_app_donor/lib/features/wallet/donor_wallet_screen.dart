@@ -492,16 +492,16 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE0F2FE),
+                          color: ShodashaTheme.softBlueTintOf(context),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           'Office · ${ledger.dailyJarLimit}/day',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.blueDark,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.blueAccentOf(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
@@ -544,17 +544,20 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
+                      color: ShodashaTheme.warningTintOf(context),
                       borderRadius: BorderRadius.circular(
                         ShodashaTheme.radiusSm,
                       ),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
+                      border: Border.all(
+                        color: ShodashaTheme.warningInkOf(context)
+                            .withValues(alpha: 0.4),
+                      ),
                     ),
                     child: Text(
                       'Bill due date ${ledger.monthlyDueDate} passed. Deliveries continue normally — tap Pay dues below to schedule cash collection.',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF92400E),
+                        color: ShodashaTheme.warningInkOf(context),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -603,7 +606,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               Expanded(
                 child: Text(
                   '${formatInr(duesPaise)} pending cash dues',
-                  style: ShodashaType.bodyBold,
+                  style: ShodashaType.bodyBoldOf(context),
                 ),
               ),
             ],
@@ -613,8 +616,12 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDF4),
-                  border: Border.all(color: const Color(0xFFBBF7D0)),
+                  color: ShodashaTheme.successTintOf(context),
+                  border: Border.all(
+                    color: ShodashaTheme.successInkOf(
+                      context,
+                    ).withValues(alpha: 0.35),
+                  ),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Column(
@@ -622,19 +629,19 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.check_circle_outline,
                           size: 18,
-                          color: Color(0xFF15803D),
+                          color: ShodashaTheme.successInkOf(context),
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             'Rider notified for ${formatInr(req.requestedAmountPaise)} cash pickup',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF166534),
+                              color: ShodashaTheme.successInkOf(context),
                             ),
                           ),
                         ),
@@ -643,12 +650,12 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Share this 4-digit code with your rider when paying cash:',
                             style: TextStyle(
                               fontSize: 12,
-                              color: Color(0xFF166534),
+                              color: ShodashaTheme.inkSecondaryOf(context),
                             ),
                           ),
                         ),
@@ -659,18 +666,22 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white,
-                            border: Border.all(color: const Color(0xFF86EFAC)),
+                            color: ShodashaTheme.surfaceElevatedOf(context),
+                            border: Border.all(
+                              color: ShodashaTheme.successInkOf(
+                                context,
+                              ).withValues(alpha: 0.45),
+                            ),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             req.verificationCode.split('').join(' '),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 2,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ShodashaTheme.inkOf(context),
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                         ),
@@ -707,17 +718,14 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               Text(
                 'Notify your delivery rider to collect cash dues at your doorstep. '
                 'You will get a 4-digit settlement code to confirm cash payment.',
-                style: ShodashaType.micro.copyWith(
-                  height: 1.4,
-                  color: ShodashaTheme.muted,
-                ),
+                style: ShodashaType.microOf(context).copyWith(height: 1.4),
               ),
               if (_controller.pickupError != null) ...[
                 const SizedBox(height: AppGrid.x1),
                 Text(
                   _controller.pickupError!,
-                  style: ShodashaType.micro.copyWith(
-                    color: ShodashaTheme.danger,
+                  style: ShodashaType.microOf(context).copyWith(
+                    color: ShodashaTheme.dangerInkOf(context),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -750,18 +758,19 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   }
 
   Widget _recentCashReceiptCard(DuesCashReceipt rec) {
+    final successInk = ShodashaTheme.successInkOf(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
-        border: Border.all(color: const Color(0xFFBBF7D0)),
+        color: ShodashaTheme.successTintOf(context),
+        border: Border.all(color: successInk.withValues(alpha: 0.4)),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.verified_outlined,
-            color: Color(0xFF15803D),
+            color: successInk,
             size: 22,
           ),
           const SizedBox(width: 10),
@@ -771,17 +780,17 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               children: [
                 Text(
                   'Cash dues paid: ${formatInr(rec.amountPaise)}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF166534),
+                    color: successInk,
                   ),
                 ),
                 Text(
                   'Collected by ${rec.collectorName}${rec.verifiedWithCode ? ' · Code verified' : ''}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF166534),
+                    color: successInk,
                   ),
                 ),
               ],
@@ -901,8 +910,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: isCredit
-                    ? ShodashaTheme.greenTint
-                    : ShodashaTheme.blueTint,
+                    ? ShodashaTheme.successTintOf(context)
+                    : ShodashaTheme.blueTintOf(context),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -910,8 +919,8 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     ? Icons.arrow_downward_rounded
                     : Icons.arrow_outward_rounded,
                 color: isCredit
-                    ? ShodashaTheme.successDark
-                    : ShodashaTheme.blue,
+                    ? ShodashaTheme.successInkOf(context)
+                    : ShodashaTheme.blueAccentOf(context),
                 size: 18,
               ),
             ),
@@ -922,19 +931,19 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 13.5,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   if (detail.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       detail,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   ],
@@ -949,7 +958,9 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 fontSize: 14,
-                color: isCredit ? ShodashaTheme.successDark : ShodashaTheme.ink,
+                color: isCredit
+                    ? ShodashaTheme.successInkOf(context)
+                    : ShodashaTheme.inkOf(context),
               ),
             ),
           ],

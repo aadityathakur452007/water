@@ -81,7 +81,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 220),
@@ -130,19 +130,19 @@ class _CustomersScreenState extends State<CustomersScreen> {
                               label: Text(entry.$2),
                               selected: c.originFilter == entry.$1,
                               showCheckmark: false,
-                              selectedColor: ShodashaTheme.blueTint,
-                              backgroundColor: ShodashaTheme.surface,
+                              selectedColor: ShodashaTheme.blueTintOf(context),
+                              backgroundColor: ShodashaTheme.surfaceOf(context),
                               side: BorderSide(
                                 color: c.originFilter == entry.$1
-                                    ? ShodashaTheme.blue
-                                    : ShodashaTheme.border,
+                                    ? ShodashaTheme.blueAccentOf(context)
+                                    : ShodashaTheme.borderOf(context),
                               ),
                               labelStyle: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: c.originFilter == entry.$1
-                                    ? ShodashaTheme.blueDark
-                                    : ShodashaTheme.inkSecondary,
+                                    ? ShodashaTheme.blueAccentOf(context)
+                                    : ShodashaTheme.inkSecondaryOf(context),
                               ),
                               onSelected: (_) => c.setOriginFilter(entry.$1),
                             ),
@@ -178,11 +178,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const LiquidGlassIcon(
+                LiquidGlassIcon(
                   icon: Icons.cloud_off_rounded,
                   size: 60,
                   iconSize: 28,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
@@ -227,9 +227,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     'Add your existing register customers and custom jar rates here',
                   ),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -248,12 +248,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
           return Center(
             child: Text(
               vtr('खोज में कोई ग्राहक नहीं मिला', 'No matching customers'),
-              style: const TextStyle(color: ShodashaTheme.muted),
+              style: TextStyle(color: ShodashaTheme.mutedOf(context)),
             ),
           );
         }
         return RefreshIndicator(
-          color: ShodashaTheme.emerald,
+          color: ShodashaTheme.successInkOf(context),
           onRefresh: c.load,
           child: PrimaryScrollController(
             controller: _scrollCtrl,
@@ -281,9 +281,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
                     return CascadeItem(
                       index: i,
                       child: Material(
-                        color: ShodashaTheme.surface,
+                        color: ShodashaTheme.surfaceOf(context),
                         shape: RoundedRectangleBorder(
-                          side: const BorderSide(color: ShodashaTheme.border),
+                          side: BorderSide(
+                            color: ShodashaTheme.borderOf(context),
+                          ),
                           borderRadius: BorderRadius.circular(
                             ShodashaTheme.radius,
                           ),
@@ -299,16 +301,18 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   width: 44,
                                   height: 44,
                                   alignment: Alignment.center,
-                                  decoration: const BoxDecoration(
-                                    color: ShodashaTheme.emeraldTint,
+                                  decoration: BoxDecoration(
+                                    color: ShodashaTheme.successTintOf(context),
                                     shape: BoxShape.circle,
                                   ),
                                   child: Text(
                                     initial,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.w700,
-                                      color: ShodashaTheme.emeraldDark,
+                                      color: ShodashaTheme.successInkOf(
+                                        context,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -323,10 +327,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                           Expanded(
                                             child: Text(
                                               v.name,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontWeight: FontWeight.w600,
                                                 fontSize: 15,
-                                                color: ShodashaTheme.ink,
+                                                color: ShodashaTheme.inkOf(
+                                                  context,
+                                                ),
                                               ),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -340,8 +346,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                             ),
                                             decoration: BoxDecoration(
                                               color: v.hasCustomRate
-                                                  ? ShodashaTheme.emeraldTint
-                                                  : ShodashaTheme.bg,
+                                                  ? ShodashaTheme.successTintOf(
+                                                      context,
+                                                    )
+                                                  : ShodashaTheme.bgOf(context),
                                               borderRadius:
                                                   BorderRadius.circular(999),
                                             ),
@@ -356,8 +364,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                   FontFeature.tabularFigures(),
                                                 ],
                                                 color: v.hasCustomRate
-                                                    ? ShodashaTheme.emeraldDark
-                                                    : ShodashaTheme.muted,
+                                                    ? ShodashaTheme.successInkOf(
+                                                        context,
+                                                      )
+                                                    : ShodashaTheme.mutedOf(
+                                                        context,
+                                                      ),
                                               ),
                                             ),
                                           ),
@@ -367,10 +379,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                           v.phone!.isNotEmpty)
                                         Text(
                                           v.phone!,
-                                          style: const TextStyle(
-                                            color: ShodashaTheme.muted,
+                                          style: TextStyle(
+                                            color: ShodashaTheme.mutedOf(
+                                              context,
+                                            ),
                                             fontSize: 12.5,
-                                            fontFeatures: [
+                                            fontFeatures: const [
                                               FontFeature.tabularFigures(),
                                             ],
                                           ),
@@ -387,10 +401,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                           _CustomerOriginBadge(customer: v),
                                           Text(
                                             '${v.held} jars held',
-                                            style: const TextStyle(
-                                              color: ShodashaTheme.muted,
+                                            style: TextStyle(
+                                              color: ShodashaTheme.mutedOf(
+                                                context,
+                                              ),
                                               fontSize: 12,
-                                              fontFeatures: [
+                                              fontFeatures: const [
                                                 FontFeature.tabularFigures(),
                                               ],
                                             ),
@@ -398,11 +414,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                           if (duesRupees > 0)
                                             Text(
                                               '₹$duesRupees due',
-                                              style: const TextStyle(
-                                                color: ShodashaTheme.warning,
+                                              style: TextStyle(
+                                                color: ShodashaTheme
+                                                    .warningInkOf(context),
                                                 fontWeight: FontWeight.w600,
                                                 fontSize: 12,
-                                                fontFeatures: [
+                                                fontFeatures: const [
                                                   FontFeature.tabularFigures(),
                                                 ],
                                               ),
@@ -410,10 +427,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                           if (v.total > 0)
                                             Text(
                                               '${v.done}/${v.total} today',
-                                              style: const TextStyle(
-                                                color: ShodashaTheme.muted,
+                                              style: TextStyle(
+                                                color: ShodashaTheme.mutedOf(
+                                                  context,
+                                                ),
                                                 fontSize: 12,
-                                                fontFeatures: [
+                                                fontFeatures: const [
                                                   FontFeature.tabularFigures(),
                                                 ],
                                               ),
@@ -424,9 +443,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 4),
-                                const Icon(
+                                Icon(
                                   Icons.chevron_right_rounded,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                               ],
                             ),
@@ -599,8 +618,8 @@ class _EditCustomerSheetState extends State<_EditCustomerSheet> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               _error!,
-              style: const TextStyle(
-                color: ShodashaTheme.danger,
+              style: TextStyle(
+                color: ShodashaTheme.dangerInkOf(context),
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -820,27 +839,32 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             children: [
               Text(
                 'Share this one-time password with ${c.name}. It expires in 24 hours and requires setting a new password on sign-in.',
-                style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ShodashaTheme.mutedOf(sheetCtx),
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.blueTint,
+                  color: ShodashaTheme.blueTintOf(sheetCtx),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                   border: Border.all(
-                    color: ShodashaTheme.blue.withValues(alpha: 0.25),
+                    color: ShodashaTheme.blueAccentOf(
+                      sheetCtx,
+                    ).withValues(alpha: 0.25),
                   ),
                 ),
                 child: SelectableText(
                   tempPw,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 2,
-                    color: ShodashaTheme.ink,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.inkOf(sheetCtx),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -898,10 +922,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 Expanded(
                   child: Text(
                     c.phone!,
-                    style: const TextStyle(
-                      color: ShodashaTheme.muted,
+                    style: TextStyle(
+                      color: ShodashaTheme.mutedOf(context),
                       fontSize: 14,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
@@ -919,8 +943,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           if (addrLine.isNotEmpty) ...[
             Text(
               addrLine,
-              style: const TextStyle(
-                color: ShodashaTheme.muted,
+              style: TextStyle(
+                color: ShodashaTheme.mutedOf(context),
                 fontSize: 13,
               ),
             ),
@@ -948,10 +972,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint,
+              color: ShodashaTheme.blueTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
               border: Border.all(
-                color: ShodashaTheme.blue.withValues(alpha: 0.25),
+                color: ShodashaTheme.blueAccentOf(
+                  context,
+                ).withValues(alpha: 0.25),
               ),
             ),
             child: Row(
@@ -960,21 +986,21 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Empty jars held',
                       style: TextStyle(
                         fontSize: 12,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${c.held}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: ShodashaTheme.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                   ],
@@ -982,11 +1008,11 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    const Text(
+                    Text(
                       'Outstanding dues',
                       style: TextStyle(
                         fontSize: 12,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -997,8 +1023,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         fontWeight: FontWeight.w700,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: c.duesPaise > 0
-                            ? ShodashaTheme.warning
-                            : ShodashaTheme.blue,
+                            ? ShodashaTheme.warningInkOf(context)
+                            : ShodashaTheme.blueAccentOf(context),
                       ),
                     ),
                   ],
@@ -1008,12 +1034,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           ),
           const SizedBox(height: AppSpacing.xl),
           if (widget.customer.isVendorCreated) ...[
-            const Text(
+            Text(
               'Custom jar rate (₹20 – ₹100)',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -1033,8 +1059,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 _rateError!,
-                style: const TextStyle(
-                  color: ShodashaTheme.danger,
+                style: TextStyle(
+                  color: ShodashaTheme.dangerInkOf(context),
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),
@@ -1055,25 +1081,25 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: ShodashaTheme.blueTint,
+                color: ShodashaTheme.blueTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.lock_outline_rounded,
                     size: 18,
-                    color: ShodashaTheme.blueDark,
+                    color: ShodashaTheme.blueAccentOf(context),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Shodasha price · ₹${widget.customer.containerPaise ~/ 100}/jar · Managed by Admin',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.blueDark,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.blueAccentOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -1085,28 +1111,31 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           SwitchListTile.adaptive(
             contentPadding: EdgeInsets.zero,
             value: _isOffice,
-            activeTrackColor: ShodashaTheme.blue,
-            title: const Text(
+            activeTrackColor: ShodashaTheme.blueAccentOf(context),
+            title: Text(
               'Office account',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
-            subtitle: const Text(
+            subtitle: Text(
               'Allows bulk plans above 10 jars & monthly dues without ₹2,000 COD cap',
-              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: TextStyle(
+                fontSize: 12,
+                color: ShodashaTheme.mutedOf(context),
+              ),
             ),
             onChanged: _savingOffice ? null : _toggleOffice,
           ),
           const SizedBox(height: AppSpacing.md),
-          const Text(
+          Text(
             'Daily jar limit (1 – 100)',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w700,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -1146,8 +1175,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               _limitError!,
-              style: const TextStyle(
-                color: ShodashaTheme.danger,
+              style: TextStyle(
+                color: ShodashaTheme.dangerInkOf(context),
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -1155,12 +1184,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
           ],
           if (c.stops.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xl),
-            const Text(
+            Text(
               "Today's stops",
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -1172,8 +1201,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   vertical: 12,
                 ),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.bg,
-                  border: Border.all(color: ShodashaTheme.border),
+                  color: ShodashaTheme.bgOf(context),
+                  border: Border.all(color: ShodashaTheme.borderOf(context)),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 ),
                 child: Row(
@@ -1189,8 +1218,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     ),
                     Text(
                       s.status,
-                      style: const TextStyle(
-                        color: ShodashaTheme.muted,
+                      style: TextStyle(
+                        color: ShodashaTheme.mutedOf(context),
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -1200,20 +1229,20 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               ),
           ],
           const SizedBox(height: AppSpacing.xl),
-          const Text(
+          Text(
             'Monthly subscription plan',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF5F7FA),
-              border: Border.all(color: ShodashaTheme.border),
+              color: ShodashaTheme.bgOf(context),
+              border: Border.all(color: ShodashaTheme.borderOf(context)),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
             child: Row(
@@ -1226,11 +1255,11 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         c.subscriptionStatus == null
                             ? 'No recurring plan'
                             : '${c.subscriptionStatus![0].toUpperCase()}${c.subscriptionStatus!.substring(1)} · ${c.subscriptionQty} × ${c.subscriptionSkuMix}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w500,
-                          color: ShodashaTheme.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: ShodashaTheme.inkOf(context),
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -1238,9 +1267,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                         c.subscriptionStatus == null
                             ? 'Tap Set plan to schedule recurring jars'
                             : '${c.subscriptionSchedule} · 20L Water Container',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: ShodashaTheme.muted,
+                          color: ShodashaTheme.mutedOf(context),
                         ),
                       ),
                     ],
@@ -1260,12 +1289,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          const Text(
+          Text(
             'Daily delivery & cash',
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -1277,7 +1306,10 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 : (c.isOfflineCustomer
                       ? 'Offline customer (No OTP)'
                       : 'App customer'),
-            style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+            style: TextStyle(
+              fontSize: 12.5,
+              color: ShodashaTheme.mutedOf(context),
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Row(
@@ -1305,8 +1337,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               _deleteError!,
-              style: const TextStyle(
-                color: ShodashaTheme.danger,
+              style: TextStyle(
+                color: ShodashaTheme.dangerInkOf(context),
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
@@ -1320,9 +1352,12 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
               onPressed: () => _confirmDeleteCustomer(context, c),
             )
           else
-            const Text(
+            Text(
               'Shodasha app customers are managed by Admin (history preserved).',
-              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: TextStyle(
+                fontSize: 12,
+                color: ShodashaTheme.mutedOf(context),
+              ),
             ),
         ],
       ),
@@ -1357,17 +1392,17 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.blueTint,
+                      color: ShodashaTheme.blueTintOf(sCtx),
                       borderRadius: BorderRadius.circular(
                         ShodashaTheme.radiusSm,
                       ),
                     ),
-                    child: const Text(
+                    child: Text(
                       "App customer has a pending stop today — complete it with their delivery OTP in Today's Route.",
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.blueDark,
+                        color: ShodashaTheme.blueAccentOf(sCtx),
                       ),
                     ),
                   ),
@@ -1445,8 +1480,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     sheetError!,
-                    style: const TextStyle(
-                      color: ShodashaTheme.danger,
+                    style: TextStyle(
+                      color: ShodashaTheme.dangerInkOf(sCtx),
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1597,8 +1632,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   sheetError!,
-                  style: const TextStyle(
-                    color: ShodashaTheme.danger,
+                  style: TextStyle(
+                    color: ShodashaTheme.dangerInkOf(sCtx),
                     fontSize: 12.5,
                   ),
                 ),
@@ -1688,9 +1723,9 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   c.duesPaise > 0
                       ? 'Pending dues ${rupees(c.duesPaise)} · excess becomes advance credit'
                       : 'No pending dues — the full amount becomes advance credit',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(sCtx),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -1708,8 +1743,8 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     sheetError!,
-                    style: const TextStyle(
-                      color: ShodashaTheme.danger,
+                    style: TextStyle(
+                      color: ShodashaTheme.dangerInkOf(sCtx),
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
@@ -1822,25 +1857,30 @@ class _CustomerOriginBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = ShodashaTheme.isDark(context);
     final (label, bg, fg, border) = customer.isVendorCreated
         ? (customer.isOfflineCustomer
               ? (
                   'Offline · Added by you',
-                  ShodashaTheme.amberTint,
-                  ShodashaTheme.warningDark,
-                  ShodashaTheme.solarBorder,
+                  ShodashaTheme.warningTintOf(context),
+                  ShodashaTheme.warningInkOf(context),
+                  isDark
+                      ? const Color(0x66FACC15)
+                      : ShodashaTheme.solarBorder,
                 )
               : (
                   'Vendor-added · App',
-                  ShodashaTheme.blueTint,
-                  ShodashaTheme.blueDark,
-                  ShodashaTheme.skyWash,
+                  ShodashaTheme.blueTintOf(context),
+                  ShodashaTheme.blueAccentOf(context),
+                  isDark
+                      ? ShodashaTheme.blueAccentDark.withValues(alpha: 0.35)
+                      : ShodashaTheme.skyWash,
                 ))
         : (
             'App user',
-            ShodashaTheme.bg,
-            ShodashaTheme.muted,
-            ShodashaTheme.border,
+            ShodashaTheme.bgOf(context),
+            ShodashaTheme.mutedOf(context),
+            ShodashaTheme.borderOf(context),
           );
 
     return Container(

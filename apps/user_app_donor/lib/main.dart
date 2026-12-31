@@ -31,36 +31,41 @@ Future<void> main() async {
   await precacheShodashaGlass();
   await ShodashaThemeController.instance.init();
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    return Material(
-      color: ShodashaTheme.bg,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.water_drop_outlined,
-                size: 40,
-                color: ShodashaTheme.blue,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Text(
-                'Something went wrong here',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+    return Builder(
+      builder: (context) => Material(
+        color: ShodashaTheme.bgOf(context),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.water_drop_outlined,
+                  size: 40,
+                  color: ShodashaTheme.blueAccentOf(context),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              const Text(
-                'Please go back or reopen the screen to try again.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Something went wrong here',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.inkOf(context),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Please go back or reopen the screen to try again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

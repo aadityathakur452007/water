@@ -215,6 +215,36 @@ void main() {
       expect(ShodashaTheme.isDark(scaffoldCtx), isTrue);
       expect(ShodashaTheme.bgOf(scaffoldCtx), ShodashaTheme.bgDark);
       expect(ShodashaTheme.inkOf(scaffoldCtx), ShodashaTheme.inkDark);
+      expect(
+        ShodashaTheme.successTintOf(scaffoldCtx),
+        isNot(equals(ShodashaTheme.successTint)),
+      );
+      expect(
+        ShodashaTheme.warningTintOf(scaffoldCtx),
+        isNot(equals(ShodashaTheme.warningTint)),
+      );
+      expect(
+        ShodashaTheme.dangerTintOf(scaffoldCtx),
+        isNot(equals(ShodashaTheme.dangerTint)),
+      );
+
+      double contrast(Color a, Color b) {
+        final la = a.computeLuminance();
+        final lb = b.computeLuminance();
+        final hi = la > lb ? la : lb;
+        final lo = la > lb ? lb : la;
+        return (hi + 0.05) / (lo + 0.05);
+      }
+
+      // Ensure WCAG AA >= 4.5:1 contrast for primary/secondary/muted inks & semantic pairs in Dark mode.
+      expect(contrast(ShodashaTheme.inkOf(scaffoldCtx), ShodashaTheme.bgOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.inkOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.inkSecondaryOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.mutedOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.blueAccentOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.successInkOf(scaffoldCtx), ShodashaTheme.successTintOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.warningInkOf(scaffoldCtx), ShodashaTheme.warningTintOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.dangerInkOf(scaffoldCtx), ShodashaTheme.dangerTintOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
       final err = tester.takeException();
       if (err != null) {
         // Print exact diagnostic so any layout issue is surfaced verbatim.
