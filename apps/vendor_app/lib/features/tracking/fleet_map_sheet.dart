@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_map/flutter_map.dart';
@@ -6,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/vendor_locale.dart';
+import '../route/route_controller.dart';
 import 'rider_live_card.dart';
 import 'tracking_controller.dart';
 import 'tracking_models.dart';
@@ -15,10 +17,15 @@ class VendorFleetMapScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.initialRiderId,
+    this.routeStops = const [],
   });
 
   final VendorTrackingController controller;
   final String? initialRiderId;
+
+  /// Today's route stops (own vendor only) used to draw the selected
+  /// rider's remaining-stop sequence; empty when opened without route data.
+  final List<RouteStop> routeStops;
 
   @override
   State<VendorFleetMapScreen> createState() => _VendorFleetMapScreenState();
@@ -47,6 +54,13 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
   String? _selectedRiderId;
   int _tileResetSeed = 0;
 
+  // Selected-rider route plan (ADR-358 shared geometry via vendor proxy).
+  List<LatLng> _routeGeometry = const [];
+  List<String> _routeOrderedStopIds = const [];
+  Map<String, double> _routeDistanceByStop = const {};
+  String? _routeForRiderId;
+  bool _routeInFlight = false;
+
   @override
   void initState() {
     super.initState();
@@ -64,9 +78,69 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
     if (mounted) setState(() {});
   }
 
+  List<RouteStop> _pendingStopsFor(VendorLiveRider rider) {
+    final mine = widget.routeStops
+        .where((s) => !s.isDone && !s.isCancelled && !s.isFailed)
+        .where((s) => s.riderId == rider.riderId || (s.riderId.isEmpty && s.riderName == rider.riderName))
+        .toList()
+      ..sort((a, b) => a.seq.compareTo(b.seq));
+    return mine;
+  }
+
+  void _maybeFetchRoutePlan() {
+    final rider = widget.controller.riderById(_selectedRiderId);
+    if (rider == null || !rider.hasCoordinates || _routeInFlight) return;
+    final stops = _pendingStopsFor(rider);
+    if (stops.isEmpty) return;
+    // Refetch whenever the pending set changes (stop completed/assigned),
+    // not only when the selected rider changes.
+    final routeKey = '${rider.riderId}|${stops.map((s) => s.id).join(',')}';
+    if (_routeForRiderId == routeKey) return;
+    _routeInFlight = true;
+    final forRider = rider.riderId;
+    unawaited(() async {
+      try {
+        final res = await widget.controller.fetchRoutePlan(
+          riderId: forRider,
+          originLat: rider.lat!,
+          originLng: rider.lng!,
+          stopIds: [for (final s in stops) s.id],
+          lockedStopId: stops.first.id,
+        );
+        if (!mounted || _selectedRiderId != forRider) return;
+        final geometry = <LatLng>[];
+        for (final raw in (res['geometry'] as List?) ?? const []) {
+          if (raw is List && raw.length >= 2 && raw[0] is num && raw[1] is num) {
+            geometry.add(LatLng((raw[0] as num).toDouble(), (raw[1] as num).toDouble()));
+          }
+        }
+        final legs = <String, double>{};
+        for (final raw in (res['legs'] as List?) ?? const []) {
+          if (raw is Map && raw['stop_id'] is String && raw['distance_m'] is num) {
+            legs[raw['stop_id'] as String] = (raw['distance_m'] as num).toDouble();
+          }
+        }
+        setState(() {
+          _routeGeometry = geometry;
+          _routeDistanceByStop = legs;
+          _routeOrderedStopIds = [
+            for (final id in (res['ordered_stop_ids'] as List?) ?? const [])
+              if (id is String) id,
+          ];
+          _routeForRiderId = routeKey;
+        });
+      } catch (_) {
+        // Routing shed: rider pins alone still show fleet state.
+      } finally {
+        _routeInFlight = false;
+      }
+    }());
+  }
+
   void _onUpdate() {
     if (!mounted) return;
     _syncTweens(widget.controller.riders, snap: false);
+    _maybeFetchRoutePlan();
     if (!_initialFitDone && !_showList) {
       final located =
           widget.controller.riders.where((r) => r.hasCoordinates).toList();
@@ -189,6 +263,25 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
     );
   }
 
+  String _routeProgressText(VendorLiveRider rider) {
+    final pending = _pendingStopsFor(rider);
+    if (pending.isEmpty) return '';
+    final next = _routeOrderedStopIds.isEmpty
+        ? pending.first
+        : pending.firstWhere((s) => s.id == _routeOrderedStopIds.first, orElse: () => pending.first);
+    final distM = _routeDistanceByStop[next.id];
+    final dist = distM == null
+        ? ''
+        : distM < 1000
+            ? ' · ${distM.round()} m away'
+            : ' · ${(distM / 1000).toStringAsFixed(1)} km away';
+    final mine = widget.routeStops.where(
+      (s) => s.riderId == rider.riderId || (s.riderId.isEmpty && s.riderName == rider.riderName),
+    );
+    final doneCount = mine.where((s) => s.isDone).length;
+    return '${rider.riderName} · Stop ${doneCount + 1} of ${mine.length} · next ${next.customerName}$dist';
+  }
+
   void _retryTilesAndRefresh() {
     setState(() {
       _tileError = false;
@@ -276,6 +369,23 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
               ],
             ),
           ),
+          if (!_showList && selected != null && _routeGeometry.length >= 2)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              color: ShodashaTheme.blueTintOf(context),
+              child: Text(
+                _routeProgressText(selected),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.inkOf(context),
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
           if (_tileError && !_showList)
             Material(
               color: ShodashaTheme.warningTintOf(context),
@@ -377,6 +487,57 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                                 );
                               }).toList(growable: false),
                             ),
+                            if (_routeGeometry.length >= 2)
+                              PolylineLayer(
+                                polylines: [
+                                  Polyline(
+                                    points: _routeGeometry,
+                                    strokeWidth: 4,
+                                    color: ShodashaTheme.blueAccentOf(context),
+                                    borderColor: Colors.white,
+                                    borderStrokeWidth: 6,
+                                  ),
+                                ],
+                              ),
+                            if (selected != null)
+                              MarkerLayer(
+                                markers: _pendingStopsFor(selected)
+                                    .where((s) => s.lat != null && s.lng != null)
+                                    .toList()
+                                    .asMap()
+                                    .entries
+                                    .map((e) {
+                                  final stop = e.value;
+                                  final isNext = _routeOrderedStopIds.isEmpty
+                                      ? e.key == 0
+                                      : stop.id == _routeOrderedStopIds.first;
+                                  final size = isNext ? 30.0 : 24.0;
+                                  return Marker(
+                                    point: LatLng(stop.lat!, stop.lng!),
+                                    width: size,
+                                    height: size,
+                                    alignment: Alignment.center,
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: isNext
+                                            ? ShodashaTheme.blueAccentOf(context)
+                                            : ShodashaTheme.blue,
+                                        border: Border.all(color: Colors.white, width: 2),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Text(
+                                        '${e.key + 1}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(growable: false),
+                              ),
                             MarkerLayer(
                               markers: located.map((r) {
                                 final isSel = r.riderId == selected?.riderId;
@@ -400,8 +561,11 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                                     onTap: () {
                                       setState(() {
                                         _selectedRiderId = r.riderId;
+                                            _routeForRiderId = null;
+                                            _routeGeometry = const [];
                                         _followSelected = true;
                                       });
+                                      _maybeFetchRoutePlan();
                                       _mapCtrl.move(
                                         pos,
                                         math.max(_mapCtrl.camera.zoom, 15.0),
