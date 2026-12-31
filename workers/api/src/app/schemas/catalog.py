@@ -28,7 +28,7 @@ class QuoteItemIn(BaseModel):
 
 
 class QuoteIn(BaseModel):
-    items: list[QuoteItemIn] = Field(min_length=1)
+    items: list[QuoteItemIn] = Field(min_length=1, max_length=20)
     e: int = Field(ge=0)
     address_id: str = Field(min_length=1)
     window_start: str = Field(min_length=1)

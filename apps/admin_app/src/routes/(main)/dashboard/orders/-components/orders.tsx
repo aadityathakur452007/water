@@ -35,7 +35,10 @@ const PAYMENT = ["All", "unpaid", "link_sent", "paid_upi", "paid_cash", "partial
 /** Client-side CSV export of the currently loaded (filtered) rows. */
 function exportOrdersCsv(rows: OrderRow[]) {
   const csvEscape = (v: string | number) => {
-    const s = String(v);
+    let s = String(v);
+    // Formula-injection guard (ADR-355): cells starting with =, +, -, @, tab
+    // or CR can execute as spreadsheet formulas on open — neutralize them.
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
     return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   };
   const lines = [

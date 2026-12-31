@@ -149,3 +149,90 @@ the `workers.dev` hostnames remain directly reachable regardless (accepted resid
   the ZAP API key env — never commit that directory)
 - **Not deployed.** Next owner steps: review → merge → gradual deploy → prod
   header curl + ZAP baseline re-run → next release APKs carry F3/F4 fixes.
+
+---
+
+## Round 2 addendum — bypass hunt: limits, auth, load, input/DB (2026-12-31, ADR-355)
+
+Owner asked for a second pass hunting limit/auth/load bypasses and input/DB
+handling flaws. Four parallel hunter subagents were launched (auth / load /
+order-money / input-DB) but all died on the free-model usage limit; the round
+was completed main-thread with targeted source verification. Coverage below is
+therefore **targeted verification, not an exhaustive re-audit** — money-path
+coverage in particular leans on the prior rounds' fixes (ADR-301 qty caps,
+WS-H2 custody, ADR-316 RBAC) spot-re-verified here rather than re-derived.
+
+### Fixed this round
+
+- **F6 — Body cap buffered the whole body before rejecting** (`api/middleware.py`):
+  `len(await request.body())` ran before the size check, so a chunked body with no
+  truthful `Content-Length` was fully buffered in memory first (isolate OOM vector,
+  reachable directly on surface workers bypassing the gateway cap). Now streams
+  with early reject at `body_max_bytes` (1 MB) and caches the reassembled body for
+  downstream handlers. Regression test: chunked oversize without Content-Length → 413.
+- **F7 — `POST /v1/quotes` had no app-layer throttle:** `_THROTTLED_PATHS` covered
+  only catalog/windows/serviceability/app-config; quotes (public pricing compute +
+  D1 reads) relied solely on the gateway's generic per-isolate bucket, which direct
+  surface-worker hits bypass entirely. Added `/v1/quotes` to the throttled set
+  (120/IP/min default). Test updated + new `test_throttle_covers_quotes`.
+- **F8 — `items` lists unbounded:** `OrderIn.items`/`QuoteIn.items` had
+  `min_length=1` but no max (only the 1 MB body cap bounded them). Now
+  `max_length=20` (single-SKU API; legit clients send 1).
+- **F9 — CSV formula injection (defense-in-depth):** admin orders CSV export
+  `csvEscape` quoted commas/quotes but did not neutralize leading `= + - @ tab CR`.
+  Exported fields are system-generated (UUIDs/enums/numbers), so risk was near-nil;
+  escaper now prefixes dangerous leading chars with `'`. (Biome format error on
+  that file is pre-existing CRLF formatting, untouched.)
+
+### Verified clean (source-traced this round)
+
+- **Write-gate coverage:** per-handler scan of every POST/PATCH/PUT/DELETE in
+  `api/v1/**` — zero handlers without an auth dependency.
+- **Cookie CSRF gate:** `auth_deps._same_origin` denies cookie writes with absent
+  Origin+Referer (not just mismatched ones); Bearer requests unaffected by design.
+- **Session revocation:** cache hits re-check `has_write_fence` (actor + household)
+  before serving the cached user; admins never cached.
+- **Auth throttles:** login/reset buckets are D1-backed (`rate_counters`,
+  cross-isolate) — assisted-reset is capped 5/hr/phone + IP bucket, uniform 200.
+- **Surface isolation:** `factory.create_app` mounts disjoint routers per surface;
+  no customer-surface mount of admin/vendor/rider routers.
+- **Rider sync ownership:** vendor match + unassigned-or-self + on-duty, then
+  `complete_stop` re-checks (caps/OTP/idempotency).
+- **Vendor temp-password:** role=`user` + assigned-vendor match (404 otherwise) +
+  entity resolution + session revocation + audit.
+- **Admin `next=` redirect:** `startsWith("/") && !startsWith("//")` guard present.
+- **SQL sinks:** f-string interpolation is column-name/placeholder allowlists only,
+  values always bound (`?`); params always bound. **List endpoints:** every
+  `limit` is `le=`-capped (50–1000). **Money schemas:** all `ge/le`-bounded;
+  `update_me` is an explicit field allowlist (no `assigned_vendor_id` client path).
+- **WS tickets:** HMAC, role+order-bound, exp clamped ≤300 s, constant-time compare.
+- **Poll costs:** vendor tracking poll is 60 s while WS-live (20 s fallback only);
+  donor stretches to 180 s with WS (ADR-317). At ~70 always-idle vendor apps the
+  60 s poll alone approaches the 100k/day Free wall — known scale trigger (ADR-343),
+  recorded below, not changed (device-validated behavior).
+
+### Residuals accepted / needs-validation
+
+- **Per-isolate limiters (structural):** gateway `_allow_ip`, app anon throttle,
+  and WS ticket `_used_tickets` burn set are per-isolate dicts — effective limits
+  multiply by isolate/gateway count (3 gateways). Auth buckets are D1-backed and
+  unaffected. Real fix = a Durable-Object-backed counter (persist-first per DO
+  rules); proposed, not built this round (needs its own design + load test).
+  Ticket replay across isolates within ≤300 s is same-principal only (Low).
+- **Direct surface-worker reachability:** `*.workers.dev` surface hosts accept
+  traffic bypassing gateway WAF/rate-limits. App-layer defenses (auth D1 buckets,
+  body cap (now streaming), anon throttle (now incl. quotes), authz) still apply;
+  only the gateway-only layers (WAF regexes, per-surface edge limits, breaker)
+  are bypassed. Fully closing this needs a custom domain + zone (see §Cloudflare).
+- **LIKE wildcards on admin-only searches** (`%`/`_` in `q` act as wildcards —
+  admin principal only, bound parameters, Low), **vendor schema cash `le=10⁷`**
+  vs tighter service caps (defense-in-depth note), **`e` schema has no `le`**
+  (service enforces `e <= held_jars`), **`status` query filters** without pattern
+  on two admin queues (bound-param equality, empty-result worst case).
+
+### Verification (round 2)
+
+- `uv run pytest tests/test_hardening.py tests/test_orders.py tests/test_quotes.py -q`
+  → **48 passed** (includes new chunked-body + quotes-throttle tests).
+- Admin `orders.tsx` CSV change: biome check shows only the pre-existing CRLF
+  format diff for the whole file (unchanged by this edit).

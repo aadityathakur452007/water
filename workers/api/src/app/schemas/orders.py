@@ -14,7 +14,7 @@ class OrderItemIn(BaseModel):
 
 
 class OrderIn(BaseModel):
-    items: list[OrderItemIn] = Field(min_length=1)
+    items: list[OrderItemIn] = Field(min_length=1, max_length=20)
     e: int = Field(ge=0)
     address_id: str = Field(min_length=1)
     window_start: str = Field(min_length=1)
