@@ -23,13 +23,16 @@ class LabeledJarStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final canDec = value > minValue;
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Container(
       height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: ShodashaTheme.bgOf(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Row(
         children: [
@@ -38,10 +41,10 @@ class LabeledJarStepper extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
-                color: ShodashaTheme.inkSecondary,
+                color: ShodashaTheme.inkSecondaryOf(context),
               ),
             ),
           ),
@@ -59,7 +62,7 @@ class LabeledJarStepper extends StatelessWidget {
               child: Icon(
                 Icons.remove_rounded,
                 size: 18,
-                color: canDec ? ShodashaTheme.ink : ShodashaTheme.muted,
+                color: canDec ? ink : muted,
               ),
             ),
           ),
@@ -71,7 +74,7 @@ class LabeledJarStepper extends StatelessWidget {
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: value > 0 ? FontWeight.w700 : FontWeight.w500,
-                color: value > 0 ? ShodashaTheme.blueDark : ShodashaTheme.ink,
+                color: value > 0 ? accent : ink,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -82,13 +85,13 @@ class LabeledJarStepper extends StatelessWidget {
               onInc();
             },
             borderRadius: BorderRadius.circular(8),
-            child: const SizedBox(
+            child: SizedBox(
               width: 36,
               height: 44,
               child: Icon(
                 Icons.add_rounded,
                 size: 18,
-                color: ShodashaTheme.blueDark,
+                color: accent,
               ),
             ),
           ),

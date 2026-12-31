@@ -1,17 +1,13 @@
-// Donor auth gate: cold-start restore splash → donor login / customer shell.
+// Donor auth gate: cold-start restore splash → real app shell (Guest Mode by default) / auth flow.
 //
-// Login-first. Session restore is bounded by AuthController.restoreTimeout
-// (20s, above the 12s refresh timeout) so a slow keychain or refresh cannot
-// strand the splash. 034 adds the one-shot session-expiry notice: a forced
-// 401/403 wipe explains why the user is back at login; manual logout and
-// transient network failures never get that copy.
+// Cold starts without a session boot straight into the real customer shell as
+// Guest (endowment-first onboarding). Forced 401/403 session expiry or explicit
+// sign-in prompts transition cleanly into DonorLoginScreen.
 
 import 'package:material_ui/material_ui.dart';
-
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
-import '../shell/guest_home_screen.dart';
 import 'auth_api_impl.dart';
 import 'auth_controller.dart';
 import 'login_screen.dart';
@@ -28,6 +24,19 @@ class AuthGate extends StatefulWidget {
   final Widget home;
   final ApiClient? api;
 
+  /// Opens the redesigned login/signup flow from any descendant screen
+  /// while in Guest Mode. Returns `false` if no [AuthGate] ancestor is mounted.
+  static bool requestLogin(
+    BuildContext context, {
+    AuthMode initialMode = AuthMode.welcome,
+    String? promptContext,
+  }) {
+    final state = context.findAncestorStateOfType<_AuthGateState>();
+    if (state == null) return false;
+    state.openLogin(initialMode: initialMode, promptContext: promptContext);
+    return true;
+  }
+
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
@@ -35,8 +44,22 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   bool _ready = false;
   bool _showLogin = false;
+  AuthMode? _loginInitialMode;
+  String? _promptContext;
 
   String? _gateNotice;
+
+  void openLogin({
+    AuthMode initialMode = AuthMode.welcome,
+    String? promptContext,
+  }) {
+    if (!mounted) return;
+    setState(() {
+      _loginInitialMode = initialMode;
+      _promptContext = promptContext;
+      _showLogin = true;
+    });
+  }
 
   @override
   void initState() {
@@ -70,10 +93,12 @@ class _AuthGateState extends State<AuthGate> {
   void _onAuthChanged() {
     if (!mounted) return;
     if (widget.controller.isAuthenticated) {
-      if (_gateNotice != null || _showLogin) {
+      if (_gateNotice != null || _showLogin || _promptContext != null) {
         setState(() {
           _gateNotice = null;
           _showLogin = false;
+          _loginInitialMode = null;
+          _promptContext = null;
         });
       }
       return;
@@ -114,36 +139,52 @@ class _AuthGateState extends State<AuthGate> {
             key: const ValueKey('auth-home'),
             child: widget.home,
           );
-        } else if (!_showLogin && _gateNotice == null) {
-          child = KeyedSubtree(
-            key: const ValueKey('guest-home'),
-            child: GuestHomeScreen(
-              api: widget.api,
-              onRequestAuth: (_, {pincode}) {
-                if (mounted) setState(() => _showLogin = true);
-              },
-            ),
-          );
-        } else {
+        } else if (_showLogin || _gateNotice != null) {
           child = KeyedSubtree(
             key: const ValueKey('auth-login'),
             child: DonorLoginScreen(
               controller: widget.controller,
               notice: _gateNotice,
+              initialMode: _loginInitialMode,
+              contextPrompt: _promptContext,
+              onBackToGuest: _gateNotice == null
+                  ? () {
+                      if (!mounted) return;
+                      setState(() {
+                        _showLogin = false;
+                        _loginInitialMode = null;
+                        _promptContext = null;
+                      });
+                    }
+                  : null,
             ),
+          );
+        } else {
+          child = KeyedSubtree(
+            key: const ValueKey('guest-shell'),
+            child: widget.home,
           );
         }
         return AnimatedSwitcher(
-          duration: Duration(milliseconds: reduceMotion ? 0 : 340),
+          duration: Duration(milliseconds: reduceMotion ? 0 : 380),
           switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
           switchOutCurve: Curves.easeOut,
-          transitionBuilder: (c, anim) => FadeTransition(
-            opacity: anim,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.985, end: 1.0).animate(anim),
-              child: c,
-            ),
-          ),
+          transitionBuilder: (c, anim) {
+            if (reduceMotion) return FadeTransition(opacity: anim, child: c);
+            return FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.03),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.98, end: 1.0).animate(anim),
+                  child: c,
+                ),
+              ),
+            );
+          },
           child: child,
         );
       },
@@ -220,7 +261,7 @@ class _ForcedPasswordChangeScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -228,18 +269,21 @@ class _ForcedPasswordChangeScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'Set a new password',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w800,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'You signed in with a temporary password. Choose a permanent password to continue.',
-                style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 13.5,
+                  color: ShodashaTheme.mutedOf(context),
+                ),
               ),
               const SizedBox(height: 24),
               TextField(
@@ -266,10 +310,10 @@ class _ForcedPasswordChangeScreenState
                 const SizedBox(height: 12),
                 Text(
                   _error!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                   ),
                 ),
               ],
@@ -302,17 +346,23 @@ class _AuthSplash extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final isDark = ShodashaTheme.isDark(context);
     final logo = Container(
       width: 96,
       height: 96,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.88),
+        color: isDark
+            ? ShodashaTheme.surfaceElevatedDark.withValues(alpha: 0.92)
+            : Colors.white.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white, width: 1.5),
+        border: Border.all(
+          color: ShodashaTheme.glassBorderTopOf(context),
+          width: 1.5,
+        ),
         boxShadow: [
           BoxShadow(
-            color: ShodashaTheme.blue.withValues(alpha: 0.16),
+            color: ShodashaTheme.blueAccentOf(context).withValues(alpha: 0.16),
             blurRadius: 28,
             offset: const Offset(0, 12),
           ),
@@ -321,22 +371,24 @@ class _AuthSplash extends StatelessWidget {
       child: Image.asset(
         'assets/logo.png',
         cacheWidth: 192,
-        errorBuilder: (_, _, _) => const Icon(
+        errorBuilder: (_, _, _) => Icon(
           Icons.water_drop_rounded,
           size: 52,
-          color: ShodashaTheme.blue,
+          color: ShodashaTheme.blueAccentOf(context),
         ),
       ),
     );
 
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFBAE6FD), Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-            stops: [0.0, 0.45, 1.0],
+            colors: isDark
+                ? const [Color(0xFF0C2340), Color(0xFF0E1A30), ShodashaTheme.bgDark]
+                : const [Color(0xFFBAE6FD), Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
+            stops: const [0.0, 0.45, 1.0],
           ),
         ),
         child: Center(

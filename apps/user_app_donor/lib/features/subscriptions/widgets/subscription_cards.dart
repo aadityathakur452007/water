@@ -11,8 +11,8 @@ class _SubsSkeleton extends StatelessWidget {
     itemBuilder: (_, _) => Container(
       height: 96,
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
       ),
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -23,7 +23,7 @@ class _SubsSkeleton extends StatelessWidget {
             height: 14,
             width: 140,
             decoration: BoxDecoration(
-              color: ShodashaTheme.skeleton,
+              color: ShodashaTheme.skeletonOf(context),
               borderRadius: BorderRadius.circular(4),
             ),
           ),
@@ -32,7 +32,7 @@ class _SubsSkeleton extends StatelessWidget {
             height: 12,
             width: 220,
             decoration: BoxDecoration(
-              color: ShodashaTheme.skeleton,
+              color: ShodashaTheme.skeletonOf(context),
               borderRadius: BorderRadius.circular(4),
             ),
           ),
@@ -54,19 +54,19 @@ class _ErrorState extends StatelessWidget {
     padding: const EdgeInsets.all(24),
     children: [
       const SizedBox(height: 64),
-      const Icon(
+      Icon(
         Icons.cloud_off_outlined,
         size: 40,
-        color: ShodashaTheme.muted,
+        color: ShodashaTheme.mutedOf(context),
       ),
       const SizedBox(height: 12),
       Text(
         message,
         textAlign: TextAlign.center,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w600,
-          color: ShodashaTheme.ink,
+          color: ShodashaTheme.inkOf(context),
         ),
       ),
       const SizedBox(height: 16),
@@ -86,39 +86,44 @@ class _StaleBanner extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-    decoration: BoxDecoration(
-      color: ShodashaTheme.solarTint,
-      border: Border.all(color: ShodashaTheme.solarBorder),
-      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-    ),
-    child: Row(
-      children: [
-        const Icon(
-          Icons.warning_amber_outlined,
-          size: 16,
-          color: ShodashaTheme.solarDark,
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            subStrings['refreshFailed']!,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: ShodashaTheme.onSolar,
+  Widget build(BuildContext context) {
+    final warningInk = ShodashaTheme.warningInkOf(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.warningTintOf(context),
+        border: Border.all(color: warningInk.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.warning_amber_outlined,
+            size: 16,
+            color: warningInk,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              subStrings['refreshFailed']!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: warningInk,
+              ),
             ),
           ),
-        ),
-        TextButton(
-          onPressed: onRetry,
-          style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
-          child: Text(subStrings['retry']!),
-        ),
-      ],
-    ),
-  );
+          TextButton(
+            onPressed: onRetry,
+            style: TextButton.styleFrom(
+              foregroundColor: ShodashaTheme.blueAccentOf(context),
+            ),
+            child: Text(subStrings['retry']!),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// COD-first dues summary: shows pending cash bill collected by rider at doorstep.
@@ -145,14 +150,18 @@ class _DuesStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasRequest =
         activeRequestCode != null && activeRequestCode!.trim().isNotEmpty;
+    final successInk = ShodashaTheme.successInkOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: hasRequest ? const Color(0xFFF0FDF4) : const Color(0xFFEFF6FF),
+        color: hasRequest
+            ? ShodashaTheme.successTintOf(context)
+            : ShodashaTheme.softBlueTintOf(context),
         border: Border.all(
           color: hasRequest
-              ? const Color(0xFFBBF7D0)
-              : ShodashaTheme.blue.withValues(alpha: 0.25),
+              ? successInk.withValues(alpha: 0.45)
+              : accent.withValues(alpha: 0.35),
         ),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
@@ -161,7 +170,7 @@ class _DuesStrip extends StatelessWidget {
           Icon(
             hasRequest ? Icons.check_circle_outline : Icons.payments_outlined,
             size: 20,
-            color: hasRequest ? const Color(0xFF15803D) : ShodashaTheme.blue,
+            color: hasRequest ? successInk : accent,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -175,18 +184,16 @@ class _DuesStrip extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: hasRequest
-                        ? const Color(0xFF15803D)
-                        : ShodashaTheme.blue,
+                    color: hasRequest ? successInk : accent,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   rupeesLabel(activeRequestAmountPaise ?? duesPaise),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -194,9 +201,9 @@ class _DuesStrip extends StatelessWidget {
                   hasRequest
                       ? 'Settlement code ${activeRequestCode!.split('').join(' ')} ready in Wallet.'
                       : 'Settle past delivered dues in Wallet with your rider.',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
               ],
@@ -246,8 +253,8 @@ class _EmptyState extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(20),
     decoration: BoxDecoration(
-      color: ShodashaTheme.surface,
-      border: Border.all(color: ShodashaTheme.border),
+      color: ShodashaTheme.surfaceOf(context),
+      border: Border.all(color: ShodashaTheme.borderOf(context)),
       borderRadius: BorderRadius.circular(ShodashaTheme.radius),
     ),
     child: Column(
@@ -256,29 +263,32 @@ class _EmptyState extends StatelessWidget {
         Container(
           width: 48,
           height: 48,
-          decoration: const BoxDecoration(
-            color: Color(0xFFEFF6FF),
+          decoration: BoxDecoration(
+            color: ShodashaTheme.softBlueTintOf(context),
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.event_repeat, color: ShodashaTheme.blue),
+          child: Icon(
+            Icons.event_repeat,
+            color: ShodashaTheme.blueAccentOf(context),
+          ),
         ),
         const SizedBox(height: 12),
         Text(
           subStrings['emptyTitle']!,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.3,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
         const SizedBox(height: 6),
         Text(
           subStrings['emptyHint']!,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             height: 1.35,
-            color: ShodashaTheme.muted,
+            color: ShodashaTheme.mutedOf(context),
           ),
         ),
         const SizedBox(height: 16),
@@ -331,11 +341,17 @@ class _PlanCard extends StatelessWidget {
     final holdTo = sub.holdTo;
     final due = sub.dueTodayPaise;
     final monthly = sub.monthlyEstimatePaise;
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final border = ShodashaTheme.borderOf(context);
+    final warningInk = ShodashaTheme.warningInkOf(context);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: border),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Column(
@@ -348,10 +364,10 @@ class _PlanCard extends StatelessWidget {
                   sub.addressLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.ink,
+                    color: ink,
                   ),
                 ),
               ),
@@ -364,10 +380,10 @@ class _PlanCard extends StatelessWidget {
             sub.qty > 0
                 ? '${sub.qty} × $_skuLabel · $_scheduleLabel'
                 : '$_skuLabel · $_scheduleLabel',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.muted,
+              color: muted,
             ),
           ),
           if (sub.unitRatePaise != null && sub.unitRatePaise! > 0)
@@ -375,10 +391,10 @@ class _PlanCard extends StatelessWidget {
           if (sub.window.isNotEmpty)
             Text(
               '${subStrings['windowLabel']}: ${sub.window}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: ShodashaTheme.muted,
+                color: muted,
               ),
             ),
           _DetailRow(label: subStrings['billing']!, value: _billingLabel),
@@ -390,17 +406,17 @@ class _PlanCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
+                color: ShodashaTheme.softBlueTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                border: Border.all(color: const Color(0xFFBAE6FD)),
+                border: Border.all(color: accent.withValues(alpha: 0.35)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.event_available_outlined,
                     size: 16,
-                    color: ShodashaTheme.blue,
+                    color: accent,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -408,10 +424,10 @@ class _PlanCard extends StatelessWidget {
                       sub.vendorLeaveEnd != null
                           ? 'Vendor on scheduled leave until ${sub.vendorLeaveEnd} · Deliveries resume ${sub.vendorLeaveResumeDate}'
                           : 'Vendor on scheduled leave · Deliveries resume ${sub.vendorLeaveResumeDate}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.ink,
+                        color: ink,
                       ),
                     ),
                   ),
@@ -424,15 +440,15 @@ class _PlanCard extends StatelessWidget {
             const SizedBox(height: 2),
             Row(
               children: [
-                const Icon(Icons.schedule, size: 14, color: ShodashaTheme.blue),
+                Icon(Icons.schedule, size: 14, color: accent),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     '${subStrings['nextRun']}: $next',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.blue,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -446,28 +462,28 @@ class _PlanCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Color(0xFFEFF6FF),
+                color: ShodashaTheme.softBlueTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                border: Border.all(color: ShodashaTheme.blue),
+                border: Border.all(color: accent),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.pin_rounded,
                         size: 16,
-                        color: ShodashaTheme.blue,
+                        color: accent,
                       ),
                       const SizedBox(width: 6),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           "Today's delivery OTP",
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: ShodashaTheme.blue,
+                            color: accent,
                           ),
                         ),
                       ),
@@ -478,16 +494,16 @@ class _PlanCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: ShodashaTheme.surface,
+                            color: ShodashaTheme.surfaceElevatedOf(context),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             sub.todayOrderState![0].toUpperCase() +
                                 sub.todayOrderState!.substring(1),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: ShodashaTheme.blue,
+                              color: accent,
                             ),
                           ),
                         ),
@@ -498,21 +514,21 @@ class _PlanCard extends StatelessWidget {
                     children: [
                       Text(
                         sub.todayDeliveryOtp!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.blue,
+                          color: accent,
                           letterSpacing: 4,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       if (sub.todayRiderName != null &&
                           sub.todayRiderName!.isNotEmpty) ...[
                         const SizedBox(width: 8),
-                        const Icon(
+                        Icon(
                           Icons.delivery_dining_outlined,
                           size: 16,
-                          color: ShodashaTheme.blue,
+                          color: accent,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -521,10 +537,10 @@ class _PlanCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: ShodashaTheme.blue,
+                              color: accent,
                             ),
                           ),
                         ),
@@ -532,18 +548,18 @@ class _PlanCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Share this 4-digit code with your delivery partner at your doorstep.',
-                    style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
+                    style: TextStyle(fontSize: 12, color: ink),
                   ),
                 ],
               ),
             ),
           ] else if (sub.lifecycle == SubscriptionLifecycle.active) ...[
             const SizedBox(height: 8),
-            const Text(
+            Text(
               "Today's delivery OTP appears here once your morning order is scheduled.",
-              style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: TextStyle(fontSize: 12, color: muted),
             ),
           ],
           if (sub.paused)
@@ -562,10 +578,10 @@ class _PlanCard extends StatelessWidget {
                             : 'Paused');
                   return Text(
                     text,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.muted,
+                      color: muted,
                     ),
                   );
                 },
@@ -576,10 +592,10 @@ class _PlanCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(
                 subStrings['canceledNote']!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontStyle: FontStyle.italic,
-                  color: ShodashaTheme.muted,
+                  color: muted,
                 ),
               ),
             ),
@@ -595,27 +611,27 @@ class _PlanCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: ShodashaTheme.solarTint,
-                border: Border.all(color: ShodashaTheme.solarBorder),
+                color: ShodashaTheme.warningTintOf(context),
+                border: Border.all(color: warningInk.withValues(alpha: 0.4)),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.account_balance_wallet_outlined,
                     size: 16,
-                    color: ShodashaTheme.solarDark,
+                    color: warningInk,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       subStrings['lowBalance']!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         height: 1.35,
                         fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.onSolar,
+                        color: warningInk,
                       ),
                     ),
                   ),
@@ -635,7 +651,7 @@ class _PlanCard extends StatelessWidget {
                 soft: true,
               ),
             const SizedBox(height: AppSpacing.sm),
-            const Divider(height: 1, color: ShodashaTheme.border),
+            Divider(height: 1, color: border),
             const SizedBox(height: AppSpacing.xs),
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -650,7 +666,7 @@ class _PlanCard extends StatelessWidget {
                         TextButton.icon(
                           onPressed: busy ? null : onTopUp,
                           style: TextButton.styleFrom(
-                            foregroundColor: ShodashaTheme.blue,
+                            foregroundColor: accent,
                             minimumSize: const Size(
                               48,
                               ShodashaTheme.minTarget,
@@ -664,7 +680,7 @@ class _PlanCard extends StatelessWidget {
                         TextButton(
                           onPressed: busy ? null : onResume,
                           style: TextButton.styleFrom(
-                            foregroundColor: ShodashaTheme.blue,
+                            foregroundColor: accent,
                             minimumSize: const Size(
                               48,
                               ShodashaTheme.minTarget,
@@ -677,7 +693,7 @@ class _PlanCard extends StatelessWidget {
                         TextButton(
                           onPressed: busy ? null : onPause,
                           style: TextButton.styleFrom(
-                            foregroundColor: ShodashaTheme.blue,
+                            foregroundColor: accent,
                             minimumSize: const Size(
                               48,
                               ShodashaTheme.minTarget,
@@ -690,7 +706,7 @@ class _PlanCard extends StatelessWidget {
                         TextButton(
                           onPressed: busy ? null : onSkip,
                           style: TextButton.styleFrom(
-                            foregroundColor: ShodashaTheme.blue,
+                            foregroundColor: accent,
                             minimumSize: const Size(
                               48,
                               ShodashaTheme.minTarget,
@@ -704,9 +720,9 @@ class _PlanCard extends StatelessWidget {
                 if (canManage)
                   PopupMenuButton<String>(
                     tooltip: 'More options',
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.more_vert_rounded,
-                      color: ShodashaTheme.muted,
+                      color: muted,
                       size: 20,
                     ),
                     onSelected: (value) {
@@ -717,16 +733,16 @@ class _PlanCard extends StatelessWidget {
                         value: 'cancel',
                         child: Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.cancel_outlined,
                               size: 18,
-                              color: ShodashaTheme.danger,
+                              color: dangerInk,
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             Text(
                               subStrings['cancel']!,
-                              style: const TextStyle(
-                                color: ShodashaTheme.danger,
+                              style: TextStyle(
+                                color: dangerInk,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -754,18 +770,18 @@ class _StatusPill extends StatelessWidget {
     final (label, fg, bg) = switch (sub.lifecycle) {
       SubscriptionLifecycle.canceled => (
         subStrings['canceled']!,
-        ShodashaTheme.danger,
-        ShodashaTheme.bg,
+        ShodashaTheme.dangerInkOf(context),
+        ShodashaTheme.dangerTintOf(context),
       ),
       SubscriptionLifecycle.paused => (
         subStrings['paused']!,
-        ShodashaTheme.muted,
-        ShodashaTheme.bg,
+        ShodashaTheme.mutedOf(context),
+        ShodashaTheme.bgOf(context),
       ),
       SubscriptionLifecycle.active => (
         subStrings['active']!,
-        ShodashaTheme.blue,
-        Color(0xFFEFF6FF),
+        ShodashaTheme.blueAccentOf(context),
+        ShodashaTheme.softBlueTintOf(context),
       ),
     };
     return Semantics(
@@ -805,18 +821,18 @@ class _DetailRow extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: ShodashaTheme.muted,
+            color: ShodashaTheme.mutedOf(context),
           ),
         ),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
       ],
@@ -846,7 +862,7 @@ class _MoneyRow extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: ShodashaTheme.muted,
+            color: ShodashaTheme.mutedOf(context),
           ),
         ),
         Text(
@@ -854,7 +870,7 @@ class _MoneyRow extends StatelessWidget {
           style: TextStyle(
             fontSize: soft ? 12 : 14,
             fontWeight: soft ? FontWeight.w700 : FontWeight.w800,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
       ],

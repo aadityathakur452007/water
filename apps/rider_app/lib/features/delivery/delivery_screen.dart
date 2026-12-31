@@ -173,10 +173,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
-          const SkyWaterBackdrop(height: 240),
+          const AmbientWaterCanvas(height: 320),
           SafeArea(
             bottom: false,
             child: Center(
@@ -235,7 +235,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }) {
     if (widget.loadState == RouteLoadState.loading) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 116),
+        padding: const EdgeInsets.fromLTRB(
+          AppGrid.page,
+          0,
+          AppGrid.page,
+          116,
+        ),
         children: const [
           ShimmerSkeleton(height: 92, borderRadius: ShodashaTheme.radius),
           SizedBox(height: AppSpacing.lg),
@@ -266,16 +271,18 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 Text(
                   widget.errorMessage ?? 'Could not load today’s route',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14.5,
-                    color: ShodashaTheme.inkSecondary,
+                    color: ShodashaTheme.inkSecondaryOf(context),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 AppGradientButton(
                   label: 'Retry',
+                  busyLabel: 'Retrying…',
                   icon: Icons.refresh_rounded,
-                  onTap: () => widget.onRefresh(silent: false),
+                  onTap: null,
+                  onTapAsync: () => widget.onRefresh(silent: false),
                 ),
               ],
             ),
@@ -290,86 +297,67 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         onRefresh: () => widget.onRefresh(silent: false),
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-            24,
+            AppGrid.page,
             0,
-            24,
+            AppGrid.page,
             64 + MediaQuery.viewPaddingOf(context).bottom + 24,
           ),
           children: [
-            // Shift Progress Card
-            LiquidGlassCard(
-              tinted: true,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          DewFlow(
-                            value: delivered,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
-                          Text(
-                            ' of $total delivered',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
+            if (widget.errorMessage != null &&
+                widget.errorMessage!.isNotEmpty) ...[
+              _RiderOfflineBanner(
+                message: widget.errorMessage!,
+                onRetry: () => widget.onRefresh(silent: false),
+              ),
+              const SizedBox(height: AppGrid.x1),
+            ],
+            // Hero Metric First + Glass Progress Pill (stays compact above fold)
+            HeroMetricBlock(
+              eyebrow: 'Active Deliveries',
+              value: '$pending',
+              unit: pending == 1 ? 'stop left' : 'stops left',
+              trailing: LayeredGlassSurface(
+                borderRadius: AppGrid.rInner,
+                blurSigma: 14,
+                fillAlpha: 0.78,
+                accentGlow: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppGrid.x2,
+                  vertical: AppGrid.x1,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                      Text(
+                        '$delivered/$total delivered',
+                        style: ShodashaType.micro.copyWith(
+                          color: ShodashaTheme.blueAccentOf(context),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          DewFlow(
-                            value: pending,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.blueDark,
+                      const SizedBox(height: AppGrid.iconGap),
+                      SizedBox(
+                        width: 88,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: total > 0 ? (delivered / total) : 0,
+                            minHeight: 6,
+                            backgroundColor: ShodashaTheme.isDark(context)
+                                ? ShodashaTheme.borderDark
+                                : Colors.white.withValues(alpha: 0.8),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              ShodashaTheme.blueAccentOf(context),
                             ),
                           ),
-                          const Text(
-                            ' remaining',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.blueDark,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: total > 0 ? (delivered / total) : 0,
-                      minHeight: 7,
-                      backgroundColor: Colors.white.withValues(alpha: 0.8),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        ShodashaTheme.blue,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppGrid.x1),
 
             // Segmented Pill Filter
             Row(
@@ -382,7 +370,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         setState(() => _filter = _DeliveryFilter.pending),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: AppGrid.x1),
                 Expanded(
                   child: _FilterTab(
                     label: 'Completed ($closedCount)',
@@ -393,7 +381,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppGrid.x1),
 
             // Stop Search Bar
             if (widget.stops.isNotEmpty) ...[
@@ -416,20 +404,24 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       : null,
                   isDense: true,
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: ShodashaTheme.surfaceOf(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                    borderSide: const BorderSide(color: ShodashaTheme.border),
+                    borderSide: BorderSide(
+                      color: ShodashaTheme.borderOf(context),
+                    ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                    borderSide: const BorderSide(color: ShodashaTheme.border),
+                    borderSide: BorderSide(
+                      color: ShodashaTheme.borderOf(context),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: AppGrid.x1),
             ] else
-              const SizedBox(height: AppSpacing.xs),
+              const SizedBox(height: AppGrid.iconGap),
 
             if (visibleStops.isEmpty)
               Padding(
@@ -459,20 +451,20 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             ? 'All deliveries completed for today'
                             : 'No completed deliveries yet',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                       if (widget.stops.isEmpty) ...[
                         const SizedBox(height: AppSpacing.xs),
-                        const Text(
+                        Text(
                           'Pull down to refresh once your vendor assigns stops to your route.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13,
-                            color: ShodashaTheme.muted,
+                            color: ShodashaTheme.mutedOf(context),
                           ),
                         ),
                       ],
@@ -517,14 +509,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               Expanded(
                 child: Text(
                   customerName,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
+                  style: ShodashaType.bodyBoldOf(context).copyWith(
                     color: isDelivered
-                        ? ShodashaTheme.muted
-                        : ShodashaTheme.ink,
+                        ? ShodashaTheme.mutedOf(context)
+                        : ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -557,26 +547,27 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           // Address + Landmark
           Text(
             formatted,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13.5,
+            style: ShodashaType.micro.copyWith(
               height: 1.35,
               color: isDelivered
-                  ? ShodashaTheme.muted
-                  : ShodashaTheme.inkSecondary,
+                  ? ShodashaTheme.mutedOf(context)
+                  : ShodashaTheme.inkSecondaryOf(context),
             ),
           ),
           if (landmark.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
               'Landmark: $landmark',
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: ShodashaType.micro.copyWith(
+                color: ShodashaTheme.mutedOf(context),
+              ),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppGrid.x1),
 
           // High-signal badges only: Qty + Payment (+ No OTP only when offline)
           Wrap(
@@ -585,25 +576,25 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             children: [
               _Badge(
                 label: '$qty × 20L Jar',
-                bg: ShodashaTheme.blueTint,
-                fg: ShodashaTheme.blueDark,
+                bg: ShodashaTheme.blueTintOf(context),
+                fg: ShodashaTheme.blueAccentOf(context),
                 icon: Icons.water_drop_rounded,
               ),
               if (isOffline)
-                const _Badge(
+                _Badge(
                   label: 'No OTP',
-                  bg: ShodashaTheme.bg,
-                  fg: ShodashaTheme.muted,
+                  bg: ShodashaTheme.bgOf(context),
+                  fg: ShodashaTheme.mutedOf(context),
                   icon: Icons.verified_user_outlined,
                 ),
               if (widget.syncController?.hasPendingStop(
                     stop['id']?.toString() ?? '',
                   ) ??
                   false)
-                const _Badge(
+                _Badge(
                   label: 'Queued offline',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
+                  bg: ShodashaTheme.warningTintOf(context),
+                  fg: ShodashaTheme.warningInkOf(context),
                   icon: Icons.cloud_upload_outlined,
                 ),
               switch (resolveHandoverMode(stop)) {
@@ -611,8 +602,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   label: stop['is_advance_paid'] == true
                       ? 'Advance Paid · ₹0'
                       : 'Monthly Plan · ₹0',
-                  bg: ShodashaTheme.blueTint,
-                  fg: ShodashaTheme.blueDark,
+                  bg: ShodashaTheme.blueTintOf(context),
+                  fg: ShodashaTheme.blueAccentOf(context),
                   icon: Icons.calendar_month_rounded,
                 ),
                 HandoverMode.monthEndDues => () {
@@ -625,22 +616,22 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
                   return _Badge(
                     label: lbl,
-                    bg: ShodashaTheme.warningTint,
-                    fg: ShodashaTheme.warningDark,
+                    bg: ShodashaTheme.warningTintOf(context),
+                    fg: ShodashaTheme.warningInkOf(context),
                     icon: Icons.payments_rounded,
                   );
                 }(),
                 HandoverMode.standardCod => _Badge(
                   label:
                       'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
+                  bg: ShodashaTheme.warningTintOf(context),
+                  fg: ShodashaTheme.warningInkOf(context),
                   icon: Icons.payments_rounded,
                 ),
-                HandoverMode.unpaidUdhaar => const _Badge(
+                HandoverMode.unpaidUdhaar => _Badge(
                   label: 'Unpaid today (Udhaar)',
-                  bg: ShodashaTheme.warningTint,
-                  fg: ShodashaTheme.warningDark,
+                  bg: ShodashaTheme.warningTintOf(context),
+                  fg: ShodashaTheme.warningInkOf(context),
                   icon: Icons.receipt_long_rounded,
                 ),
                 HandoverMode.paidCash => () {
@@ -652,15 +643,15 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     label: cashAmt > 0
                         ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
                         : 'Paid in Cash',
-                    bg: ShodashaTheme.successTint,
-                    fg: ShodashaTheme.successDark,
+                    bg: ShodashaTheme.successTintOf(context),
+                    fg: ShodashaTheme.successInkOf(context),
                     icon: Icons.payments_rounded,
                   );
                 }(),
-                HandoverMode.prepaid => const _Badge(
+                HandoverMode.prepaid => _Badge(
                   label: 'Paid Online (₹0 Cash)',
-                  bg: ShodashaTheme.successTint,
-                  fg: ShodashaTheme.successDark,
+                  bg: ShodashaTheme.successTintOf(context),
+                  fg: ShodashaTheme.successInkOf(context),
                   icon: Icons.check_circle_outline_rounded,
                 ),
               },
@@ -693,26 +684,26 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               width: double.infinity,
               padding: const EdgeInsets.all(AppSpacing.md),
               decoration: BoxDecoration(
-                color: ShodashaTheme.dangerTint,
+                color: ShodashaTheme.dangerTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 border: Border.all(
-                  color: ShodashaTheme.danger.withValues(alpha: 0.4),
+                  color: ShodashaTheme.dangerInkOf(context).withValues(alpha: 0.4),
                 ),
               ),
-              child: const Row(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
                     Icons.block_rounded,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                     size: 18,
                   ),
-                  SizedBox(width: AppSpacing.sm),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
                       'Order cancelled — do not deliver. Return jar to vehicle stock.',
                       style: TextStyle(
-                        color: ShodashaTheme.dangerDark,
+                        color: ShodashaTheme.dangerInkOf(context),
                         fontWeight: FontWeight.w600,
                         fontSize: 12.5,
                         height: 1.35,
@@ -726,22 +717,22 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: ShodashaTheme.dangerTint,
+                color: ShodashaTheme.dangerTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.error_outline_rounded,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                     size: 16,
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
                       'Failed: ${stop['failure_reason'] ?? 'Not delivered'}',
-                      style: const TextStyle(
-                        color: ShodashaTheme.dangerDark,
+                      style: TextStyle(
+                        color: ShodashaTheme.dangerInkOf(context),
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
                       ),
@@ -787,11 +778,11 @@ class _SyncOutboxBanner extends StatelessWidget {
             syncController.tone == RiderSyncTone.serverError ||
             syncController.tone == RiderSyncTone.networkError;
         final bg = hasError
-            ? ShodashaTheme.dangerTint
-            : ShodashaTheme.warningTint;
+            ? ShodashaTheme.dangerTintOf(context)
+            : ShodashaTheme.warningTintOf(context);
         final fg = hasError
-            ? ShodashaTheme.dangerDark
-            : ShodashaTheme.warningDark;
+            ? ShodashaTheme.dangerInkOf(context)
+            : ShodashaTheme.warningInkOf(context);
 
         return Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
@@ -886,6 +877,62 @@ class _SyncOutboxBanner extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _RiderOfflineBanner extends StatelessWidget {
+  const _RiderOfflineBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = ShodashaTheme.isDark(context);
+    final bg = isDark ? const Color(0xFF2D220A) : ShodashaTheme.solarTint;
+    final fg = isDark ? const Color(0xFFFDE68A) : ShodashaTheme.warning;
+    final border =
+        isDark ? const Color(0x66FACC15) : ShodashaTheme.solarBorder;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppGrid.x2,
+          vertical: AppGrid.x1,
+        ),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppGrid.rInner),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 18, color: fg),
+            const SizedBox(width: AppGrid.x1),
+            Expanded(
+              child: Text(
+                message,
+                style: ShodashaType.micro.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppGrid.x1),
+            AppButton(
+              label: 'Retry',
+              busyLabel: 'Retrying…',
+              kind: AppButtonKind.ghost,
+              expand: false,
+              height: 40,
+              onPressed: null,
+              onPressedAsync: onRetry,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

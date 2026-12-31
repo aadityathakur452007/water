@@ -40,10 +40,10 @@ class PrivacyPolicyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
-        foregroundColor: ShodashaTheme.ink,
+        backgroundColor: ShodashaTheme.surfaceOf(context),
+        foregroundColor: ShodashaTheme.inkOf(context),
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: IconButton(
@@ -55,12 +55,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
+        title: Text(
           'Privacy Policy & Terms',
           style: TextStyle(
             fontWeight: FontWeight.w700,
             fontSize: 18,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
       ),
@@ -73,11 +73,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
             BottomPadding.of(context, minimum: 28),
           ),
           children: [
-            _complianceBanner(),
+            _complianceBanner(context),
             const SizedBox(height: AppSpacing.md),
-            _quickSummaryCard(),
+            _quickSummaryCard(context),
             const SizedBox(height: AppSpacing.md),
             _policySection(
+              context,
               icon: Icons.inventory_2_outlined,
               title: '1. Data We Collect & Purpose Limitation',
               tag: 'DPDP ACT SEC 5 & 6',
@@ -94,6 +95,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(
+              context,
               icon: Icons.lock_outline_rounded,
               title: '2. Data Storage & Security Safeguards',
               tag: 'AES-256 · TLS 1.3',
@@ -108,6 +110,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(
+              context,
               icon: Icons.shield_outlined,
               title: '3. Data Breach & Incident Response',
               tag: 'CERT-IN & DPDP ACT SEC 8(6)',
@@ -125,6 +128,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(
+              context,
               icon: Icons.assignment_return_outlined,
               title: '4. ₹650 Reusable Jar Asset Terms',
               tag: 'REUSABLE CONTAINER RULES',
@@ -141,6 +145,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(
+              context,
               icon: Icons.person_outline_rounded,
               title: '5. Your Rights as a Data Principal',
               tag: 'DPDP ACT SEC 11-13',
@@ -160,6 +165,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(
+              context,
               icon: Icons.support_agent_outlined,
               title: '6. Grievance Redressal Officer',
               tag: 'STATUTORY REDRESSAL',
@@ -187,23 +193,24 @@ class PrivacyPolicyScreen extends StatelessWidget {
     );
   }
 
-  Widget _complianceBanner() {
+  Widget _complianceBanner(BuildContext context) {
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        color: Color(0xFFEFF6FF),
+        color: ShodashaTheme.softBlueTintOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.blue.withValues(alpha: 0.2)),
+        border: Border.all(color: accent.withValues(alpha: 0.30)),
       ),
-      child: const Row(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
             Icons.verified_user_rounded,
-            color: ShodashaTheme.blue,
+            color: accent,
             size: 22,
           ),
-          SizedBox(width: AppSpacing.sm),
+          const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,17 +220,17 @@ class PrivacyPolicyScreen extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.blue,
+                    color: accent,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Your data is protected under Indian privacy laws. We collect '
                   'only what is necessary and never monetize your data.',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ],
@@ -234,39 +241,43 @@ class PrivacyPolicyScreen extends StatelessWidget {
     );
   }
 
-  Widget _quickSummaryCard() {
+  Widget _quickSummaryCard(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Privacy at a Glance',
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           _summaryPoint(
+            context,
             Icons.check_circle_outline,
             'Zero data selling or third-party ads',
           ),
           _summaryPoint(
+            context,
             Icons.check_circle_outline,
             'Strictly limited to water delivery logistics',
           ),
           _summaryPoint(
+            context,
             Icons.check_circle_outline,
             'Encrypted in transit (TLS 1.3) & at rest',
           ),
           _summaryPoint(
+            context,
             Icons.check_circle_outline,
             'Full right to edit or erase your data',
           ),
@@ -275,21 +286,21 @@ class PrivacyPolicyScreen extends StatelessWidget {
     );
   }
 
-  Widget _summaryPoint(IconData icon, String text) {
+  Widget _summaryPoint(BuildContext context, IconData icon, String text) {
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: ShodashaTheme.blue),
+          Icon(icon, size: 16, color: ShodashaTheme.blueAccentOf(context)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.3,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
           ),
@@ -298,33 +309,35 @@ class PrivacyPolicyScreen extends StatelessWidget {
     );
   }
 
-  Widget _policySection({
+  Widget _policySection(
+    BuildContext context, {
     required IconData icon,
     required String title,
     required String tag,
     required String body,
   }) {
+    final ink = ShodashaTheme.inkOf(context);
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: ShodashaTheme.blue),
+              Icon(icon, size: 18, color: ShodashaTheme.blueAccentOf(context)),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ink,
                   ),
                 ),
               ),
@@ -334,26 +347,26 @@ class PrivacyPolicyScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: ShodashaTheme.bg,
+              color: ShodashaTheme.bgOf(context),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
               tag,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.5,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
               ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
             body,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               height: 1.45,
-              color: ShodashaTheme.ink,
+              color: ink,
             ),
           ),
         ],
@@ -438,6 +451,7 @@ class _AccountDeletionSheetState extends State<_AccountDeletionSheet> {
   @override
   Widget build(BuildContext context) {
     final signedIn = widget.onRequestDeletion != null;
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -445,21 +459,21 @@ class _AccountDeletionSheetState extends State<_AccountDeletionSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
                 Icon(
                   Icons.warning_amber_rounded,
-                  color: ShodashaTheme.danger,
+                  color: dangerInk,
                   size: 24,
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Delete Account & Data',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                 ),
@@ -475,21 +489,21 @@ class _AccountDeletionSheetState extends State<_AccountDeletionSheet> {
                         'request unless you sign in again before then — signing in '
                         'cancels it. Dues, unreturned jars and advance credit must '
                         'be settled first.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.45,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
             if (!signedIn && _scheduledFor == null) ...[
               const SizedBox(height: AppSpacing.md),
-              const Text(
+              Text(
                 'To proceed, please submit an erasure request to our Grievance Cell '
                 'at shodashacontact@gmail.com with your registered phone number.',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.blue,
+                  color: ShodashaTheme.blueAccentOf(context),
                 ),
               ),
             ],
@@ -497,11 +511,11 @@ class _AccountDeletionSheetState extends State<_AccountDeletionSheet> {
               const SizedBox(height: AppSpacing.md),
               Text(
                 _error!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.45,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.danger,
+                  color: dangerInk,
                 ),
               ),
             ],

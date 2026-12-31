@@ -262,19 +262,19 @@ class _TrackingScreenState extends State<TrackingScreen>
                             selected: _sameDay(day, selectedDay),
                             showCheckmark: false,
                             materialTapTargetSize: MaterialTapTargetSize.padded,
-                            selectedColor: const Color(0xFFE0F2FE),
-                            backgroundColor: ShodashaTheme.bg,
+                            selectedColor: ShodashaTheme.softBlueTintOf(ctx),
+                            backgroundColor: ShodashaTheme.bgOf(ctx),
                             side: BorderSide(
                               color: _sameDay(day, selectedDay)
-                                  ? ShodashaTheme.blue
-                                  : ShodashaTheme.border,
+                                  ? ShodashaTheme.blueAccentOf(ctx)
+                                  : ShodashaTheme.borderOf(ctx),
                             ),
                             labelStyle: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: _sameDay(day, selectedDay)
-                                  ? ShodashaTheme.blue
-                                  : ShodashaTheme.ink,
+                                  ? ShodashaTheme.blueAccentOf(ctx)
+                                  : ShodashaTheme.inkOf(ctx),
                             ),
                             onSelected: (_) => setSheet(() {
                               selectedDay = day;
@@ -294,10 +294,10 @@ class _TrackingScreenState extends State<TrackingScreen>
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   if (slots.isEmpty)
-                    const Text(
+                    Text(
                       'No delivery windows left for this day — pick another day.',
                       style: TextStyle(
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(ctx),
                         fontSize: 13,
                       ),
                     )
@@ -312,19 +312,19 @@ class _TrackingScreenState extends State<TrackingScreen>
                             selected: selected?.start == slot.start,
                             showCheckmark: false,
                             materialTapTargetSize: MaterialTapTargetSize.padded,
-                            selectedColor: const Color(0xFFE0F2FE),
-                            backgroundColor: ShodashaTheme.bg,
+                            selectedColor: ShodashaTheme.softBlueTintOf(ctx),
+                            backgroundColor: ShodashaTheme.bgOf(ctx),
                             side: BorderSide(
                               color: selected?.start == slot.start
-                                  ? ShodashaTheme.blue
-                                  : ShodashaTheme.border,
+                                  ? ShodashaTheme.blueAccentOf(ctx)
+                                  : ShodashaTheme.borderOf(ctx),
                             ),
                             labelStyle: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: selected?.start == slot.start
-                                  ? ShodashaTheme.blueDark
-                                  : ShodashaTheme.ink,
+                                  ? ShodashaTheme.blueAccentOf(ctx)
+                                  : ShodashaTheme.inkOf(ctx),
                             ),
                             onSelected: (_) => setSheet(() => selected = slot),
                           ),
@@ -385,7 +385,7 @@ class _TrackingScreenState extends State<TrackingScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 250),
@@ -539,9 +539,9 @@ class _TrackingScreenState extends State<TrackingScreen>
                                 widget.controller.liveStreamConnected
                                     ? 'Live delivery stream connected · Backup sync every ${widget.controller.pollSeconds}s'
                                     : 'Status updates automatically every ${widget.controller.pollSeconds}s',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                                 textAlign: TextAlign.center,
                               ),
@@ -645,7 +645,7 @@ class _BlueGradientButtonState extends State<_BlueGradientButton> {
                     colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
                   )
                 : null,
-            color: enabled ? null : ShodashaTheme.border,
+            color: enabled ? null : ShodashaTheme.borderOf(context),
             boxShadow: enabled
                 ? [
                     BoxShadow(
@@ -662,7 +662,7 @@ class _BlueGradientButtonState extends State<_BlueGradientButton> {
             style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: enabled ? Colors.white : ShodashaTheme.muted,
+              color: enabled ? Colors.white : ShodashaTheme.mutedOf(context),
             ),
           ),
         ),
@@ -705,19 +705,27 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
         widget.order.state == OrderState.assigned ||
         widget.order.state == OrderState.dispatched;
 
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final inkSec = ShodashaTheme.inkSecondaryOf(context);
+    final border = ShodashaTheme.borderOf(context);
+    final warningInk = ShodashaTheme.warningInkOf(context);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
+    final isDark = ShodashaTheme.isDark(context);
+
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardInset),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: mq.height * 0.88),
         child: Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          decoration: BoxDecoration(
+            color: ShodashaTheme.surfaceOf(context),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
             boxShadow: [
               BoxShadow(
-                color: Color(0x260F172A),
+                color: isDark ? const Color(0x52000000) : const Color(0x260F172A),
                 blurRadius: 24,
-                offset: Offset(0, -6),
+                offset: const Offset(0, -6),
               ),
             ],
           ),
@@ -734,7 +742,7 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                       width: 38,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFCBD5E1),
+                        color: border,
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -745,11 +753,11 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                       Expanded(
                         child: Text(
                           ordersStringsHi['cancelTitle']!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.3,
-                            color: ShodashaTheme.ink,
+                            color: ink,
                           ),
                         ),
                       ),
@@ -760,10 +768,10 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                           minWidth: ShodashaTheme.minTarget,
                           minHeight: ShodashaTheme.minTarget,
                         ),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close_rounded,
                           size: 20,
-                          color: ShodashaTheme.muted,
+                          color: muted,
                         ),
                       ),
                     ],
@@ -777,13 +785,12 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                     ),
                     decoration: BoxDecoration(
                       color: hasRider
-                          ? const Color(0xFFFFFBEB)
-                          : const Color(0xFFFEF2F2),
+                          ? ShodashaTheme.warningTintOf(context)
+                          : ShodashaTheme.dangerTintOf(context),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: hasRider
-                            ? const Color(0xFFFDE68A)
-                            : const Color(0xFFFECACA),
+                        color: (hasRider ? warningInk : dangerInk)
+                            .withValues(alpha: 0.4),
                       ),
                     ),
                     child: Row(
@@ -793,9 +800,7 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                               ? Icons.local_shipping_outlined
                               : Icons.info_outline_rounded,
                           size: 17,
-                          color: hasRider
-                              ? const Color(0xFFB45309)
-                              : const Color(0xFFDC2626),
+                          color: hasRider ? warningInk : dangerInk,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -807,9 +812,7 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                               height: 1.35,
-                              color: hasRider
-                                  ? const Color(0xFF92400E)
-                                  : const Color(0xFF991B1B),
+                              color: hasRider ? warningInk : dangerInk,
                             ),
                           ),
                         ),
@@ -836,13 +839,13 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                           ),
                           decoration: BoxDecoration(
                             color: _selected == r
-                                ? const Color(0xFFFEF2F2)
-                                : const Color(0xFFF8FAFC),
+                                ? ShodashaTheme.dangerTintOf(context)
+                                : ShodashaTheme.surfaceElevatedOf(context),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: _selected == r
-                                  ? const Color(0xFFEF4444)
-                                  : const Color(0xFFE2E8F0),
+                                  ? dangerInk
+                                  : border,
                               width: _selected == r ? 1.4 : 1.0,
                             ),
                           ),
@@ -854,8 +857,8 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                                     : Icons.radio_button_off_rounded,
                                 size: 18,
                                 color: _selected == r
-                                    ? const Color(0xFFDC2626)
-                                    : const Color(0xFF94A3B8),
+                                    ? dangerInk
+                                    : muted,
                               ),
                               const SizedBox(width: 10),
                               Expanded(
@@ -866,7 +869,7 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                                     fontWeight: _selected == r
                                         ? FontWeight.w700
                                         : FontWeight.w500,
-                                    color: ShodashaTheme.ink,
+                                    color: ink,
                                   ),
                                 ),
                               ),
@@ -885,7 +888,7 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                         Navigator.of(context).pop(true);
                       },
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFFDC2626),
+                        backgroundColor: ShodashaTheme.danger,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -907,7 +910,7 @@ class _CancelOrderSheetState extends State<_CancelOrderSheet> {
                     child: TextButton(
                       onPressed: () => Navigator.of(context).pop(false),
                       style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF475569),
+                        foregroundColor: inkSec,
                       ),
                       child: Text(
                         ordersStringsHi['cancelKeep']!,

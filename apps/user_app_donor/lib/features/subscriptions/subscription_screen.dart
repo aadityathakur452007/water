@@ -62,9 +62,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   void initState() {
     super.initState();
     _controller = SubscriptionController(api: widget.api);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _controller.load();
-    });
+    if (widget.api.hasToken) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.api.hasToken) _controller.load();
+      });
+    }
   }
 
   @override
@@ -80,10 +82,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 
   Future<void> _openBuilder() async {
-    if (!widget.api.hasToken) {
-      _showMessage(subStrings['signedOutPlan']!, tone: AppToastTone.error);
-      return;
-    }
     final res = await showPlanBuilderSheet(
       context,
       api: widget.api,
@@ -91,7 +89,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       onAddAddress: widget.onAddAddress,
     );
     if (res == null || !mounted) return;
-    await _controller.load();
+    if (widget.api.hasToken) {
+      await _controller.load();
+    }
   }
 
   /// One prepaid top-up: server intent → UPI app → poll the plan until the
@@ -288,25 +288,32 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.solarTint,
+                  color: ShodashaTheme.warningTintOf(ctx),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  border: Border.all(color: ShodashaTheme.solarBorder),
+                  border: Border.all(
+                    color: ShodashaTheme.warningInkOf(ctx).withValues(
+                      alpha: 0.4,
+                    ),
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Amount to be collected: ${rupeesLabel(effectiveDues)}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.onSolar,
+                        color: ShodashaTheme.warningInkOf(ctx),
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Our delivery partner will collect this Cash on Delivery amount at your doorstep.',
-                      style: TextStyle(fontSize: 12, color: ShodashaTheme.ink),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: ShodashaTheme.inkOf(ctx),
+                      ),
                     ),
                   ],
                 ),
@@ -341,7 +348,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -351,17 +358,39 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               children: [
                 SkyWaterPageHeader(
                   title: subStrings['title']!,
-                  trailing: ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) => WaterBubbleIconButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: subStrings['refresh']!,
-                      onPressed: _controller.busy ? null : _controller.load,
-                    ),
-                  ),
+                  trailing: !widget.api.hasToken
+                      ? null
+                      : ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) => WaterBubbleIconButton(
+                            icon: Icons.refresh_rounded,
+                            tooltip: subStrings['refresh']!,
+                            onPressed: _controller.busy ? null : _controller.load,
+                          ),
+                        ),
                 ),
                 Expanded(
-                  child: ListenableBuilder(
+                  child: !widget.api.hasToken
+                      ? ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            AppGrid.page,
+                            AppGrid.x1,
+                            AppGrid.page,
+                            MediaQuery.viewPaddingOf(context).bottom + 92,
+                          ),
+                          children: [
+                            _EmptyState(onBuild: _openBuilder),
+                            if (widget.onSignIn != null) ...[
+                              const SizedBox(height: AppGrid.x2),
+                              AppButton(
+                                label: 'Sign in',
+                                kind: AppButtonKind.secondary,
+                                onPressed: widget.onSignIn,
+                              ),
+                            ],
+                          ],
+                        )
+                      : ListenableBuilder(
                     listenable: Listenable.merge([
                       _controller,
                       if (widget.household != null) widget.household!,
@@ -373,7 +402,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       final isPendingInvite = hhState?.isPendingInvite ?? false;
                       if (isPendingInvite) {
                         return Padding(
-                          padding: const EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(AppGrid.page),
                           child: CapabilityLockedBanner(
                             title: 'Household invite pending',
                             message: householdStrings['plansLocked']!,
@@ -384,7 +413,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       final c = _controller;
                       if (c.status == SubStatus.loading && c.items.isEmpty) {
                         return const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 24),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: AppGrid.page,
+                          ),
                           child: _SubsSkeleton(),
                         );
                       }
@@ -400,19 +431,20 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
-                              24,
+                              AppGrid.page,
                               0,
-                              24,
+                              AppGrid.page,
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
                               if (c.busy)
-                                const Padding(
-                                  padding: EdgeInsets.only(bottom: 12),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
                                   child: LinearProgressIndicator(
                                     minHeight: 2,
-                                    color: ShodashaTheme.blue,
-                                    backgroundColor: Color(0xFFEFF6FF),
+                                    color: ShodashaTheme.blueAccentOf(context),
+                                    backgroundColor:
+                                        ShodashaTheme.softBlueTintOf(context),
                                   ),
                                 ),
                               if (c.status == SubStatus.error &&
@@ -444,12 +476,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                               if (c.items.isEmpty)
                                 canManagePlans
                                     ? _EmptyState(onBuild: _openBuilder)
-                                    : const AppCard(
+                                    : AppCard(
                                         child: Text(
                                           'No active delivery plan for this household.',
                                           style: TextStyle(
                                             fontSize: 14,
-                                            color: ShodashaTheme.muted,
+                                            color: ShodashaTheme.mutedOf(
+                                              context,
+                                            ),
                                           ),
                                         ),
                                       )
@@ -477,13 +511,15 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                     onTap: _openBuilder,
                                   )
                                 else if (canManagePlans)
-                                  const Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 4),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                    ),
                                     child: Text(
                                       'You can have 1 active plan at a time. Cancel your current plan to start a new one.',
                                       style: TextStyle(
                                         fontSize: 12,
-                                        color: ShodashaTheme.muted,
+                                        color: ShodashaTheme.mutedOf(context),
                                       ),
                                     ),
                                   ),

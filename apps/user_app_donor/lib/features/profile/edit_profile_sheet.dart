@@ -151,11 +151,11 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Keep your contact details up to date for delivery updates.',
               style: TextStyle(
                 fontSize: 14,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
                 height: 1.4,
               ),
             ),
@@ -177,7 +177,10 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
                   replacementString: ' ',
                 ),
               ],
-              style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+              style: TextStyle(
+                fontSize: 16,
+                color: ShodashaTheme.inkOf(context),
+              ),
               decoration: const InputDecoration(
                 labelText: 'Your name',
                 helperText: 'Name for delivery orders',
@@ -190,15 +193,18 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               key: const Key('profile-phone'),
               controller: _phoneCtrl,
               enabled: false,
-              style: const TextStyle(fontSize: 16, color: ShodashaTheme.muted),
-              decoration: const InputDecoration(
+              style: TextStyle(
+                fontSize: 16,
+                color: ShodashaTheme.mutedOf(context),
+              ),
+              decoration: InputDecoration(
                 labelText: 'Mobile number',
                 helperText: 'Account phone number is locked',
-                prefixIcon: Icon(Icons.phone_outlined),
+                prefixIcon: const Icon(Icons.phone_outlined),
                 suffixIcon: Icon(
                   Icons.lock_outline,
                   size: 18,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
               ),
             ),
@@ -214,7 +220,10 @@ class _EditProfileSheetState extends State<EditProfileSheet> {
               onSubmitted: (_) {
                 if (!_saving) _save();
               },
-              style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+              style: TextStyle(
+                fontSize: 16,
+                color: ShodashaTheme.inkOf(context),
+              ),
               onChanged: (_) {
                 if (_emailError != null) setState(() => _emailError = null);
               },
@@ -245,30 +254,31 @@ class _ServerError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.danger),
+        color: ShodashaTheme.dangerTintOf(context),
+        border: Border.all(color: dangerInk.withValues(alpha: 0.4)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline,
             size: 18,
-            color: ShodashaTheme.danger,
+            color: dangerInk,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.4,
-                color: ShodashaTheme.danger,
+                color: dangerInk,
               ),
             ),
           ),

@@ -91,10 +91,10 @@ class QtyStepper extends StatelessWidget {
             alignment: Alignment.center,
             child: DewFlow(
               value: value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w800,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
           ),
@@ -125,21 +125,24 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = ShodashaTheme.blueAccentOf(context);
     final Widget box = Container(
       width: ShodashaTheme.minTarget,
       height: ShodashaTheme.minTarget,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: enabled ? const Color(0xFFEFF6FF) : ShodashaTheme.bg,
+        color: enabled
+            ? ShodashaTheme.softBlueTintOf(context)
+            : ShodashaTheme.bgOf(context),
         border: Border.all(
           color: enabled
-              ? ShodashaTheme.blue.withValues(alpha: 0.24)
-              : ShodashaTheme.border,
+              ? accent.withValues(alpha: 0.3)
+              : ShodashaTheme.borderOf(context),
         ),
       ),
       child: Icon(
         icon,
-        color: enabled ? ShodashaTheme.blue : ShodashaTheme.muted,
+        color: enabled ? accent : ShodashaTheme.mutedOf(context),
       ),
     );
     return Semantics(

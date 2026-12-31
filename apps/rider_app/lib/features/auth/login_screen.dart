@@ -175,13 +175,13 @@ class _LoginScreenState extends State<LoginScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Your 6-digit sign-in code is created by your vendor. '
               'Ask your vendor for your code, or contact Shodasha support for help.',
               style: TextStyle(
                 fontSize: 14.5,
                 height: 1.45,
-                color: ShodashaTheme.inkSecondary,
+                color: ShodashaTheme.inkSecondaryOf(ctx),
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -222,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final state = _viewState;
 
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 300),
@@ -283,7 +283,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: SkyBubbleIconButton(
               icon: Icons.arrow_back_rounded,
               tooltip: 'Back',
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
               onPressed: () => _switchMode(RiderAuthMode.welcome),
             ),
           )
@@ -313,7 +313,7 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _buildHeroBanner(minHeight: minHeight, showBackButton: false),
-            const Column(
+            Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
@@ -321,34 +321,34 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.blue,
+                    color: ShodashaTheme.blueAccentOf(context),
                   ),
                 ),
-                SizedBox(height: 6),
+                const SizedBox(height: 6),
                 Text(
                   'Deliver pure water, every morning',
                   style: TextStyle(
                     fontSize: 28,
                     height: 1.15,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                     letterSpacing: -0.6,
                   ),
                 ),
-                SizedBox(height: 20),
-                _WelcomePromiseRow(
+                const SizedBox(height: 20),
+                const _WelcomePromiseRow(
                   icon: Icons.route_outlined,
                   title: "Today's stops & route",
                   subtitle: 'Clear pending and completed sequence',
                 ),
-                SizedBox(height: 10),
-                _WelcomePromiseRow(
+                const SizedBox(height: 10),
+                const _WelcomePromiseRow(
                   icon: Icons.water_drop_outlined,
                   title: 'Cash & empty jar tracking',
                   subtitle: 'Zero confusion between plans and COD',
                 ),
-                SizedBox(height: 10),
-                _WelcomePromiseRow(
+                const SizedBox(height: 10),
+                const _WelcomePromiseRow(
                   icon: Icons.verified_user_outlined,
                   title: 'Instant customer OTP',
                   subtitle: 'Confirm doorstep handover in seconds',
@@ -368,7 +368,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _openHelp,
                     style: TextButton.styleFrom(
                       minimumSize: const Size(48, 48),
-                      foregroundColor: ShodashaTheme.blueDark,
+                      foregroundColor: ShodashaTheme.blueAccentOf(context),
                     ),
                     child: const Text(
                       'Need your sign-in code?',
@@ -406,23 +406,23 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             _buildHeroBanner(minHeight: minHeight, showBackButton: true),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Sign in to Rider',
               style: TextStyle(
                 fontSize: 26,
                 height: 1.2,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.5,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Enter your name, mobile number, and vendor code',
               style: TextStyle(
                 fontSize: 14.5,
                 height: 1.4,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
               ),
             ),
             const SizedBox(height: 20),
@@ -443,9 +443,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       textCapitalization: TextCapitalization.words,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.name],
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                       decoration: _decoration(
                         hint: 'e.g. Ramesh Kumar',
@@ -475,10 +475,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(10),
                       ],
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                       decoration: _decoration(
                         hint: '10-digit registered number',
@@ -511,10 +511,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         FilteringTextInputFormatter.digitsOnly,
                         LengthLimitingTextInputFormatter(8),
                       ],
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                       decoration: _decoration(
                         hint: '6-digit code from your vendor',
@@ -530,7 +530,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? Icons.visibility_outlined
                                 : Icons.visibility_off_outlined,
                             size: 20,
-                            color: ShodashaTheme.muted,
+                            color: ShodashaTheme.mutedOf(context),
                           ),
                         ),
                       ),
@@ -551,7 +551,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: busy ? null : _openHelp,
                         style: TextButton.styleFrom(
                           minimumSize: const Size(48, 48),
-                          foregroundColor: ShodashaTheme.blueDark,
+                          foregroundColor: ShodashaTheme.blueAccentOf(context),
                         ),
                         child: const Text(
                           'Need your sign-in code?',
@@ -596,10 +596,10 @@ class _LoginScreenState extends State<LoginScreen> {
         padding: const EdgeInsets.only(bottom: AppSpacing.xs),
         child: Text(
           text,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: ShodashaTheme.ink,
+            color: ShodashaTheme.inkOf(context),
           ),
         ),
       );
@@ -610,37 +610,43 @@ class _LoginScreenState extends State<LoginScreen> {
     Widget? prefix,
     Widget? suffix,
   }) {
+    final borderColor = ShodashaTheme.borderOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final danger = ShodashaTheme.dangerInkOf(context);
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 14, color: ShodashaTheme.muted),
+      hintStyle: TextStyle(fontSize: 14, color: muted),
       counterText: '',
       prefixIcon: prefix ??
           (icon == null
               ? null
-              : Icon(icon, size: 20, color: ShodashaTheme.muted)),
+              : Icon(icon, size: 20, color: muted)),
       suffixIcon: suffix,
       filled: true,
-      fillColor: ShodashaTheme.surface,
+      fillColor: ShodashaTheme.surfaceOf(context),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        borderSide: const BorderSide(color: ShodashaTheme.border),
+        borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        borderSide: const BorderSide(color: ShodashaTheme.border),
+        borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
+        borderSide: BorderSide(
+          color: ShodashaTheme.blueAccentOf(context),
+          width: 2,
+        ),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        borderSide: const BorderSide(color: ShodashaTheme.danger),
+        borderSide: BorderSide(color: danger),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-        borderSide: const BorderSide(color: ShodashaTheme.danger, width: 2),
+        borderSide: BorderSide(color: danger, width: 2),
       ),
       errorStyle: const TextStyle(fontSize: 12, height: 1.35),
     );
@@ -649,7 +655,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _phonePrefix() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -657,16 +663,16 @@ class _LoginScreenState extends State<LoginScreen> {
             style: TextStyle(
               fontWeight: FontWeight.w600,
               fontSize: 14,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           VerticalDivider(
             width: 1,
             thickness: 1,
             indent: 14,
             endIndent: 14,
-            color: ShodashaTheme.border,
+            color: ShodashaTheme.borderOf(context),
           ),
         ],
       ),
@@ -674,24 +680,25 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _errorPanel(String message, {required int wait}) {
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: ShodashaTheme.dangerTint,
+          color: ShodashaTheme.dangerTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
           border: Border.all(
-            color: ShodashaTheme.danger.withValues(alpha: 0.3),
+            color: dangerInk.withValues(alpha: 0.35),
           ),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline_rounded,
-              color: ShodashaTheme.danger,
+              color: dangerInk,
               size: 18,
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -701,8 +708,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   Text(
                     message,
-                    style: const TextStyle(
-                      color: ShodashaTheme.dangerDark,
+                    style: TextStyle(
+                      color: dangerInk,
                       fontSize: 13,
                       height: 1.4,
                     ),
@@ -714,11 +721,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         wait >= 60
                             ? 'Try again in ${(wait ~/ 60).toString().padLeft(2, '0')}:${(wait % 60).toString().padLeft(2, '0')}'
                             : 'Try again in $wait seconds',
-                        style: const TextStyle(
-                          color: ShodashaTheme.dangerDark,
+                        style: TextStyle(
+                          color: dangerInk,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
@@ -750,7 +757,11 @@ class _WelcomePromiseRow extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 18, color: ShodashaTheme.blue),
+          child: Icon(
+            icon,
+            size: 18,
+            color: ShodashaTheme.blueAccentOf(context),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -759,17 +770,17 @@ class _WelcomePromiseRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
               ),
             ],

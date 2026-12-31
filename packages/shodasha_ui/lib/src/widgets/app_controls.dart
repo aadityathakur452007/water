@@ -26,7 +26,7 @@ class AppSwitch extends StatelessWidget {
       activeTrackColor: activeColor,
       activeThumbColor: Colors.white,
       inactiveThumbColor: Colors.white,
-      inactiveTrackColor: ShodashaTheme.border,
+      inactiveTrackColor: ShodashaTheme.borderOf(context),
       trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       onChanged: onChanged == null
           ? null
@@ -74,6 +74,9 @@ class AppStepper extends StatelessWidget {
     final formatted = unitLabel == null ? '$value' : '$value $unitLabel';
     final canDecrement = onChanged != null && value > min;
     final canIncrement = onChanged != null && value < max;
+    final borderColor = ShodashaTheme.borderOf(context);
+    final surfaceColor = ShodashaTheme.surfaceOf(context);
+    final inkColor = ShodashaTheme.inkOf(context);
 
     return Semantics(
       label: semanticLabel,
@@ -85,29 +88,31 @@ class AppStepper extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 44),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint,
+              color: ShodashaTheme.blueTintOf(context),
               borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: ShodashaTheme.blue.withValues(alpha: 0.22),
+                color: ShodashaTheme.blueAccentOf(context).withValues(
+                  alpha: 0.28,
+                ),
               ),
             ),
             alignment: Alignment.center,
             child: DewFlow(
               value: value,
               format: (_) => formatted,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
-                color: ShodashaTheme.ink,
+                color: inkColor,
               ),
             ),
           ),
           const SizedBox(width: 10),
           Container(
             decoration: BoxDecoration(
-              color: ShodashaTheme.surface,
+              color: surfaceColor,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: ShodashaTheme.border),
+              border: Border.all(color: borderColor),
               boxShadow: ShodashaTheme.subtleCardShadow,
             ),
             child: Row(
@@ -127,7 +132,7 @@ class AppStepper extends StatelessWidget {
                 Container(
                   width: 1,
                   height: 20,
-                  color: ShodashaTheme.border,
+                  color: borderColor,
                 ),
                 _StepperIconButton(
                   icon: Icons.add_rounded,
@@ -173,7 +178,9 @@ class _StepperIconButton extends StatelessWidget {
           child: Icon(
             icon,
             size: 19,
-            color: onTap == null ? ShodashaTheme.muted : ShodashaTheme.ink,
+            color: onTap == null
+                ? ShodashaTheme.mutedOf(context)
+                : ShodashaTheme.inkOf(context),
           ),
         ),
       ),

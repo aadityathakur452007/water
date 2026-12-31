@@ -26,13 +26,13 @@ class AppIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showBadge = badge != null && badge! > 0;
+    final accent = ShodashaTheme.blueAccentOf(context);
     final foreground =
-        color ?? (selected ? ShodashaTheme.blue : ShodashaTheme.ink);
-    final ground =
-        backgroundColor ??
+        color ?? (selected ? accent : ShodashaTheme.inkOf(context));
+    final ground = backgroundColor ??
         (selected
-            ? const Color(0xFFE0F2FE)
-            : Colors.white.withValues(alpha: 0.74));
+            ? ShodashaTheme.blueTintOf(context)
+            : ShodashaTheme.glassTintOf(context));
 
     return Semantics(
       button: true,
@@ -55,7 +55,7 @@ class AppIconButton extends StatelessWidget {
                   style: IconButton.styleFrom(
                     foregroundColor: foreground,
                     backgroundColor: ground,
-                    disabledForegroundColor: ShodashaTheme.muted,
+                    disabledForegroundColor: ShodashaTheme.mutedOf(context),
                     fixedSize: const Size(
                       ShodashaTheme.minTarget,
                       ShodashaTheme.minTarget,

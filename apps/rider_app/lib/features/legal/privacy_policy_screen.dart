@@ -34,10 +34,10 @@ class PrivacyPolicyScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
-        foregroundColor: ShodashaTheme.ink,
+        backgroundColor: ShodashaTheme.surfaceOf(context),
+        foregroundColor: ShodashaTheme.inkOf(context),
         leading: IconButton(
           constraints: const BoxConstraints(
             minWidth: ShodashaTheme.minTarget,
@@ -47,9 +47,9 @@ class PrivacyPolicyScreen extends StatelessWidget {
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text(
+        title: Text(
           'Privacy Policy',
-          style: TextStyle(fontSize: 18, color: ShodashaTheme.ink),
+          style: TextStyle(fontSize: 18, color: ShodashaTheme.inkOf(context)),
         ),
       ),
       body: Scrollbar(
@@ -62,6 +62,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
           ),
           children: [
             _section(
+              context,
               title: '1. Data we collect',
               body:
                   'Rider profile (name, phone, assigned vendor), your duty '
@@ -72,6 +73,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _section(
+              context,
               title: '2. Security',
               body:
                   'Data is encrypted in transit (TLS) and at rest. You see '
@@ -80,6 +82,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _section(
+              context,
               title: '3. Account deletion',
               body:
                   'Request deletion in-app below. Deletion completes 20 days '
@@ -92,6 +95,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.md),
             _section(
+              context,
               title: '4. Grievance officer',
               body:
                   'Data Protection & Grievance Cell, Shodasha Mineral Waters '
@@ -113,32 +117,36 @@ class PrivacyPolicyScreen extends StatelessWidget {
     );
   }
 
-  Widget _section({required String title, required String body}) {
+  Widget _section(
+    BuildContext context, {
+    required String title,
+    required String body,
+  }) {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
             body,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               height: 1.45,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
         ],
@@ -215,12 +223,12 @@ class _DeletionSheetState extends State<_DeletionSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Delete Account & Data',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -231,21 +239,21 @@ class _DeletionSheetState extends State<_DeletionSheet> {
                   : 'Deletion completes 20 days after your request unless you sign in '
                         'again before then. Go off duty and finish pending stops '
                         'first.',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.45,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
             if (!signedIn && _scheduledFor == null) ...[
               const SizedBox(height: AppSpacing.md),
-              const Text(
+              Text(
                 'To proceed, submit an erasure request to our Grievance Cell at '
                 'shodashacontact@gmail.com with your registered phone number.',
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.blue,
+                  color: ShodashaTheme.blueAccentOf(context),
                 ),
               ),
             ],
@@ -253,11 +261,11 @@ class _DeletionSheetState extends State<_DeletionSheet> {
               const SizedBox(height: AppSpacing.md),
               Text(
                 _error!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   height: 1.45,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.danger,
+                  color: ShodashaTheme.dangerInkOf(context),
                 ),
               ),
             ],

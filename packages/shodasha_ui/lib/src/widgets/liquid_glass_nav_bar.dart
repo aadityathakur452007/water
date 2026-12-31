@@ -106,7 +106,10 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar> {
     final activeIdx = (_hoverIndex ?? widget.selectedIndex)
         .clamp(0, widget.items.length - 1);
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-    final totalHeight = _barHeight + bottomInset;
+    final scaffoldBg = ShodashaTheme.bgOf(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final barHeight = textScale > 1.35 ? 72.0 : _barHeight;
+    final totalHeight = barHeight + bottomInset;
 
     return RepaintBoundary(
       child: SelectionContainer.disabled(
@@ -126,18 +129,18 @@ class _LiquidGlassNavBarState extends State<LiquidGlassNavBar> {
               height: totalHeight,
               child: Stack(
                 children: [
-                  const Positioned.fill(
+                  Positioned.fill(
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            stops: [0.0, 0.42, 1.0],
+                            stops: const [0.0, 0.42, 1.0],
                             colors: [
-                              Color(0x00F8FAFC),
-                              Color(0xD9F8FAFC),
-                              Color(0xF5F8FAFC),
+                              scaffoldBg.withValues(alpha: 0.0),
+                              scaffoldBg.withValues(alpha: 0.85),
+                              scaffoldBg.withValues(alpha: 0.96),
                             ],
                           ),
                         ),
@@ -216,8 +219,9 @@ class _NavSlotContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final duration = reduceMotion ? Duration.zero : AppMotion.normal;
-    final labelColor =
-        highlighted ? ShodashaTheme.blueDark : ShodashaTheme.inkSecondary;
+    final labelColor = highlighted
+        ? ShodashaTheme.blueAccentOf(context)
+        : ShodashaTheme.inkSecondaryOf(context);
 
     return Semantics(
       button: true,
@@ -252,20 +256,27 @@ class _NavSlotContent extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 3),
-              AnimatedDefaultTextStyle(
-                duration: duration,
-                curve: AppMotion.spring,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  height: 1.1,
-                  fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
-                  letterSpacing: -0.1,
-                  color: labelColor,
-                ),
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: AnimatedDefaultTextStyle(
+                    duration: duration,
+                    curve: AppMotion.spring,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.1,
+                      fontWeight: highlighted
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                      letterSpacing: -0.1,
+                      color: labelColor,
+                    ),
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -340,9 +351,10 @@ class _AnimatedWaterFillIcon extends StatelessWidget {
       curve: AppMotion.spring,
       builder: (context, t, _) {
         final progress = t.clamp(0.0, 1.0);
+        final activeColor = ShodashaTheme.blueAccentOf(context);
         final iconColor = Color.lerp(
-          ShodashaTheme.inkSecondary,
-          ShodashaTheme.blue,
+          ShodashaTheme.inkSecondaryOf(context),
+          activeColor,
           progress,
         )!;
         return SizedBox(
@@ -360,7 +372,7 @@ class _AnimatedWaterFillIcon extends StatelessWidget {
                     child: Icon(
                       filledIcon,
                       size: 24,
-                      color: ShodashaTheme.blue.withValues(alpha: progress),
+                      color: activeColor.withValues(alpha: progress),
                     ),
                   ),
                 ),

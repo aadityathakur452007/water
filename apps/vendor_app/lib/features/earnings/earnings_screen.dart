@@ -62,7 +62,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: SafeArea(
         bottom: false,
         child: Column(
@@ -109,16 +109,16 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       ? Icons.cloud_off_rounded
                       : Icons.error_outline_rounded,
                   size: 40,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   c.error ??
                       vtr('कमाई लोड नहीं हुई', 'Could not load earnings'),
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15,
-                    color: ShodashaTheme.inkSecondary,
+                    color: ShodashaTheme.inkSecondaryOf(context),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -140,7 +140,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
     final todayTotalPaise = c.cashTotal + c.upiTotal;
 
     return RefreshIndicator(
-      color: ShodashaTheme.blue,
+      color: ShodashaTheme.blueAccentOf(context),
       onRefresh: () => c.load(),
       child: PrimaryScrollController(
         controller: _scrollCtrl,
@@ -162,12 +162,12 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  const Text(
+                  Text(
                     'Overview',
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w500,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   _WindowChips(
@@ -208,19 +208,19 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                 children: [
                                   Text(
                                     headlineLabel,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
-                                      color: ShodashaTheme.muted,
+                                      color: ShodashaTheme.mutedOf(context),
                                     ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     rupees(netWindowPaise),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 28,
                                       fontWeight: FontWeight.w600,
-                                      color: ShodashaTheme.ink,
-                                      fontFeatures: [
+                                      color: ShodashaTheme.inkOf(context),
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -232,10 +232,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                         : c.perStopFee > 0
                                         ? '${c.stopsDone} stops × ${rupees(c.perStopFee)}'
                                         : '${c.stopsDone} stops · today ${rupees(todayTotalPaise)}',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
-                                      color: ShodashaTheme.muted,
-                                      fontFeatures: [
+                                      color: ShodashaTheme.mutedOf(context),
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -249,19 +249,21 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                 children: [
                                   Text(
                                     '${a.windowDays}d collected',
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
-                                      color: ShodashaTheme.muted,
+                                      color: ShodashaTheme.mutedOf(context),
                                     ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     rupees(a.totalCollectedPaise),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 20,
                                       fontWeight: FontWeight.w600,
-                                      color: ShodashaTheme.blueDark,
-                                      fontFeatures: [
+                                      color: ShodashaTheme.blueAccentOf(
+                                        context,
+                                      ),
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -272,8 +274,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: a.collectedDeltaPct >= 0
-                                          ? ShodashaTheme.successDark
-                                          : ShodashaTheme.danger,
+                                          ? ShodashaTheme.successInkOf(context)
+                                          : ShodashaTheme.dangerInkOf(context),
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
@@ -287,7 +289,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     ),
                     if (a != null) ...[
                       const SizedBox(height: 16),
-                      const Divider(height: 1, color: ShodashaTheme.border),
+                      Divider(
+                        height: 1,
+                        color: ShodashaTheme.borderOf(context),
+                      ),
                       const SizedBox(height: 12),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -312,7 +317,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                           a.vendorShodashaSharePaise > 0 ||
                           a.vendorOwnCollectedPaise > 0) ...[
                         const SizedBox(height: 12),
-                        const Divider(height: 1, color: ShodashaTheme.border),
+                        Divider(
+                          height: 1,
+                          color: ShodashaTheme.borderOf(context),
+                        ),
                         const SizedBox(height: 10),
                         _KVRow(
                           label:
@@ -330,7 +338,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                           label:
                               'Shodasha margin payable (${a.shodashaJars} jars · ₹7/jar)',
                           value: rupees(a.shodashaMarginPaise),
-                          valueColor: ShodashaTheme.warningDark,
+                          valueColor: ShodashaTheme.warningInkOf(context),
                         ),
                       ],
                     ],
@@ -351,21 +359,23 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     children: [
                       Row(
                         children: [
-                          const Text(
+                          Text(
                             'Customers & origin split',
                             style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w500,
-                              color: ShodashaTheme.ink,
+                              color: ShodashaTheme.inkOf(context),
                             ),
                           ),
                           const Spacer(),
                           Text(
                             '+${a.newInWindow} new (${a.windowDays}d)',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: ShodashaTheme.successDark,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ShodashaTheme.successInkOf(context),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -404,10 +414,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     children: [
                       Text(
                         'Collection mix (${a.windowDays}d)',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w500,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -434,13 +444,13 @@ class _EarningsScreenState extends State<EarningsScreen> {
 
               const SizedBox(height: 20),
               // ── Custody Section (preserves existing contract + test tokens) ──
-              const Text(
+              Text(
                 'Custody',
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w500,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               const SizedBox(height: 8),
@@ -451,22 +461,22 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Cash in hand (total)',
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 13,
-                              color: ShodashaTheme.muted,
+                              color: ShodashaTheme.mutedOf(context),
                             ),
                           ),
                         ),
-                        const Text(
+                        Text(
                           'Agency Cash',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color: ShodashaTheme.warning,
+                            color: ShodashaTheme.warningInkOf(context),
                           ),
                         ),
                       ],
@@ -474,11 +484,11 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     const SizedBox(height: 6),
                     Text(
                       rupees(c.inHand),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w500,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: ShodashaTheme.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -487,13 +497,13 @@ class _EarningsScreenState extends State<EarningsScreen> {
                         'ऑर्डर और गेस्ट बिक्री का कैश एजेंसी/एडमिन के साथ सिंक रहता है।',
                         'Cash collected from orders, riders, and guest/extra jars.',
                       ),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                     const SizedBox(height: 16),
-                    const Divider(height: 1, color: ShodashaTheme.border),
+                    Divider(height: 1, color: ShodashaTheme.borderOf(context)),
                     const SizedBox(height: 12),
                     _KVRow(
                       label: 'Cash collections (Today)',
@@ -542,10 +552,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                         final st = (latest['status'] ?? 'submitted').toString();
                         return Text(
                           'Last close: ${rupees((latest['declared_paise'] as num?)?.toInt() ?? 0)} (${vVar == 0 ? 'exact' : '${vVar > 0 ? '+' : '-'}${rupees(vVar.abs())}'} · $st)',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: ShodashaTheme.muted,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.mutedOf(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         );
                       }(),
@@ -556,12 +566,12 @@ class _EarningsScreenState extends State<EarningsScreen> {
 
               if (c.riderDeclarations.isNotEmpty) ...[
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'Rider cash declarations',
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w500,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -571,9 +581,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     children: [
                       for (var i = 0; i < c.riderDeclarations.length; i++) ...[
                         if (i > 0)
-                          const Divider(
+                          Divider(
                             height: 18,
-                            color: ShodashaTheme.border,
+                            color: ShodashaTheme.borderOf(context),
                           ),
                         () {
                           final d = c.riderDeclarations[i];
@@ -603,10 +613,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                       actorName.isNotEmpty
                                           ? actorName
                                           : 'Rider',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
-                                        color: ShodashaTheme.ink,
+                                        color: ShodashaTheme.inkOf(context),
                                       ),
                                     ),
                                   ),
@@ -618,10 +628,10 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: st == 'disputed' || varP < 0
-                                          ? ShodashaTheme.dangerDark
+                                          ? ShodashaTheme.dangerInkOf(context)
                                           : st == 'confirmed' || varP == 0
-                                          ? ShodashaTheme.successDark
-                                          : ShodashaTheme.blueDark,
+                                          ? ShodashaTheme.successInkOf(context)
+                                          : ShodashaTheme.blueAccentOf(context),
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
@@ -632,10 +642,12 @@ class _EarningsScreenState extends State<EarningsScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 'System ${rupees(sysP)} · Declared ${rupees(decP)}${noteText.isNotEmpty ? ' • $noteText' : ''}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
-                                  color: ShodashaTheme.muted,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  color: ShodashaTheme.mutedOf(context),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                               if (st == 'submitted') ...[
@@ -703,9 +715,11 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.dangerTint,
+                    color: ShodashaTheme.dangerTintOf(context),
                     border: Border.all(
-                      color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                      color: ShodashaTheme.dangerInkOf(
+                        context,
+                      ).withValues(alpha: 0.3),
                     ),
                     borderRadius: BorderRadius.circular(12),
                   ),
@@ -716,17 +730,17 @@ class _EarningsScreenState extends State<EarningsScreen> {
                         c.flaggedHold > 0
                             ? '${c.flaggedStops} stops under review · ${rupees(c.flaggedHold)} on hold'
                             : '${c.flaggedStops} stops under review',
-                        style: const TextStyle(
-                          color: ShodashaTheme.danger,
+                        style: TextStyle(
+                          color: ShodashaTheme.dangerInkOf(context),
                           fontWeight: FontWeight.w500,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         'Payout settles automatically after admin verification.',
                         style: TextStyle(
-                          color: ShodashaTheme.inkSecondary,
+                          color: ShodashaTheme.inkSecondaryOf(context),
                           fontSize: 12.5,
                         ),
                       ),
@@ -738,9 +752,9 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 const SizedBox(height: 12),
                 Text(
                   c.note!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
               ],
@@ -762,8 +776,8 @@ class _LedgerCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(12),
       ),
       child: child,
@@ -806,12 +820,12 @@ class _WindowChips extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: selectedDays == d
-                          ? ShodashaTheme.blueTint
-                          : ShodashaTheme.surface,
+                          ? ShodashaTheme.blueTintOf(context)
+                          : ShodashaTheme.surfaceOf(context),
                       border: Border.all(
                         color: selectedDays == d
-                            ? ShodashaTheme.blue
-                            : ShodashaTheme.border,
+                            ? ShodashaTheme.blueAccentOf(context)
+                            : ShodashaTheme.borderOf(context),
                       ),
                       borderRadius: BorderRadius.circular(8),
                     ),
@@ -821,8 +835,8 @@ class _WindowChips extends StatelessWidget {
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: selectedDays == d
-                            ? ShodashaTheme.blueDark
-                            : ShodashaTheme.muted,
+                            ? ShodashaTheme.blueAccentOf(context)
+                            : ShodashaTheme.mutedOf(context),
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -849,16 +863,19 @@ class _MiniMetric extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11.5, color: ShodashaTheme.muted),
+          style: TextStyle(
+            fontSize: 11.5,
+            color: ShodashaTheme.mutedOf(context),
+          ),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14.5,
             fontWeight: FontWeight.w500,
-            color: ShodashaTheme.ink,
-            fontFeatures: [FontFeature.tabularFigures()],
+            color: ShodashaTheme.inkOf(context),
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
@@ -889,7 +906,9 @@ class _KVRow extends StatelessWidget {
             label,
             style: TextStyle(
               fontSize: 13,
-              color: muted ? ShodashaTheme.muted : ShodashaTheme.inkSecondary,
+              color: muted
+                  ? ShodashaTheme.mutedOf(context)
+                  : ShodashaTheme.inkSecondaryOf(context),
             ),
           ),
         ),
@@ -899,7 +918,7 @@ class _KVRow extends StatelessWidget {
             fontSize: 13.5,
             fontWeight: FontWeight.w500,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: valueColor ?? ShodashaTheme.ink,
+            color: valueColor ?? ShodashaTheme.inkOf(context),
           ),
         ),
       ],
@@ -929,7 +948,10 @@ class _ChartLegend extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+          style: TextStyle(
+            fontSize: 12,
+            color: ShodashaTheme.mutedOf(context),
+          ),
         ),
       ],
     );
@@ -957,11 +979,11 @@ class _CustomerSplitBar extends StatelessWidget {
           children: [
             Expanded(
               flex: math.max(1, (vFrac * 100).round()),
-              child: Container(color: ShodashaTheme.blue),
+              child: Container(color: ShodashaTheme.blueAccentOf(context)),
             ),
             Expanded(
               flex: math.max(1, ((1 - vFrac) * 100).round()),
-              child: Container(color: const Color(0xFF94A3B8)),
+              child: Container(color: ShodashaTheme.borderOf(context)),
             ),
           ],
         ),
@@ -1063,10 +1085,10 @@ class _InteractiveCollectionCardState
               Expanded(
                 child: Text(
                   'Daily money collected (${a.windowDays}d)',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w500,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -1079,16 +1101,22 @@ class _InteractiveCollectionCardState
                   ),
                   padding: EdgeInsets.zero,
                   onPressed: _openCalendarPicker,
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.calendar_today_outlined,
                     size: 17,
-                    color: ShodashaTheme.blueDark,
+                    color: ShodashaTheme.blueAccentOf(context),
                   ),
                 ),
               const SizedBox(width: 4),
-              const _ChartLegend(color: ShodashaTheme.blue, label: 'Cash'),
+              _ChartLegend(
+                color: ShodashaTheme.blueAccentOf(context),
+                label: 'Cash',
+              ),
               const SizedBox(width: 10),
-              const _ChartLegend(color: ShodashaTheme.green, label: 'UPI'),
+              _ChartLegend(
+                color: ShodashaTheme.successInkOf(context),
+                label: 'UPI',
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -1103,10 +1131,12 @@ class _InteractiveCollectionCardState
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Text(
-                    pts.isEmpty ? 'No collections recorded in this window' : 'Tap or drag any bar, or pick a date to see Shodasha vs Own split',
-                    style: const TextStyle(
+                    pts.isEmpty
+                        ? 'No collections recorded in this window'
+                        : 'Tap or drag any bar, or pick a date to see Shodasha vs Own split',
+                    style: TextStyle(
                       fontSize: 12,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                     ),
                   ),
                 );
@@ -1115,10 +1145,12 @@ class _InteractiveCollectionCardState
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF0F9FF),
+                  color: ShodashaTheme.softBlueTintOf(context),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: ShodashaTheme.blue.withValues(alpha: 0.3),
+                    color: ShodashaTheme.blueAccentOf(
+                      context,
+                    ).withValues(alpha: 0.3),
                   ),
                 ),
                 child: Column(
@@ -1128,33 +1160,33 @@ class _InteractiveCollectionCardState
                       children: [
                         Text(
                           '${sel.label} · ${sel.jars} ${sel.jars == 1 ? 'jar' : 'jars'}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.ink,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.inkOf(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         const Spacer(),
                         Text(
                           rupees(sel.totalCollectedPaise),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.blueDark,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            color: ShodashaTheme.blueAccentOf(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                         const SizedBox(width: 6),
                         InkWell(
                           onTap: () => _selectedIdx.value = null,
                           borderRadius: BorderRadius.circular(8),
-                          child: const Padding(
-                            padding: EdgeInsets.all(4),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
                             child: Icon(
                               Icons.close_rounded,
                               size: 16,
-                              color: ShodashaTheme.muted,
+                              color: ShodashaTheme.mutedOf(context),
                             ),
                           ),
                         ),
@@ -1183,7 +1215,7 @@ class _InteractiveCollectionCardState
                       _KVRow(
                         label: 'Your total net on ${sel.label}',
                         value: rupees(sel.vendorNetPaise),
-                        valueColor: ShodashaTheme.successDark,
+                        valueColor: ShodashaTheme.successInkOf(context),
                       ),
                     ],
                   ],
@@ -1192,12 +1224,15 @@ class _InteractiveCollectionCardState
             },
           ),
           if (pts.isEmpty)
-            const SizedBox(
+            SizedBox(
               height: 120,
               child: Center(
                 child: Text(
                   'No collections recorded in this window',
-                  style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
                 ),
               ),
             )
@@ -1223,6 +1258,9 @@ class _InteractiveCollectionCardState
                           points: pts,
                           maxPaise: maxPaise,
                           selectedIndex: activeIdx,
+                          borderColor: ShodashaTheme.borderOf(context),
+                          cashColor: ShodashaTheme.blueAccentOf(context),
+                          upiColor: ShodashaTheme.successInkOf(context),
                         ),
                         child: const SizedBox.expand(),
                       ),
@@ -1237,26 +1275,26 @@ class _InteractiveCollectionCardState
               children: [
                 Text(
                   pts.first.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.mutedOf(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 Text(
                   'Peak ₹${maxPaise ~/ 100}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.mutedOf(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 Text(
                   pts.last.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ShodashaTheme.muted,
-                    fontFeatures: [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.mutedOf(context),
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
@@ -1273,16 +1311,22 @@ class _BarPainter extends CustomPainter {
     required this.points,
     required this.maxPaise,
     this.selectedIndex,
+    required this.borderColor,
+    required this.cashColor,
+    required this.upiColor,
   });
 
   final List<DailyAnalyticsPoint> points;
   final int maxPaise;
   final int? selectedIndex;
+  final Color borderColor;
+  final Color cashColor;
+  final Color upiColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = ShodashaTheme.border
+      ..color = borderColor
       ..strokeWidth = 1;
     for (var i = 0; i <= 2; i++) {
       final y = size.height * (i / 2);
@@ -1301,7 +1345,7 @@ class _BarPainter extends CustomPainter {
         Offset(gx, 0),
         Offset(gx, size.height),
         Paint()
-          ..color = ShodashaTheme.blue.withValues(alpha: 0.25)
+          ..color = cashColor.withValues(alpha: 0.25)
           ..strokeWidth = 1.5,
       );
     }
@@ -1311,9 +1355,9 @@ class _BarPainter extends CustomPainter {
       final dimmed = selectedIndex != null && selectedIndex != i;
       final alpha = dimmed ? 0.35 : 1.0;
       final cashPaint = Paint()
-        ..color = ShodashaTheme.blue.withValues(alpha: alpha);
+        ..color = cashColor.withValues(alpha: alpha);
       final upiPaint = Paint()
-        ..color = ShodashaTheme.green.withValues(alpha: alpha);
+        ..color = upiColor.withValues(alpha: alpha);
       final x = i * slotW + (slotW - barW) / 2;
       final cashH = (p.cashPaise / maxPaise) * usableH;
       final upiH = (p.upiPaise / maxPaise) * usableH;
@@ -1344,7 +1388,10 @@ class _BarPainter extends CustomPainter {
   bool shouldRepaint(covariant _BarPainter oldDelegate) =>
       oldDelegate.points != points ||
       oldDelegate.maxPaise != maxPaise ||
-      oldDelegate.selectedIndex != selectedIndex;
+      oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.cashColor != cashColor ||
+      oldDelegate.upiColor != upiColor;
 }
 
 class _DayCloseDeclarationSheet extends StatefulWidget {
@@ -1430,7 +1477,10 @@ class _DayCloseDeclarationSheetState extends State<_DayCloseDeclarationSheet> {
         children: [
           Text(
             'System cash in hand: ${rupees(inHand)} ($diffLabel). Tally-only — custody balance only updates when admin confirms handover.',
-            style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+            style: TextStyle(
+              fontSize: 13,
+              color: ShodashaTheme.mutedOf(context),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -1451,9 +1501,9 @@ class _DayCloseDeclarationSheetState extends State<_DayCloseDeclarationSheet> {
             const SizedBox(height: AppSpacing.sm),
             Text(
               _err!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
-                color: ShodashaTheme.danger,
+                color: ShodashaTheme.dangerInkOf(context),
                 fontWeight: FontWeight.w600,
               ),
             ),

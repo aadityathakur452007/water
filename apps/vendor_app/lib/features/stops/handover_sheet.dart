@@ -139,14 +139,16 @@ class _HandoverSheetState extends State<HandoverSheet> {
               style: TextStyle(
                 fontWeight: FontWeight.w600,
                 fontSize: 14,
-                color: color ?? ShodashaTheme.ink,
+                color: color ?? ShodashaTheme.inkOf(context),
               ),
             ),
           ),
           IconButton(
             icon: const Icon(Icons.remove_circle_outline_rounded),
             iconSize: 30,
-            color: value > 0 ? ShodashaTheme.inkSecondary : ShodashaTheme.border,
+            color: value > 0
+                ? ShodashaTheme.inkSecondaryOf(context)
+                : ShodashaTheme.borderOf(context),
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: value > 0
                 ? () {
@@ -179,8 +181,8 @@ class _HandoverSheetState extends State<HandoverSheet> {
             icon: Icon(
               Icons.add_circle_outline_rounded,
               color: atMax
-                  ? ShodashaTheme.muted
-                  : (color ?? ShodashaTheme.emerald),
+                  ? ShodashaTheme.mutedOf(context)
+                  : (color ?? ShodashaTheme.successInkOf(context)),
             ),
             iconSize: 30,
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -303,20 +305,22 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.emeraldTint,
+                  color: ShodashaTheme.successTintOf(context),
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: ShodashaTheme.emerald.withValues(alpha: 0.25),
+                    color: ShodashaTheme.successInkOf(
+                      context,
+                    ).withValues(alpha: 0.25),
                   ),
                 ),
                 child: Text(
                   _step == _HandoverStep.bottlesAndCash
                       ? 'Step 1 of 2 · Bottles'
                       : 'Step 2 of 2 · Verify',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.emeraldDark,
+                    color: ShodashaTheme.successInkOf(context),
                   ),
                 ),
               ),
@@ -329,10 +333,10 @@ class _HandoverSheetState extends State<HandoverSheet> {
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                    color: ShodashaTheme.muted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
               ),
@@ -340,12 +344,12 @@ class _HandoverSheetState extends State<HandoverSheet> {
           ),
           if (widget.isAdvancePaid) ...[
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Advance paid · No cash at door',
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.emeraldDark,
+                color: ShodashaTheme.successInkOf(context),
               ),
             ),
           ] else if (widget.isSubscription) ...[
@@ -355,10 +359,10 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 'मासिक प्लान · दरवाज़े पर कैश नहीं लेना है',
                 'Monthly plan · No cash at door',
               ),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.emeraldDark,
+                color: ShodashaTheme.successInkOf(context),
               ),
             ),
           ] else if (_allowCashCollection && widget.collectPaise > 0) ...[
@@ -367,11 +371,11 @@ class _HandoverSheetState extends State<HandoverSheet> {
               widget.pastDuesPaise > 0 && (widget.orderDuePaise ?? 0) > 0
                   ? '${widget.paymentMode.toUpperCase()} · ${vtr('रुपये लें', 'Collect')} ${rupees(widget.collectPaise)} (${rupees(widget.orderDuePaise!)} + ${rupees(widget.pastDuesPaise)} dues)'
                   : '${widget.paymentMode.toUpperCase()} · ${vtr('रुपये लें', 'Collect')} ${rupees(widget.collectPaise)}',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: FontWeight.w700,
-                fontFeatures: [FontFeature.tabularFigures()],
-                color: ShodashaTheme.emeraldDark,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: ShodashaTheme.successInkOf(context),
               ),
             ),
           ],
@@ -418,7 +422,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
               _damaged,
               (v) => setState(() => _damaged = v.clamp(0, _empties)),
               maxValue: _empties,
-              color: ShodashaTheme.warning,
+              color: ShodashaTheme.warningInkOf(context),
             ),
             AnimatedSize(
               duration: MediaQuery.disableAnimationsOf(context)
@@ -479,7 +483,10 @@ class _HandoverSheetState extends State<HandoverSheet> {
                 'पहला ऑर्डर — कोई खाली जार वापस नहीं लेना है',
                 'First-time order — 0 empty jars to collect',
               ),
-              style: const TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.mutedOf(context),
+              ),
             ),
           ),
         if (_allowCashCollection) ...[
@@ -523,9 +530,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
         Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: ShodashaTheme.emeraldTint,
+            color: ShodashaTheme.successTintOf(context),
             border: Border.all(
-              color: ShodashaTheme.emerald.withValues(alpha: 0.25),
+              color: ShodashaTheme.successInkOf(context).withValues(alpha: 0.25),
             ),
             borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
           ),
@@ -554,15 +561,15 @@ class _HandoverSheetState extends State<HandoverSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint,
+              color: ShodashaTheme.blueTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
-            child: const Text(
+            child: Text(
               'Offline customer — no OTP required. Tap Complete Delivery below.',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
           )
@@ -595,7 +602,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
           contentPadding: EdgeInsets.zero,
           title: Text(vtr('सील ठीक है', 'Seal intact')),
           value: _sealOk,
-          activeColor: ShodashaTheme.emerald,
+          activeColor: ShodashaTheme.successInkOf(context),
           onChanged: (v) => setState(() => _sealOk = v ?? true),
         ),
         AnimatedSize(
@@ -610,26 +617,28 @@ class _HandoverSheetState extends State<HandoverSheet> {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.dangerTint,
+                      color: ShodashaTheme.dangerTintOf(context),
                       borderRadius:
                           BorderRadius.circular(ShodashaTheme.radiusSm),
                       border: Border.all(
-                        color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                        color: ShodashaTheme.dangerInkOf(
+                          context,
+                        ).withValues(alpha: 0.3),
                       ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.error_outline_rounded,
-                          color: ShodashaTheme.danger,
+                          color: ShodashaTheme.dangerInkOf(context),
                           size: 18,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: const TextStyle(
-                              color: ShodashaTheme.danger,
+                            style: TextStyle(
+                              color: ShodashaTheme.dangerInkOf(context),
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
                             ),
@@ -700,7 +709,10 @@ class _RecapStat extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 11.5, color: ShodashaTheme.muted),
+          style: TextStyle(
+            fontSize: 11.5,
+            color: ShodashaTheme.mutedOf(context),
+          ),
         ),
         const SizedBox(height: 2),
         Text(
@@ -709,7 +721,9 @@ class _RecapStat extends StatelessWidget {
             fontWeight: FontWeight.w700,
             fontSize: 16,
             fontFeatures: const [FontFeature.tabularFigures()],
-            color: highlight ? ShodashaTheme.emeraldDark : ShodashaTheme.ink,
+            color: highlight
+                ? ShodashaTheme.successInkOf(context)
+                : ShodashaTheme.inkOf(context),
           ),
         ),
       ],

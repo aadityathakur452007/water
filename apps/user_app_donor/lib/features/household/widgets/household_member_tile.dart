@@ -53,10 +53,10 @@ class HouseholdMemberTile extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -64,10 +64,10 @@ class HouseholdMemberTile extends StatelessWidget {
                         member.phoneMasked.isNotEmpty
                             ? member.phoneMasked
                             : member.phone,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: ShodashaTheme.muted,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: ShodashaTheme.mutedOf(context),
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],

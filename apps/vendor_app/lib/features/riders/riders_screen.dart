@@ -99,9 +99,9 @@ class _RidersScreenState extends State<RidersScreen> {
                     'राइडर इस मोबाइल नंबर और 6-अंकीय कोड से राइडर ऐप में लॉगिन करेगा।',
                     'Rider logs in to the Rider App using this mobile number and the 6-digit sign-in code.',
                   ),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(ctx),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -178,9 +178,9 @@ class _RidersScreenState extends State<RidersScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     formError!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
-                      color: ShodashaTheme.danger,
+                      color: ShodashaTheme.dangerInkOf(ctx),
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -288,10 +288,10 @@ class _RidersScreenState extends State<RidersScreen> {
                 '$name की शिफ्ट $phone पर इस कोड से शुरू होगी। कोड केवल एक बार दिखता है।',
                 '$name starts their shift on $phone with this code. It is shown only once.',
               ),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13.5,
                 height: 1.45,
-                color: ShodashaTheme.inkSecondary,
+                color: ShodashaTheme.inkSecondaryOf(ctx),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -302,20 +302,20 @@ class _RidersScreenState extends State<RidersScreen> {
                   vertical: 14,
                 ),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.emeraldTint,
+                  color: ShodashaTheme.successTintOf(ctx),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                   border: Border.all(
-                    color: ShodashaTheme.emerald.withValues(alpha: 0.35),
+                    color: ShodashaTheme.successInkOf(ctx).withValues(alpha: 0.35),
                   ),
                 ),
                 child: SelectableText(
                   code,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 6,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                    color: ShodashaTheme.emeraldDark,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: ShodashaTheme.successInkOf(ctx),
                   ),
                 ),
               ),
@@ -416,7 +416,7 @@ class _RidersScreenState extends State<RidersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 220),
@@ -481,9 +481,9 @@ class _RidersScreenState extends State<RidersScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const LiquidGlassIcon(
+                LiquidGlassIcon(
                   icon: Icons.error_outline_rounded,
-                  color: ShodashaTheme.danger,
+                  color: ShodashaTheme.dangerInkOf(context),
                   size: 60,
                   iconSize: 28,
                 ),
@@ -522,9 +522,9 @@ class _RidersScreenState extends State<RidersScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.info_outline_rounded,
-                        color: ShodashaTheme.emeraldDark,
+                        color: ShodashaTheme.successInkOf(context),
                         size: 20,
                       ),
                       const SizedBox(width: AppSpacing.sm),
@@ -537,10 +537,10 @@ class _RidersScreenState extends State<RidersScreen> {
                                 'राइडर लॉगिन क्रेडेंशियल्स',
                                 'Rider App sign-in credentials',
                               ),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13.5,
-                                color: ShodashaTheme.emeraldDeep,
+                                color: ShodashaTheme.successInkOf(context),
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -549,9 +549,9 @@ class _RidersScreenState extends State<RidersScreen> {
                                 'राइडर शोडष राइडर ऐप में अपना रजिस्टर्ड मोबाइल नंबर और साइन-इन कोड डालकर लॉगिन करते हैं। कोड भूल जाने पर यहाँ Key आइकन से नया कोड बनाएँ।',
                                 'Riders sign in with their mobile number and 6-digit code. Tap the key icon on any rider to issue a new code.',
                               ),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
-                                color: ShodashaTheme.inkSecondary,
+                                color: ShodashaTheme.inkSecondaryOf(context),
                                 height: 1.35,
                               ),
                             ),
@@ -576,9 +576,9 @@ class _RidersScreenState extends State<RidersScreen> {
                   Container(
                     padding: const EdgeInsets.all(AppSpacing.xl),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.surface,
+                      color: ShodashaTheme.surfaceOf(context),
                       borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                      border: Border.all(color: ShodashaTheme.border),
+                      border: Border.all(color: ShodashaTheme.borderOf(context)),
                     ),
                     child: Column(
                       children: [
@@ -605,9 +605,9 @@ class _RidersScreenState extends State<RidersScreen> {
                             'Add your delivery riders so they can access their daily route.',
                           ),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: ShodashaTheme.muted,
+                            color: ShodashaTheme.mutedOf(context),
                           ),
                         ),
                         const SizedBox(height: AppSpacing.lg),
@@ -639,22 +639,22 @@ class _RidersScreenState extends State<RidersScreen> {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
-          color: ShodashaTheme.surface,
+          color: ShodashaTheme.surfaceOf(context),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-            side: const BorderSide(color: ShodashaTheme.border),
+            side: BorderSide(color: ShodashaTheme.borderOf(context)),
           ),
           clipBehavior: Clip.antiAlias,
           child: ListTile(
             leading: CircleAvatar(
               backgroundColor: isSuspended
-                  ? ShodashaTheme.border
-                  : ShodashaTheme.emeraldTint,
+                  ? ShodashaTheme.borderOf(context)
+                  : ShodashaTheme.successTintOf(context),
               child: Icon(
                 Icons.two_wheeler_rounded,
                 color: isSuspended
-                    ? ShodashaTheme.muted
-                    : ShodashaTheme.emeraldDark,
+                    ? ShodashaTheme.mutedOf(context)
+                    : ShodashaTheme.successInkOf(context),
                 size: 20,
               ),
             ),
@@ -679,8 +679,8 @@ class _RidersScreenState extends State<RidersScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: isSuspended
-                        ? ShodashaTheme.border
-                        : ShodashaTheme.emeraldTint,
+                        ? ShodashaTheme.borderOf(context)
+                        : ShodashaTheme.successTintOf(context),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
@@ -689,8 +689,8 @@ class _RidersScreenState extends State<RidersScreen> {
                       fontSize: 10.5,
                       fontWeight: FontWeight.w700,
                       color: isSuspended
-                          ? ShodashaTheme.muted
-                          : ShodashaTheme.emeraldDark,
+                          ? ShodashaTheme.mutedOf(context)
+                          : ShodashaTheme.successInkOf(context),
                     ),
                   ),
                 ),
@@ -713,10 +713,10 @@ class _RidersScreenState extends State<RidersScreen> {
                   : '$base · ${payParts.join(' + ')}';
               return Text(
                 subText,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                  color: ShodashaTheme.muted,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: ShodashaTheme.mutedOf(context),
                 ),
               );
             }(),
@@ -747,10 +747,10 @@ class _RidersScreenState extends State<RidersScreen> {
                     minHeight: ShodashaTheme.minTarget,
                   ),
                   tooltip: vtr('राइडर हटाएं', 'Delete Rider'),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline_rounded,
                     size: 20,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(context),
                   ),
                   onPressed: () => _deleteRider(r),
                 ),
@@ -897,9 +897,9 @@ class _EditRiderSheetState extends State<_EditRiderSheet> {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 _formError!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
-                  color: ShodashaTheme.danger,
+                  color: ShodashaTheme.dangerInkOf(context),
                   fontWeight: FontWeight.w600,
                 ),
               ),

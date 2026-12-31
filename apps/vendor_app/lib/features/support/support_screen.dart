@@ -1,9 +1,13 @@
 // Support screen: verify a dispute/quality task by id (from push/admin).
 // Explicit _SupportMode enum, emerald glass header, shimmer skeleton, and AppToast.
 
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/cascade.dart';
+import 'package:shodasha_core/shodasha_core.dart'
+    show DraftDebouncer, FormDraftStore;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
 import 'support_controller.dart';
@@ -23,6 +27,8 @@ class _SupportScreenState extends State<SupportScreen> {
   final _id = TextEditingController();
   final _note = TextEditingController();
   final _scrollCtrl = ScrollController();
+  final _draft = DraftDebouncer();
+  static const _draftId = 'vendor.support';
   String _check = 'seal';
   _SupportMode _mode = _SupportMode.dispute;
 
@@ -30,8 +36,37 @@ class _SupportScreenState extends State<SupportScreen> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onChange);
+    _id.addListener(_saveDraftSoon);
+    _note.addListener(_saveDraftSoon);
+    _restoreDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.controller.loadQueue();
+    });
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    if (_id.text.isEmpty && saved['id'] is String) {
+      _id.text = saved['id'] as String;
+    }
+    if (_note.text.isEmpty && saved['note'] is String) {
+      _note.text = saved['note'] as String;
+    }
+    if (saved['check'] is String) {
+      setState(() => _check = saved['check'] as String);
+    }
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'id': _id.text,
+          'note': _note.text,
+          'check': _check,
+        }),
+      );
     });
   }
 
@@ -41,6 +76,9 @@ class _SupportScreenState extends State<SupportScreen> {
 
   @override
   void dispose() {
+    _draft.dispose();
+    _id.removeListener(_saveDraftSoon);
+    _note.removeListener(_saveDraftSoon);
     widget.controller.removeListener(_onChange);
     _id.dispose();
     _note.dispose();
@@ -87,6 +125,7 @@ class _SupportScreenState extends State<SupportScreen> {
       );
       widget.controller.clearNotice();
       if (ok) {
+        unawaited(FormDraftStore.clear(_draftId));
         _id.clear();
         _note.clear();
       }
@@ -95,9 +134,9 @@ class _SupportScreenState extends State<SupportScreen> {
 
   Widget _queueTile(Map<String, Object?> q) {
     return Material(
-      color: ShodashaTheme.surface,
+      color: ShodashaTheme.surfaceOf(context),
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: ShodashaTheme.border),
+        side: BorderSide(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       clipBehavior: Clip.antiAlias,
@@ -112,12 +151,12 @@ class _SupportScreenState extends State<SupportScreen> {
               : (q['text'] ?? '').toString(),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+          style: TextStyle(color: ShodashaTheme.mutedOf(context), fontSize: 13),
         ),
         trailing: Text(
           (q['status'] ?? '').toString(),
-          style: const TextStyle(
-            color: ShodashaTheme.emeraldDark,
+          style: TextStyle(
+            color: ShodashaTheme.successInkOf(context),
             fontWeight: FontWeight.w600,
             fontSize: 12,
           ),
@@ -135,7 +174,7 @@ class _SupportScreenState extends State<SupportScreen> {
     final c = widget.controller;
     final isQuality = _mode == _SupportMode.quality;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 240),
@@ -175,11 +214,11 @@ class _SupportScreenState extends State<SupportScreen> {
                             trailing: !c.queueLoading
                                 ? Text(
                                     '${c.queue.length}',
-                                    style: const TextStyle(
-                                      color: ShodashaTheme.muted,
+                                    style: TextStyle(
+                                      color: ShodashaTheme.mutedOf(context),
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      fontFeatures: [
+                                      fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
                                     ),
@@ -195,9 +234,9 @@ class _SupportScreenState extends State<SupportScreen> {
                             LiquidGlassCard(
                               child: Row(
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.cloud_off_rounded,
-                                    color: ShodashaTheme.muted,
+                                    color: ShodashaTheme.mutedOf(context),
                                   ),
                                   const SizedBox(width: AppSpacing.md),
                                   Expanded(child: Text(c.queueError!)),
@@ -215,24 +254,28 @@ class _SupportScreenState extends State<SupportScreen> {
                             Container(
                               padding: const EdgeInsets.all(AppSpacing.lg),
                               decoration: BoxDecoration(
-                                color: ShodashaTheme.surface,
+                                color: ShodashaTheme.surfaceOf(context),
                                 borderRadius: BorderRadius.circular(
                                   ShodashaTheme.radius,
                                 ),
-                                border: Border.all(color: ShodashaTheme.border),
+                                border: Border.all(
+                                  color: ShodashaTheme.borderOf(context),
+                                ),
                               ),
-                              child: const Row(
+                              child: Row(
                                 children: [
                                   Icon(
                                     Icons.check_circle_outline_rounded,
-                                    color: ShodashaTheme.emeraldDark,
+                                    color: ShodashaTheme.successInkOf(context),
                                   ),
-                                  SizedBox(width: AppSpacing.md),
+                                  const SizedBox(width: AppSpacing.md),
                                   Expanded(
                                     child: Text(
                                       'No open disputes — you can still verify by ID below.',
                                       style: TextStyle(
-                                        color: ShodashaTheme.inkSecondary,
+                                        color: ShodashaTheme.inkSecondaryOf(
+                                          context,
+                                        ),
                                         fontSize: 13.5,
                                       ),
                                     ),
@@ -360,10 +403,10 @@ class _SupportScreenState extends State<SupportScreen> {
                             ),
                           ),
                           const SizedBox(height: AppSpacing.md),
-                          const Text(
+                          Text(
                             'Quantity, deposit, and cap disputes resolve from system records. Quality checks require door verification (3-day window; water quality 24h).',
                             style: TextStyle(
-                              color: ShodashaTheme.muted,
+                              color: ShodashaTheme.mutedOf(context),
                               fontSize: 12.5,
                               height: 1.4,
                             ),

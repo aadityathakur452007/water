@@ -184,7 +184,7 @@ class _SupportScreenState extends State<SupportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -198,7 +198,7 @@ class _SupportScreenState extends State<SupportScreen> {
                 ),
                 Expanded(
                   child: RefreshIndicator(
-                    color: ShodashaTheme.blue,
+                    color: ShodashaTheme.blueAccentOf(context),
                     onRefresh: _controller.load,
                     child: Scrollbar(
                       child: ListView(
@@ -371,11 +371,13 @@ class _FaqState extends State<_Faq> {
 
   @override
   Widget build(BuildContext context) {
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Column(
@@ -400,10 +402,10 @@ class _FaqState extends State<_Faq> {
                       Expanded(
                         child: Text(
                           widget.question,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
-                            color: ShodashaTheme.ink,
+                            color: ink,
                           ),
                         ),
                       ),
@@ -411,7 +413,7 @@ class _FaqState extends State<_Faq> {
                         _open
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
-                        color: ShodashaTheme.muted,
+                        color: muted,
                       ),
                     ],
                   ),
@@ -426,10 +428,10 @@ class _FaqState extends State<_Faq> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   widget.answer,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     height: 1.45,
-                    color: ShodashaTheme.muted,
+                    color: muted,
                   ),
                 ),
               ),
@@ -450,8 +452,8 @@ class _ComplaintEntryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
       ),
       child: Row(
@@ -460,17 +462,17 @@ class _ComplaintEntryCard extends StatelessWidget {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: Color(0xFFEFF6FF),
+              color: ShodashaTheme.softBlueTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.report_outlined,
               size: 20,
-              color: ShodashaTheme.blue,
+              color: ShodashaTheme.blueAccentOf(context),
             ),
           ),
           const SizedBox(width: 12),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -479,16 +481,16 @@ class _ComplaintEntryCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Tell us what went wrong with an order.',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.3,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
               ],
@@ -531,29 +533,30 @@ class _ComplaintsSection extends StatelessWidget {
       );
     }
     if (controller.items.isEmpty) {
+      final muted = ShodashaTheme.mutedOf(context);
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: ShodashaTheme.surface,
-          border: Border.all(color: ShodashaTheme.border),
+          color: ShodashaTheme.surfaceOf(context),
+          border: Border.all(color: ShodashaTheme.borderOf(context)),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
         ),
-        child: const Row(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(
               Icons.check_circle_outline,
               size: 18,
-              color: ShodashaTheme.muted,
+              color: muted,
             ),
-            SizedBox(width: 8),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
                 'No complaints yet. If an order goes wrong, raise one above.',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.4,
-                  color: ShodashaTheme.muted,
+                  color: muted,
                 ),
               ),
             ),
@@ -582,27 +585,37 @@ class _ComplaintCard extends StatelessWidget {
 
   final ComplaintEntry complaint;
 
-  (String, Color, Color) get _statusStyle => switch (complaint.status) {
-    'resolved' => ('Resolved', ShodashaTheme.muted, ShodashaTheme.bg),
-    'progress' || 'in_progress' => (
-      'In review',
-      ShodashaTheme.onSolar,
-      ShodashaTheme.solarTint,
-    ),
-    _ => ('Open', ShodashaTheme.blue, Color(0xFFEFF6FF)),
-  };
+  (String, Color, Color) _statusStyle(BuildContext context) =>
+      switch (complaint.status) {
+        'resolved' => (
+          'Resolved',
+          ShodashaTheme.mutedOf(context),
+          ShodashaTheme.bgOf(context),
+        ),
+        'progress' || 'in_progress' => (
+          'In review',
+          ShodashaTheme.warningInkOf(context),
+          ShodashaTheme.warningTintOf(context),
+        ),
+        _ => (
+          'Open',
+          ShodashaTheme.blueAccentOf(context),
+          ShodashaTheme.softBlueTintOf(context),
+        ),
+      };
 
   @override
   Widget build(BuildContext context) {
-    final (statusLabel, statusColor, statusBackground) = _statusStyle;
+    final (statusLabel, statusColor, statusBackground) = _statusStyle(context);
+    final muted = ShodashaTheme.mutedOf(context);
     final reason =
         kComplaintReasonLabels[complaint.reasonCode] ?? complaint.reasonCode;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
       ),
       child: Column(
@@ -617,18 +630,18 @@ class _ComplaintCard extends StatelessWidget {
                   children: [
                     Text(
                       reason,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '#${complaint.orderId}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: ShodashaTheme.muted,
+                        color: muted,
                       ),
                     ),
                   ],
@@ -659,10 +672,10 @@ class _ComplaintCard extends StatelessWidget {
               complaint.text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 height: 1.4,
-                color: ShodashaTheme.muted,
+                color: muted,
               ),
             ),
           ],
@@ -686,7 +699,7 @@ class _ComplaintsSkeleton extends StatelessWidget {
               height: 64,
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(
-                color: Color(0xFFEFF6FF),
+                color: ShodashaTheme.skeletonOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
               ),
             ),
@@ -707,31 +720,33 @@ class _ComplaintsError extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.error_outline,
             size: 18,
-            color: ShodashaTheme.danger,
+            color: ShodashaTheme.dangerInkOf(context),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 height: 1.4,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
               ),
             ),
           ),
           TextButton(
             onPressed: onRetry,
-            style: TextButton.styleFrom(foregroundColor: ShodashaTheme.blue),
+            style: TextButton.styleFrom(
+              foregroundColor: ShodashaTheme.blueAccentOf(context),
+            ),
             child: const Text('Try again'),
           ),
         ],
@@ -760,10 +775,48 @@ class _ComplaintFormSheet extends StatefulWidget {
 class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
   final _orderCtrl = TextEditingController();
   final _textCtrl = TextEditingController();
+  final _draft = DraftDebouncer();
+  static const _draftId = 'customer.support';
   String _reason = 'water_quality';
   bool _touched = false;
   bool _sending = false;
   bool _sent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _orderCtrl.addListener(_saveDraftSoon);
+    _textCtrl.addListener(_saveDraftSoon);
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (_orderCtrl.text.isEmpty && saved['order_id'] is String) {
+        _orderCtrl.text = saved['order_id'] as String;
+      }
+      if (_textCtrl.text.isEmpty && saved['text'] is String) {
+        _textCtrl.text = saved['text'] as String;
+      }
+      if (saved['reason'] is String && (saved['reason'] as String).isNotEmpty) {
+        _reason = saved['reason'] as String;
+      }
+    });
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'order_id': _orderCtrl.text,
+          'text': _textCtrl.text,
+          'reason': _reason,
+        }),
+      );
+    });
+  }
 
   bool get _textOk {
     final length = _textCtrl.text.trim().length;
@@ -806,6 +859,9 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
 
   @override
   void dispose() {
+    _draft.dispose();
+    _orderCtrl.removeListener(_saveDraftSoon);
+    _textCtrl.removeListener(_saveDraftSoon);
     _orderCtrl.dispose();
     _textCtrl.dispose();
     super.dispose();
@@ -824,6 +880,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
     );
     if (!mounted) return;
     if (error == null) {
+      unawaited(FormDraftStore.clear(_draftId));
       setState(() {
         _sending = false;
         _sent = true;
@@ -867,6 +924,10 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final border = ShodashaTheme.borderOf(context);
     return PopScope(
       canPop: !_sending && !_sent,
       child: SafeArea(
@@ -885,13 +946,13 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
               const _SheetHandle(),
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'New complaint',
                       style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w900,
-                        color: ShodashaTheme.ink,
+                        color: ink,
                         letterSpacing: -0.3,
                       ),
                     ),
@@ -899,7 +960,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                   AppIconButton(
                     icon: Icons.close,
                     tooltip: 'Close complaint',
-                    color: ShodashaTheme.muted,
+                    color: muted,
                     onPressed: (_sending || _sent)
                         ? null
                         : () => Navigator.of(context).pop(),
@@ -907,12 +968,12 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                 ],
               ),
               const SizedBox(height: 4),
-              const Text(
+              Text(
                 'Share the order and what happened. We review every complaint.',
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.4,
-                  color: ShodashaTheme.muted,
+                  color: muted,
                 ),
               ),
               const SizedBox(height: 18),
@@ -935,20 +996,20 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
               const SizedBox(height: 6),
               Text(
                 _deadline,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   height: 1.35,
-                  color: ShodashaTheme.muted,
+                  color: muted,
                 ),
               ),
               const SizedBox(height: 14),
               if (widget.orders.isNotEmpty) ...[
-                const Text(
+                Text(
                   'Delivered orders',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ink,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -964,19 +1025,19 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                               _orderCtrl.text.trim() == widget.orders[i].id,
                           showCheckmark: false,
                           materialTapTargetSize: MaterialTapTargetSize.padded,
-                          selectedColor: Color(0xFFEFF6FF),
-                          backgroundColor: ShodashaTheme.bg,
+                          selectedColor: ShodashaTheme.softBlueTintOf(context),
+                          backgroundColor: ShodashaTheme.bgOf(context),
                           side: BorderSide(
                             color: _orderCtrl.text.trim() == widget.orders[i].id
-                                ? ShodashaTheme.blue
-                                : ShodashaTheme.border,
+                                ? accent
+                                : border,
                           ),
                           labelStyle: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
                             color: _orderCtrl.text.trim() == widget.orders[i].id
-                                ? ShodashaTheme.blue
-                                : ShodashaTheme.ink,
+                                ? accent
+                                : ink,
                           ),
                           onSelected: (_) => setState(
                             () => _orderCtrl.text = widget.orders[i].id,
@@ -994,7 +1055,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                 enabled: !_sending,
                 autocorrect: false,
                 textInputAction: TextInputAction.next,
-                style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+                style: TextStyle(fontSize: 16, color: ink),
                 onChanged: (_) => setState(() => _touched = true),
                 decoration: InputDecoration(
                   labelText: 'Order ID',
@@ -1020,7 +1081,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
                 minLines: 3,
                 maxLines: 5,
                 maxLength: 500,
-                style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+                style: TextStyle(fontSize: 16, color: ink),
                 onChanged: (_) => setState(() => _touched = true),
                 decoration: InputDecoration(
                   labelText: 'What happened?',
@@ -1062,7 +1123,7 @@ class _SheetHandle extends StatelessWidget {
         height: 4,
         margin: const EdgeInsets.only(bottom: 14),
         decoration: BoxDecoration(
-          color: ShodashaTheme.border,
+          color: ShodashaTheme.borderOf(context),
           borderRadius: BorderRadius.circular(2),
         ),
       ),

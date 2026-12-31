@@ -12,17 +12,24 @@ class _InfoCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Color(0xFFEFF6FF),
+        color: ShodashaTheme.softBlueTintOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: ShodashaTheme.blue),
+          Icon(
+            icon,
+            size: 18,
+            color: ShodashaTheme.blueAccentOf(context),
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(fontSize: 13, color: ShodashaTheme.ink),
+              style: TextStyle(
+                fontSize: 13,
+                color: ShodashaTheme.inkOf(context),
+              ),
             ),
           ),
         ],
@@ -51,15 +58,20 @@ class _StepHeader extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontWeight: i == step ? FontWeight.w800 : FontWeight.w600,
-                color: i <= step ? ShodashaTheme.ink : ShodashaTheme.muted,
+                color: i <= step
+                    ? ShodashaTheme.inkOf(context)
+                    : ShodashaTheme.mutedOf(context),
                 fontSize: i == step ? 14 : 13,
               ),
             ),
           ),
           if (i < titles.length - 1) ...[
             const SizedBox(width: 6),
-            const Expanded(
-              child: Divider(color: ShodashaTheme.border, thickness: 2),
+            Expanded(
+              child: Divider(
+                color: ShodashaTheme.borderOf(context),
+                thickness: 2,
+              ),
             ),
             const SizedBox(width: 6),
           ],
@@ -84,20 +96,26 @@ class _Dot extends StatelessWidget {
       height: 24,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: active || done ? ShodashaTheme.blue : ShodashaTheme.bg,
+        color: active || done
+            ? ShodashaTheme.blue
+            : ShodashaTheme.bgOf(context),
         border: Border.all(
-          color: active || done ? ShodashaTheme.blue : ShodashaTheme.border,
+          color: active || done
+              ? ShodashaTheme.blue
+              : ShodashaTheme.borderOf(context),
         ),
         shape: BoxShape.circle,
       ),
       child: done
-          ? const Icon(Icons.check, size: 14, color: ShodashaTheme.surface)
+          ? const Icon(Icons.check, size: 14, color: Colors.white)
           : Text(
               '${index + 1}',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: active ? ShodashaTheme.surface : ShodashaTheme.muted,
+                color: active
+                    ? Colors.white
+                    : ShodashaTheme.mutedOf(context),
               ),
             ),
     );
@@ -116,7 +134,7 @@ class _AddressRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
       ),
       child: Row(
@@ -125,13 +143,13 @@ class _AddressRow extends StatelessWidget {
             width: 40,
             height: 40,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFFEFF6FF),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.softBlueTintOf(context),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.location_on,
-              color: ShodashaTheme.blue,
+              color: ShodashaTheme.blueAccentOf(context),
               size: 20,
             ),
           ),
@@ -147,15 +165,18 @@ class _AddressRow extends StatelessWidget {
                         '${a.label} • ${a.pincode}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: ShodashaTheme.inkOf(context),
+                        ),
                       ),
                       Text(
                         addressDetailLine(a),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: ShodashaTheme.muted,
+                          color: ShodashaTheme.mutedOf(context),
                         ),
                       ),
                     ],

@@ -8,38 +8,40 @@ import 'features/shell/rider_shell.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ErrorWidget.builder = (FlutterErrorDetails details) {
-    return Material(
-      color: ShodashaTheme.bg,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.water_drop_outlined,
-                size: 40,
-                color: ShodashaTheme.blue,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Text(
-                'Something went wrong',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+    return Builder(
+      builder: (context) => Material(
+        color: ShodashaTheme.bgOf(context),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.water_drop_outlined,
+                  size: 40,
+                  color: ShodashaTheme.blueAccentOf(context),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Please reopen this screen to continue.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13.5,
-                  color: ShodashaTheme.muted,
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'Something went wrong',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.inkOf(context),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Please reopen this screen to continue.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -52,6 +54,7 @@ void main() async {
     // Corrupted secure storage falls back to signed-out login screen.
   }
   await precacheShodashaGlass();
+  await ShodashaThemeController.instance.init();
   runApp(RiderApp(api: api));
 }
 
@@ -111,36 +114,43 @@ class _RiderAppState extends State<RiderApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: _navKey,
-      title: 'Shodasha Rider',
-      debugShowCheckedModeBanner: false,
-      theme: buildShodashaTheme(),
-      scrollBehavior: const AppleBouncingScrollBehavior(),
-      builder: (context, child) {
-        final mq = MediaQuery.of(context);
-        final clamped = mq.textScaler.clamp(
-          minScaleFactor: 0.85,
-          maxScaleFactor: 1.35,
-        );
-        return MediaQuery(
-          data: mq.copyWith(textScaler: clamped),
-          child: ShodashaGlassHost(
-            child: child ?? const SizedBox.shrink(),
-          ),
+    return ListenableBuilder(
+      listenable: ShodashaThemeController.instance,
+      builder: (context, _) {
+        return MaterialApp(
+          navigatorKey: _navKey,
+          title: 'Shodasha Rider',
+          debugShowCheckedModeBanner: false,
+          theme: buildShodashaTheme(),
+          darkTheme: buildShodashaDarkTheme(),
+          themeMode: ShodashaThemeController.instance.mode,
+          scrollBehavior: const AppleBouncingScrollBehavior(),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            final unclamped = mq.textScaler.clamp(minScaleFactor: 0.85);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: unclamped),
+              child: ShodashaThemeTransitionScope(
+                child: ShodashaGlassHost(
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            );
+          },
+          home: _isAuthenticated
+              ? RiderShell(
+                  api: widget.api,
+                  onLogout: _onLogout,
+                )
+              : LoginScreen(
+                  api: widget.api,
+                  onLoginSuccess: _onLoginSuccess,
+                  initialNotice: _sessionNotice,
+                  initialMode:
+                      _sessionNotice != null ? RiderAuthMode.signIn : null,
+                ),
         );
       },
-      home: _isAuthenticated
-          ? RiderShell(
-              api: widget.api,
-              onLogout: _onLogout,
-            )
-          : LoginScreen(
-              api: widget.api,
-              onLoginSuccess: _onLoginSuccess,
-              initialNotice: _sessionNotice,
-              initialMode: _sessionNotice != null ? RiderAuthMode.signIn : null,
-            ),
     );
   }
 }

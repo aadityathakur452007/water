@@ -4,6 +4,55 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**FULL DARK MODE CONTRAST HARDENING (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-357):**
+- Extended `ShodashaTheme` (`shodasha_theme.dart`) with semantic dark/light tint & ink helpers (`skeletonOf`, `softBlueTintOf`, `successTintOf`, `successInkOf`, `warningTintOf`, `warningInkOf`, `dangerTintOf`, `dangerInkOf`) and explicit dark `ThemeData` overrides (`iconTheme`, `textTheme`, `bottomSheetTheme`, `dialogTheme`, `popupMenuTheme`, `listTileTheme`), plus dark-aware `DewFlow`.
+- Swept **all** screens, modals, bottom sheets, secondary routes, `ErrorWidget.builder`s, map controls/attributions, and custom painters across `apps/user_app_donor`, `apps/rider_app`, and `apps/vendor_app` so no dark ink (`#0F172A`/`#475569`) or light card/wash (`Colors.white`/`#F8FAFC`/`#F5F7FA`/`#EFF6FF`/`#F0F9FF`/`emeraldTint`) traps remain in Dark mode (`>= 4.5:1` WCAG AA contrast verified in `shodasha_ui`).
+- Added dark-mode rendering & contrast tests across `shodasha_ui`, `user_app_donor`, `rider_app`, and `vendor_app`.
+- **Verification (`flutter analyze` + `flutter test` after final edits):** `flutter analyze` `No issues found!` across all 5 packages; `flutter test` **3/3** (`shodasha_core`), **12/12** (`shodasha_ui`), **174/174** (`user_app_donor`), **31/31** (`rider_app`), **114/114** (`vendor_app`) — **334/334 total passing, 0 skipped, 0 failures**.
+
+**RESTORED PURE SKY-WATER GRADIENT BACKDROP (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-356):**
+- Restored `packages/shodasha_ui/pubspec.yaml` from `97621a5` via `git checkout` and removed `packages/shodasha_ui/assets/water_hero_bg.jpg`.
+- Replaced photo backdrop layer in `AmbientWaterCanvas` with the original `kSkyWaterHeaderGradient` light gradient (`skyLight`, `skyWash`, `blueTint`, `bg`) and matching dark-mode ocean gradient.
+
+**UNIFIED 4/8/12/16 SPACING, 16DP RAILS & 1.0X / LARGE-TEXT PARITY (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-355):**
+- Audited across `impeccable` (`android`/`ios`/`operate`/`layout`), `unslop` (`tokens`), `flutter-ui-essentials`, `apple-design`, and `design-basics`:
+  - Restored `AppSpacing` `4/8/12/16/24/32` steps, added `AppGrid.mid` (`12`) + `AppGrid.page` (`16`), aligned radii (`12/16/20/24`) and `ShodashaType` (`32/17/14/12sp`) for compact `1.0x` phone readability.
+  - Unified horizontal page edges to **`16dp` (`AppGrid.page`)** across `CustomerHomeTab`, `MyOrdersScreen`, `SubscriptionScreen`, `DonorWalletScreen`, `DonorProfileScreen`, `DeliveryScreen`, `RouteScreen`, `LiquidGlassPageHeader`, and `SectionHeader`.
+  - Compacted `DonorLoginScreen` form-mode hero (`92dp`) and `12dp` field spacing so Create Account / Sign In fit comfortably on `360×640dp` screens at `1.0x` while expanding cleanly when OS `font_scale` is raised.
+
+**GUEST-FIRST REAL APP ENTRY, UNSLOPPED CINEMATIC AUTH & 1.0x BASELINE TYPOGRAPHY (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-354):**
+- **Removed Separate Pre-Login Wall:** Deleted deprecated `apps/user_app_donor/lib/features/shell/guest_home_screen.dart` and `test/guest_shell_test.dart`; updated `AuthGate` to boot cold-start unauthenticated users directly into `DonorShell` (`guest-shell`) with static `AuthGate.requestLogin(...)` and auth-transition data hydration in `DonorShell`.
+- **Endowment-First Guest Capabilities Across All 5 Tabs:**
+  - Guests browse Home catalog prices, preview/customize one-time jar counts in `BookingSheet` and recurring Daily/Alternate plans in `PlanBuilderSheet` (`customer.plan_preview` persisted in `FormDraftStore`), view Orders & `₹0` deposit Wallet details, toggle Dark Mode & Language, and see a dedicated **Guest user** Profile card in `DonorProfileScreen` (`Sign in or create account`). Sign-in is deferred strictly to confirming orders, activating plans, or saving addresses.
+- **Unslopped + Cinematic `DonorLoginScreen` (`login_screen.dart`):** Preserved hero-image-top → value rows → bottom CTAs while replacing pastel gradient washes and glowing pill buttons with neutral Light/Dark surfaces (`ShodashaTheme.*Of`), smooth hero height compaction (`340ms`), and shared-axis slide-fade form transitions (`Cubic(0.23, 1.0, 0.32, 1.0)`).
+- **Restored `1.0x` Baseline Font Sizes (`shodasha_theme.dart` → `ShodashaType`):** Reset baseline sizes (`hero: 36sp`, `title: 17.5sp`, `body/bodyBold: 14sp`, `micro: 12sp`) while keeping `textScaler` unclamped across all 3 apps (`minScaleFactor: 0.85`) for OS large-text accessibility.
+- **Verification:** `flutter analyze` `No issues found!` across all 5 packages; `flutter test` **3/3** (`shodasha_core`), **12/12** (`shodasha_ui`), **173/173** (`user_app_donor`), **30/30** (`rider_app`), **113/113** (`vendor_app`).
+
+**OFFLINE RESILIENCE, LARGE TEXT, SAVED DRAFTS, DOUBLE-TAP LOCKS & DARK MODE (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-353):**
+- **No Internet (Offline Message + Retain Loaded Data + Retry):**
+  - Updated `RiderShell` + `DeliveryScreen` (`_RiderOfflineBanner`) and `Vendor` `RouteController` (`staleOffline` / `staleError`) + `RouteScreen` (`_OfflineStaleBanner`) to retain already-loaded stops on offline refresh failure and surface inline `Retry` (`onPressedAsync`) alongside existing Customer Home (`BookingController` + `DonorHomeTab`), Wallet, Orders, and Subscriptions offline banners.
+- **Large Text (`2.0x+` Accessibility Support):**
+  - Removed artificial `maxScaleFactor: 1.35` clamps from `apps/user_app_donor/lib/main.dart`, `apps/rider_app/lib/main.dart`, and `apps/vendor_app/lib/main.dart` (`clamp(minScaleFactor: 0.85)`).
+  - Updated `AppButton`, `AppGradientButton` (`ConstrainedBox(minHeight: ...)` + `Center(heightFactor: 1.0)` + removed `maxLines: 1`), `AppSheet` (bounded `0.42 * maxHeight` scrollable footer + wrapped `ShodashaType.titleOf`), `LiquidGlassNavBar` (`72dp` at scale > 1.35 + `FittedBox.scaleDown`), and screen rows/cards across all 3 apps so buttons stay visible and nothing overflows at `2.2x–2.4x` text scale.
+- **Saved Forms (`FormDraftStore` in `packages/shodasha_core`):**
+  - Added `FormDraftStore` and `DraftDebouncer` backed by `SharedPreferences` (blocking credential keys `password`/`passwd`/`otp`/`secret`/`token`/`code`/`_code`/`pin`) and wired restore/autosave/clear-on-submit across Customer (`LoginScreen`, `AddressFormSheet`, `SupportScreen`), Rider (`PodSheet`, `ShiftScreen`), and Vendor (`AddCustomerSheet`, `SupportScreen`).
+- **Double Taps (`AppButton` & `AppGradientButton`):**
+  - Added synchronous `_asyncBusy` re-entrancy locks (`onPressedAsync` / `onTapAsync`) firing async handlers once and showing busy spinner (`busyLabel`) until completion.
+- **Dark Mode (`ThemeMode.system` + Animated `Auto / Light / Dark` Switcher):**
+  - Added `ShodashaTheme` dark slate palette (`bgDark` `#0B1220`, `surfaceDark` `#131D2E`, `inkDark` `#F1F5F9`, WCAG AA foregrounds), `*Of(context)` brightness helpers, `buildShodashaDarkTheme()`, `ShodashaThemeController`, `ShodashaThemeTransitionScope` (`AnimatedTheme` + radial luminance wave), and `ShodashaThemeSelector` in Customer Profile, Rider Shift, and Vendor Profile screens.
+- **Verification:** `flutter analyze` `No issues found!` across all 5 packages; `flutter test` **3/3** (`shodasha_core`), **12/12** (`shodasha_ui`), **173/173** (`user_app_donor`), **30/30** (`rider_app`), **113/113** (`vendor_app`).
+
+**SLEEK CRYSTAL-GLASS UI ELEVATION (`feat/ui-crystal-glass-elevation`, `2026-12-30`, ADR-352):**
+- **OpenUI Shared Design Grammar (`packages/shodasha_ui`):**
+  - Added `ShodashaType` strict 4-size type scale (`44sp` `hero` tabular, `20sp` `title`, `15sp` `body`/`bodyBold`, `12sp` `micro`), strict 8-point `AppGrid` (`4dp` `iconGap`, `8/16/24/32/48dp`, `16/24/32dp` radii), aligned `AppSpacing` to 8pt multiples, and added `ambientGlassShadow` in `shodasha_theme.dart`.
+  - Created sunlit crystal-water hero image asset (`assets/water_hero_bg.jpg`, `44.5 KB`, `720x1280`) and shared widgets `AmbientWaterCanvas` (painted via `DecorationImage` so foreground `Image` finders stay unambiguous + sunlit radial refraction caustics), `LayeredGlassSurface` (`BackdropFilter` translucent frost + top-lit specular border), and `HeroMetricBlock` (`ambient_water_hero.dart`).
+  - Delegated `SkyWaterBackdrop` to `AmbientWaterCanvas` and aligned `LiquidGlassCard`, `LiquidGlassPageHeader`, and `SectionHeader` to `AppGrid` and `ShodashaType`.
+- **All 3 Flutter Apps Elevated (`user_app_donor`, `rider_app`, `vendor_app`):**
+  - **Customer (`user_app_donor`):** Upgraded Home (`customer_home_screen.dart`, `top_bar.dart`, `featured_products.dart`, `home_delivery_cards.dart`), Orders tracking (`tracking_cards.dart` `_HeaderCard`, `_LiveStopsAheadBanner`, and `224dp` Live Lens map), and Wallet (`donor_wallet_screen.dart` `_duesCard` + `AppGrid` spacing) with full-bleed water backdrop, `₹30 / 20L jar` hero hierarchy first, and translucent frosted glass.
+  - **Rider (`apps/rider_app`):** Upgraded `DeliveryScreen` (`AmbientWaterCanvas`, `HeroMetricBlock` `$pending stop(s) left` with right-aligned frosted progress capsule keeping Stop #1 `Mark Delivered` CTA above the fold/nav bar) and `ShiftScreen` (`ShodashaType` + `AppGrid`).
+  - **Vendor (`apps/vendor_app`):** Upgraded `RouteScreen` (`AmbientWaterCanvas`, consolidated `_todaySummaryCard` with `$remainingStops stop(s) left` hero readout inside `LayeredGlassSurface`, plus glass `_liveFleetStrip`, `_newOrdersStrip`, and `_extraRequestsBanner`).
+- **Verification:** `flutter analyze` `No issues found!` across all 4 packages; `flutter test` **9/9** (`shodasha_ui`), **170/170** (`user_app_donor`), **28/28** (`rider_app`), **111/111** (`vendor_app`).
+
 **SECURITY PENTEST — ZAP + MobSF + SafeLine→CLOUDFLARE WAF (`065-security-pentest-zap-mobsf-safeline`, worktree `065-security-pentest-zap-mobsf-safeline`, `2026-12-30/31`, ADR-353 spec + ADR-354 implementation — IMPLEMENTED LOCALLY, NOT DEPLOYED):**
 - **Report:** `security-audit/zap-mobsf-safeline/REPORT.md` (+ `baseline-summary.txt`). Spec: `Feature_docs/security-pentest-zap-mobsf-safeline/spec.md`. Owner decisions: prod scanning authorized (throttled, destructive paths excluded), production firewall = **Cloudflare not SafeLine**, fix-and-rescan in-branch, fresh APKs.
 - **ZAP (native 2.17.1 daemon; host Docker containerd corrupted):** prod passive baseline gateway 109 alerts (2 unique) / admin 101 (7 unique); prod unauthenticated **active scan 100% — 0 Medium+, 0 injection/XSS** (86 alerts = HSTS x83 + cache-info x3, the latter intentional semantics). Authenticated-context scan = needs-validation (no staging dummy creds provisioned).

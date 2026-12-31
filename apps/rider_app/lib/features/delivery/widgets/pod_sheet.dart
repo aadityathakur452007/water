@@ -1,8 +1,10 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show DraftDebouncer, FormDraftStore, newIdempotencyKey;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -47,6 +49,8 @@ class _PodSheetState extends State<PodSheet> {
   final _cancelOtpController = TextEditingController();
   final _cashController = TextEditingController();
   final _failNoteController = TextEditingController();
+  final _draft = DraftDebouncer();
+  late final String _draftId = 'rider.pod.${widget.stop['id']}';
   late final String _idemKey = newIdempotencyKey();
   late int _emptiesCount;
   late int _fullsCount;
@@ -90,10 +94,63 @@ class _PodSheetState extends State<PodSheet> {
     final dueRs = (amountDue / 100).round();
     _maxCashRs = math.min(9999, dueRs + 500);
     _cashController.text = amountDue > 0 ? '${amountDue ~/ 100}' : '0';
+    _cashController.addListener(_saveDraftSoon);
+    _failNoteController.addListener(_saveDraftSoon);
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (saved['cash'] is String && (saved['cash'] as String).isNotEmpty) {
+        _cashController.text = saved['cash'] as String;
+      }
+      if (saved['fulls'] is int) {
+        _fullsCount = (saved['fulls'] as int).clamp(0, _expectedQty);
+      }
+      if (saved['empties'] is int) {
+        _emptiesCount = (saved['empties'] as int).clamp(0, _maxEmpties);
+      }
+      if (saved['damaged'] is int) {
+        _damagedEmpties = (saved['damaged'] as int).clamp(0, _emptiesCount);
+      }
+      if (saved['caps'] is int) {
+        _capsMissing = (saved['caps'] as int).clamp(0, _maxCapsMissing);
+      }
+      if (saved['seal_ok'] is bool) _sealOk = saved['seal_ok'] as bool;
+      if (saved['fail_reason'] is String &&
+          (saved['fail_reason'] as String).isNotEmpty) {
+        _failReason = saved['fail_reason'] as String;
+      }
+      if (saved['fail_note'] is String) {
+        _failNoteController.text = saved['fail_note'] as String;
+      }
+    });
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'cash': _cashController.text,
+          'fulls': _fullsCount,
+          'empties': _emptiesCount,
+          'damaged': _damagedEmpties,
+          'caps': _capsMissing,
+          'seal_ok': _sealOk,
+          'fail_reason': _failReason,
+          'fail_note': _failNoteController.text,
+        }),
+      );
+    });
   }
 
   @override
   void dispose() {
+    _draft.dispose();
+    _cashController.removeListener(_saveDraftSoon);
+    _failNoteController.removeListener(_saveDraftSoon);
     _otpController.dispose();
     _cancelOtpController.dispose();
     _cashController.dispose();
@@ -153,6 +210,7 @@ class _PodSheetState extends State<PodSheet> {
         idempotencyKey: _idemKey,
       );
       if (mounted) {
+        unawaited(FormDraftStore.clear(_draftId));
         setState(() => _submitState = _PodSubmitState.success);
         Navigator.of(context).pop();
         widget.onSuccess();
@@ -176,6 +234,7 @@ class _PodSheetState extends State<PodSheet> {
           },
         );
         if (mounted) {
+          unawaited(FormDraftStore.clear(_draftId));
           Navigator.of(context).pop();
           widget.onQueuedOffline?.call();
         }
@@ -203,6 +262,7 @@ class _PodSheetState extends State<PodSheet> {
         note: _failNoteController.text.trim(),
       );
       if (mounted) {
+        unawaited(FormDraftStore.clear(_draftId));
         Navigator.of(context).pop();
         widget.onFailed?.call();
       }
@@ -238,6 +298,7 @@ class _PodSheetState extends State<PodSheet> {
         reason: _cancelReason,
       );
       if (mounted) {
+        unawaited(FormDraftStore.clear(_draftId));
         Navigator.of(context).pop();
         widget.onCancelled?.call();
       }
@@ -339,10 +400,10 @@ class _PodSheetState extends State<PodSheet> {
                 customerName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
             ),
@@ -350,16 +411,16 @@ class _PodSheetState extends State<PodSheet> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: ShodashaTheme.blueTint,
+                color: ShodashaTheme.blueTintOf(context),
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(
                 '$qty × 20L Jar',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.blueDark,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  color: ShodashaTheme.blueAccentOf(context),
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ),
@@ -381,12 +442,12 @@ class _PodSheetState extends State<PodSheet> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Padding(
-              padding: EdgeInsets.only(top: 2),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
               child: Icon(
                 Icons.location_on_rounded,
                 size: 16,
-                color: ShodashaTheme.blue,
+                color: ShodashaTheme.blueAccentOf(context),
               ),
             ),
             const SizedBox(width: AppSpacing.xs),
@@ -398,10 +459,10 @@ class _PodSheetState extends State<PodSheet> {
                     formattedAddress,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.inkSecondary,
+                      color: ShodashaTheme.inkSecondaryOf(context),
                       height: 1.35,
                     ),
                   ),
@@ -410,9 +471,9 @@ class _PodSheetState extends State<PodSheet> {
                       'Landmark: $landmark',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                 ],
@@ -427,25 +488,25 @@ class _PodSheetState extends State<PodSheet> {
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint,
+              color: ShodashaTheme.blueTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
-            child: const Text(
+            child: Text(
               'Offline customer — no OTP required',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.blueDark,
+                color: ShodashaTheme.blueAccentOf(context),
               ),
             ),
           ),
         ] else ...[
-          const Text(
+          Text(
             'Customer Delivery OTP',
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -461,12 +522,12 @@ class _PodSheetState extends State<PodSheet> {
               LengthLimitingTextInputFormatter(4),
             ],
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.w700,
               letterSpacing: 10,
-              color: ShodashaTheme.ink,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.inkOf(context),
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
             onChanged: (_) {
               if (_errorMessage != null) setState(() => _errorMessage = null);
@@ -474,25 +535,25 @@ class _PodSheetState extends State<PodSheet> {
             decoration: InputDecoration(
               counterText: '',
               hintText: '• • • •',
-              hintStyle: const TextStyle(
+              hintStyle: TextStyle(
                 fontSize: 24,
-                color: ShodashaTheme.border,
+                color: ShodashaTheme.mutedOf(context),
                 letterSpacing: 10,
               ),
               filled: true,
-              fillColor: ShodashaTheme.bg,
+              fillColor: ShodashaTheme.bgOf(context),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                borderSide: const BorderSide(color: ShodashaTheme.border),
+                borderSide: BorderSide(color: ShodashaTheme.borderOf(context)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                borderSide: const BorderSide(color: ShodashaTheme.border),
+                borderSide: BorderSide(color: ShodashaTheme.borderOf(context)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                borderSide: const BorderSide(
-                  color: ShodashaTheme.blue,
+                borderSide: BorderSide(
+                  color: ShodashaTheme.blueAccentOf(context),
                   width: 2,
                 ),
               ),
@@ -506,9 +567,9 @@ class _PodSheetState extends State<PodSheet> {
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: ShodashaTheme.bg,
+            color: ShodashaTheme.bgOf(context),
             borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-            border: Border.all(color: ShodashaTheme.border),
+            border: Border.all(color: ShodashaTheme.borderOf(context)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -517,20 +578,20 @@ class _PodSheetState extends State<PodSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Jars delivered',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     Text(
                       'Ordered $_expectedQty × 20L • extra jars need a new order',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: ShodashaTheme.muted,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.mutedOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -550,18 +611,18 @@ class _PodSheetState extends State<PodSheet> {
                           }
                         : null,
                     icon: const Icon(Icons.remove_circle_outline_rounded),
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                   SizedBox(
                     width: 28,
                     child: Text(
                       '$_fullsCount',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -577,7 +638,7 @@ class _PodSheetState extends State<PodSheet> {
                           }
                         : null,
                     icon: const Icon(Icons.add_circle_outline_rounded),
-                    color: ShodashaTheme.blue,
+                    color: ShodashaTheme.blueAccentOf(context),
                   ),
                 ],
               ),
@@ -590,9 +651,9 @@ class _PodSheetState extends State<PodSheet> {
         Container(
           padding: const EdgeInsets.all(AppSpacing.md),
           decoration: BoxDecoration(
-            color: ShodashaTheme.bg,
+            color: ShodashaTheme.bgOf(context),
             borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-            border: Border.all(color: ShodashaTheme.border),
+            border: Border.all(color: ShodashaTheme.borderOf(context)),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -601,12 +662,12 @@ class _PodSheetState extends State<PodSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Empty Canes Collected',
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                     Text(
@@ -616,10 +677,10 @@ class _PodSheetState extends State<PodSheet> {
                                 (stop['jars_held'] as int) > 0)
                           ? '${stop['jars_held']} with customer • max $_maxEmpties'
                           : 'Doorstep bottle return (max $_maxEmpties)',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11.5,
-                        color: ShodashaTheme.muted,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.mutedOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -649,7 +710,7 @@ class _PodSheetState extends State<PodSheet> {
                           }
                         : null,
                     icon: const Icon(Icons.remove_circle_outline_rounded),
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                   AnimatedSwitcher(
                     duration: reduceMotion
@@ -663,11 +724,11 @@ class _PodSheetState extends State<PodSheet> {
                       child: Text(
                         '$_emptiesCount',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          color: ShodashaTheme.inkOf(context),
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ),
@@ -684,7 +745,7 @@ class _PodSheetState extends State<PodSheet> {
                           }
                         : null,
                     icon: const Icon(Icons.add_circle_outline_rounded),
-                    color: ShodashaTheme.blue,
+                    color: ShodashaTheme.blueAccentOf(context),
                   ),
                 ],
               ),
@@ -733,17 +794,17 @@ class _PodSheetState extends State<PodSheet> {
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
-              color: ShodashaTheme.blueTint,
+              color: ShodashaTheme.blueTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
               border: Border.all(
-                color: ShodashaTheme.blue.withValues(alpha: 0.3),
+                color: ShodashaTheme.blueAccentOf(context).withValues(alpha: 0.35),
               ),
             ),
             child: Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.calendar_month_rounded,
-                  color: ShodashaTheme.blueDark,
+                  color: ShodashaTheme.blueAccentOf(context),
                   size: 20,
                 ),
                 const SizedBox(width: AppSpacing.sm),
@@ -755,19 +816,19 @@ class _PodSheetState extends State<PodSheet> {
                         stop['is_advance_paid'] == true
                             ? 'Advance paid · ₹0 due today'
                             : 'Monthly plan · ₹0 due today',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.blueDark,
+                          color: ShodashaTheme.blueAccentOf(context),
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
+                      Text(
                         'Do NOT collect daily cash',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                     ],
@@ -791,28 +852,31 @@ class _PodSheetState extends State<PodSheet> {
               return Container(
                 padding: const EdgeInsets.all(AppSpacing.md),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.warningTint.withValues(alpha: 0.45),
+                  color: ShodashaTheme.warningTintOf(context),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  border: Border.all(color: ShodashaTheme.warning, width: 1.5),
+                  border: Border.all(
+                    color: ShodashaTheme.warningInkOf(context),
+                    width: 1.5,
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       titleText,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     const SizedBox(height: 2),
-                    const Text(
+                    Text(
                       'Enter ₹0 if unpaid (added to dues); extra goes to advance.',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -872,9 +936,9 @@ class _PodSheetState extends State<PodSheet> {
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
-              color: ShodashaTheme.bg,
+              color: ShodashaTheme.bgOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-              border: Border.all(color: ShodashaTheme.border),
+              border: Border.all(color: ShodashaTheme.borderOf(context)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -882,7 +946,7 @@ class _PodSheetState extends State<PodSheet> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -891,15 +955,17 @@ class _PodSheetState extends State<PodSheet> {
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
+                              color: ShodashaTheme.inkOf(context),
                             ),
                           ),
                           Text(
                             '₹650/jar billed to dues on damage',
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: ShodashaTheme.muted,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ShodashaTheme.mutedOf(context),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -925,18 +991,20 @@ class _PodSheetState extends State<PodSheet> {
                                 }
                               : null,
                           icon: const Icon(Icons.remove_circle_outline_rounded),
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                         SizedBox(
                           width: 28,
                           child: Text(
                             '$_damagedEmpties',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ShodashaTheme.inkOf(context),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),
@@ -958,7 +1026,7 @@ class _PodSheetState extends State<PodSheet> {
                                 }
                               : null,
                           icon: const Icon(Icons.add_circle_outline_rounded),
-                          color: ShodashaTheme.danger,
+                          color: ShodashaTheme.dangerInkOf(context),
                         ),
                       ],
                     ),
@@ -997,20 +1065,22 @@ class _PodSheetState extends State<PodSheet> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Caps missing',
                             style: TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
+                              color: ShodashaTheme.inkOf(context),
                             ),
                           ),
                           Text(
                             '₹3/cap on intact empties (max $_maxCapsMissing)',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: ShodashaTheme.muted,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ShodashaTheme.mutedOf(context),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ],
@@ -1030,18 +1100,20 @@ class _PodSheetState extends State<PodSheet> {
                                 }
                               : null,
                           icon: const Icon(Icons.remove_circle_outline_rounded),
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                         SizedBox(
                           width: 28,
                           child: Text(
                             '$_capsMissing',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ShodashaTheme.inkOf(context),
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                         ),
@@ -1057,7 +1129,7 @@ class _PodSheetState extends State<PodSheet> {
                                 }
                               : null,
                           icon: const Icon(Icons.add_circle_outline_rounded),
-                          color: ShodashaTheme.blue,
+                          color: ShodashaTheme.blueAccentOf(context),
                         ),
                       ],
                     ),
@@ -1072,12 +1144,12 @@ class _PodSheetState extends State<PodSheet> {
           contentPadding: EdgeInsets.zero,
           value: _sealOk,
           onChanged: busy ? null : (v) => setState(() => _sealOk = v),
-          title: const Text(
+          title: Text(
             'Delivered jar seals intact',
             style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
         ),
@@ -1096,7 +1168,7 @@ class _PodSheetState extends State<PodSheet> {
                     }),
               style: TextButton.styleFrom(
                 minimumSize: const Size(48, 48),
-                foregroundColor: ShodashaTheme.warningDark,
+                foregroundColor: ShodashaTheme.warningInkOf(context),
               ),
               icon: const Icon(Icons.report_problem_outlined, size: 17),
               label: const Text(
@@ -1113,7 +1185,7 @@ class _PodSheetState extends State<PodSheet> {
                     }),
               style: TextButton.styleFrom(
                 minimumSize: const Size(48, 48),
-                foregroundColor: ShodashaTheme.danger,
+                foregroundColor: ShodashaTheme.dangerInkOf(context),
               ),
               icon: const Icon(Icons.cancel_outlined, size: 17),
               label: const Text(
@@ -1139,9 +1211,9 @@ class _PodSheetState extends State<PodSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Select why delivery could not be completed. You will stay on this online screen to record the failure.',
-          style: TextStyle(fontSize: 13.5, color: ShodashaTheme.muted),
+          style: TextStyle(fontSize: 13.5, color: ShodashaTheme.mutedOf(context)),
         ),
         const SizedBox(height: AppSpacing.md),
         Wrap(
@@ -1192,7 +1264,7 @@ class _PodSheetState extends State<PodSheet> {
                   }),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
-              foregroundColor: ShodashaTheme.muted,
+              foregroundColor: ShodashaTheme.mutedOf(context),
             ),
             child: const Text(
               'Back to handover',
@@ -1210,12 +1282,12 @@ class _PodSheetState extends State<PodSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Ask your vendor for the 4-digit cancellation OTP before cancelling this stop.',
           style: TextStyle(
             fontSize: 14,
             height: 1.45,
-            color: ShodashaTheme.inkSecondary,
+            color: ShodashaTheme.inkSecondaryOf(context),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -1284,7 +1356,7 @@ class _PodSheetState extends State<PodSheet> {
               : const SizedBox.shrink(),
         ),
         const SizedBox(height: AppSpacing.md),
-        Center(
+          Center(
           child: TextButton(
             onPressed: busy
                 ? null
@@ -1294,7 +1366,7 @@ class _PodSheetState extends State<PodSheet> {
                   }),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
-              foregroundColor: ShodashaTheme.muted,
+              foregroundColor: ShodashaTheme.mutedOf(context),
             ),
             child: const Text(
               'Back to handover',
@@ -1307,30 +1379,31 @@ class _PodSheetState extends State<PodSheet> {
   }
 
   Widget _errorBanner(String message) {
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.md),
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: ShodashaTheme.dangerTint,
+          color: ShodashaTheme.dangerTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
           border: Border.all(
-            color: ShodashaTheme.danger.withValues(alpha: 0.3),
+            color: dangerInk.withValues(alpha: 0.3),
           ),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline_rounded,
-              color: ShodashaTheme.dangerDark,
+              color: dangerInk,
               size: 18,
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(
-                  color: ShodashaTheme.dangerDark,
+                style: TextStyle(
+                  color: dangerInk,
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                 ),

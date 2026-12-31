@@ -20,17 +20,17 @@ void main() {
         MaterialApp(home: DonorLoginScreen(controller: controller)),
       );
 
-      expect(find.text('Shodasha'), findsOneWidget);
+      expect(find.text('Shodasha · 20L Delivery'), findsOneWidget);
       expect(find.textContaining('Bhopal'), findsNothing);
       expect(find.text('Morning doorstep delivery'), findsOneWidget);
-      expect(find.text('RO + UV purified'), findsOneWidget);
-      expect(find.text('Cash on delivery'), findsOneWidget);
+      expect(find.text('Sealed RO + UV purification'), findsOneWidget);
+      expect(find.text('₹0 upfront jar deposit'), findsOneWidget);
       expect(
-        find.text('Pure 20L water, delivered to your doorstep'),
+        find.text('Pure 20L water, delivered each morning'),
         findsOneWidget,
       );
-      expect(find.text('Login'), findsOneWidget);
-      expect(find.text('Create an Account'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text('Create account'), findsOneWidget);
       expect(find.textContaining('Terms & Privacy Policy'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -51,8 +51,8 @@ void main() {
       MaterialApp(home: DonorLoginScreen(controller: controller)),
     );
 
-    // Tap Login button to switch from Welcome to Sign In mode
-    await tester.tap(find.text('Login'));
+    // Tap Sign in button to switch from Welcome to Sign In mode
+    await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
     expect(find.text('Welcome back'), findsOneWidget);
@@ -79,8 +79,8 @@ void main() {
         MaterialApp(home: DonorLoginScreen(controller: controller)),
       );
 
-      // Tap Create an Account on welcome screen
-      await tester.tap(find.text('Create an Account'));
+      // Tap Create account on welcome screen
+      await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
 
       expect(find.text('Create your account'), findsOneWidget);
@@ -225,7 +225,7 @@ void main() {
       );
 
       expect(
-        find.text('Pure 20L water, delivered to your doorstep'),
+        find.text('Pure 20L water, delivered each morning'),
         findsOneWidget,
       );
       expect(find.text('Morning doorstep delivery'), findsOneWidget);

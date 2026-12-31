@@ -147,7 +147,7 @@ class _PaymentHistoryScreenState extends State<PaymentHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -235,17 +235,33 @@ class _PaymentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final warningInk = ShodashaTheme.warningInkOf(context);
     final (pillBg, pillFg, pillText) = payment.isPaid
-        ? (ShodashaTheme.greenSoft, ShodashaTheme.greenDark, 'Paid')
+        ? (
+            ShodashaTheme.successTintOf(context),
+            ShodashaTheme.successInkOf(context),
+            'Paid',
+          )
         : payment.isRefund
-        ? (ShodashaTheme.solarTint, ShodashaTheme.onSolar, 'Refunded')
-        : (ShodashaTheme.bg, ShodashaTheme.muted, _titleCase(payment.status));
+        ? (
+            ShodashaTheme.warningTintOf(context),
+            warningInk,
+            'Refunded',
+          )
+        : (
+            ShodashaTheme.bgOf(context),
+            muted,
+            _titleCase(payment.status),
+          );
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
       ),
       child: Column(
@@ -259,20 +275,18 @@ class _PaymentCard extends StatelessWidget {
                     CircleAvatar(
                       radius: 20,
                       backgroundColor: payment.isPaid
-                          ? Color(0xFFEFF6FF)
+                          ? ShodashaTheme.softBlueTintOf(context)
                           : (payment.isRefund
-                                ? ShodashaTheme.solarTint
-                                : ShodashaTheme.bg),
+                                ? ShodashaTheme.warningTintOf(context)
+                                : ShodashaTheme.bgOf(context)),
                       child: Icon(
                         payment.isPaid
                             ? Icons.check_circle_outline
                             : (payment.isRefund ? Icons.undo : Icons.payment),
                         size: 20,
                         color: payment.isPaid
-                            ? ShodashaTheme.blue
-                            : (payment.isRefund
-                                  ? ShodashaTheme.onSolar
-                                  : ShodashaTheme.muted),
+                            ? accent
+                            : (payment.isRefund ? warningInk : muted),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -282,20 +296,22 @@ class _PaymentCard extends StatelessWidget {
                         children: [
                           Text(
                             formatInr(payment.amountPaise),
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.w900,
                               fontSize: 18,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: ink,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
                           ),
                           Text(
                             payment.method,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: ShodashaTheme.muted,
+                              color: muted,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -327,7 +343,7 @@ class _PaymentCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          const Divider(height: 1, color: ShodashaTheme.border),
+          Divider(height: 1, color: ShodashaTheme.borderOf(context)),
           const SizedBox(height: 10),
           if (payment.jarsCount > 0 || payment.depositPaise > 0) ...[
             Wrap(
@@ -338,19 +354,19 @@ class _PaymentCard extends StatelessWidget {
                 if (payment.jarsCount > 0)
                   Text(
                     '${payment.jarsCount} jars delivered',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: ShodashaTheme.muted,
+                      color: muted,
                     ),
                   ),
                 if (payment.depositPaise > 0)
                   Text(
                     'Deposit: ${formatInr(payment.depositPaise)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
-                      color: ShodashaTheme.ink,
+                      color: ink,
                       fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
               ],
@@ -363,9 +379,9 @@ class _PaymentCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Ref: ${payment.providerRef}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
-                      color: ShodashaTheme.muted,
+                      color: muted,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -377,9 +393,9 @@ class _PaymentCard extends StatelessWidget {
                 flex: 0,
                 child: Text(
                   date,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11,
-                    color: ShodashaTheme.muted,
+                    color: muted,
                   ),
                 ),
               ),
@@ -396,24 +412,25 @@ class _CapNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = ShodashaTheme.mutedOf(context);
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: ShodashaTheme.bg,
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.bgOf(context),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
         borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.info_outline, size: 18, color: ShodashaTheme.muted),
+          Icon(Icons.info_outline, size: 18, color: muted),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Showing the latest 50 payments. Older receipts are not '
               'available in the app yet — contact support at $kSupportPhone '
               'if you need one.',
-              style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: TextStyle(fontSize: 12, color: muted),
             ),
           ),
         ],
@@ -433,28 +450,31 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(
+            CircleAvatar(
               radius: 32,
-              backgroundColor: Color(0xFFEFF6FF),
+              backgroundColor: ShodashaTheme.softBlueTintOf(context),
               child: Icon(
                 Icons.receipt_long_outlined,
                 size: 32,
-                color: ShodashaTheme.blue,
+                color: ShodashaTheme.blueAccentOf(context),
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'No payments yet',
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 16,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(context),
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Your UPI and cash payments and deposit refunds will appear here.',
-              style: TextStyle(color: ShodashaTheme.muted, fontSize: 13),
+              style: TextStyle(
+                color: ShodashaTheme.mutedOf(context),
+                fontSize: 13,
+              ),
               textAlign: TextAlign.center,
             ),
           ],
@@ -483,15 +503,18 @@ class _ErrorState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline_rounded,
               size: 48,
-              color: ShodashaTheme.danger,
+              color: ShodashaTheme.dangerInkOf(context),
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
               message,
-              style: const TextStyle(color: ShodashaTheme.muted, fontSize: 14),
+              style: TextStyle(
+                color: ShodashaTheme.mutedOf(context),
+                fontSize: 14,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.lg),

@@ -101,6 +101,9 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final (tone, icon) = _statusTone;
     final activeHighlight = !_isClosed || _expanded;
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -124,14 +127,19 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: _expanded
-                    ? const [Color(0xFFEFF6FF), Color(0xFFFFFFFF)]
-                    : const [Colors.white, Color(0xFFF8FAFC)],
+                    ? [
+                        ShodashaTheme.softBlueTintOf(context),
+                        ShodashaTheme.surfaceElevatedOf(context),
+                      ]
+                    : [
+                        ShodashaTheme.surfaceElevatedOf(context),
+                        ShodashaTheme.surfaceOf(context),
+                      ],
               ),
               border: Border.all(
                 color: activeHighlight
-                    ? const Color(0xFF93C5FD)
-                          .withValues(alpha: _expanded ? 0.9 : 0.6)
-                    : Colors.white.withValues(alpha: 0.9),
+                    ? accent.withValues(alpha: _expanded ? 0.8 : 0.45)
+                    : ShodashaTheme.borderOf(context),
                 width: _expanded ? 1.3 : 1.0,
               ),
               boxShadow: [
@@ -159,10 +167,10 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                         _title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15.5,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
+                          color: ink,
                           letterSpacing: -0.25,
                         ),
                       ),
@@ -178,10 +186,10 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.schedule_outlined,
                       size: 13.5,
-                      color: ShodashaTheme.muted,
+                      color: muted,
                     ),
                     const SizedBox(width: 5),
                     Expanded(
@@ -189,20 +197,20 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                         _hasWindow ? _window : 'Window to be confirmed',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w500,
-                          color: ShodashaTheme.muted,
+                          color: muted,
                         ),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
                       formatInr(order.totalPaise),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 16,
-                        color: ShodashaTheme.ink,
+                        color: ink,
                         letterSpacing: -0.3,
                       ),
                     ),
@@ -212,10 +220,10 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                         turns: _expanded ? 0.5 : 0.0,
                         duration: const Duration(milliseconds: 200),
                         curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                        child: const Icon(
+                        child: Icon(
                           Icons.keyboard_arrow_down_rounded,
                           size: 18,
-                          color: ShodashaTheme.muted,
+                          color: muted,
                         ),
                       ),
                     ],
@@ -231,42 +239,42 @@ class _DonorOrderCardState extends State<DonorOrderCard> {
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE0F2FE),
+                        color: ShodashaTheme.softBlueTintOf(context),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.key_rounded,
                             size: 14,
-                            color: ShodashaTheme.blue,
+                            color: accent,
                           ),
                           const SizedBox(width: 6),
-                          const Text(
+                          Text(
                             'OTP',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.blue,
+                              color: accent,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Text(
                             order.deliveryOtp!,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 3,
-                              color: ShodashaTheme.ink,
+                              color: ink,
                             ),
                           ),
                           const Spacer(),
-                          const Text(
+                          Text(
                             'Share with rider',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF0369A1),
+                              color: accent,
                             ),
                           ),
                         ],
@@ -345,21 +353,24 @@ class _ExpandedPastDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final muted = ShodashaTheme.mutedOf(context);
+    final inkSec = ShodashaTheme.inkSecondaryOf(context);
+    final successInk = ShodashaTheme.successInkOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 10),
-          child: Divider(height: 1, color: Color(0xFFE2E8F0)),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Divider(height: 1, color: ShodashaTheme.borderOf(context)),
         ),
         Row(
           children: [
             Text(
               '#$orderRef',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF475569),
+                color: inkSec,
               ),
             ),
             const SizedBox(width: 10),
@@ -368,9 +379,7 @@ class _ExpandedPastDetails extends StatelessWidget {
                   ? Icons.check_circle_outline
                   : Icons.payments_outlined,
               size: 14,
-              color: order.isPaid
-                  ? ShodashaTheme.successDark
-                  : ShodashaTheme.muted,
+              color: order.isPaid ? successInk : muted,
             ),
             const SizedBox(width: 4),
             Expanded(
@@ -381,9 +390,7 @@ class _ExpandedPastDetails extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: order.isPaid
-                      ? ShodashaTheme.successDark
-                      : const Color(0xFF475569),
+                  color: order.isPaid ? successInk : inkSec,
                 ),
               ),
             ),
@@ -393,10 +400,10 @@ class _ExpandedPastDetails extends StatelessWidget {
           const SizedBox(height: 5),
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.location_on_outlined,
                 size: 14,
-                color: ShodashaTheme.muted,
+                color: muted,
               ),
               const SizedBox(width: 4),
               Expanded(
@@ -404,9 +411,9 @@ class _ExpandedPastDetails extends StatelessWidget {
                   order.addressLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: ShodashaTheme.muted,
+                    color: muted,
                   ),
                 ),
               ),
@@ -419,10 +426,10 @@ class _ExpandedPastDetails extends StatelessWidget {
             (order.failureReason != null && order.failureReason!.isNotEmpty)
                 ? 'Delivery failed: ${formatFailureReason(order.failureReason)}'
                 : 'Delivery could not be completed. Please contact support.',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ShodashaTheme.danger,
+              color: ShodashaTheme.dangerInkOf(context),
             ),
           ),
         ],

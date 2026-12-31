@@ -158,7 +158,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
     return PrimaryScrollController(
       controller: _scrollCtrl,
       child: Scaffold(
-        backgroundColor: ShodashaTheme.bg,
+        backgroundColor: ShodashaTheme.bgOf(context),
         body: Stack(
           children: [
             const SkyWaterBackdrop(height: 240),
@@ -276,9 +276,11 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                                         ),
                                         child: Text(
                                           householdStrings['capReached']!,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 13,
-                                            color: ShodashaTheme.muted,
+                                            color: ShodashaTheme.mutedOf(
+                                              context,
+                                            ),
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
@@ -318,19 +320,20 @@ class _HeadSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ratio = (state.slotsUsed / state.maxTotalPhones).clamp(0.0, 1.0);
+    final accent = ShodashaTheme.blueAccentOf(context);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Single billing & quota entity',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -345,10 +348,10 @@ class _HeadSummaryCard extends StatelessWidget {
           Text(
             '${state.slotsUsed} of ${state.maxTotalPhones} phones used · '
             '${state.slotsRemaining} slots available',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
-              color: ShodashaTheme.muted,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.mutedOf(context),
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -357,10 +360,8 @@ class _HeadSummaryCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 8,
-              backgroundColor: ShodashaTheme.border,
-              valueColor: const AlwaysStoppedAnimation<Color>(
-                ShodashaTheme.blue,
-              ),
+              backgroundColor: ShodashaTheme.skeletonOf(context),
+              valueColor: AlwaysStoppedAnimation<Color>(accent),
             ),
           ),
         ],
@@ -382,6 +383,7 @@ class _MemberSummaryView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = ShodashaTheme.blueAccentOf(context);
     final perms = state.isManager
         ? const [
             'View today\'s delivery status, tracking & delivery OTP',
@@ -406,10 +408,10 @@ class _MemberSummaryView extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '${state.headName ?? 'Household Head'}\'s household',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
+                        color: ShodashaTheme.inkOf(context),
                       ),
                     ),
                   ),
@@ -426,19 +428,19 @@ class _MemberSummaryView extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.check_circle_outline,
                         size: 16,
-                        color: ShodashaTheme.blue,
+                        color: accent,
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
                           p,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             height: 1.35,
-                            color: ShodashaTheme.inkSecondary,
+                            color: ShodashaTheme.inkSecondaryOf(context),
                           ),
                         ),
                       ),

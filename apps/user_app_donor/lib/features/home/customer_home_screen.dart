@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'package:shodasha_core/shodasha_core.dart';
 import '../../core/api_client.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -119,6 +120,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
   }
 
   Future<void> _loadAllowance() async {
+    if (!widget.api.hasToken) return;
     if (!(widget.household?.state.canOrder ?? true)) return;
     try {
       final addrId = widget.addresses.resolve()?.id;
@@ -210,69 +212,67 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
         final addressStatus = widget.addresses.status;
         final ratesOffline = widget.booking.ratesOffline;
 
-        return DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF93C5FD), // Deep sky-water top
-                Color(0xFFBAE6FD), // Water sky-blue
-                Color(0xFFE0F2FE), // Light sky mist
-                ShodashaTheme.bg, // Fades smoothly into page ground
-              ],
-              stops: [0.0, 0.18, 0.42, 0.68],
+        final rates = widget.booking.rates;
+
+        return Stack(
+          children: [
+            ColoredBox(
+              color: ShodashaTheme.bgOf(context),
+              child: const SizedBox.expand(),
             ),
-          ),
-          child: Column(
-            children: [
-              DonorTopBar(
-                addressLabel: selected?.label,
-                addressDetail: selected?.addressLine,
-                addressLoading:
-                    addressStatus == AddrStatus.loading && selected == null,
-                addressError:
-                    addressStatus == AddrStatus.error && selected == null,
-                addressEmpty:
-                    addressStatus == AddrStatus.loaded &&
-                    widget.addresses.items.isEmpty,
-                onRetryAddress: widget.addresses.load,
-                onAddressTap: (hhState == null || hhState.canViewAddresses)
-                    ? widget.onOpenAddresses
-                    : (widget.onOpenHousehold ?? widget.onOpenAddresses),
-                onNotifications: widget.onOpenNotifications,
-              ),
-              if (ratesOffline)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg,
-                    AppSpacing.sm,
-                    AppSpacing.lg,
-                    0,
+            const AmbientWaterCanvas(height: 360),
+            SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  DonorTopBar(
+                    addressLabel: selected?.label,
+                    addressDetail: selected?.addressLine,
+                    addressLoading:
+                        addressStatus == AddrStatus.loading && selected == null,
+                    addressError:
+                        addressStatus == AddrStatus.error && selected == null,
+                    addressEmpty:
+                        addressStatus == AddrStatus.loaded &&
+                        widget.addresses.items.isEmpty,
+                    onRetryAddress: widget.addresses.load,
+                    onAddressTap: (hhState == null || hhState.canViewAddresses)
+                        ? widget.onOpenAddresses
+                        : (widget.onOpenHousehold ?? widget.onOpenAddresses),
+                    onNotifications: widget.onOpenNotifications,
                   ),
-                  child: AppBanner.offline(
-                    onRetry: widget.booking.refreshRates,
-                  ),
-                ),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: () async {
-                    await Future.wait([
-                      if (canOrder) widget.booking.refreshRates(),
-                      if (hhState == null || hhState.canViewAddresses)
-                        widget.addresses.load(),
-                      if (canOrder) _loadAllowance(),
-                      if (widget.household != null)
-                        widget.household!.load(silent: true),
-                    ]);
-                  },
-                  child: Scrollbar(
-                    child: ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.only(
-                        bottom: MediaQuery.viewPaddingOf(context).bottom + 104,
+                  if (ratesOffline)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppGrid.page,
+                        AppGrid.x1,
+                        AppGrid.page,
+                        0,
                       ),
-                      children: [
+                      child: AppBanner.offline(
+                        onRetry: widget.booking.refreshRates,
+                      ),
+                    ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: () async {
+                        await Future.wait([
+                          if (canOrder) widget.booking.refreshRates(),
+                          if (hhState == null || hhState.canViewAddresses)
+                            widget.addresses.load(),
+                          if (canOrder) _loadAllowance(),
+                          if (widget.household != null)
+                            widget.household!.load(silent: true),
+                        ]);
+                      },
+                      child: Scrollbar(
+                        child: ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.only(
+                            bottom:
+                                MediaQuery.viewPaddingOf(context).bottom + 112,
+                          ),
+                          children: [
                         if (hhState?.pendingInvite != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
@@ -347,38 +347,40 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                                   vertical: AppSpacing.sm,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: ShodashaTheme.surface.withValues(
-                                    alpha: 0.9,
-                                  ),
+                                  color: ShodashaTheme.surfaceOf(
+                                    context,
+                                  ).withValues(alpha: 0.9),
                                   borderRadius: BorderRadius.circular(
                                     ShodashaTheme.radius,
                                   ),
                                   border: Border.all(
-                                    color: ShodashaTheme.border,
+                                    color: ShodashaTheme.borderOf(context),
                                   ),
                                 ),
                                 child: Row(
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.group_outlined,
                                       size: 18,
-                                      color: ShodashaTheme.blue,
+                                      color: ShodashaTheme.blueAccentOf(
+                                        context,
+                                      ),
                                     ),
                                     const SizedBox(width: AppSpacing.sm),
                                     Expanded(
                                       child: Text(
                                         '${hhState.role.displayLabel} · ${hhState.headName ?? 'Household'}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,
-                                          color: ShodashaTheme.ink,
+                                          color: ShodashaTheme.inkOf(context),
                                         ),
                                       ),
                                     ),
-                                    const Icon(
+                                    Icon(
                                       Icons.chevron_right_rounded,
                                       size: 18,
-                                      color: ShodashaTheme.muted,
+                                      color: ShodashaTheme.mutedOf(context),
                                     ),
                                   ],
                                 ),
@@ -465,33 +467,33 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                               },
                             ),
                           ),
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
-                            AppSpacing.xs,
-                            AppSpacing.lg,
-                            AppSpacing.lg,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppGrid.page,
+                            AppGrid.x1,
+                            AppGrid.page,
+                            AppGrid.x2,
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              HeroMetricBlock(
+                                eyebrow: 'Morning Hydration',
+                                value: rates != null
+                                    ? formatInr(rates.containerPaise)
+                                    : '₹30',
+                                unit: '/ 20L jar',
+                              ),
+                              const SizedBox(height: AppGrid.x2),
                               Text(
                                 'Pure water, delivered.',
-                                style: TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.6,
-                                  height: 1.15,
-                                  color: ShodashaTheme.ink,
-                                ),
+                                style: ShodashaType.titleOf(context),
                               ),
-                              SizedBox(height: 4),
+                              const SizedBox(height: AppGrid.iconGap),
                               Text(
                                 'Morning delivery • 7 AM – 12 PM',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: Color(0xFF475569),
+                                style: ShodashaType.bodyOf(context).copyWith(
+                                  color: ShodashaTheme.inkSecondaryOf(context),
                                 ),
                               ),
                             ],
@@ -501,9 +503,9 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                             widget.booking.rates != null)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.lg,
-                              AppSpacing.md,
-                              AppSpacing.lg,
+                              AppGrid.page,
+                              AppGrid.x2,
+                              AppGrid.page,
                               0,
                             ),
                             child: AppBanner.stale(
@@ -513,7 +515,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                           ),
                         Padding(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
+                            horizontal: AppGrid.page,
                           ),
                           child: canOrder
                               ? FeaturedProductsShowcase(
@@ -541,9 +543,9 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                           child: _shouldShowAllowance
                               ? Padding(
                                   padding: const EdgeInsets.fromLTRB(
-                                    AppSpacing.lg,
-                                    AppSpacing.md,
-                                    AppSpacing.lg,
+                                    AppGrid.page,
+                                    AppGrid.x2,
+                                    AppGrid.page,
                                     0,
                                   ),
                                   child: _DailyAllowanceStrip(
@@ -553,11 +555,11 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                                 )
                               : const SizedBox.shrink(),
                         ),
-                        const SizedBox(height: AppSpacing.md),
+                        const SizedBox(height: AppGrid.x2),
                         if (canOrder)
                           Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.lg,
+                              horizontal: AppGrid.page,
                             ),
                             child: _SubscriptionCtaButton(
                               onTap: widget.onSubscribe,
@@ -568,8 +570,10 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                   ),
                 ),
               ),
-            ],
-          ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     );

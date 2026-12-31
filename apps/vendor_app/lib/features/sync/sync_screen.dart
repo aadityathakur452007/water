@@ -55,7 +55,7 @@ class _SyncScreenState extends State<SyncScreen> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 220),
@@ -104,10 +104,10 @@ class _SyncScreenState extends State<SyncScreen> {
               Text(
                 vtr('सब सिंक हो चुका है', 'All caught up — nothing pending'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
             ],
@@ -146,11 +146,15 @@ class _SyncScreenState extends State<SyncScreen> {
                       },
                       size: 20,
                       color: switch (c.tone) {
-                        SyncResultTone.networkError => ShodashaTheme.muted,
-                        SyncResultTone.serverError => ShodashaTheme.danger,
+                        SyncResultTone.networkError => ShodashaTheme.mutedOf(
+                          context,
+                        ),
+                        SyncResultTone.serverError => ShodashaTheme.dangerInkOf(
+                          context,
+                        ),
                         SyncResultTone.success ||
                         SyncResultTone.none =>
-                          ShodashaTheme.emeraldDark,
+                          ShodashaTheme.successInkOf(context),
                       },
                     ),
                     const SizedBox(width: AppSpacing.sm),
@@ -159,10 +163,10 @@ class _SyncScreenState extends State<SyncScreen> {
                         c.result!,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 13.5,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                     ),
@@ -184,17 +188,17 @@ class _SyncScreenState extends State<SyncScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Material(
-                  color: ShodashaTheme.surface,
+                  color: ShodashaTheme.surfaceOf(context),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-                    side: const BorderSide(color: ShodashaTheme.border),
+                    side: BorderSide(color: ShodashaTheme.borderOf(context)),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     minTileHeight: ShodashaTheme.minTarget,
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.pending_outlined,
-                      color: ShodashaTheme.emeraldDark,
+                      color: ShodashaTheme.successInkOf(context),
                     ),
                     title: Text(
                       'Stop ${q.stopId}',
@@ -217,19 +221,21 @@ class _SyncScreenState extends State<SyncScreen> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Material(
-                  color: ShodashaTheme.dangerTint,
+                  color: ShodashaTheme.dangerTintOf(context),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radius),
                     side: BorderSide(
-                      color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                      color: ShodashaTheme.dangerInkOf(
+                        context,
+                      ).withValues(alpha: 0.3),
                     ),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     minTileHeight: ShodashaTheme.minTarget,
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.error_outline,
-                      color: ShodashaTheme.danger,
+                      color: ShodashaTheme.dangerInkOf(context),
                     ),
                     title: Text(
                       'Rejected: ${r['stop_id'] ?? ''}',

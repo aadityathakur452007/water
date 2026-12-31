@@ -17,17 +17,18 @@ class CapabilityLockedBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = ShodashaTheme.blueAccentOf(context);
     return AppCard(
       elevation: false,
-      color: ShodashaTheme.blueTint,
-      borderColor: ShodashaTheme.blue.withValues(alpha: 0.28),
+      color: ShodashaTheme.blueTintOf(context),
+      borderColor: accent.withValues(alpha: 0.30),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
+          Icon(
             Icons.lock_outline_rounded,
             size: 20,
-            color: ShodashaTheme.link,
+            color: accent,
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -36,19 +37,19 @@ class CapabilityLockedBanner extends StatelessWidget {
               children: [
                 Text(
                   roleLabel == null ? title : '$title · $roleLabel',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   message,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     height: 1.4,
-                    color: ShodashaTheme.inkSecondary,
+                    color: ShodashaTheme.inkSecondaryOf(context),
                   ),
                 ),
               ],

@@ -207,10 +207,10 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
     final t = Curves.easeOutCubic.transform(_animCtrl.value);
 
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       appBar: AppBar(
-        backgroundColor: ShodashaTheme.surface,
-        foregroundColor: ShodashaTheme.ink,
+        backgroundColor: ShodashaTheme.surfaceOf(context),
+        foregroundColor: ShodashaTheme.inkOf(context),
         elevation: 0,
         title: Text(
           vtr('लाइव राइडर मैप', 'Live Rider Fleet'),
@@ -235,8 +235,10 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: ShodashaTheme.surface,
-              border: Border(bottom: BorderSide(color: ShodashaTheme.border)),
+              color: ShodashaTheme.surfaceOf(context),
+              border: Border(
+                bottom: BorderSide(color: ShodashaTheme.borderOf(context)),
+              ),
             ),
             child: Row(
               children: [
@@ -246,8 +248,8 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                       : Icons.sync_rounded,
                   size: 16,
                   color: c.state == VendorStreamState.live
-                      ? ShodashaTheme.emeraldDark
-                      : ShodashaTheme.warning,
+                      ? ShodashaTheme.successInkOf(context)
+                      : ShodashaTheme.warningInkOf(context),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -255,10 +257,10 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                     c.state == VendorStreamState.live
                         ? '${c.liveCount} live · ${c.staleCount} stale · Real-time'
                         : '${c.liveCount} live · ${c.staleCount} stale · Polling',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.inkSecondary,
+                      color: ShodashaTheme.inkSecondaryOf(context),
                     ),
                   ),
                 ),
@@ -276,15 +278,15 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
           ),
           if (_tileError && !_showList)
             Material(
-              color: ShodashaTheme.warning.withValues(alpha: 0.14),
+              color: ShodashaTheme.warningTintOf(context),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.warning_amber_rounded,
                       size: 18,
-                      color: ShodashaTheme.warning,
+                      color: ShodashaTheme.warningInkOf(context),
                     ),
                     const SizedBox(width: 8),
                     const Expanded(
@@ -311,7 +313,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                     ? Center(
                         child: Text(
                           vtr('कोई सक्रिय राइडर नहीं', 'No riders on duty yet'),
-                          style: const TextStyle(color: ShodashaTheme.muted),
+                          style: TextStyle(color: ShodashaTheme.mutedOf(context)),
                         ),
                       )
                     : ListView.separated(
@@ -361,7 +363,10 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                                   .map((r) {
                                 final pos = _lerpPos(r.riderId, t) ??
                                     LatLng(r.lat!, r.lng!);
-                                final col = freshnessColor(r.freshness);
+                                final col = freshnessColorOf(
+                                  context,
+                                  r.freshness,
+                                );
                                 return CircleMarker(
                                   point: pos,
                                   radius: r.accuracyM!.clamp(8, 120),
@@ -375,7 +380,10 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                             MarkerLayer(
                               markers: located.map((r) {
                                 final isSel = r.riderId == selected?.riderId;
-                                final col = freshnessColor(r.freshness);
+                                final col = freshnessColorOf(
+                                  context,
+                                  r.freshness,
+                                );
                                 final pos = _lerpPos(r.riderId, t) ??
                                     LatLng(r.lat!, r.lng!);
                                 final deg =
@@ -451,14 +459,18 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                                             ),
                                             decoration: BoxDecoration(
                                               color: isSel
-                                                  ? ShodashaTheme.ink
-                                                  : ShodashaTheme.surface,
+                                                  ? ShodashaTheme.emeraldDark
+                                                  : ShodashaTheme.surfaceOf(
+                                                      context,
+                                                    ),
                                               borderRadius:
                                                   BorderRadius.circular(999),
                                               border: Border.all(
                                                 color: isSel
-                                                    ? ShodashaTheme.ink
-                                                    : ShodashaTheme.border,
+                                                    ? ShodashaTheme.emeraldDark
+                                                    : ShodashaTheme.borderOf(
+                                                        context,
+                                                      ),
                                               ),
                                             ),
                                             child: Text(
@@ -470,7 +482,9 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                                                 fontWeight: FontWeight.w700,
                                                 color: isSel
                                                     ? Colors.white
-                                                    : ShodashaTheme.ink,
+                                                    : ShodashaTheme.inkOf(
+                                                        context,
+                                                      ),
                                               ),
                                             ),
                                           ),
@@ -484,16 +498,20 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                           ],
                         ),
                       ),
-                      const Positioned(
+                      Positioned(
                         right: 8,
                         bottom: 6,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: Color(0xCCFFFFFF),
-                            borderRadius: BorderRadius.all(Radius.circular(4)),
+                            color: ShodashaTheme.surfaceOf(
+                              context,
+                            ).withValues(alpha: 0.88),
+                            borderRadius: const BorderRadius.all(
+                              Radius.circular(4),
+                            ),
                           ),
                           child: Padding(
-                            padding: EdgeInsets.symmetric(
+                            padding: const EdgeInsets.symmetric(
                               horizontal: 6,
                               vertical: 2,
                             ),
@@ -501,7 +519,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                               '© OpenStreetMap · CARTO',
                               style: TextStyle(
                                 fontSize: 10,
-                                color: ShodashaTheme.muted,
+                                color: ShodashaTheme.mutedOf(context),
                               ),
                             ),
                           ),
@@ -515,9 +533,11 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: ShodashaTheme.surface,
+                              color: ShodashaTheme.surfaceOf(context),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: ShodashaTheme.border),
+                              border: Border.all(
+                                color: ShodashaTheme.borderOf(context),
+                              ),
                             ),
                             child: Text(
                               riders.isEmpty

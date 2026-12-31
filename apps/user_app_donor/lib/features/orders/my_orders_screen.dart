@@ -23,12 +23,16 @@ class DonorOrdersScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.household,
+    this.isGuest = false,
+    this.onSignIn,
     this.onSupport,
     this.onStartOrder,
   });
 
   final OrdersController controller;
   final HouseholdController? household;
+  final bool isGuest;
+  final VoidCallback? onSignIn;
   final VoidCallback? onSupport;
   final VoidCallback? onStartOrder;
 
@@ -45,9 +49,9 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.controller.status == OrdersListStatus.initial) {
+    if (!widget.isGuest && widget.controller.status == OrdersListStatus.initial) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.controller.load();
+        if (mounted && !widget.isGuest) widget.controller.load();
       });
     }
   }
@@ -161,7 +165,7 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -171,21 +175,79 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
               children: [
                 SkyWaterPageHeader(
                   title: 'My orders',
-                  trailing: WaterBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh orders',
-                    onPressed: widget.controller.load,
-                  ),
+                  trailing: widget.isGuest
+                      ? null
+                      : WaterBubbleIconButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Refresh orders',
+                          onPressed: widget.controller.load,
+                        ),
                 ),
                 Expanded(
-                  child: ListenableBuilder(
+                  child: widget.isGuest
+                      ? ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            AppGrid.page,
+                            AppGrid.x1,
+                            AppGrid.page,
+                            MediaQuery.viewPaddingOf(context).bottom + 92,
+                          ),
+                          children: [
+                            LayeredGlassSurface(
+                              padding: const EdgeInsets.all(AppGrid.x2),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Icon(
+                                    Icons.local_shipping_outlined,
+                                    size: 36,
+                                    color: ShodashaTheme.blueAccentOf(context),
+                                  ),
+                                  const SizedBox(height: AppGrid.x2),
+                                  Text(
+                                    'Track deliveries live',
+                                    style: ShodashaType.titleOf(context),
+                                  ),
+                                  const SizedBox(height: AppGrid.x1),
+                                  Text(
+                                    'Once signed in, every order shows your delivery partner on the map, your 4-digit handover OTP, and itemized bills.',
+                                    style: ShodashaType.bodyOf(context).copyWith(
+                                      color: ShodashaTheme.inkSecondaryOf(context),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppGrid.x3),
+                                  if (widget.onStartOrder != null) ...[
+                                    AppButton(
+                                      label: 'Preview order pricing',
+                                      kind: AppButtonKind.primary,
+                                      onPressed: widget.onStartOrder,
+                                    ),
+                                    const SizedBox(height: AppGrid.x1),
+                                  ],
+                                  if (widget.onSignIn != null)
+                                    AppButton(
+                                      label: 'Sign in',
+                                      kind: AppButtonKind.secondary,
+                                      onPressed: widget.onSignIn,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : ListenableBuilder(
                     listenable: widget.controller,
                     builder: (context, _) {
                       final c = widget.controller;
                       if (c.status == OrdersListStatus.loading &&
                           c.totalCount == 0) {
                         return ListView(
-                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppGrid.page,
+                            0,
+                            AppGrid.page,
+                            AppGrid.x3,
+                          ),
                           children: [
                             AppStateView.loading(
                               lines: 4,
@@ -197,7 +259,9 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                       if (c.status == OrdersListStatus.error &&
                           c.totalCount == 0) {
                         return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppGrid.page,
+                          ),
                           child: AppStateView.error(
                             isNetwork: c.isOffline,
                             title: c.isOffline ? null : 'Could not load orders',
@@ -219,9 +283,9 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
-                              24,
+                              AppGrid.page,
                               0,
-                              24,
+                              AppGrid.page,
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
@@ -419,20 +483,20 @@ class _OrderPosSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const LiquidGlassIcon(
+              LiquidGlassIcon(
                 icon: Icons.water_drop_rounded,
                 size: 36,
                 iconSize: 18,
-                color: ShodashaTheme.blue,
+                color: ShodashaTheme.blueAccentOf(context),
               ),
               const SizedBox(width: 10),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Water summary',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -446,23 +510,23 @@ class _OrderPosSummaryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Containers',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     DewFlow(
                       value: b.containers,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.6,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -472,24 +536,24 @@ class _OrderPosSummaryCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Total spent',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: ShodashaTheme.muted,
+                        color: ShodashaTheme.mutedOf(context),
                       ),
                     ),
                     const SizedBox(height: 2),
                     DewFlow(
                       value: b.spentPaise,
                       format: (v) => formatInr(v.toInt()),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 26,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.6,
-                        color: ShodashaTheme.blue,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.blueAccentOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
@@ -552,7 +616,7 @@ class _RangeSegmentedPill extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: active ? Colors.white : ShodashaTheme.muted,
+              color: active ? Colors.white : ShodashaTheme.mutedOf(context),
             ),
           ),
         ),
@@ -562,9 +626,9 @@ class _RangeSegmentedPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.78),
+        color: ShodashaTheme.surfaceOf(context).withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -612,13 +676,16 @@ class _MonthAccordion extends StatelessWidget {
       }
     }
 
+    final border = ShodashaTheme.borderOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         decoration: BoxDecoration(
-          color: ShodashaTheme.surface,
+          color: ShodashaTheme.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: ShodashaTheme.border),
+          border: Border.all(color: border),
         ),
         child: Column(
           children: [
@@ -638,20 +705,20 @@ class _MonthAccordion extends StatelessWidget {
                         children: [
                           Text(
                             group.label,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
+                              color: ink,
                             ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             '$delivered ${delivered == 1 ? 'delivery' : 'deliveries'} · '
                             '$jars ${jars == 1 ? 'container' : 'containers'}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: ShodashaTheme.muted,
-                              fontFeatures: [FontFeature.tabularFigures()],
+                              color: muted,
+                              fontFeatures: const [FontFeature.tabularFigures()],
                             ),
                           ),
                         ],
@@ -659,11 +726,11 @@ class _MonthAccordion extends StatelessWidget {
                     ),
                     Text(
                       formatInr(spent),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        color: ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -671,10 +738,10 @@ class _MonthAccordion extends StatelessWidget {
                       turns: expanded ? 0.5 : 0.0,
                       duration: Duration(milliseconds: reduceMotion ? 0 : 180),
                       curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                      child: const Icon(
+                      child: Icon(
                         Icons.keyboard_arrow_down_rounded,
                         size: 20,
-                        color: ShodashaTheme.muted,
+                        color: muted,
                       ),
                     ),
                   ],
@@ -688,14 +755,14 @@ class _MonthAccordion extends StatelessWidget {
               child: expanded
                   ? Column(
                       children: [
-                        const Divider(height: 1, color: ShodashaTheme.border),
+                        Divider(height: 1, color: border),
                         for (var i = 0; i < group.orders.length; i++) ...[
                           if (i > 0)
-                            const Divider(
+                            Divider(
                               height: 1,
                               indent: 16,
                               endIndent: 16,
-                              color: ShodashaTheme.border,
+                              color: border,
                             ),
                           _CompactPastOrderRow(
                             order: group.orders[i],
@@ -749,10 +816,10 @@ class _CompactPastOrderRow extends StatelessWidget {
     return '${d.day} ${kShortMonths[d.month - 1]}';
   }
 
-  Color get _dotColor => switch (order.state) {
-    OrderState.delivered => ShodashaTheme.greenDark,
-    OrderState.cancelled => ShodashaTheme.muted,
-    _ => ShodashaTheme.danger,
+  Color _dotColor(BuildContext context) => switch (order.state) {
+    OrderState.delivered => ShodashaTheme.successInkOf(context),
+    OrderState.cancelled => ShodashaTheme.mutedOf(context),
+    _ => ShodashaTheme.dangerInkOf(context),
   };
 
   @override
@@ -761,6 +828,8 @@ class _CompactPastOrderRow extends StatelessWidget {
     final ref = order.id.length > 8
         ? order.id.substring(0, 8).toUpperCase()
         : order.id;
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
 
     return InkWell(
       onTap: onTap,
@@ -775,7 +844,7 @@ class _CompactPastOrderRow extends StatelessWidget {
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: _dotColor,
+                    color: _dotColor(context),
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -788,18 +857,18 @@ class _CompactPastOrderRow extends StatelessWidget {
                         _title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.ink,
+                          color: ink,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '$_shortDate · ${orderStateLabel(order.state)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11.5,
-                          color: ShodashaTheme.muted,
+                          color: muted,
                         ),
                       ),
                     ],
@@ -811,9 +880,7 @@ class _CompactPastOrderRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: isDelivered
-                        ? ShodashaTheme.ink
-                        : ShodashaTheme.muted,
+                    color: isDelivered ? ink : muted,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -826,9 +893,9 @@ class _CompactPastOrderRow extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '#$ref · ${order.paymentLabel}',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: ShodashaTheme.muted,
+                        color: muted,
                       ),
                     ),
                   ),
@@ -844,7 +911,7 @@ class _CompactPastOrderRow extends StatelessWidget {
                     TextButton(
                       onPressed: onSupport,
                       style: TextButton.styleFrom(
-                        foregroundColor: ShodashaTheme.danger,
+                        foregroundColor: ShodashaTheme.dangerInkOf(context),
                         minimumSize: const Size(64, 36),
                         padding: const EdgeInsets.symmetric(horizontal: 10),
                       ),
@@ -867,18 +934,19 @@ class _MiniStatChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = ShodashaTheme.blueAccentOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: ShodashaTheme.blue.withValues(alpha: 0.10),
+        color: accent.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF0369A1),
+          color: accent,
         ),
       ),
     );

@@ -97,7 +97,7 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -287,6 +287,8 @@ class _NoteTile extends StatelessWidget {
     final date = at == null
         ? ''
         : '${at.day}/${at.month}/${at.year} ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
     return AppCard(
       onTap: note.onTap,
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -297,10 +299,10 @@ class _NoteTile extends StatelessWidget {
             height: 40,
             width: 40,
             decoration: BoxDecoration(
-              color: Color(0xFFEFF6FF),
+              color: ShodashaTheme.softBlueTintOf(context),
               borderRadius: BorderRadius.circular(ShodashaTheme.radius),
             ),
-            child: Icon(note.icon, color: ShodashaTheme.blue, size: 20),
+            child: Icon(note.icon, color: accent, size: 20),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -309,28 +311,28 @@ class _NoteTile extends StatelessWidget {
               children: [
                 Text(
                   note.title,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   note.body,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     height: 1.4,
-                    color: ShodashaTheme.muted,
+                    color: muted,
                   ),
                 ),
                 if (date.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     date,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: ShodashaTheme.muted,
+                      color: muted,
                     ),
                   ),
                 ],
@@ -338,12 +340,12 @@ class _NoteTile extends StatelessWidget {
             ),
           ),
           if (note.onTap != null)
-            const Padding(
-              padding: EdgeInsets.only(left: AppSpacing.sm, top: AppSpacing.sm),
+            Padding(
+              padding: const EdgeInsets.only(left: AppSpacing.sm, top: AppSpacing.sm),
               child: Icon(
                 Icons.chevron_right_rounded,
                 size: 22,
-                color: ShodashaTheme.muted,
+                color: muted,
               ),
             ),
         ],

@@ -15,6 +15,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 
+import 'package:shodasha_core/shodasha_core.dart'
+    show DraftDebouncer, FormDraftStore;
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../legal/privacy_policy_screen.dart';
@@ -29,11 +31,15 @@ class DonorLoginScreen extends StatefulWidget {
     required this.controller,
     this.notice,
     this.initialMode,
+    this.contextPrompt,
+    this.onBackToGuest,
   });
 
   final AuthController controller;
   final String? notice;
   final AuthMode? initialMode;
+  final String? contextPrompt;
+  final VoidCallback? onBackToGuest;
 
   @override
   State<DonorLoginScreen> createState() => _DonorLoginScreenState();
@@ -58,6 +64,9 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   String? _localNotice;
   Timer? _rateTimer;
 
+  final _draft = DraftDebouncer();
+  static const _draftId = 'customer.auth';
+
   AuthController get _auth => widget.controller;
 
   @override
@@ -70,20 +79,55 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
       vsync: this,
       duration: const Duration(milliseconds: 260),
     );
+    _name.addListener(_onDraftInput);
     _phone.addListener(_onInputChanged);
+    _referrerPhone.addListener(_onDraftInput);
     _password.addListener(_onInputChanged);
     if (_auth.rateLimitSecondsRemaining > 0) _startRateTimer();
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    if (_name.text.isEmpty && (saved['name']?.toString().isNotEmpty ?? false)) {
+      _name.text = saved['name'].toString();
+    }
+    if (_phone.text.isEmpty &&
+        (saved['phone']?.toString().isNotEmpty ?? false)) {
+      _phone.text = saved['phone'].toString();
+    }
+    if (_referrerPhone.text.isEmpty &&
+        (saved['referrer_phone']?.toString().isNotEmpty ?? false)) {
+      _referrerPhone.text = saved['referrer_phone'].toString();
+    }
+  }
+
+  void _onDraftInput() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'name': _name.text,
+          'phone': _phone.text,
+          'referrer_phone': _referrerPhone.text,
+        }),
+      );
+    });
   }
 
   void _onInputChanged() {
+    _onDraftInput();
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _draft.dispose();
     _rateTimer?.cancel();
     _shakeCtrl.dispose();
+    _name.removeListener(_onDraftInput);
     _phone.removeListener(_onInputChanged);
+    _referrerPhone.removeListener(_onDraftInput);
     _password.removeListener(_onInputChanged);
     _name.dispose();
     _phone.dispose();
@@ -171,6 +215,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     if (!mounted) return;
 
     if (ok) {
+      unawaited(FormDraftStore.clear(_draftId));
       TextInput.finishAutofillContext();
       // AuthGate swaps to the shell on the controller notification.
       setState(() => _submitting = false);
@@ -211,9 +256,12 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Enter your registered mobile number. Your assigned vendor or Shodasha support will share a 24-hour temporary password.',
-                style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ShodashaTheme.mutedOf(sheetCtx),
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               TextField(
@@ -234,8 +282,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: isError
-                        ? ShodashaTheme.danger
-                        : ShodashaTheme.emeraldDark,
+                        ? ShodashaTheme.dangerInkOf(sheetCtx)
+                        : ShodashaTheme.successInkOf(sheetCtx),
                   ),
                 ),
               ],
@@ -334,9 +382,16 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
   @override
   Widget build(BuildContext context) {
-    final viewInsets = MediaQuery.of(context).viewInsets.bottom;
+    final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final isWelcome = _mode == AuthMode.welcome;
+    final showBack =
+        !isWelcome ||
+        widget.onBackToGuest != null ||
+        Navigator.of(context).canPop();
+
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: SafeArea(
         top: false,
         child: LayoutBuilder(
@@ -355,19 +410,47 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                     constraints: const BoxConstraints(
                       maxWidth: kMaxContentWidth,
                     ),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                      switchOutCurve: Curves.easeOut,
-                      child: _mode == AuthMode.welcome
-                          ? KeyedSubtree(
-                              key: const ValueKey('auth-welcome'),
-                              child: _buildWelcomeView(minHeight: minHeight),
-                            )
-                          : KeyedSubtree(
-                              key: const ValueKey('auth-form'),
-                              child: _buildFormView(),
-                            ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildHeroBanner(
+                          showBackButton: showBack,
+                          compact: !isWelcome,
+                          reduceMotion: reduceMotion,
+                        ),
+                        AnimatedSwitcher(
+                          duration: Duration(
+                            milliseconds: reduceMotion ? 0 : 320,
+                          ),
+                          switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                          switchOutCurve: Curves.easeOut,
+                          transitionBuilder: (child, anim) {
+                            if (reduceMotion) {
+                              return FadeTransition(opacity: anim, child: child);
+                            }
+                            final offset = Tween<Offset>(
+                              begin: const Offset(0, 0.045),
+                              end: Offset.zero,
+                            ).animate(anim);
+                            return FadeTransition(
+                              opacity: anim,
+                              child: SlideTransition(
+                                position: offset,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: isWelcome
+                              ? KeyedSubtree(
+                                  key: const ValueKey('auth-welcome'),
+                                  child: _buildWelcomeView(),
+                                )
+                              : KeyedSubtree(
+                                  key: const ValueKey('auth-form'),
+                                  child: _buildFormView(),
+                                ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -379,228 +462,204 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     );
   }
 
-  Widget _buildHeroBanner({required bool showBackButton}) {
+  Widget _buildHeroBanner({
+    required bool showBackButton,
+    required bool compact,
+    required bool reduceMotion,
+  }) {
+    final bgColor = ShodashaTheme.bgOf(context);
+    final surfaceColor = ShodashaTheme.surfaceOf(context);
+    final borderColor = ShodashaTheme.borderOf(context);
+    final inkColor = ShodashaTheme.inkOf(context);
+
     return Container(
       width: double.infinity,
-      color: Colors.white,
+      color: bgColor,
       child: SafeArea(
         bottom: false,
-        child: Column(
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Row(
-                children: [
-                  if (showBackButton)
-                    Semantics(
-                      button: true,
-                      label: 'Back',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          if (_mode != AuthMode.welcome) {
-                            _switchMode(AuthMode.welcome);
-                          } else if (Navigator.of(context).canPop()) {
-                            Navigator.of(context).pop();
-                          }
-                        },
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.88),
-                            shape: BoxShape.circle,
-                            boxShadow: ShodashaTheme.subtleCardShadow,
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            size: 16,
-                            color: ShodashaTheme.ink,
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    const SizedBox(height: 24),
-                ],
+            AnimatedContainer(
+              duration: Duration(milliseconds: reduceMotion ? 0 : 340),
+              curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+              height: compact ? 92 : 204,
+              width: double.infinity,
+              padding: EdgeInsets.only(top: compact ? 4 : 8, bottom: 4),
+              child: ShaderMask(
+                shaderCallback: (bounds) => LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white,
+                    Colors.white,
+                    Colors.white.withValues(alpha: 0.0),
+                  ],
+                  stops: const [0.0, 0.85, 1.0],
+                ).createShader(bounds),
+                blendMode: BlendMode.dstIn,
+                child: Image.asset(
+                  'assets/delivery_hero.png',
+                  fit: BoxFit.contain,
+                ),
               ),
             ),
-            Image.asset(
-              'assets/delivery_hero.png',
-              width: double.infinity,
-              fit: BoxFit.contain,
-            ),
+            if (showBackButton)
+              Positioned(
+                top: AppGrid.x1,
+                left: AppGrid.x2,
+                child: Semantics(
+                  button: true,
+                  label: 'Back',
+                  child: Material(
+                    color: surfaceColor.withValues(alpha: 0.92),
+                    shape: CircleBorder(side: BorderSide(color: borderColor)),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        if (_mode != AuthMode.welcome &&
+                            widget.initialMode == null) {
+                          _switchMode(AuthMode.welcome);
+                        } else if (widget.onBackToGuest != null) {
+                          widget.onBackToGuest!();
+                        } else if (_mode != AuthMode.welcome) {
+                          _switchMode(AuthMode.welcome);
+                        } else if (Navigator.of(context).canPop()) {
+                          Navigator.of(context).pop();
+                        }
+                      },
+                      child: SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 16,
+                          color: inkColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildWelcomeView({required double minHeight}) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: minHeight),
+  Widget _buildWelcomeView() {
+    final accentColor = ShodashaTheme.blueAccentOf(context);
+    final inkColor = ShodashaTheme.inkOf(context);
+    final mutedColor = ShodashaTheme.mutedOf(context);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppGrid.page,
+        AppGrid.x1,
+        AppGrid.page,
+        AppGrid.x2,
+      ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildHeroBanner(showBackButton: Navigator.of(context).canPop()),
-              Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0xFFFFFFFF),
-                      Color(0xFFEFF8FF),
-                      Color(0xFFFFFFFF),
-                    ],
-                    stops: [0.0, 0.24, 0.72],
-                  ),
-                ),
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (widget.notice != null) ...[
-                      _banner(widget.notice!, tone: _BannerTone.warning),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (_localNotice != null) ...[
-                      _banner(_localNotice!, tone: _BannerTone.info),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    const Text(
-                      'Shodasha',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: ShodashaTheme.blue,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Pure 20L water, delivered to your doorstep',
-                      style: TextStyle(
-                        fontSize: 28,
-                        height: 1.15,
-                        fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                        letterSpacing: -0.6,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    const _WelcomePromiseRow(
-                      icon: Icons.wb_sunny_outlined,
-                      title: 'Morning doorstep delivery',
-                      subtitle: 'Fresh 20L jars every day',
-                    ),
-                    const SizedBox(height: 10),
-                    const _WelcomePromiseRow(
-                      icon: Icons.verified_outlined,
-                      title: 'RO + UV purified',
-                      subtitle: 'Sealed food-grade 20L jars',
-                    ),
-                    const SizedBox(height: 10),
-                    const _WelcomePromiseRow(
-                      icon: Icons.payments_outlined,
-                      title: 'Cash on delivery',
-                      subtitle: 'Transparent deposit on new jars',
-                    ),
-                  ],
+          if (widget.notice != null) ...[
+            _banner(widget.notice!, tone: _BannerTone.warning),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (widget.contextPrompt != null) ...[
+            _banner(widget.contextPrompt!, tone: _BannerTone.info),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          if (_localNotice != null) ...[
+            _banner(_localNotice!, tone: _BannerTone.info),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Text(
+            'Shodasha · 20L Delivery',
+            style: ShodashaType.micro.copyWith(color: accentColor),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Pure 20L water, delivered each morning',
+            style: ShodashaType.titleOf(context).copyWith(
+              fontSize: 22,
+              height: 1.18,
+              color: inkColor,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const _WelcomePromiseRow(
+            icon: Icons.wb_sunny_outlined,
+            title: 'Morning doorstep delivery',
+            subtitle: '7 AM – 12 PM across your neighborhood route',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const _WelcomePromiseRow(
+            icon: Icons.verified_outlined,
+            title: 'Sealed RO + UV purification',
+            subtitle: 'Tested daily before morning dispatch',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const _WelcomePromiseRow(
+            icon: Icons.payments_outlined,
+            title: '₹0 upfront jar deposit',
+            subtitle: 'Pay cash on delivery or monthly postpaid',
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            label: 'Sign in',
+            kind: AppButtonKind.primary,
+            onPressed: () => _switchMode(AuthMode.signIn),
+          ),
+          const SizedBox(height: 12),
+          AppButton(
+            label: 'Create account',
+            kind: AppButtonKind.secondary,
+            onPressed: () => _switchMode(AuthMode.create),
+          ),
+          const SizedBox(height: AppGrid.x1),
+          Center(
+            child: TextButton(
+              onPressed: () => _switchMode(AuthMode.inviteOtp),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+              ),
+              child: Text(
+                'Have a family invite? Sign in with OTP',
+                textAlign: TextAlign.center,
+                style: ShodashaType.bodyBoldOf(context).copyWith(
+                  fontSize: 13.5,
+                  color: accentColor,
                 ),
               ),
-            ],
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _PrimaryGradientButton(
-                  label: 'Login',
-                  onPressed: () => _switchMode(AuthMode.signIn),
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: OutlinedButton(
-                    onPressed: () => _switchMode(AuthMode.create),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: ShodashaTheme.blue,
-                      side: const BorderSide(
-                        color: ShodashaTheme.blue,
-                        width: 1.5,
-                      ),
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(26),
-                      ),
-                    ),
-                    child: const Text(
-                      'Create an Account',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Center(
-                  child: TextButton(
-                    onPressed: () => _switchMode(AuthMode.inviteOtp),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    child: const Text(
-                      'Have a family invite? Sign in with phone OTP',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.blue,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Center(
-                  child: InkWell(
-                    onTap: () => PrivacyPolicyScreen.open(context),
-                    borderRadius: BorderRadius.circular(4),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      child: Text.rich(
-                        TextSpan(
-                          text: 'By continuing, you agree to our ',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.4,
-                            color: ShodashaTheme.muted,
-                          ),
-                          children: [
-                            TextSpan(
-                              text: 'Terms & Privacy Policy',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: ShodashaTheme.blue,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ],
+          const SizedBox(height: 4),
+          Center(
+            child: InkWell(
+              onTap: () => PrivacyPolicyScreen.open(context),
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Text.rich(
+                  TextSpan(
+                    text: 'By continuing, you agree to our ',
+                    style: ShodashaType.micro.copyWith(color: mutedColor),
+                    children: [
+                      TextSpan(
+                        text: 'Terms & Privacy Policy',
+                        style: ShodashaType.micro.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: accentColor,
+                          decoration: TextDecoration.underline,
                         ),
-                        textAlign: TextAlign.center,
                       ),
-                    ),
+                    ],
                   ),
+                  textAlign: TextAlign.center,
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -610,41 +669,28 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
   Widget _buildFormView() {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildHeroBanner(showBackButton: true),
-        Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFFFFFFFF), Color(0xFFEFF8FF), Color(0xFFFFFFFF)],
-              stops: [0.0, 0.22, 0.65],
-            ),
+        if (widget.notice != null)
+          _banner(widget.notice!, tone: _BannerTone.warning),
+        if (widget.contextPrompt != null)
+          _banner(widget.contextPrompt!, tone: _BannerTone.info),
+        if (_localNotice != null)
+          _banner(_localNotice!, tone: _BannerTone.info),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppGrid.page,
+            vertical: AppSpacing.md,
           ),
-          child: Column(
-            children: [
-              if (widget.notice != null)
-                _banner(widget.notice!, tone: _BannerTone.warning),
-              if (_localNotice != null)
-                _banner(_localNotice!, tone: _BannerTone.info),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.lg,
-                  vertical: AppSpacing.md,
-                ),
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: _attemptedSubmit
-                      ? AutovalidateMode.onUserInteraction
-                      : AutovalidateMode.disabled,
-                  child: AutofillGroup(
-                    onDisposeAction: AutofillContextAction.cancel,
-                    child: _formBody(),
-                  ),
-                ),
-              ),
-            ],
+          child: Form(
+            key: _formKey,
+            autovalidateMode: _attemptedSubmit
+                ? AutovalidateMode.onUserInteraction
+                : AutovalidateMode.disabled,
+            child: AutofillGroup(
+              onDisposeAction: AutofillContextAction.cancel,
+              child: _formBody(),
+            ),
           ),
         ),
       ],
@@ -655,6 +701,8 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     final create = _mode == AuthMode.create;
     final invite = _mode == AuthMode.inviteOtp;
     final needsProfileAndPassword = create || (invite && _inviteOtpSent);
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
     final title = invite
         ? 'Accept family invite'
         : (create ? authStrings['createTitle']! : authStrings['signInTitle']!);
@@ -670,23 +718,23 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
       children: [
         Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.w700,
             letterSpacing: -0.4,
-            color: ShodashaTheme.ink,
+            color: ink,
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
         Text(
           subtitle,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             height: 1.4,
-            color: ShodashaTheme.muted,
+            color: muted,
           ),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
         if (needsProfileAndPassword) ...[
           _label(authStrings['nameLabel']!),
           TextFormField(
@@ -705,7 +753,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                 replacementString: ' ',
               ),
             ],
-            style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+            style: TextStyle(fontSize: 15, color: ink),
             decoration: _decoration(
               hint: authStrings['nameHint']!,
               icon: Icons.person_outline,
@@ -713,7 +761,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             validator: (value) =>
                 isValidUserName(value ?? '') ? null : authStrings['nameError'],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
         ],
         _label(authStrings['phoneLabel']!),
         TextFormField(
@@ -725,7 +773,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.telephoneNumber],
-          style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+          style: TextStyle(fontSize: 15, color: ink),
           decoration: _decoration(
             hint: authStrings['phoneHint']!,
             prefix: _phonePrefix(),
@@ -739,7 +787,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
               : authStrings['phoneError'],
         ),
         if (invite && _inviteOtpSent) ...[
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
           _label('6-digit OTP'),
           TextFormField(
             controller: _otp,
@@ -749,11 +797,11 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             autofillHints: const [AutofillHints.oneTimeCode],
             maxLength: 6,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: const TextStyle(
-              fontSize: 16,
-              color: ShodashaTheme.ink,
+            style: TextStyle(
+              fontSize: 15,
+              color: ink,
               letterSpacing: 3,
-              fontFeatures: [FontFeature.tabularFigures()],
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
             decoration: _decoration(
               hint: '123456',
@@ -765,7 +813,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
           ),
         ],
         if (!invite || _inviteOtpSent) ...[
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
           _label(authStrings['passwordLabel']!),
           TextFormField(
             controller: _password,
@@ -778,7 +826,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                   ? AutofillHints.newPassword
                   : AutofillHints.password,
             ],
-            style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+            style: TextStyle(fontSize: 15, color: ink),
             decoration:
                 _decoration(
                   hint: authStrings['passwordHint']!,
@@ -803,18 +851,18 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             },
           ),
           if (needsProfileAndPassword) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             _buildPasswordStrength(),
           ],
           if (create) ...[
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
             _label("Friend's mobile (optional · ₹30 reward for them)"),
             TextFormField(
               controller: _referrerPhone,
               enabled: !_submitting && _auth.rateLimitSecondsRemaining <= 0,
               keyboardType: TextInputType.phone,
               textInputAction: TextInputAction.done,
-              style: const TextStyle(fontSize: 16, color: ShodashaTheme.ink),
+              style: TextStyle(fontSize: 15, color: ink),
               decoration: _decoration(
                 hint: '10-digit mobile if referred',
                 prefix: _phonePrefix(),
@@ -913,22 +961,22 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             child: InkWell(
               onTap: () => PrivacyPolicyScreen.open(context),
               borderRadius: BorderRadius.circular(4),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 child: Text.rich(
                   TextSpan(
                     text: 'By creating an account, you agree to ',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.4,
-                      color: ShodashaTheme.muted,
+                      color: ShodashaTheme.mutedOf(context),
                     ),
                     children: [
                       TextSpan(
                         text: 'Terms & Privacy Policy',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.blue,
+                          color: ShodashaTheme.blueAccentOf(context),
                           decoration: TextDecoration.underline,
                         ),
                       ),
@@ -948,10 +996,10 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     padding: const EdgeInsets.only(bottom: AppSpacing.xs),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 13,
-        fontWeight: FontWeight.w700,
-        color: ShodashaTheme.ink,
+        fontWeight: FontWeight.w600,
+        color: ShodashaTheme.inkOf(context),
       ),
     ),
   );
@@ -962,37 +1010,42 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     Widget? prefix,
     Widget? suffix,
   }) {
+    final muted = ShodashaTheme.mutedOf(context);
+    final border = ShodashaTheme.borderOf(context);
+    final surface = ShodashaTheme.surfaceOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(fontSize: 14, color: ShodashaTheme.muted),
+      hintStyle: TextStyle(fontSize: 14, color: muted),
       prefixIcon:
           prefix ??
           (icon == null
               ? null
-              : Icon(icon, size: 20, color: ShodashaTheme.muted)),
+              : Icon(icon, size: 18, color: muted)),
       suffixIcon: suffix,
       filled: true,
-      fillColor: ShodashaTheme.bg,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      fillColor: surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        borderSide: const BorderSide(color: ShodashaTheme.border),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: BorderSide(color: border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        borderSide: const BorderSide(color: ShodashaTheme.border),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: BorderSide(color: border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        borderSide: const BorderSide(color: ShodashaTheme.blue, width: 2),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: BorderSide(color: accent, width: 1.8),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
         borderSide: const BorderSide(color: ShodashaTheme.danger),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        borderSide: const BorderSide(color: ShodashaTheme.danger, width: 2),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: const BorderSide(color: ShodashaTheme.danger, width: 1.8),
       ),
       errorStyle: const TextStyle(fontSize: 12, height: 1.35),
     );
@@ -1001,7 +1054,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   Widget _phonePrefix() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
@@ -1009,16 +1062,16 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             style: TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 14,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
-          SizedBox(width: 8),
+          const SizedBox(width: 8),
           VerticalDivider(
             width: 1,
             thickness: 1,
             indent: 14,
             endIndent: 14,
-            color: ShodashaTheme.border,
+            color: ShodashaTheme.borderOf(context),
           ),
         ],
       ),
@@ -1035,7 +1088,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
       icon: Icon(
         visible ? Icons.visibility_off_outlined : Icons.visibility_outlined,
         size: 20,
-        color: ShodashaTheme.muted,
+        color: ShodashaTheme.mutedOf(context),
       ),
     );
   }
@@ -1197,6 +1250,10 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
   Widget _banner(String message, {required _BannerTone tone}) {
     final warning = tone == _BannerTone.warning;
+    final isDark = ShodashaTheme.isDark(context);
+    final tint = warning
+        ? ShodashaTheme.warningInkOf(context)
+        : ShodashaTheme.blueAccentOf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -1208,12 +1265,16 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
         width: double.infinity,
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
-          color: warning ? ShodashaTheme.solarTint : const Color(0xFFEFF6FF),
+          color: warning
+              ? ShodashaTheme.warningTintOf(context)
+              : ShodashaTheme.softBlueTintOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radius),
           border: Border.all(
             color: warning
-                ? ShodashaTheme.solarBorder
-                : ShodashaTheme.blue.withValues(alpha: 0.25),
+                ? (isDark
+                      ? const Color(0x66FACC15)
+                      : ShodashaTheme.solarBorder)
+                : tint.withValues(alpha: 0.28),
           ),
         ),
         child: Row(
@@ -1222,7 +1283,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
             Icon(
               warning ? Icons.info_outline : Icons.check_circle_outline,
               size: 18,
-              color: warning ? ShodashaTheme.warning : ShodashaTheme.blue,
+              color: tint,
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
@@ -1231,7 +1292,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.4,
-                  color: warning ? ShodashaTheme.warning : ShodashaTheme.blue,
+                  color: tint,
                 ),
               ),
             ),
@@ -1244,7 +1305,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
 
 enum _BannerTone { warning, info }
 
-class _PrimaryGradientButton extends StatefulWidget {
+class _PrimaryGradientButton extends StatelessWidget {
   const _PrimaryGradientButton({
     required this.label,
     required this.onPressed,
@@ -1256,73 +1317,13 @@ class _PrimaryGradientButton extends StatefulWidget {
   final bool busy;
 
   @override
-  State<_PrimaryGradientButton> createState() => _PrimaryGradientButtonState();
-}
-
-class _PrimaryGradientButtonState extends State<_PrimaryGradientButton> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final enabled = !widget.busy && widget.onPressed != null;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
-      onTapCancel: enabled ? () => setState(() => _pressed = false) : null,
-      onTapUp: enabled ? (_) => setState(() => _pressed = false) : null,
-      onTap: enabled
-          ? () {
-              HapticFeedback.lightImpact();
-              widget.onPressed!();
-            }
-          : null,
-      child: AnimatedScale(
-        scale: _pressed && !reduceMotion ? 0.97 : 1.0,
-        duration: Duration(milliseconds: _pressed ? 100 : 160),
-        curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-        child: Container(
-          width: double.infinity,
-          height: 52,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
-            gradient: enabled || widget.busy
-                ? const LinearGradient(
-                    colors: [Color(0xFF0EA5E9), ShodashaTheme.blue],
-                  )
-                : null,
-            color: enabled || widget.busy ? null : ShodashaTheme.border,
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.28),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
-          ),
-          alignment: Alignment.center,
-          child: widget.busy
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: Colors.white,
-                  ),
-                )
-              : Text(
-                  widget.label,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: enabled ? Colors.white : ShodashaTheme.muted,
-                  ),
-                ),
-        ),
-      ),
+    return AppButton(
+      label: label,
+      kind: AppButtonKind.primary,
+      busy: busy,
+      busyLabel: 'Signing in…',
+      onPressed: onPressed,
     );
   }
 }
@@ -1340,12 +1341,24 @@ class _WelcomePromiseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final surface = ShodashaTheme.surfaceOf(context);
+    final border = ShodashaTheme.borderOf(context);
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final ink = ShodashaTheme.inkOf(context);
+    final muted = ShodashaTheme.mutedOf(context);
+
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(icon, size: 18, color: ShodashaTheme.blue),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: border),
+          ),
+          child: Icon(icon, size: 18, color: accent),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -1354,21 +1367,12 @@ class _WelcomePromiseRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.25,
-                  fontWeight: FontWeight.w600,
-                  color: ShodashaTheme.ink,
-                ),
+                style: ShodashaType.bodyBoldOf(context).copyWith(color: ink),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.35,
-                  color: ShodashaTheme.muted,
-                ),
+                style: ShodashaType.micro.copyWith(color: muted),
               ),
             ],
           ),

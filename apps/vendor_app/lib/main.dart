@@ -25,15 +25,20 @@ import 'features/tracking/tracking_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await precacheShodashaGlass();
-  ErrorWidget.builder = (FlutterErrorDetails details) => const Material(
-        color: ShodashaTheme.bg,
-        child: Center(
-          child: Padding(
-            padding: EdgeInsets.all(AppSpacing.xl),
-            child: Text(
-              'Something went wrong displaying this section. Please pull to refresh.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: ShodashaTheme.muted, fontSize: 14),
+  ErrorWidget.builder = (FlutterErrorDetails details) => Builder(
+        builder: (context) => Material(
+          color: ShodashaTheme.bgOf(context),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Text(
+                'Something went wrong displaying this section. Please pull to refresh.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ShodashaTheme.mutedOf(context),
+                  fontSize: 14,
+                ),
+              ),
             ),
           ),
         ),
@@ -92,6 +97,7 @@ class _VendorAppState extends State<VendorApp> {
 
   Future<void> _boot() async {
     await VendorLocaleController.instance.init();
+    await ShodashaThemeController.instance.init();
     _deviceId = await loadOrCreateDeviceId();
     _api = ApiClient(deviceId: _deviceId);
     _auth = AuthController(
@@ -139,40 +145,46 @@ class _VendorAppState extends State<VendorApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Shodasha Partner',
-      debugShowCheckedModeBanner: false,
-      theme: buildShodashaTheme(),
-      scrollBehavior: const _AppleBouncingScrollBehavior(),
-      builder: (context, child) {
-        final mq = MediaQuery.of(context);
-        final clampedScaler = mq.textScaler.clamp(
-          minScaleFactor: 0.85,
-          maxScaleFactor: 1.35,
-        );
-        return MediaQuery(
-          data: mq.copyWith(textScaler: clampedScaler),
-          child: ShodashaGlassHost(
-            child: child ?? const SizedBox.shrink(),
-          ),
-        );
-      },
-      home: !_ready
-          ? const Scaffold(
-              body: Center(
-                child: CircularProgressIndicator(color: ShodashaTheme.emerald),
+    return ListenableBuilder(
+      listenable: ShodashaThemeController.instance,
+      builder: (context, _) {
+        return MaterialApp(
+          title: 'Shodasha Partner',
+          debugShowCheckedModeBanner: false,
+          theme: buildShodashaTheme(),
+          darkTheme: buildShodashaDarkTheme(),
+          themeMode: ShodashaThemeController.instance.mode,
+          scrollBehavior: const _AppleBouncingScrollBehavior(),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            final unclamped = mq.textScaler.clamp(minScaleFactor: 0.85);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: unclamped),
+              child: ShodashaThemeTransitionScope(
+                child: ShodashaGlassHost(
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
-            )
-          : AuthGate(
-              controller: _auth,
-              home: VendorShell(
-                auth: _auth,
-                duty: _duty,
-                route: _route,
-                stops: _stops,
-                sync: _sync,
-                earnings: _earnings,
-                support: _support,
+            );
+          },
+          home: !_ready
+              ? const Scaffold(
+                  body: Center(
+                    child: CircularProgressIndicator(
+                      color: ShodashaTheme.emerald,
+                    ),
+                  ),
+                )
+              : AuthGate(
+                  controller: _auth,
+                  home: VendorShell(
+                    auth: _auth,
+                    duty: _duty,
+                    route: _route,
+                    stops: _stops,
+                    sync: _sync,
+                    earnings: _earnings,
+                    support: _support,
                 customers: _customers,
                 tracking: _tracking,
                 meLoader: () => _liveApi.me(),
@@ -181,6 +193,8 @@ class _VendorAppState extends State<VendorApp> {
                 api: _liveApi,
               ),
             ),
+        );
+      },
     );
   }
 }

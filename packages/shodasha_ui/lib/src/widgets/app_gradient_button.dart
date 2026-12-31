@@ -13,6 +13,7 @@ class AppGradientButton extends StatefulWidget {
     super.key,
     required this.label,
     required this.onTap,
+    this.onTapAsync,
     this.icon = Icons.arrow_forward_rounded,
     this.busy = false,
     this.success = false,
@@ -26,6 +27,7 @@ class AppGradientButton extends StatefulWidget {
 
   final String label;
   final VoidCallback? onTap;
+  final Future<void> Function()? onTapAsync;
   final IconData icon;
   final bool busy;
   final bool success;
@@ -53,14 +55,32 @@ class _AppGradientButtonState extends State<AppGradientButton>
   );
   bool _hapticFiredForSuccess = false;
   bool _initialized = false;
+  bool _asyncBusy = false;
 
   _ButtonVisualState get _visualState {
-    if (widget.busy) return _ButtonVisualState.busy;
+    if (widget.busy || _asyncBusy) return _ButtonVisualState.busy;
     if (widget.success) return _ButtonVisualState.success;
-    if (!widget.enabled || widget.onTap == null) {
+    if (!widget.enabled || (widget.onTapAsync == null && widget.onTap == null)) {
       return _ButtonVisualState.disabled;
     }
     return _pressed ? _ButtonVisualState.pressed : _ButtonVisualState.idle;
+  }
+
+  Future<void> _handleTap() async {
+    if (widget.busy || _asyncBusy || widget.success) return;
+    if (widget.onTapAsync != null) {
+      setState(() {
+        _pressed = false;
+        _asyncBusy = true;
+      });
+      try {
+        await widget.onTapAsync!();
+      } finally {
+        if (mounted) setState(() => _asyncBusy = false);
+      }
+      return;
+    }
+    widget.onTap?.call();
   }
 
   @override
@@ -169,7 +189,7 @@ class _AppGradientButtonState extends State<AppGradientButton>
               : null,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: interactive ? () => widget.onTap!() : null,
+            onTap: interactive ? _handleTap : null,
             child: AnimatedScale(
               scale: pressed && !reduceMotion ? 0.97 : 1.0,
               duration: pressDuration,
@@ -191,11 +211,15 @@ class _AppGradientButtonState extends State<AppGradientButton>
                               stops: const [0.0, 0.55, 1.0],
                             )
                           : null,
-                      color: activeSurface ? null : spec.disabled,
+                      color: activeSurface
+                          ? null
+                          : (ShodashaTheme.isDark(context)
+                              ? ShodashaTheme.surfaceElevatedDark
+                              : spec.disabled),
                       border: Border.all(
                         color: activeSurface
                             ? spec.edge
-                            : ShodashaTheme.border,
+                            : ShodashaTheme.borderOf(context),
                         width: 0.9,
                       ),
                       boxShadow: activeSurface
@@ -246,8 +270,10 @@ class _AppGradientButtonState extends State<AppGradientButton>
                                   horizontal: 20,
                                   vertical: 12,
                                 ),
-                          child: SizedBox(
-                            height: widget.pill ? 36 : 24,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: widget.pill ? 36 : 24,
+                            ),
                             child: AnimatedSwitcher(
                               duration: reduceMotion
                                   ? AppMotion.fast
@@ -342,7 +368,7 @@ class _AppGradientButtonState extends State<AppGradientButton>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             if (widget.pill)
-              Expanded(child: Center(child: text))
+              Expanded(child: Center(heightFactor: 1.0, child: text))
             else ...[
               Flexible(child: text),
               const SizedBox(width: 8),
@@ -376,7 +402,7 @@ class _AppGradientButtonState extends State<AppGradientButton>
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (widget.pill)
-            Expanded(child: Center(child: text))
+            Expanded(child: Center(heightFactor: 1.0, child: text))
           else ...[
             Flexible(child: text),
             const SizedBox(width: 8),
@@ -414,18 +440,20 @@ class _AppGradientButtonState extends State<AppGradientButton>
     required bool activeSurface,
     required AppGlassToneSpec spec,
   }) {
-    return Text(
-      text,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: activeSurface ? spec.foreground : ShodashaTheme.muted,
-        letterSpacing: 0.1,
-        shadows: activeSurface && spec.inkShadow != null
-            ? [spec.inkShadow!]
-            : null,
+    return Builder(
+      builder: (context) => Text(
+        text,
+        softWrap: true,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: activeSurface ? spec.foreground : ShodashaTheme.mutedOf(context),
+          letterSpacing: 0.1,
+          shadows: activeSurface && spec.inkShadow != null
+              ? [spec.inkShadow!]
+              : null,
+        ),
       ),
     );
   }

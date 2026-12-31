@@ -2,14 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 
-/// Section title with an optional trailing action and consistent 28dp/12dp rhythm.
+/// Section title with an optional trailing action on the strict 8pt grid.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
     required this.title,
     this.trailing,
     this.topPadding,
-    this.padding = const EdgeInsets.only(top: 28, bottom: 12),
+    this.padding = const EdgeInsets.only(top: AppGrid.x2, bottom: AppGrid.x1),
   });
 
   final String title;
@@ -20,7 +20,7 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectivePadding = topPadding != null
-        ? EdgeInsets.only(top: topPadding!, bottom: 12)
+        ? EdgeInsets.only(top: topPadding!, bottom: AppGrid.x1)
         : padding;
     return Padding(
       padding: effectivePadding,
@@ -29,16 +29,7 @@ class SectionHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 17,
-                  height: 1.25,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.2,
-                  color: ShodashaTheme.ink,
-                ),
-              ),
+              child: Text(title, style: ShodashaType.titleOf(context)),
             ),
           ),
           ?trailing,

@@ -34,66 +34,49 @@ class _QuickReorderCardState extends State<_QuickReorderCard> {
         scale: _pressed && !reduceMotion ? 0.975 : 1.0,
         duration: Duration(milliseconds: _pressed ? 100 : 160),
         curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFFEFF6FF), Color(0xFFFFFFFF)],
-            ),
-            border: Border.all(color: const Color(0xFFBAE6FD)),
-            boxShadow: [
-              BoxShadow(
-                color: ShodashaTheme.blue.withValues(alpha: 0.08),
-                blurRadius: 14,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
+        child: LayeredGlassSurface(
+          borderRadius: AppGrid.rCard,
+          blurSigma: 14,
+          fillAlpha: 0.78,
+          accentGlow: true,
+          padding: const EdgeInsets.all(AppGrid.x2),
           child: Row(
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(AppGrid.rInner),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.replay_rounded,
-                  color: ShodashaTheme.blue,
+                  color: ShodashaTheme.blueAccentOf(context),
                   size: 20,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: AppGrid.x2),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Reorder last delivery',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.ink,
-                      ),
+                      style: ShodashaType.bodyBoldOf(context),
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: AppGrid.iconGap),
                     Text(
                       summary,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF475569),
+                      style: ShodashaType.micro.copyWith(
+                        color: ShodashaTheme.inkSecondaryOf(context),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppGrid.x1),
               AppButton(
                 label: 'Reorder',
                 kind: AppButtonKind.primary,
@@ -146,38 +129,20 @@ class _ActiveDeliveryCard extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
+        AppGrid.page,
         0,
-        AppSpacing.lg,
-        AppSpacing.md,
+        AppGrid.page,
+        AppGrid.x2,
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-          ),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: isDispatched
-                ? ShodashaTheme.blue.withValues(alpha: 0.45)
-                : const Color(0xFFBAE6FD),
-            width: isDispatched ? 1.4 : 1.1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: ShodashaTheme.blue.withValues(alpha: 0.10),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      child: LayeredGlassSurface(
+        borderRadius: AppGrid.rCard,
+        blurSigma: 18,
+        fillAlpha: 0.76,
+        accentGlow: true,
+        padding: const EdgeInsets.all(AppGrid.x2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
               Row(
                 children: [
                   Container(
@@ -186,14 +151,17 @@ class _ActiveDeliveryCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isDispatched
                           ? ShodashaTheme.blue
-                          : Colors.white.withValues(alpha: 0.90),
+                          : ShodashaTheme.surfaceElevatedOf(context)
+                              .withValues(alpha: 0.90),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
                       isPlaced
                           ? Icons.schedule_rounded
                           : Icons.local_shipping_rounded,
-                      color: isDispatched ? Colors.white : ShodashaTheme.blue,
+                      color: isDispatched
+                          ? Colors.white
+                          : ShodashaTheme.blueAccentOf(context),
                       size: 18,
                     ),
                   ),
@@ -204,11 +172,9 @@ class _ActiveDeliveryCard extends StatelessWidget {
                       children: [
                         Text(
                           headline,
-                          style: const TextStyle(
-                            fontSize: 15,
+                          style: ShodashaType.bodyBoldOf(context).copyWith(
                             fontWeight: FontWeight.w800,
                             letterSpacing: -0.2,
-                            color: ShodashaTheme.ink,
                           ),
                         ),
                         const SizedBox(height: 1),
@@ -216,10 +182,8 @@ class _ActiveDeliveryCard extends StatelessWidget {
                           _arrivalSummary(order),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF475569),
+                          style: ShodashaType.micro.copyWith(
+                            color: ShodashaTheme.inkSecondaryOf(context),
                             height: 1.3,
                           ),
                         ),
@@ -233,15 +197,15 @@ class _ActiveDeliveryCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.12),
+                      color: ShodashaTheme.blueTintOf(context),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       order.itemSummary.isEmpty ? '20L Can' : order.itemSummary,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
-                        color: ShodashaTheme.blue,
+                        color: ShodashaTheme.blueAccentOf(context),
                       ),
                     ),
                   ),
@@ -253,38 +217,41 @@ class _ActiveDeliveryCard extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFFBEB),
+                    color: ShodashaTheme.warningTintOf(context),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFFDE68A)),
+                    border: Border.all(
+                      color: ShodashaTheme.warningInkOf(context)
+                          .withValues(alpha: 0.4),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.help_outline_rounded,
                         size: 18,
-                        color: Color(0xFFB45309),
+                        color: ShodashaTheme.warningInkOf(context),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Did you order extra water jars?',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFF92400E),
+                                color: ShodashaTheme.warningInkOf(context),
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
                               'Share the OTP below with your rider ONLY if you requested ${order.itemSummary.isEmpty ? 'extra 20L jars' : order.itemSummary}.',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 height: 1.35,
-                                color: Color(0xFF92400E),
+                                color: ShodashaTheme.warningInkOf(context),
                               ),
                             ),
                           ],
@@ -303,38 +270,38 @@ class _ActiveDeliveryCard extends StatelessWidget {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.92),
+                    color: ShodashaTheme.surfaceElevatedOf(context)
+                        .withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.18),
+                      color: ShodashaTheme.blueAccentOf(context)
+                          .withValues(alpha: 0.25),
                     ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.pin_rounded,
-                        color: ShodashaTheme.blue,
+                        color: ShodashaTheme.blueAccentOf(context),
                         size: 20,
                       ),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Delivery OTP',
-                          style: TextStyle(
+                          style: ShodashaType.microOf(context).copyWith(
                             fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: ShodashaTheme.muted,
                           ),
                         ),
                       ),
                       Text(
                         order.deliveryOtp!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: ShodashaTheme.blue,
+                          color: ShodashaTheme.blueAccentOf(context),
                           letterSpacing: 4,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
@@ -343,27 +310,33 @@ class _ActiveDeliveryCard extends StatelessWidget {
               ],
               if (onTap != null) ...[
                 const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: OutlinedButton.icon(
-                    onPressed: onTap,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: ShodashaTheme.blue,
-                      backgroundColor: Colors.white.withValues(alpha: 0.85),
-                      side: BorderSide(
-                        color: ShodashaTheme.blue.withValues(alpha: 0.35),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onTap,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: ShodashaTheme.blueAccentOf(context),
+                        backgroundColor: ShodashaTheme.surfaceElevatedOf(
+                          context,
+                        ).withValues(alpha: 0.85),
+                        side: BorderSide(
+                          color: ShodashaTheme.blueAccentOf(
+                            context,
+                          ).withValues(alpha: 0.35),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: const Icon(Icons.near_me_outlined, size: 18),
-                    label: const Text(
-                      'Track delivery',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
+                      icon: const Icon(Icons.near_me_outlined, size: 18),
+                      label: const Text(
+                        'Track delivery',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -372,8 +345,7 @@ class _ActiveDeliveryCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }
 
@@ -389,6 +361,7 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
         (order.failureReason != null && order.failureReason!.isNotEmpty)
         ? formatFailureReason(order.failureReason)
         : 'Delivery could not be completed';
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -399,10 +372,10 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
       ),
       child: Container(
         decoration: BoxDecoration(
-          color: ShodashaTheme.surface,
+          color: ShodashaTheme.surfaceOf(context),
           borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
           border: Border.all(
-            color: ShodashaTheme.danger.withValues(alpha: 0.35),
+            color: dangerInk.withValues(alpha: 0.4),
             width: 1.2,
           ),
           boxShadow: ShodashaTheme.subtleCardShadow,
@@ -416,12 +389,12 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.danger.withValues(alpha: 0.1),
+                    color: ShodashaTheme.dangerTintOf(context),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.error_outline_rounded,
-                    color: ShodashaTheme.danger,
+                    color: dangerInk,
                     size: 18,
                   ),
                 ),
@@ -430,21 +403,21 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'DELIVERY ATTEMPT FAILED',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
-                          color: ShodashaTheme.danger,
+                          color: dangerInk,
                           letterSpacing: 0.6,
                         ),
                       ),
                       Text(
                         reasonText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                     ],
@@ -453,11 +426,11 @@ class _FailedDeliveryNoticeCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
-            const Text(
+            Text(
               'Our delivery partner was unable to complete the delivery. Tap to view details or contact support.',
               style: TextStyle(
                 fontSize: 12,
-                color: ShodashaTheme.muted,
+                color: ShodashaTheme.mutedOf(context),
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -516,27 +489,30 @@ class _StaleDeliveryReconciliationCardState
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Doorstep Payment (COD)',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(ctx),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     'Total amount: ₹${(widget.order.totalPaise / 100).toStringAsFixed(0)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.blue,
+                      color: ShodashaTheme.blueAccentOf(ctx),
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  const Text(
+                  Text(
                     'Did you pay cash to the delivery partner?',
-                    style: TextStyle(fontSize: 14, color: ShodashaTheme.muted),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: ShodashaTheme.mutedOf(ctx),
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   RadioListTile<bool>(
@@ -605,24 +581,27 @@ class _StaleDeliveryReconciliationCardState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Water Jar Not Delivered',
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: ShodashaTheme.ink,
+                color: ShodashaTheme.inkOf(ctx),
               ),
             ),
             const SizedBox(height: AppSpacing.xs),
-            const Text(
+            Text(
               'We apologize for the delay. How would you like us to proceed?',
-              style: TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+              style: TextStyle(
+                fontSize: 13,
+                color: ShodashaTheme.mutedOf(ctx),
+              ),
             ),
             const SizedBox(height: AppSpacing.lg),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.wb_sunny_outlined,
-                color: ShodashaTheme.blue,
+                color: ShodashaTheme.blueAccentOf(ctx),
               ),
               title: const Text(
                 'Deliver Today Morning',
@@ -633,22 +612,22 @@ class _StaleDeliveryReconciliationCardState
               ),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                side: const BorderSide(color: ShodashaTheme.border),
+                side: BorderSide(color: ShodashaTheme.borderOf(ctx)),
               ),
               onTap: () => Navigator.of(ctx).pop('reschedule'),
             ),
             if (widget.canManageMoney) ...[
               const SizedBox(height: AppSpacing.sm),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.cancel_outlined,
-                  color: ShodashaTheme.danger,
+                  color: ShodashaTheme.dangerInkOf(ctx),
                 ),
-                title: const Text(
+                title: Text(
                   'Cancel Order',
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
-                    color: ShodashaTheme.danger,
+                    color: ShodashaTheme.dangerInkOf(ctx),
                   ),
                 ),
                 subtitle: const Text(
@@ -656,15 +635,18 @@ class _StaleDeliveryReconciliationCardState
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                  side: const BorderSide(color: ShodashaTheme.border),
+                  side: BorderSide(color: ShodashaTheme.borderOf(ctx)),
                 ),
                 onTap: () => Navigator.of(ctx).pop('cancel'),
               ),
             ] else ...[
               const SizedBox(height: AppSpacing.md),
-              const Text(
+              Text(
                 'Need to cancel? Ask your household Head or Manager.',
-                style: TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: ShodashaTheme.mutedOf(ctx),
+                ),
               ),
             ],
           ],
@@ -713,6 +695,7 @@ class _StaleDeliveryReconciliationCardState
 
   @override
   Widget build(BuildContext context) {
+    final warningInk = ShodashaTheme.warningInkOf(context);
     return Container(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
@@ -722,9 +705,12 @@ class _StaleDeliveryReconciliationCardState
       ),
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.solarBorder, width: 1.5),
+        border: Border.all(
+          color: warningInk.withValues(alpha: 0.45),
+          width: 1.5,
+        ),
         boxShadow: ShodashaTheme.subtleCardShadow,
       ),
       child: Column(
@@ -735,24 +721,24 @@ class _StaleDeliveryReconciliationCardState
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: ShodashaTheme.solarTint,
+                  color: ShodashaTheme.warningTintOf(context),
                   borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.help_outline_rounded,
                       size: 14,
-                      color: ShodashaTheme.warning,
+                      color: warningInk,
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Text(
                       'DELIVERY CHECK',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: ShodashaTheme.warning,
+                        color: warningInk,
                         letterSpacing: 0.5,
                       ),
                     ),
@@ -766,22 +752,22 @@ class _StaleDeliveryReconciliationCardState
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.muted,
+                    color: ShodashaTheme.mutedOf(context),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          const Text(
+          Text(
             'Did you receive your 20L water jar?',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: ShodashaTheme.ink,
+              color: ShodashaTheme.inkOf(context),
             ),
           ),
           const SizedBox(height: 4),
@@ -800,9 +786,9 @@ class _StaleDeliveryReconciliationCardState
               return '$qty × 20L Container$amt$pay — scheduled for a prior day. '
                   'Confirm if the delivery partner handed it over.';
             }(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12,
-              color: ShodashaTheme.muted,
+              color: ShodashaTheme.mutedOf(context),
               height: 1.35,
             ),
           ),

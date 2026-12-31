@@ -11,16 +11,16 @@ class AppCard extends StatefulWidget {
     required this.child,
     this.onTap,
     this.padding = const EdgeInsets.all(AppSpacing.lg),
-    this.color = ShodashaTheme.surface,
-    this.borderColor = ShodashaTheme.border,
+    this.color,
+    this.borderColor,
     this.elevation = true,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final EdgeInsetsGeometry padding;
-  final Color color;
-  final Color borderColor;
+  final Color? color;
+  final Color? borderColor;
   final bool elevation;
 
   @override
@@ -35,6 +35,9 @@ class _AppCardState extends State<AppCard> {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final radius = BorderRadius.circular(ShodashaTheme.radiusLg);
     final content = Padding(padding: widget.padding, child: widget.child);
+    final resolvedColor = widget.color ?? ShodashaTheme.surfaceOf(context);
+    final resolvedBorder =
+        widget.borderColor ?? ShodashaTheme.borderOf(context);
 
     final card = Container(
       decoration: BoxDecoration(
@@ -42,12 +45,12 @@ class _AppCardState extends State<AppCard> {
         boxShadow: widget.elevation ? ShodashaTheme.subtleCardShadow : null,
       ),
       child: Material(
-        color: widget.color,
+        color: resolvedColor,
         elevation: 0,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: radius,
-          side: BorderSide(color: widget.borderColor),
+          side: BorderSide(color: resolvedBorder),
         ),
         child: widget.onTap == null
             ? content

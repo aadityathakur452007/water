@@ -20,41 +20,45 @@ class StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final warningInk = ShodashaTheme.warningInkOf(context);
+    final dangerInk = ShodashaTheme.dangerInkOf(context);
+    final successInk = ShodashaTheme.successInkOf(context);
     final (ground, ink, line) = switch (tone) {
       StatusPillTone.neutral => (
-        ShodashaTheme.bg,
-        ShodashaTheme.muted,
-        ShodashaTheme.border,
+        ShodashaTheme.bgOf(context),
+        ShodashaTheme.mutedOf(context),
+        ShodashaTheme.borderOf(context),
       ),
       StatusPillTone.info => (
-        ShodashaTheme.etaTint,
-        ShodashaTheme.link,
-        ShodashaTheme.link.withValues(alpha: 0.25),
+        ShodashaTheme.softBlueTintOf(context),
+        accent,
+        accent.withValues(alpha: 0.30),
       ),
       StatusPillTone.success => (
-        ShodashaTheme.greenTint,
-        ShodashaTheme.successDark,
-        ShodashaTheme.greenBorder,
+        ShodashaTheme.successTintOf(context),
+        successInk,
+        successInk.withValues(alpha: 0.35),
       ),
       StatusPillTone.warning => (
-        ShodashaTheme.solarTint,
-        ShodashaTheme.warning,
-        ShodashaTheme.solarBorder,
+        ShodashaTheme.warningTintOf(context),
+        warningInk,
+        warningInk.withValues(alpha: 0.35),
       ),
       StatusPillTone.danger => (
-        ShodashaTheme.danger.withValues(alpha: 0.08),
-        ShodashaTheme.danger,
-        ShodashaTheme.danger.withValues(alpha: 0.2),
+        ShodashaTheme.dangerTintOf(context),
+        dangerInk,
+        dangerInk.withValues(alpha: 0.30),
       ),
       StatusPillTone.solar => (
-        ShodashaTheme.solar,
-        ShodashaTheme.onSolar,
-        ShodashaTheme.solarDark.withValues(alpha: 0.35),
+        ShodashaTheme.warningTintOf(context),
+        warningInk,
+        warningInk.withValues(alpha: 0.35),
       ),
       StatusPillTone.brand => (
-        ShodashaTheme.blueTint,
-        ShodashaTheme.link,
-        ShodashaTheme.blue.withValues(alpha: 0.25),
+        ShodashaTheme.blueTintOf(context),
+        accent,
+        accent.withValues(alpha: 0.30),
       ),
     };
 

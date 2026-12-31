@@ -138,19 +138,19 @@ class _PinPickerSheetState extends State<_PinPickerSheet> {
             _picked != null
                 ? 'Pin: ${_picked!.latitude.toStringAsFixed(5)}, ${_picked!.longitude.toStringAsFixed(5)}'
                 : 'Tap the map or use current GPS location',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
-              color: ShodashaTheme.muted,
-              fontFeatures: [FontFeature.tabularFigures()],
+              color: ShodashaTheme.mutedOf(context),
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           if (_error != null) ...[
             const SizedBox(height: 6),
             Text(
               _error!,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
-                color: ShodashaTheme.danger,
+                color: ShodashaTheme.dangerInkOf(context),
                 fontWeight: FontWeight.w600,
               ),
             ),

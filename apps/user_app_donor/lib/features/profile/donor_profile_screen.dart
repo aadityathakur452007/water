@@ -31,6 +31,7 @@ class DonorProfileScreen extends StatefulWidget {
     required this.onOpenSupport,
     required this.onOpenSubscriptions,
     this.onOpenHousehold,
+    this.onSignIn,
   });
 
   final AuthController auth;
@@ -43,6 +44,7 @@ class DonorProfileScreen extends StatefulWidget {
   final VoidCallback onOpenSupport;
   final VoidCallback onOpenSubscriptions;
   final VoidCallback? onOpenHousehold;
+  final VoidCallback? onSignIn;
 
   @override
   State<DonorProfileScreen> createState() => _DonorProfileScreenState();
@@ -51,17 +53,23 @@ class DonorProfileScreen extends StatefulWidget {
 class _DonorProfileScreenState extends State<DonorProfileScreen> {
   bool _loggedOut = false;
 
+  bool get _isGuest =>
+      widget.onSignIn != null &&
+      !widget.auth.isAuthenticated &&
+      widget.controller.user == null;
+
   @override
   void initState() {
     super.initState();
-    if (widget.controller.status == ProfileStatus.initial) {
+    if (!_isGuest && widget.controller.status == ProfileStatus.initial) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.controller.load();
+        if (mounted && !_isGuest) widget.controller.load();
       });
     }
   }
 
   Future<void> _refresh() async {
+    if (_isGuest) return;
     await Future.wait([
       widget.controller.load(),
       if (widget.household?.state.canViewAddresses ?? true)
@@ -96,6 +104,10 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   }
 
   Future<void> _openAddresses() async {
+    if (_isGuest) {
+      widget.onSignIn?.call();
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => AddressScreen(controller: widget.addressController),
@@ -126,7 +138,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -136,11 +148,13 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
               children: [
                 SkyWaterPageHeader(
                   title: 'Profile',
-                  trailing: WaterBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh profile',
-                    onPressed: _refresh,
-                  ),
+                  trailing: _isGuest
+                      ? null
+                      : WaterBubbleIconButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Refresh profile',
+                          onPressed: _refresh,
+                        ),
                 ),
                 Expanded(
                   child: ListenableBuilder(
@@ -174,13 +188,69 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
-                              24,
+                              AppGrid.page,
                               0,
-                              24,
+                              AppGrid.page,
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
-                              if (loading)
+                              if (_isGuest)
+                                LayeredGlassSurface(
+                                  padding: const EdgeInsets.all(AppGrid.x2),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 28,
+                                            backgroundColor: ShodashaTheme
+                                                .blueTintOf(context),
+                                            child: Icon(
+                                              Icons.person_outline_rounded,
+                                              size: 28,
+                                              color: ShodashaTheme.blueAccentOf(
+                                                context,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppGrid.x2),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'Guest user',
+                                                  style: ShodashaType.titleOf(
+                                                    context,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'Browse pricing & build plans freely. Sign in when you are ready to save an address and order.',
+                                                  style: ShodashaType.micro
+                                                      .copyWith(
+                                                        color: ShodashaTheme
+                                                            .mutedOf(context),
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: AppGrid.x2),
+                                      AppButton(
+                                        label: 'Sign in or create account',
+                                        kind: AppButtonKind.primary,
+                                        onPressed: widget.onSignIn,
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else if (loading)
                                 const _ProfileSkeleton()
                               else if (loadFailed)
                                 _ProfileError(
@@ -193,12 +263,12 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(AppSpacing.lg),
                                   decoration: BoxDecoration(
-                                    color: ShodashaTheme.surface,
+                                    color: ShodashaTheme.surfaceOf(context),
                                     borderRadius: BorderRadius.circular(
                                       ShodashaTheme.radius,
                                     ),
                                     border: Border.all(
-                                      color: ShodashaTheme.border,
+                                      color: ShodashaTheme.borderOf(context),
                                     ),
                                   ),
                                   child: Column(
@@ -209,15 +279,19 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                             label: 'Profile avatar for $name',
                                             child: CircleAvatar(
                                               radius: 32,
-                                              backgroundColor: ShodashaTheme
-                                                  .blue
-                                                  .withValues(alpha: 0.12),
+                                              backgroundColor:
+                                                  ShodashaTheme.blueTintOf(
+                                                    context,
+                                                  ),
                                               child: Text(
                                                 initials,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontSize: 22,
                                                   fontWeight: FontWeight.w900,
-                                                  color: ShodashaTheme.blue,
+                                                  color:
+                                                      ShodashaTheme.blueAccentOf(
+                                                        context,
+                                                      ),
                                                 ),
                                               ),
                                             ),
@@ -232,31 +306,37 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                                   name.isEmpty
                                                       ? 'Your profile'
                                                       : name,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 18,
                                                     fontWeight: FontWeight.w700,
                                                     letterSpacing: -0.2,
-                                                    color: ShodashaTheme.ink,
+                                                    color: ShodashaTheme.inkOf(
+                                                      context,
+                                                    ),
                                                   ),
                                                 ),
                                                 if (phone.isNotEmpty) ...[
                                                   const SizedBox(height: 4),
                                                   Text(
                                                     phone,
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontSize: 12,
                                                       color:
-                                                          ShodashaTheme.muted,
+                                                          ShodashaTheme.mutedOf(
+                                                            context,
+                                                          ),
                                                     ),
                                                   ),
                                                 ],
                                                 if (email.isNotEmpty)
                                                   Text(
                                                     email,
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontSize: 12,
                                                       color:
-                                                          ShodashaTheme.muted,
+                                                          ShodashaTheme.mutedOf(
+                                                            context,
+                                                          ),
                                                     ),
                                                   ),
                                               ],
@@ -265,9 +345,11 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                           IconButton(
                                             tooltip: 'Edit profile',
                                             onPressed: _edit,
-                                            icon: const Icon(
+                                            icon: Icon(
                                               Icons.edit_outlined,
-                                              color: ShodashaTheme.blue,
+                                              color: ShodashaTheme.blueAccentOf(
+                                                context,
+                                              ),
                                             ),
                                           ),
                                         ],
@@ -279,9 +361,9 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                           vertical: 12,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: ShodashaTheme.blue.withValues(
-                                            alpha: 0.06,
-                                          ),
+                                          color: ShodashaTheme.blueAccentOf(
+                                            context,
+                                          ).withValues(alpha: 0.10),
                                           borderRadius: BorderRadius.circular(
                                             ShodashaTheme.radiusSm,
                                           ),
@@ -297,7 +379,9 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                             Container(
                                               height: 28,
                                               width: 1,
-                                              color: ShodashaTheme.border,
+                                              color: ShodashaTheme.borderOf(
+                                                context,
+                                              ),
                                             ),
                                             _stat('$addresses', 'Addresses'),
                                           ],
@@ -363,16 +447,16 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 ),
                                 const SizedBox(height: AppSpacing.lg),
                               ],
-                              const Text(
+                              Text(
                                 'Account',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.sm),
-                              if (widget.household != null)
+                              if (!_isGuest && widget.household != null)
                                 _menuTile(
                                   icon: Icons.group_outlined,
                                   title: 'Household & Members',
@@ -385,7 +469,15 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                       : '${hhState.role.displayLabel} · ${hhState.headName ?? 'Household'}',
                                   onTap: _openHousehold,
                                 ),
-                              if (hhState == null || hhState.canViewAddresses)
+                              if (_isGuest)
+                                _menuTile(
+                                  icon: Icons.location_on_outlined,
+                                  title: 'Delivery addresses',
+                                  subtitle: 'Sign in to add your delivery address',
+                                  onTap: _openAddresses,
+                                )
+                              else if (hhState == null ||
+                                  hhState.canViewAddresses)
                                 _menuTile(
                                   icon: Icons.location_on_outlined,
                                   title: 'Saved addresses',
@@ -394,19 +486,20 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                       : '$addresses saved',
                                   onTap: _openAddresses,
                                 ),
-                              _menuTile(
-                                icon: Icons.notifications_outlined,
-                                title: 'Notifications',
-                                subtitle: 'Order and subscription updates',
-                                onTap: widget.onOpenNotifications,
-                              ),
+                              if (!_isGuest)
+                                _menuTile(
+                                  icon: Icons.notifications_outlined,
+                                  title: 'Notifications',
+                                  subtitle: 'Order and subscription updates',
+                                  onTap: widget.onOpenNotifications,
+                                ),
                               const SizedBox(height: AppSpacing.xl),
-                              const Text(
+                              Text(
                                 'Help & legal',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: ShodashaTheme.muted,
+                                  color: ShodashaTheme.mutedOf(context),
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.sm),
@@ -422,6 +515,8 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 subtitle: 'RO + UV + Ozone · 20L sealed jars',
                                 onTap: () => _showQuality(),
                               ),
+                              const ShodashaThemeSelector(),
+                              const SizedBox(height: AppSpacing.lg),
                               ListenableBuilder(
                                 listenable: DonorLocaleController.instance,
                                 builder: (context, _) {
@@ -435,37 +530,47 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                   );
                                 },
                               ),
-                              _menuTile(
-                                icon: Icons.shield_outlined,
-                                title: 'Privacy Policy & Terms',
-                                subtitle:
-                                    'DPDP Act 2023 · Data security · Grievance',
-                                onTap: () => PrivacyPolicyScreen.open(
-                                  context,
-                                  onRequestDeletion:
-                                      widget.controller.requestAccountDeletion,
-                                  onDeleted: () {
-                                    widget.auth.logout();
-                                  },
+                              if (!_isGuest) ...[
+                                _menuTile(
+                                  icon: Icons.shield_outlined,
+                                  title: 'Privacy Policy & Terms',
+                                  subtitle:
+                                      'DPDP Act 2023 · Data security · Grievance',
+                                  onTap: () => PrivacyPolicyScreen.open(
+                                    context,
+                                    onRequestDeletion: widget
+                                        .controller
+                                        .requestAccountDeletion,
+                                    onDeleted: () {
+                                      widget.auth.logout();
+                                    },
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.xl),
-                              AppButton(
-                                label: 'Log out',
-                                kind: AppButtonKind.danger,
-                                icon: Icons.logout_rounded,
-                                success: _loggedOut,
-                                successLabel: 'Logged out',
-                                onPressed: _loggedOut ? null : _logout,
-                              ),
+                                const SizedBox(height: AppSpacing.xl),
+                                AppButton(
+                                  label: 'Log out',
+                                  kind: AppButtonKind.danger,
+                                  icon: Icons.logout_rounded,
+                                  success: _loggedOut,
+                                  successLabel: 'Logged out',
+                                  onPressed: _loggedOut ? null : _logout,
+                                ),
+                              ] else
+                                _menuTile(
+                                  icon: Icons.shield_outlined,
+                                  title: 'Privacy Policy & Terms',
+                                  subtitle:
+                                      'DPDP Act 2023 · Data security · Grievance',
+                                  onTap: () => PrivacyPolicyScreen.open(context),
+                                ),
                               const SizedBox(height: AppSpacing.md),
-                              const Center(
+                              Center(
                                 child: Text(
                                   'Shodasha · Version 1.0.0 (1)',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: ShodashaTheme.muted,
-                                    fontFeatures: [
+                                    color: ShodashaTheme.mutedOf(context),
+                                    fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],
                                   ),
@@ -499,33 +604,42 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
           kind: AppButtonKind.secondary,
           onPressed: () => Navigator.of(ctx).pop(),
         ),
-        child: const Text(
+        child: Text(
           'Every Shodasha 20L can undergoes automated 9-stage purification '
           '(RO + UV + Ozonation), batch tested daily at our certified Bhopal '
           'facility. Mineral analysis reports are verified and available upon request.',
-          style: TextStyle(height: 1.5, fontSize: 14, color: ShodashaTheme.ink),
+          style: TextStyle(
+            height: 1.5,
+            fontSize: 14,
+            color: ShodashaTheme.inkOf(ctx),
+          ),
         ),
       ),
     );
   }
 
   Widget _stat(String value, String label) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: ShodashaTheme.blue,
+    return Builder(
+      builder: (context) => Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: ShodashaTheme.blueAccentOf(context),
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
-        ),
-      ],
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: ShodashaTheme.mutedOf(context),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -545,50 +659,56 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: ShodashaTheme.minTarget),
-          child: Row(
-            children: [
-              Container(
-                height: 40,
-                width: 40,
-                decoration: BoxDecoration(
-                  color: Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+          child: Builder(
+            builder: (context) => Row(
+              children: [
+                Container(
+                  height: 40,
+                  width: 40,
+                  decoration: BoxDecoration(
+                    color: ShodashaTheme.blueTintOf(context),
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: ShodashaTheme.blueAccentOf(context),
+                    size: 20,
+                  ),
                 ),
-                child: Icon(icon, color: ShodashaTheme.blue, size: 20),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: ShodashaTheme.ink,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: ShodashaTheme.inkOf(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: ShodashaTheme.muted,
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ShodashaTheme.mutedOf(context),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: ShodashaTheme.muted,
-                size: 22,
-              ),
-            ],
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: ShodashaTheme.mutedOf(context),
+                  size: 22,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -601,11 +721,12 @@ class _ProfileSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final skeleton = ShodashaTheme.skeletonOf(context);
     Widget box(double width, double height) => Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: ShodashaTheme.skeleton,
+        color: skeleton,
         borderRadius: BorderRadius.circular(8),
       ),
     );
@@ -613,9 +734,9 @@ class _ProfileSkeleton extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(ShodashaTheme.radius),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -625,8 +746,8 @@ class _ProfileSkeleton extends StatelessWidget {
               Container(
                 width: 64,
                 height: 64,
-                decoration: const BoxDecoration(
-                  color: ShodashaTheme.skeleton,
+                decoration: BoxDecoration(
+                  color: skeleton,
                   shape: BoxShape.circle,
                 ),
               ),

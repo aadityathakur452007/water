@@ -147,15 +147,17 @@ class _DailyAllowanceStrip extends StatelessWidget {
     final ratio = limit > 0 ? (used / limit).clamp(0.0, 1.0) : 1.0;
     final atLimit = remaining <= 0;
 
+    final accent = ShodashaTheme.blueAccentOf(context);
+    final warningInk = ShodashaTheme.warningInkOf(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
+        color: ShodashaTheme.surfaceElevatedOf(context).withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: atLimit
-              ? ShodashaTheme.warning.withValues(alpha: 0.45)
-              : ShodashaTheme.border,
+              ? warningInk.withValues(alpha: 0.45)
+              : ShodashaTheme.borderOf(context),
         ),
       ),
       child: Column(
@@ -168,7 +170,7 @@ class _DailyAllowanceStrip extends StatelessWidget {
                     ? Icons.info_outline_rounded
                     : Icons.water_drop_outlined,
                 size: 16,
-                color: atLimit ? ShodashaTheme.warning : ShodashaTheme.blue,
+                color: atLimit ? warningInk : accent,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -176,10 +178,10 @@ class _DailyAllowanceStrip extends StatelessWidget {
                   atLimit
                       ? "Today's $limit-jar limit reached"
                       : "Today's jar allowance: $used of $limit used",
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: ShodashaTheme.ink,
+                    color: ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -190,15 +192,15 @@ class _DailyAllowanceStrip extends StatelessWidget {
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.blueTint,
+                    color: ShodashaTheme.blueTintOf(context),
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Pending vendor',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.blue,
+                      color: accent,
                     ),
                   ),
                 )
@@ -213,12 +215,12 @@ class _DailyAllowanceStrip extends StatelessWidget {
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: const Text(
+                  child: Text(
                     'Request extra',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.blue,
+                      color: accent,
                     ),
                   ),
                 ),
@@ -230,9 +232,9 @@ class _DailyAllowanceStrip extends StatelessWidget {
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 5,
-              backgroundColor: const Color(0xFFE2E8F0),
+              backgroundColor: ShodashaTheme.skeletonOf(context),
               valueColor: AlwaysStoppedAnimation<Color>(
-                atLimit ? ShodashaTheme.warning : ShodashaTheme.blue,
+                atLimit ? warningInk : accent,
               ),
             ),
           ),
@@ -322,31 +324,31 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Daily jar limit reached',
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 'You have reached your $limit-jar limit for today. Ask your vendor to approve extra jars, or contact them directly.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                   height: 1.4,
                 ),
               ),
               const SizedBox(height: 16),
               Row(
                 children: [
-                  const Text(
+                  Text(
                     'Extra jars needed',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.ink,
+                      color: ShodashaTheme.inkOf(context),
                     ),
                   ),
                   const Spacer(),
@@ -410,8 +412,8 @@ class _ExtraJarRequestSheetState extends State<_ExtraJarRequestSheet> {
                 const SizedBox(height: 8),
                 Text(
                   _error!,
-                  style: const TextStyle(
-                    color: ShodashaTheme.danger,
+                  style: TextStyle(
+                    color: ShodashaTheme.dangerInkOf(context),
                     fontSize: 12.5,
                   ),
                 ),

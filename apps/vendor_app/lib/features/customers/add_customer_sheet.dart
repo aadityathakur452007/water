@@ -22,6 +22,8 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   );
   final _held = TextEditingController(text: '0');
   final _dues = TextEditingController(text: '0');
+  final _draft = DraftDebouncer();
+  static const _draftId = 'vendor.add_customer';
 
   bool _startSub = false;
   bool _isOffice = false;
@@ -32,7 +34,75 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    for (final c in [_name, _phone, _address, _pincode, _container, _held, _dues]) {
+      c.addListener(_saveDraftSoon);
+    }
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (_name.text.isEmpty && saved['name'] is String) {
+        _name.text = saved['name'] as String;
+      }
+      if (_phone.text.isEmpty && saved['phone'] is String) {
+        _phone.text = saved['phone'] as String;
+      }
+      if (_address.text.isEmpty && saved['address'] is String) {
+        _address.text = saved['address'] as String;
+      }
+      if (saved['pincode'] is String && (saved['pincode'] as String).isNotEmpty) {
+        _pincode.text = saved['pincode'] as String;
+      }
+      if (saved['container'] is String &&
+          (saved['container'] as String).isNotEmpty) {
+        _container.text = saved['container'] as String;
+      }
+      if (saved['held'] is String && (saved['held'] as String).isNotEmpty) {
+        _held.text = saved['held'] as String;
+      }
+      if (saved['dues'] is String && (saved['dues'] as String).isNotEmpty) {
+        _dues.text = saved['dues'] as String;
+      }
+      if (saved['start_sub'] is bool) _startSub = saved['start_sub'] as bool;
+      if (saved['is_office'] is bool) _isOffice = saved['is_office'] as bool;
+      if (saved['schedule'] is String) {
+        _schedule = saved['schedule'] as String;
+      }
+      if (saved['sub_qty'] is int) _subQty = saved['sub_qty'] as int;
+    });
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'name': _name.text,
+          'phone': _phone.text,
+          'address': _address.text,
+          'pincode': _pincode.text,
+          'container': _container.text,
+          'held': _held.text,
+          'dues': _dues.text,
+          'start_sub': _startSub,
+          'is_office': _isOffice,
+          'schedule': _schedule,
+          'sub_qty': _subQty,
+        }),
+      );
+    });
+  }
+
+  @override
   void dispose() {
+    _draft.dispose();
+    for (final c in [_name, _phone, _address, _pincode, _container, _held, _dues]) {
+      c.removeListener(_saveDraftSoon);
+    }
     _name.dispose();
     _phone.dispose();
     _address.dispose();
@@ -77,6 +147,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         subQty: _subQty,
       );
       if (!mounted) return;
+      unawaited(FormDraftStore.clear(_draftId));
       setState(() {
         _saving = false;
         _saved = true;
@@ -119,10 +190,10 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                   'रजिस्टर से ग्राहक, कस्टम रेट और पुराना हिसाब जोड़ें',
                   'Add customer details, custom jar rate, and opening register balance.',
                 ),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   height: 1.4,
-                  color: ShodashaTheme.muted,
+                  color: ShodashaTheme.mutedOf(context),
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -195,10 +266,10 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                   'कस्टम जार रेट (₹20 – ₹100)',
                   'Custom jar rate (₹20 – ₹100)',
                 ),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -218,10 +289,10 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               const SizedBox(height: AppSpacing.xl),
               Text(
                 vtr('पुराना हिसाब (रजिस्टर से)', 'Opening register balance'),
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
-                  color: ShodashaTheme.ink,
+                  color: ShodashaTheme.inkOf(context),
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
@@ -262,7 +333,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 value: _isOffice,
-                activeTrackColor: ShodashaTheme.blue,
+                activeTrackColor: ShodashaTheme.blueAccentOf(context),
                 title: Text(
                   vtr(
                     'ऑफिस ग्राहक (बल्क 100 जार तक)',
@@ -273,9 +344,12 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Monthly dues billing · no ₹2,000 COD cap',
-                  style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
                 ),
                 onChanged: (v) => setState(() {
                   _isOffice = v;
@@ -285,7 +359,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 value: _startSub,
-                activeTrackColor: ShodashaTheme.blue,
+                activeTrackColor: ShodashaTheme.blueAccentOf(context),
                 title: Text(
                   vtr('मंथली COD प्लान शुरू करें', 'Start monthly COD plan'),
                   style: const TextStyle(
@@ -293,9 +367,12 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Auto-schedules morning orders with daily OTP',
-                  style: TextStyle(fontSize: 12.5, color: ShodashaTheme.muted),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
                 ),
                 onChanged: (v) => setState(() => _startSub = v),
               ),
@@ -357,16 +434,18 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: ShodashaTheme.dangerTint,
+                    color: ShodashaTheme.dangerTintOf(context),
                     borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                     border: Border.all(
-                      color: ShodashaTheme.danger.withValues(alpha: 0.3),
+                      color: ShodashaTheme.dangerInkOf(
+                        context,
+                      ).withValues(alpha: 0.3),
                     ),
                   ),
                   child: Text(
                     _error!,
-                    style: const TextStyle(
-                      color: ShodashaTheme.danger,
+                    style: TextStyle(
+                      color: ShodashaTheme.dangerInkOf(context),
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
