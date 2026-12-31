@@ -10,7 +10,7 @@ all other writes die in require_active_user (403 FORBIDDEN).
 """
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.adapters.firebase import get_verifier
 from app.api.auth_deps import get_current_user, require_active_user
@@ -28,17 +28,23 @@ admin_router = APIRouter(tags=["auth"])
 
 
 class DeviceIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(min_length=1, max_length=128)
     integrity: str | None = Field(default=None, max_length=256)
 
 
 class DemoLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phone: str = Field(min_length=10, max_length=16)
     demo_code: str = Field(min_length=4, max_length=32)
     device: DeviceIn
 
 
 class VendorLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phone: str = Field(min_length=10, max_length=16,
                        pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
     code: str = Field(min_length=4, max_length=32)
@@ -46,6 +52,8 @@ class VendorLoginIn(BaseModel):
 
 
 class AdminLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phone: str = Field(min_length=10, max_length=16,
                        pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
     code: str = Field(min_length=4, max_length=32)
@@ -53,6 +61,8 @@ class AdminLoginIn(BaseModel):
 
 
 class RiderLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phone: str = Field(min_length=10, max_length=16,
                        pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
     name: str | None = Field(default=None, max_length=100)
@@ -62,6 +72,8 @@ class RiderLoginIn(BaseModel):
 
 
 class UserRegisterIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=100)
     email: str | None = Field(default=None, max_length=254)
     phone: str = Field(min_length=10, max_length=16,
@@ -72,6 +84,8 @@ class UserRegisterIn(BaseModel):
 
 
 class UserLoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     phone: str = Field(min_length=10, max_length=16,
                        pattern=r"^(\+91|91|0)?[6-9]\d{9}$")
     password: str = Field(min_length=1, max_length=128)
@@ -79,16 +93,22 @@ class UserLoginIn(BaseModel):
 
 
 class RefreshIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     refresh_token: str = Field(min_length=1)
     device: DeviceIn
 
 
 class LogoutIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     revoke_all: bool = False
     device_id: str | None = Field(default=None, max_length=128)
 
 
 class MePatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, max_length=80)
     language: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
     phone: str | None = Field(default=None, max_length=16)
@@ -250,6 +270,8 @@ class AssistedResetRequestIn(BaseModel):
 
 
 class ChangePasswordIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     new_password: str = Field(min_length=8, max_length=128)
 
 

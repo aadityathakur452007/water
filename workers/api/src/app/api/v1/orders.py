@@ -222,6 +222,7 @@ async def cancel_order(
     return await _service(conn).cancel(
         _eid(user), order_id, payload.reason, _require_idem(idem),
         actor_id=_aid(user), actor_role=_hrole(user),
+        expected_version=payload.expected_version,
     )
 
 
@@ -236,6 +237,7 @@ async def reschedule_order(
     return await _service(conn).reschedule(
         _eid(user), order_id, payload.window_start, (idem or "").strip(),
         actor_id=_aid(user), actor_role=_hrole(user),
+        expected_version=payload.expected_version,
     )
 
 

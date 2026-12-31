@@ -7,7 +7,7 @@ Money: no money fields on addresses. Contract §4.3.
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 AddressType = Literal["home", "office"]
 
@@ -15,6 +15,8 @@ _PINCODE_PATTERN = r"^[1-9]\d{5}$"
 
 
 class AddressIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     type: AddressType
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
@@ -47,6 +49,8 @@ class AddressIn(BaseModel):
 
 
 class AddressPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     type: AddressType | None = None
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)

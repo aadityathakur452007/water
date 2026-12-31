@@ -284,7 +284,13 @@ class ApiClient {
           )
           .timeout(_timeout);
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final decoded = decodeJsonResponseBody(
+          res.bodyBytes,
+          contentType: res.headers['content-type'],
+        );
+        final data = decoded is Map<String, dynamic>
+            ? decoded
+            : <String, dynamic>{};
         _accessToken = data['access_token'] as String?;
         final rotated = data['refresh_token'] as String?;
         if (rotated != null && rotated.isNotEmpty) {
@@ -785,8 +791,13 @@ class ApiClient {
       _d1Bookmark = nextBm;
     }
     if (res.statusCode >= 200 && res.statusCode < 300) {
-      if (res.body.isEmpty) return {};
-      return jsonDecode(res.body) as Map<String, dynamic>;
+      final decoded = decodeJsonResponseBody(
+        res.bodyBytes,
+        contentType: res.headers['content-type'],
+      );
+      if (decoded == null) return {};
+      if (decoded is Map<String, dynamic>) return decoded;
+      return <String, dynamic>{'data': decoded};
     }
 
     String message = defaultApiMessage(res.statusCode);

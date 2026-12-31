@@ -15,7 +15,7 @@ import datetime as _dt
 import json
 import sqlite3
 
-from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
+from app.core.errors import AppError, ConflictError, NotFoundError, StaleConflictError, ValidationError
 from app.core.ids import new_uuid7
 from app.core.state_machines import (
     LEGAL_ORDER_TRANSITIONS,
@@ -26,7 +26,7 @@ from app.core.state_machines import (
 )
 from app.db import WRITE_LOCK
 from app.db_d1 import AsyncSqliteConn, D1Conn
-from app.db_schema import stop_columns
+from app.db_schema import order_columns, stop_columns
 from app.repositories.ledger_repo import LedgerRepo
 
 Conn = D1Conn | AsyncSqliteConn
@@ -108,6 +108,7 @@ def _actor_id(actor: object) -> str:
 
 def _row(order: sqlite3.Row) -> dict:
     d = dict(order)
+    d["version"] = int(d["version"]) if d.get("version") is not None else 1
     d["is_extra_jar_order"] = str(d.get("idempotency_key") or "").startswith("POST /v1/rider/quick-order:")
     try:
         d["items"] = json.loads(d["items"]) if isinstance(d["items"], str) else d["items"]
@@ -835,6 +836,7 @@ class OrderRepo:
             "quote_rate_version": order.get("quote_rate_version", "v1"),
             "platform_margin_paise": int(order.get("platform_margin_paise") or 0),
             "created_at": order["created_at"],
+            "version": 1,
             "address_snapshot_json": order.get("address_snapshot_json"),
             "delivery_otp": order.get("delivery_otp"),
             "actor_user_id": order.get("actor_user_id") or order["user_id"],
@@ -973,13 +975,40 @@ class OrderRepo:
             actor="system", reason="postpaid delivery", guard=guard,
         )
 
-    async def update_window(self, order_id: str, window_start: str, window_end: str, actor: object) -> dict:
+    async def update_window(
+        self,
+        order_id: str,
+        window_start: str,
+        window_end: str,
+        actor: object,
+        *,
+        expected_version: int | None = None,
+    ) -> dict:
+        has_ver = "version" in await order_columns(self._conn)
         with WRITE_LOCK:
             try:
-                await self._conn.execute(
-                    "UPDATE orders SET window_start = ?, window_end = ? WHERE id = ?",
-                    (window_start, window_end, order_id),
-                )
+                if has_ver and expected_version is not None:
+                    cur_upd = await self._conn.execute(
+                        "UPDATE orders SET window_start = ?, window_end = ?, version = version + 1"
+                        " WHERE id = ? AND version = ?",
+                        (window_start, window_end, order_id, int(expected_version)),
+                    )
+                    if getattr(cur_upd, "rowcount", 0) == 0:
+                        self._conn.rollback()
+                        raise StaleConflictError(
+                            message="Order was updated concurrently. Refresh and try again.",
+                            details={"id": order_id, "expected_version": int(expected_version)},
+                        )
+                elif has_ver:
+                    await self._conn.execute(
+                        "UPDATE orders SET window_start = ?, window_end = ?, version = version + 1 WHERE id = ?",
+                        (window_start, window_end, order_id),
+                    )
+                else:
+                    await self._conn.execute(
+                        "UPDATE orders SET window_start = ?, window_end = ? WHERE id = ?",
+                        (window_start, window_end, order_id),
+                    )
                 cur = (
                     await self._conn.execute("SELECT state FROM orders WHERE id = ?", (order_id,))
                 ).fetchone()
@@ -989,8 +1018,9 @@ class OrderRepo:
             except Exception:
                 self._conn.rollback()
                 raise
+        sel_cols = f"{_ORDER_COLS}, version" if has_ver else _ORDER_COLS
         return _row((
-            await self._conn.execute(f"SELECT {_ORDER_COLS} FROM orders WHERE id = ?", (order_id,))  # noqa: S608
+            await self._conn.execute(f"SELECT {sel_cols} FROM orders WHERE id = ?", (order_id,))  # noqa: S608
         ).fetchone())
 
     async def update_instructions(self, order_id: str, instructions: str, actor: object) -> dict:
@@ -1037,13 +1067,21 @@ class OrderRepo:
             (order_id, *guard[1]),
         )]
 
-    async def cancel_settle(self, order_id: str, actor: object) -> dict:
+    async def cancel_settle(
+        self,
+        order_id: str,
+        actor: object,
+        *,
+        expected_version: int | None = None,
+    ) -> dict:
         """§10 settlement in ONE batch: state CAS + void + compensating ledger
         rows + refund row iff money moved. Already-cancelled -> 409 with the
         same outcome (no second refund: UNIQUE(payment_id))."""
+        has_ver = "version" in await order_columns(self._conn)
         with WRITE_LOCK:
+            cols = f"{_ORDER_COLS}, version" if has_ver else _ORDER_COLS
             row = (
-                await self._conn.execute(f"SELECT {_ORDER_COLS} FROM orders WHERE id = ?", (order_id,))  # noqa: S608
+                await self._conn.execute(f"SELECT {cols} FROM orders WHERE id = ?", (order_id,))  # noqa: S608
             ).fetchone()
             if row is None:
                 raise NotFoundError(message="Order not found.", details={"id": order_id})
@@ -1051,6 +1089,11 @@ class OrderRepo:
             if order["state"] == "cancelled":
                 raise AlreadyCancelledError(message="Order already cancelled.",
                                             details=await self._outcome(order))
+            if has_ver and expected_version is not None and int(order.get("version") or 1) != int(expected_version):
+                raise StaleConflictError(
+                    message="Order was updated concurrently. Refresh and try again.",
+                    details={"id": order_id, "expected_version": int(expected_version)},
+                )
             from_state = order["state"]
             if "cancelled" not in LEGAL.get(from_state, set()):
                 raise ConflictError(
@@ -1082,9 +1125,23 @@ class OrderRepo:
             now = _now()
             stmts: list[tuple[str, tuple]] = [
                 (
-                    "UPDATE orders SET state = 'cancelled', payment_status = 'unpaid',"
-                    " mutation_token = ? WHERE id = ? AND state = ?",
-                    (token, order_id, from_state),
+                    (
+                        "UPDATE orders SET state = 'cancelled', payment_status = 'unpaid',"
+                        " mutation_token = ?, version = version + 1 WHERE id = ? AND state = ? AND version = ?"
+                        if (has_ver and expected_version is not None)
+                        else (
+                            "UPDATE orders SET state = 'cancelled', payment_status = 'unpaid',"
+                            " mutation_token = ?, version = version + 1 WHERE id = ? AND state = ?"
+                            if has_ver
+                            else "UPDATE orders SET state = 'cancelled', payment_status = 'unpaid',"
+                            " mutation_token = ? WHERE id = ? AND state = ?"
+                        )
+                    ),
+                    (
+                        (token, order_id, from_state, int(expected_version))
+                        if (has_ver and expected_version is not None)
+                        else (token, order_id, from_state)
+                    ),
                 ),
                 (
                     "UPDATE payments SET refund_id = ? WHERE order_id = ?"

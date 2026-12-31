@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from app.api.deps import trace_middleware
 from app.api.health import router as health_router
 from app.api.middleware import (
+    RequestDeadlineMiddleware,
     body_cap_middleware,
     configure_cors,
     security_headers_middleware,
@@ -135,6 +136,7 @@ def create_app(surface: str = "all", *, expose_docs: bool | None = None) -> Fast
     # Security headers are added after CORS so they wrap even CORS-preflight
     # short-circuits, which otherwise bypass all inner middleware.
     app.middleware("http")(body_cap_middleware)
+    app.add_middleware(RequestDeadlineMiddleware)
     app.middleware("http")(throttle_middleware)
     app.middleware("http")(trace_middleware)
     configure_cors(app)

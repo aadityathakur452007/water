@@ -6,7 +6,7 @@ import json
 import uuid
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.auth_deps import invalidate_user_sessions_cache
 from app.api.deps import get_db_conn
@@ -42,6 +42,8 @@ class TeamCreateIn(BaseModel):
 
 
 class TeamPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = Field(default=None, min_length=2, max_length=100)
     admin_role: str | None = Field(default=None, pattern=r"^(super_admin|ops|finance|viewer)$")
     grant: list[str] | None = Field(default=None, max_length=20)

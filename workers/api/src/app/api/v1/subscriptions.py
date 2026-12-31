@@ -8,7 +8,7 @@ DTOs live here next to their only consumer (same pattern as auth.py).
 """
 
 from fastapi import APIRouter, Depends, Header
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.auth_deps import require_household_scope
 from app.api.deps import get_db_conn
@@ -37,6 +37,8 @@ def _redact_sub_for_receiver(sub: dict) -> dict:
 
 
 class SubCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     address_id: str = Field(min_length=1)
     qty: int = Field(ge=1, le=100)
     sku_mix: str = Field(default="container", max_length=32)
@@ -49,16 +51,25 @@ class SubCreateIn(BaseModel):
 
 
 class PauseIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     hold_from: str = Field(min_length=1, max_length=32)
     hold_to: str = Field(min_length=1, max_length=32)
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 class ResumeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     preferred_date: str = Field(min_length=1, max_length=64)
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 class SkipIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     date: str = Field(min_length=1, max_length=32)
+    expected_version: int | None = Field(default=None, ge=1)
 
 
 @router.post("/subscriptions", status_code=201)
@@ -95,20 +106,29 @@ async def list_subscriptions(user=Depends(_sub_reader), conn=Depends(get_db_conn
 @router.post("/subscriptions/{sub_id}/pause")
 async def pause_subscription(sub_id: str, payload: PauseIn, user=Depends(_user),
                        conn=Depends(get_db_conn)):
-    sub = await SubscriptionService(conn).pause(_eid(user), sub_id, payload.hold_from, payload.hold_to)
+    sub = await SubscriptionService(conn).pause(
+        _eid(user), sub_id, payload.hold_from, payload.hold_to,
+        expected_version=payload.expected_version,
+    )
     return {**sub, "fcm": "pause_confirm queued"}
 
 
 @router.post("/subscriptions/{sub_id}/resume")
 async def resume_subscription(sub_id: str, payload: ResumeIn, user=Depends(_user),
                         conn=Depends(get_db_conn)):
-    return await SubscriptionService(conn).resume(_eid(user), sub_id, payload.preferred_date)
+    return await SubscriptionService(conn).resume(
+        _eid(user), sub_id, payload.preferred_date,
+        expected_version=payload.expected_version,
+    )
 
 
 @router.post("/subscriptions/{sub_id}/skips", status_code=201)
 async def skip_subscription(sub_id: str, payload: SkipIn, user=Depends(_sub_skipper),
                       conn=Depends(get_db_conn)):
-    res = await SubscriptionService(conn).skip(_eid(user), sub_id, payload.date)
+    res = await SubscriptionService(conn).skip(
+        _eid(user), sub_id, payload.date,
+        expected_version=payload.expected_version,
+    )
     with WRITE_LOCK:
         await write_audit(
             conn, actor=_aid(user), actor_role="user",

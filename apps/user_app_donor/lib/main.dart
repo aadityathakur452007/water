@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/api_client.dart';
@@ -102,13 +103,16 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
     super.didChangeDependencies();
     if (_precached) return;
     _precached = true;
-    for (final path in const [
-      'assets/logo.png',
-      'assets/20l.jpg',
-      'assets/delivery_hero.webp',
-    ]) {
-      unawaited(precacheImage(AssetImage(path), context));
-    }
+    SchedulerBinding.instance.scheduleTask(() {
+      if (!mounted) return;
+      for (final path in const [
+        'assets/logo.png',
+        'assets/20l.jpg',
+        'assets/delivery_hero.webp',
+      ]) {
+        unawaited(precacheImage(AssetImage(path), context));
+      }
+    }, Priority.idle);
   }
 
   @override

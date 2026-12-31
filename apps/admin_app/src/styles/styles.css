@@ -191,3 +191,39 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Container queries + content-visibility + 400% zoom (320px CSS) reflow */
+[data-slot="card"] {
+  container-type: inline-size;
+  container-name: card;
+}
+
+@container card (max-width: 17rem) {
+  [data-slot="card-header"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-slot="card-action"] {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: 0.25rem;
+  }
+}
+
+[data-slot="table-body"] > [data-slot="table-row"] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3.25rem;
+}
+
+[data-slot="table-container"] {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 30rem) {
+  [data-slot="card-title"] {
+    overflow-wrap: anywhere;
+  }
+}

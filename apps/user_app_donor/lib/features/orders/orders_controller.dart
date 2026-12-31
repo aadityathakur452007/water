@@ -145,6 +145,7 @@ class OrdersController extends ChangeNotifier {
   bool _detailFailed = false;
   bool _detailOffline = false;
   bool _detailServerError = false;
+  bool _detailNotFound = false;
 
   Timer? _pollTimer;
   WebSocket? _ws;
@@ -193,6 +194,7 @@ class OrdersController extends ChangeNotifier {
   bool get detailFailed => _detailFailed;
   bool get detailOffline => _detailOffline;
   bool get detailServerError => _detailServerError;
+  bool get detailNotFound => _detailNotFound;
   int get pollSeconds => _pollSeconds;
   String? get liveFreshness => _liveFreshness;
   int? get liveAgeSeconds => _liveAgeSeconds;
@@ -276,6 +278,7 @@ class OrdersController extends ChangeNotifier {
     _detailFailed = false;
     _detailOffline = false;
     _detailServerError = false;
+    _detailNotFound = false;
     _status = OrdersListStatus.initial;
     _ratingPrompted.clear();
     _notify();
@@ -401,6 +404,7 @@ class OrdersController extends ChangeNotifier {
       _detailFailed = false;
       _detailOffline = false;
       _detailServerError = false;
+      _detailNotFound = false;
       _onPollSuccess();
       _notify();
       return fresh;
@@ -409,7 +413,12 @@ class OrdersController extends ChangeNotifier {
       _detailFailed = true;
       _detailOffline = e is ApiException && e.isOffline;
       _detailServerError = e is ApiException && e.isServerError;
-      _onPollError();
+      _detailNotFound = e is ApiException && e.statusCode == 404;
+      if (_detailNotFound) {
+        stopTracking();
+      } else {
+        _onPollError();
+      }
       _notify();
       return findById(id);
     }

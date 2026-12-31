@@ -85,9 +85,9 @@ export function Orders() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4 px-0">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
             <Select value={state} onValueChange={(v) => setState(v ?? "All")}>
-              <SelectTrigger size="sm" className="w-40">
+              <SelectTrigger size="sm" className="w-full sm:w-40">
                 <span className="text-muted-foreground">State:</span>
                 <SelectValue />
               </SelectTrigger>
@@ -100,7 +100,7 @@ export function Orders() {
               </SelectContent>
             </Select>
             <Select value={payment} onValueChange={(v) => setPayment(v ?? "All")}>
-              <SelectTrigger size="sm" className="w-40">
+              <SelectTrigger size="sm" className="w-full sm:w-40">
                 <span className="text-muted-foreground">Payment:</span>
                 <SelectValue />
               </SelectTrigger>
@@ -113,7 +113,7 @@ export function Orders() {
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <InputGroup className="h-7 w-full md:w-64">
               <InputGroupAddon align="inline-start">
                 <Search className="size-3.5" />

@@ -3,7 +3,9 @@ from __future__ import annotations
 import datetime as _dt
 import uuid
 
+from app.core.errors import StaleConflictError
 from app.db import WRITE_LOCK
+from app.db_schema import subscription_columns
 from app.services.subscription._common import (  # noqa: F401
     BILLING_MODES,
     Conn,
@@ -27,7 +29,15 @@ from app.services.subscription._common import (  # noqa: F401
 )
 
 class SubScheduleMixin:
-    async def pause(self, user_id: str, sub_id: str, hold_from: object, hold_to: object) -> dict:
+    async def pause(
+        self,
+        user_id: str,
+        sub_id: str,
+        hold_from: object,
+        hold_to: object,
+        *,
+        expected_version: int | None = None,
+    ) -> dict:
         sub = await self.get_owned(user_id, sub_id)
         if sub is None:
             raise SubNotFoundError(message="Subscription not found.", details={"id": sub_id})
@@ -39,13 +49,33 @@ class SubScheduleMixin:
                 message="hold_from must be <= hold_to (YYYY-MM-DD).",
                 details={"hold_from": hold_from, "hold_to": hold_to},
             )
+        has_ver = "version" in await subscription_columns(self._conn)
         with WRITE_LOCK:
             try:
-                await self._conn.execute(
-                    "UPDATE subscriptions SET status = 'paused', hold_from = ?, hold_to = ?"
-                    " WHERE id = ?",
-                    (dfrom, dto, sub_id),
-                )
+                if has_ver and expected_version is not None:
+                    cur = await self._conn.execute(
+                        "UPDATE subscriptions SET status = 'paused', hold_from = ?, hold_to = ?,"
+                        " version = version + 1 WHERE id = ? AND version = ?",
+                        (dfrom, dto, sub_id, int(expected_version)),
+                    )
+                    if getattr(cur, "rowcount", 0) == 0:
+                        self._conn.rollback()
+                        raise StaleConflictError(
+                            message="Subscription was updated concurrently. Refresh and try again.",
+                            details={"id": sub_id, "expected_version": int(expected_version)},
+                        )
+                elif has_ver:
+                    await self._conn.execute(
+                        "UPDATE subscriptions SET status = 'paused', hold_from = ?, hold_to = ?,"
+                        " version = version + 1 WHERE id = ?",
+                        (dfrom, dto, sub_id),
+                    )
+                else:
+                    await self._conn.execute(
+                        "UPDATE subscriptions SET status = 'paused', hold_from = ?, hold_to = ?"
+                        " WHERE id = ?",
+                        (dfrom, dto, sub_id),
+                    )
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
@@ -55,6 +85,8 @@ class SubScheduleMixin:
     async def resume(
         self, user_id: str, sub_id: str, preferred_date: object,
         now: _dt.datetime | None = None,
+        *,
+        expected_version: int | None = None,
     ) -> dict:
         sub = await self.get_owned(user_id, sub_id)
         if sub is None:
@@ -72,13 +104,34 @@ class SubScheduleMixin:
                 details={"preferred_date": str(preferred_date),
                          "next_valid_date": earliest.isoformat()},
             )
+        has_ver = "version" in await subscription_columns(self._conn)
         with WRITE_LOCK:
             try:
-                await self._conn.execute(
-                    "UPDATE subscriptions SET status = 'active', hold_from = NULL,"
-                    " hold_to = NULL, next_run = ? WHERE id = ?",
-                    (pref.date().isoformat(), sub_id),
-                )
+                if has_ver and expected_version is not None:
+                    cur = await self._conn.execute(
+                        "UPDATE subscriptions SET status = 'active', hold_from = NULL,"
+                        " hold_to = NULL, next_run = ?, version = version + 1"
+                        " WHERE id = ? AND version = ?",
+                        (pref.date().isoformat(), sub_id, int(expected_version)),
+                    )
+                    if getattr(cur, "rowcount", 0) == 0:
+                        self._conn.rollback()
+                        raise StaleConflictError(
+                            message="Subscription was updated concurrently. Refresh and try again.",
+                            details={"id": sub_id, "expected_version": int(expected_version)},
+                        )
+                elif has_ver:
+                    await self._conn.execute(
+                        "UPDATE subscriptions SET status = 'active', hold_from = NULL,"
+                        " hold_to = NULL, next_run = ?, version = version + 1 WHERE id = ?",
+                        (pref.date().isoformat(), sub_id),
+                    )
+                else:
+                    await self._conn.execute(
+                        "UPDATE subscriptions SET status = 'active', hold_from = NULL,"
+                        " hold_to = NULL, next_run = ? WHERE id = ?",
+                        (pref.date().isoformat(), sub_id),
+                    )
                 self._conn.commit()
             except Exception:
                 self._conn.rollback()
@@ -88,6 +141,8 @@ class SubScheduleMixin:
     async def skip(
         self, user_id: str, sub_id: str, date: object,
         now: _dt.datetime | None = None,
+        *,
+        expected_version: int | None = None,
     ) -> dict:
         sub = await self.get_owned(user_id, sub_id)
         if sub is None:
@@ -101,8 +156,25 @@ class SubScheduleMixin:
         if day < now.date().isoformat():
             raise SubValidationError(message="Cannot skip a past date.", details={"date": day})
         late = 1 if (day == now.date().isoformat() and now.hour >= SKIP_CUTOFF_HOUR) else 0
+        has_ver = "version" in await subscription_columns(self._conn)
         with WRITE_LOCK:
             try:
+                if has_ver and expected_version is not None:
+                    cur = await self._conn.execute(
+                        "UPDATE subscriptions SET version = version + 1 WHERE id = ? AND version = ?",
+                        (sub_id, int(expected_version)),
+                    )
+                    if getattr(cur, "rowcount", 0) == 0:
+                        self._conn.rollback()
+                        raise StaleConflictError(
+                            message="Subscription was updated concurrently. Refresh and try again.",
+                            details={"id": sub_id, "expected_version": int(expected_version)},
+                        )
+                elif has_ver:
+                    await self._conn.execute(
+                        "UPDATE subscriptions SET version = version + 1 WHERE id = ?",
+                        (sub_id,),
+                    )
                 await self._conn.execute(
                     "INSERT OR IGNORE INTO skips(id, sub_id, date, late) VALUES (?, ?, ?, ?)",
                     (uuid.uuid4().hex, sub_id, day, late),

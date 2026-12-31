@@ -643,6 +643,7 @@ class OrderService:
         *,
         actor_id: str | None = None,
         actor_role: str | None = None,
+        expected_version: int | None = None,
     ) -> dict:
         act_uid = actor_id or user_id
         act_role = actor_role or "user"
@@ -673,7 +674,11 @@ class OrderService:
                 message="Delivered orders cannot be cancelled. Please raise a complaint.",
                 details={"from": state, "to": "cancelled"},
             )
-        outcome = await self.orders.cancel_settle(order_id, {"id": act_uid, "role": act_role})
+        outcome = await self.orders.cancel_settle(
+            order_id,
+            {"id": act_uid, "role": act_role},
+            expected_version=expected_version,
+        )
         await self._idem_put(user_id, scoped, order_id, phash, outcome)
         from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
 
@@ -873,6 +878,7 @@ class OrderService:
         *,
         actor_id: str | None = None,
         actor_role: str | None = None,
+        expected_version: int | None = None,
     ) -> dict:
         act_uid = actor_id or user_id
         act_role = actor_role or "user"
@@ -897,7 +903,10 @@ class OrderService:
                         details={"order_id": order_id})
                 return json.loads(existing["result"])
         out = await self.orders.update_window(
-            order_id, window_start, self._window_end(window_start), {"id": act_uid, "role": act_role})
+            order_id, window_start, self._window_end(window_start),
+            {"id": act_uid, "role": act_role},
+            expected_version=expected_version,
+        )
         if key:
             await self._idem_put(user_id, scoped, order_id, phash, out)
         from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415

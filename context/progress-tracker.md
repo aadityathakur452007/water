@@ -4,6 +4,28 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH RESILIENCE, SECURITY, PERFORMANCE & ADMIN UI REFLOW (`067-resilience-security-perf-ui`, `2026-12-31`, ADR-362):**
+- **Flutter Resilience & UX (`packages/shodasha_core`, `apps/user_app_donor`, `apps/vendor_app`, `apps/rider_app`):**
+  - Added shared `decodeJsonResponseBody()` (`packages/shodasha_core/lib/src/network/api_exception.dart`) mapping captive-portal HTML `200 OK` and malformed proxy payloads to `ApiException(code: 'NETWORK', statusCode: 0)` across all 3 apps (`ApiClient`s).
+  - Added `OrdersController.detailNotFound` (`orders_controller.dart`) + explicit terminal state `"Order no longer available"` + `"Back to Orders"` in `TrackingScreen` (`tracking_screen.dart`) when a notification/link hits `404`.
+  - Converted `DonorNotificationsScreen` (`notifications_screen.dart`) from eager loop to lazy `ListView.builder` and scheduled `main.dart` asset `precacheImage` via `SchedulerBinding.instance.scheduleTask(..., Priority.idle)`.
+- **Backend Hardening, Deadlines, RYW & Optimistic Locking (`workers/api`):**
+  - Enforced `ConfigDict(extra="forbid")` on trust-boundary write DTOs (`schemas/{orders,catalog,addresses}.py`, `auth.py`, `subscriptions.py`, `admin/cms_broadcast.py`, `admin/team.py:TeamPatchIn`) rejecting unallowlisted privilege/pricing fields with `400 VALIDATION`.
+  - Added pure-ASGI `RequestDeadlineMiddleware` (`middleware.py`, `factory.py`, `Settings.request_deadline_ms = 15_000`) returning `504 REQUEST_DEADLINE_EXCEEDED` on slow/abandoned requests without Starlette `BaseHTTPMiddleware` stream deadlocks.
+  - Upgraded `trace_middleware` (`deps.py`) with selective KV `mark_write_fence` on low-volume Admin/Vendor-customer/Address mutations alongside `X-D1-Bookmark` + `mark_local_write_fence`.
+  - Added expand-only migration `061_optimistic_version_columns.sql` (`orders.version`, `subscriptions.version`, `check_migration_safety.py` `OK`) and backward-compatible `expected_version` CAS (`409 STALE_CONFLICT` via `StaleConflictError`) on order reschedule/cancel and subscription pause/resume/skip.
+  - Documented D1 Time Travel PITR runbook (`Feature_docs/resilience-security-perf-ui/pitr-runbook.md`) and feature spec (`Feature_docs/resilience-security-perf-ui/spec.md`).
+- **Admin Web UI & Speed (`apps/admin_app`):**
+  - Added container queries (`[data-slot="card"]` + `@container card`), `content-visibility: auto` on `[data-slot="table-body"] > [data-slot="table-row"]`, and 400% zoom (`320px`) reflow rules in `src/styles/styles.css`, `dashboard/route.tsx`, `search-dialog.tsx`, `metric-cards.tsx`, `money-cards.tsx`, and `orders.tsx`.
+  - Added `scheduleIdleTask` (`src/lib/idle.ts`) using `window.requestIdleCallback` for idle background `/v1/admin/config` prefetch in `dashboard/route.tsx`.
+- **Verification (`067-resilience-security-perf-ui`, after final edits):**
+  - `packages/shodasha_core`: `flutter analyze` (`No issues found!`), `flutter test` **7/7 passed** (incl. `json_response_test.dart`).
+  - `apps/user_app_donor`: `flutter analyze` (`No issues found!`), `flutter test` **178/178 passed** (incl. `tracking_404_test.dart`).
+  - `apps/vendor_app`: `flutter analyze` (`No issues found!`), `flutter test` **114/114 passed**.
+  - `apps/rider_app`: `flutter analyze` (`No issues found!`), `flutter test` **34/34 passed**.
+  - `workers/api`: `check_migration_safety.py` `OK`; applied `061_optimistic_version_columns.sql` to remote D1 `shodasha` (`npx wrangler d1 migrations apply shodasha --remote`, `No migrations to apply!`); `uv run pytest -q` **717 passed, 1 skipped** (incl. `test_resilience_hardening.py`).
+  - `apps/admin_app`: Biome check (`6` modified files, `0` errors), `npx tsc --noEmit` (`0` errors), `NITRO_PRESET=cloudflare_module pnpm build` built cleanly (`0` errors).
+
 **ADMIN PANEL COMPLETENESS — RBAC, BROADCAST NOTIFICATIONS, CSV REPORTS & NO-APP-UPDATE CMS (`main`, `2026-12-31`, ADR-360):**
 - **Phase 1 — Admin Team & Server-Side RBAC (`workers/api` + `apps/admin_app`):**
   - Added migration `060_admin_rbac_cms_announcements.sql` (`users.admin_role`, `users.admin_permissions_json`, `admin_announcements` table + index, CMS seed keys in `config`) and shared permission resolver `workers/api/src/app/core/admin_rbac.py` (`super_admin`, `ops`, `finance`, `viewer` presets + `grant`/`revoke` overrides across 12 permissions).

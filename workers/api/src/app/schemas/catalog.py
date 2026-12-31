@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 SkuId = Literal["container"]
 
@@ -27,11 +27,15 @@ class CatalogOut(BaseModel):
 
 
 class QuoteItemIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     sku: SkuId
     qty: int = Field(ge=0, le=100)
 
 
 class QuoteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     items: list[QuoteItemIn] = Field(min_length=1, max_length=20)
     e: int = Field(ge=0)
     address_id: str = Field(min_length=1)

@@ -4,6 +4,7 @@ Contract §0 rate table: catalog/windows/serviceability 120/IP/min → 429 + Ret
 All rejections use the §0 error envelope {error: {code, message, details, trace_id}}.
 """
 
+import asyncio
 import threading
 import time
 
@@ -44,6 +45,78 @@ def _secure(response: JSONResponse) -> JSONResponse:
 
 async def security_headers_middleware(request: Request, call_next):
     return _secure(await call_next(request))
+
+
+_DEADLINE_SKIP_PATHS = frozenset({"/health", "/ready"})
+_KV_RYW_PREFIXES = ("/v1/admin/", "/v1/vendor/customers", "/v1/addresses")
+
+
+class RequestDeadlineMiddleware:
+    """Pure ASGI middleware bounding server CPU/D1 work with an explicit deadline.
+
+    Implemented as pure ASGI (not BaseHTTPMiddleware) so ``asyncio.wait_for``
+    never deadlocks Starlette's BaseHTTPMiddleware request-body stream pump.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = (scope.get("path") or "/").rstrip("/") or "/"
+        if path in _DEADLINE_SKIP_PATHS:
+            await self.app(scope, receive, send)
+            return
+
+        headers = {
+            k.decode("latin-1").lower(): v.decode("latin-1")
+            for k, v in (scope.get("headers") or [])
+        }
+        default_ms = max(1_000, int(get_settings().request_deadline_ms))
+        method = str(scope.get("method") or "GET").upper()
+        raw_hint = headers.get("x-request-deadline-ms", "").strip()
+        deadline_ms = default_ms
+        if raw_hint.isdigit():
+            hint = max(1_000, min(25_000, int(raw_hint)))
+            deadline_ms = hint if method in ("GET", "HEAD") else max(25_000, default_ms)
+        elif method not in ("GET", "HEAD", "OPTIONS"):
+            deadline_ms = max(25_000, default_ms)
+
+        response_started = False
+
+        async def _send(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await asyncio.wait_for(
+                self.app(scope, receive, _send),
+                timeout=deadline_ms / 1000.0,
+            )
+        except asyncio.TimeoutError:
+            log.warning("request_deadline_exceeded path=%s deadline_ms=%d", path, deadline_ms)
+            if not response_started:
+                from app.core.errors import safe_trace_id  # noqa: PLC0415
+
+                trace_id = safe_trace_id(headers.get("x-trace-id"))
+                resp = _secure(
+                    JSONResponse(
+                        status_code=504,
+                        content=error_envelope(
+                            "REQUEST_DEADLINE_EXCEEDED",
+                            "Request timed out on server.",
+                            {"deadline_ms": deadline_ms},
+                            trace_id,
+                        ),
+                    )
+                )
+                resp.headers["X-Trace-Id"] = trace_id
+                await resp(scope, receive, send)
 
 
 def _too_large(request: Request, maximum: int) -> JSONResponse:

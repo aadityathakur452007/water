@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// Thrown for every non-2xx or network failure from the Workers API.
 class ApiException implements Exception {
   ApiException({
@@ -82,4 +84,32 @@ String friendlyErrorText(
     return fallback;
   }
   return fallback;
+}
+
+/// Decodes a 2xx HTTP body as JSON and maps captive-portal HTML or truncated
+/// proxy payloads into an offline [ApiException] instead of throwing an
+/// uncaught [FormatException].
+dynamic decodeJsonResponseBody(List<int> bodyBytes, {String? contentType}) {
+  if (bodyBytes.isEmpty) return null;
+  final raw = utf8.decode(bodyBytes, allowMalformed: true);
+  if (raw.trim().isEmpty) return null;
+  final ct = (contentType ?? '').toLowerCase();
+  if (ct.contains('text/html')) {
+    throw ApiException(
+      code: 'NETWORK',
+      message:
+          'Network blocked by Wi-Fi login or proxy. Switch to mobile data and try again.',
+      statusCode: 0,
+    );
+  }
+  try {
+    return jsonDecode(raw);
+  } on FormatException {
+    throw ApiException(
+      code: 'NETWORK',
+      message:
+          'Network blocked by Wi-Fi login or proxy. Switch to mobile data and try again.',
+      statusCode: 0,
+    );
+  }
 }

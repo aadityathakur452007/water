@@ -56,9 +56,13 @@ async def trace_middleware(request: Request, call_next):
         ):
             fp = _bearer_fingerprint(request)
             if fp:
-                from app.core.edge_cache import mark_local_write_fence  # noqa: PLC0415
+                from app.core.edge_cache import mark_local_write_fence, mark_write_fence  # noqa: PLC0415
 
                 mark_local_write_fence(f"actor_fp:{fp}", ttl_s=15.0)
+                path = request.url.path
+                if path.startswith(("/v1/admin/", "/v1/vendor/customers", "/v1/addresses")):
+                    env = request.scope.get("env")
+                    await mark_write_fence(f"actor_fp:{fp}", ttl_s=15.0, env=env)
         freshness = getattr(request.state, "data_freshness", None) or (
             getattr(db_conn, "consistency_mode", None) if db_conn is not None else None
         )

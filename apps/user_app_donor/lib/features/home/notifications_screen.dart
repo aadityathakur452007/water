@@ -185,10 +185,13 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                           ),
                         );
                       }
+                      final isEmpty = notes.isEmpty && banners.isEmpty;
+                      final headerCount = banners.length + (banners.isNotEmpty ? 1 : 0);
+                      final itemCount = headerCount + (isEmpty ? 1 : notes.length + 1);
                       return RefreshIndicator(
                         onRefresh: _refresh,
                         child: Scrollbar(
-                          child: ListView(
+                          child: ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(
                               24,
@@ -196,24 +199,29 @@ class _DonorNotificationsScreenState extends State<DonorNotificationsScreen> {
                               24,
                               MediaQuery.viewPaddingOf(context).bottom + 24,
                             ),
-                            children: [
-                              ...banners,
-                              if (banners.isNotEmpty)
-                                const SizedBox(height: AppSpacing.xs),
-                              if (notes.isEmpty && banners.isEmpty)
-                                AppStateView.empty(
+                            itemCount: itemCount,
+                            itemBuilder: (context, index) {
+                              if (index < banners.length) return banners[index];
+                              if (banners.isNotEmpty && index == banners.length) {
+                                return const SizedBox(height: AppSpacing.xs);
+                              }
+                              final bodyIdx = index - headerCount;
+                              if (isEmpty) {
+                                return AppStateView.empty(
                                   title: 'No updates yet',
-                                  message: 'Order and subscription updates will appear here.',
+                                  message:
+                                      'Order and subscription updates will appear here.',
                                   icon: Icons.notifications_none_rounded,
-                                )
-                              else
-                                for (final note in notes)
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 8),
-                                    child: _NoteTile(note: note),
-                                  ),
-                              const SizedBox(height: 16),
-                            ],
+                                );
+                              }
+                              if (bodyIdx >= notes.length) {
+                                return const SizedBox(height: 16);
+                              }
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: _NoteTile(note: notes[bodyIdx]),
+                              );
+                            },
                           ),
                         ),
                       );

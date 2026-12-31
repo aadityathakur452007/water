@@ -482,8 +482,10 @@ class ApiClient {
       _d1Bookmark = nextBm;
     }
     if (resp.statusCode >= 200 && resp.statusCode < 300) {
-      if (resp.body.isEmpty) return null;
-      return jsonDecode(utf8.decode(resp.bodyBytes));
+      return decodeJsonResponseBody(
+        resp.bodyBytes,
+        contentType: resp.headers['content-type'],
+      );
     }
     // Error envelope {error: {code, message, details}} — tolerant parse.
     var code = 'UNKNOWN';

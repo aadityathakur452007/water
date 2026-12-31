@@ -1,12 +1,14 @@
-import type { CSSProperties } from "react";
+import { type CSSProperties, useEffect } from "react";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 
 import { cn } from "cn";
 
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { adminMeStatusServer } from "@/server/admin-api";
+import { scheduleIdleTask } from "@/lib/idle";
+import { adminGetServer, adminMeStatusServer } from "@/server/admin-api";
 import { hasSessionServer, refreshSessionServer, storeRotatedSessionServer } from "@/server/admin-session";
 import { getDashboardLayout } from "@/server/server-actions";
 
@@ -61,6 +63,17 @@ export const Route = createFileRoute("/(main)/dashboard")({
 
 function DashboardLayout() {
   const { defaultOpen, variant, collapsible, user } = Route.useLoaderData();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    return scheduleIdleTask(() => {
+      void queryClient.prefetchQuery({
+        queryKey: ["admin", "/v1/admin/config"],
+        queryFn: () => adminGetServer({ data: { path: "/v1/admin/config" } }),
+        staleTime: 60_000,
+      });
+    }, 2000);
+  }, [queryClient]);
 
   return (
     <SidebarProvider
@@ -84,12 +97,12 @@ function DashboardLayout() {
       >
         <header
           className={cn(
-            "flex h-12 shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
+            "flex min-h-12 shrink-0 items-center gap-2 border-b py-1.5 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:min-h-12",
             "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-50 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/50 [html[data-navbar-style=sticky]_&]:backdrop-blur-md",
           )}
         >
-          <div className="flex w-full items-center justify-between px-4 lg:px-6">
-            <div className="flex items-center gap-1 lg:gap-2">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3 sm:px-4 lg:px-6">
+            <div className="flex min-w-0 items-center gap-1 lg:gap-2">
               <SidebarTrigger className="-ml-1" />
               <Separator
                 orientation="vertical"
@@ -97,7 +110,7 @@ function DashboardLayout() {
               />
               <SearchDialog />
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <LayoutControls />
               <ThemeSwitcher />
               <WhatsAppAdminButton />

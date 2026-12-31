@@ -7,7 +7,7 @@ import sqlite3
 import uuid
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import get_db_conn
 from app.core.cms import load_cms_content
@@ -22,6 +22,8 @@ router = APIRouter(tags=["admin"])
 
 
 class BroadcastCreateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     title: str = Field(min_length=3, max_length=120)
     body: str = Field(min_length=4, max_length=500)
     kind: str = Field(default="announcement", pattern=r"^(announcement|offer|alert)$")
@@ -29,6 +31,8 @@ class BroadcastCreateIn(BaseModel):
 
 
 class ContentPatchIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     home_banner_enabled: bool | None = None
     home_banner_title: str | None = Field(default=None, max_length=120)
     home_banner_subtitle: str | None = Field(default=None, max_length=240)

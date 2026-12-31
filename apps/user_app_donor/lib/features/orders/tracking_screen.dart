@@ -412,6 +412,19 @@ class _TrackingScreenState extends State<TrackingScreen>
                             child: _TrackingSkeleton(),
                           );
                         }
+                        if (widget.controller.detailNotFound) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: AppStateView.empty(
+                              icon: Icons.receipt_long_outlined,
+                              title: 'Order no longer available',
+                              message:
+                                  'This order may have been removed or is not linked to your account.',
+                              actionLabel: 'Back to Orders',
+                              onAction: () => Navigator.of(context).maybePop(),
+                            ),
+                          );
+                        }
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 24),
                           child: AppStateView.error(

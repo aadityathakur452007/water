@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     cors_origins: str = ""  # comma-separated allowlist (CORS_ORIGINS); empty = deny credentialed cross-origin
     body_max_bytes: int = 1_000_000  # JSON body cap → 413 (ssdlc Phase 6)
     throttle_anon_per_min: int = 120  # anon paths (catalog/windows/serviceability/app-config/quotes) per IP/min → 429
+    request_deadline_ms: int = 15_000  # per-request server deadline (reads / bounded writes)
 
     @property
     def allowed_origins(self) -> list[str]:

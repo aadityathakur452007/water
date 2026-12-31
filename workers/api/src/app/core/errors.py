@@ -66,6 +66,11 @@ class ConflictError(AppError):
     status_code = 409
 
 
+class StaleConflictError(ConflictError):
+    code = "STALE_CONFLICT"
+    status_code = 409
+
+
 class RateLimitedError(AppError):
     code = "RATE_LIMITED"
     status_code = 429
