@@ -12,6 +12,8 @@
 
 ## Overview
 
+- Restored Previous Gradient Backdrop (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-356):
+  - **Gradient-Only `AmbientWaterCanvas` / `SkyWaterBackdrop` (`ambient_water_hero.dart`, `packages/shodasha_ui/pubspec.yaml`):** Restored `pubspec.yaml` via `git checkout 97621a5` and deleted `assets/water_hero_bg.jpg`; `AmbientWaterCanvas` now renders the original `kSkyWaterHeaderGradient` light ramp (`skyLight`, `skyWash`, `blueTint`, `bg`) and dark ocean gradient counterpart with zero background raster photo.
 - Unified 4/8/12/16 Modular Spacing, 16dp Page Rails & Compact Form Density (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-355):
   - **Restored `4dp` / `12dp` Steps & Crisp Radii (`packages/shodasha_ui/lib/src/theme/shodasha_theme.dart`):** `AppSpacing` restored to `xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32`; `AppGrid` adds `mid: 12`, `page: 16`, `rInner: 12`, `rCard: 16`, `rSheet: 24`; `ShodashaTheme` radii aligned to `12 / 16 / 20 / 24`; `ShodashaType` calibrated to `hero: 32sp, title: 17sp, body/bodyBold: 14sp, micro: 12sp` (`1.0x` normal density, unclamped OS `textScaler >= 0.85`).
   - **Consistent `16dp` Page Rails (`liquid_glass.dart`, `section_header.dart`, `customer_home_screen.dart`, `top_bar.dart`, `home_delivery_cards.dart`, `my_orders_screen.dart`, `subscription_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, `delivery_screen.dart`, `route_screen.dart`):** Eliminated mixed `14/16/20/24dp` sibling margins so headers, banners, cards, and lists align to a single `16dp` vertical rail (`AppGrid.page`).

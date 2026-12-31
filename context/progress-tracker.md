@@ -4,6 +4,10 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**RESTORED PURE SKY-WATER GRADIENT BACKDROP (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-356):**
+- Restored `packages/shodasha_ui/pubspec.yaml` from `97621a5` via `git checkout` and removed `packages/shodasha_ui/assets/water_hero_bg.jpg`.
+- Replaced photo backdrop layer in `AmbientWaterCanvas` with the original `kSkyWaterHeaderGradient` light gradient (`skyLight`, `skyWash`, `blueTint`, `bg`) and matching dark-mode ocean gradient.
+
 **UNIFIED 4/8/12/16 SPACING, 16DP RAILS & 1.0X / LARGE-TEXT PARITY (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-355):**
 - Audited across `impeccable` (`android`/`ios`/`operate`/`layout`), `unslop` (`tokens`), `flutter-ui-essentials`, `apple-design`, and `design-basics`:
   - Restored `AppSpacing` `4/8/12/16/24/32` steps, added `AppGrid.mid` (`12`) + `AppGrid.page` (`16`), aligned radii (`12/16/20/24`) and `ShodashaType` (`32/17/14/12sp`) for compact `1.0x` phone readability.

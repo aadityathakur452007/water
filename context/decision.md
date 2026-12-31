@@ -399,6 +399,13 @@
 
 ## Decision Entries
 
+### ADR-356 — Restore Pure Gradient Sky-Water Backdrop & Remove Water Bottle Photo Asset (2026-12-31)
+
+- **Context**: User reviewed the TinyDroid home screenshot and requested removing the water bottle background photo (`assets/water_hero_bg.jpg`) and restoring the clean previous sky-water gradient color backdrop using `git`.
+- **Decision**: Restored `packages/shodasha_ui/pubspec.yaml` from `97621a5` via `git checkout`, deleted `packages/shodasha_ui/assets/water_hero_bg.jpg`, and updated `AmbientWaterCanvas` to render purely with the original `kSkyWaterHeaderGradient` light stops (`skyLight`, `skyWash`, `blueTint`, `bg`) and matching dark ocean gradient ramp (`bgDark`).
+- **Why**: Removes unnecessary visual clutter behind floating cards/headers and ~44.5 KB of image asset weight while preserving the layered glass & dark-mode gradient depth across all 3 apps.
+- **Affects**: `packages/shodasha_ui` (`pubspec.yaml`, `ambient_water_hero.dart`, deleted `assets/water_hero_bg.jpg`), `context/{progress-tracker,flow,decision}.md`.
+
 ### ADR-355 — Skill-Audited 4/8/12/16 Modular Spacing, Unified 16dp Page Rails & Form Fit on 360dp Phones (2026-12-31)
 
 - **Context**: TinyDroid verification (`540×960 @ 240 dpi` = `360×640 dp`) and a multi-skill audit (`impeccable` `android.md`/`ios.md`/`operate.md`/`layout.md`, `unslop` `tokens.md`, `flutter-ui-essentials`, `apple-design`, `design-basics`) uncovered four spacing defects: (1) `AppSpacing` had collapsed `4dp` and `12dp` steps (`xs = 8`, `md = 16`); (2) Customer Home, Vendor Route, Rider Delivery, and Wallet mixed `14dp`, `16dp`, `20dp`, and `24dp` horizontal edges on the same scroll column; (3) oversized `16/24/32dp` radii + `24dp` margins squeezed 360dp inputs; (4) `156dp` fixed form hero height cropped artwork edges and pushed Create Account submit offscreen at `1.0x`.

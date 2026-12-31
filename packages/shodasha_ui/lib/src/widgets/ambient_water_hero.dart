@@ -4,18 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
 
-/// Full-bleed edge-to-edge sunlit crystal-water backdrop that bleeds cleanly
-/// behind the status bar and feathers into [ShodashaTheme.bg], creating the
-/// ambient depth behind layered glass surfaces.
+/// Full-bleed edge-to-edge sky-water gradient backdrop that bleeds cleanly
+/// behind the status bar and feathers into [ShodashaTheme.bgOf(context)],
+/// using the original [kSkyWaterHeaderGradient] light ramp and a dark ramp.
 class AmbientWaterCanvas extends StatelessWidget {
   const AmbientWaterCanvas({
     super.key,
-    this.height = 340,
-    this.showArtwork = true,
+    this.height = 240,
   });
 
   final double height;
-  final bool showArtwork;
 
   @override
   Widget build(BuildContext context) {
@@ -30,84 +28,27 @@ class AmbientWaterCanvas extends StatelessWidget {
       right: 0,
       height: totalHeight,
       child: IgnorePointer(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: isDark
-                      ? [
-                          const Color(0xFF0C2A45),
-                          const Color(0xFF0F223A),
-                          const Color(0xFF0D182C),
-                          scaffoldBg,
-                        ]
-                      : [
-                          const Color(0xFF38BDF8),
-                          const Color(0xFFBAE6FD),
-                          const Color(0xFFE0F2FE),
-                          scaffoldBg,
-                        ],
-                  stops: const [0.0, 0.36, 0.72, 1.0],
-                ),
-              ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: isDark
+                  ? [
+                      const Color(0xFF0C2A45),
+                      const Color(0xFF0F223A),
+                      const Color(0xFF0D182C),
+                      scaffoldBg,
+                    ]
+                  : const [
+                      ShodashaTheme.skyLight,
+                      ShodashaTheme.skyWash,
+                      ShodashaTheme.blueTint,
+                      ShodashaTheme.bg,
+                    ],
+              stops: const [0.0, 0.34, 0.72, 1.0],
             ),
-            if (showArtwork)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  image: DecorationImage(
-                    image: const AssetImage(
-                      'assets/water_hero_bg.jpg',
-                      package: 'shodasha_ui',
-                    ),
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(0.25, -0.1),
-                    opacity: isDark ? 0.30 : 0.78,
-                    onError: (_, _) {},
-                  ),
-                ),
-              ),
-            // Sunlit (or moonlit in dark mode) ambient refraction bloom
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-0.75, -0.85),
-                  radius: 1.15,
-                  colors: isDark
-                      ? const [
-                          Color(0x4038BDF8),
-                          Color(0x140EA5E9),
-                          Color(0x000B1220),
-                        ]
-                      : const [
-                          Color(0x66FFFFFF),
-                          Color(0x1AE0F2FE),
-                          Color(0x00FFFFFF),
-                        ],
-                  stops: const [0.0, 0.45, 1.0],
-                ),
-              ),
-            ),
-            // Soft feather into scaffold background at the lower edge
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    scaffoldBg.withValues(alpha: 0.0),
-                    scaffoldBg.withValues(alpha: 0.35),
-                    scaffoldBg.withValues(alpha: 0.85),
-                    scaffoldBg,
-                  ],
-                  stops: const [0.35, 0.65, 0.86, 1.0],
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
