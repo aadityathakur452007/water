@@ -683,19 +683,34 @@ class TrackingService:
         requested = list(dict.fromkeys(payload.stop_ids))
         today = ist_today_iso()
         ph = ",".join("?" * len(requested))
-        sql = (
-            "SELECT s.id AS stop_id, s.seq AS seq, s.route_id AS route_id, a.lat AS lat, a.lng AS lng"
-            " FROM stops s JOIN routes r ON r.id = s.route_id"
-            " LEFT JOIN orders o ON o.id = s.order_id"
-            " LEFT JOIN addresses a ON a.id = o.address_id"
-            f" WHERE s.id IN ({ph}) AND s.status = 'pending'"
-            " AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
-            " AND (s.rider_id = ? OR (s.rider_id IS NULL AND r.vendor_id ="
-            "      (SELECT assigned_vendor_id FROM users WHERE id = ?)))"
-        )
-        rows = (
-            await self._conn.execute(sql, (*requested, today, today, rider_id, rider_id))
-        ).fetchall()
+        # Frozen order snapshot coordinates win over the live address row
+        # (ADR-102: the rider drives to the address as ordered). Minimal
+        # pre-snapshot test DBs fall back to the plain address join.
+        def _sql(lat_expr: str, lng_expr: str) -> str:
+            return (
+                f"SELECT s.id AS stop_id, s.seq AS seq, s.route_id AS route_id, {lat_expr} AS lat, {lng_expr} AS lng"
+                " FROM stops s JOIN routes r ON r.id = s.route_id"
+                " LEFT JOIN orders o ON o.id = s.order_id"
+                " LEFT JOIN addresses a ON a.id = o.address_id"
+                f" WHERE s.id IN ({ph}) AND s.status = 'pending'"
+                " AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+                " AND (s.rider_id = ? OR (s.rider_id IS NULL AND r.vendor_id ="
+                "      (SELECT assigned_vendor_id FROM users WHERE id = ?)))"
+            )
+
+        params = (*requested, today, today, rider_id, rider_id)
+        try:
+            rows = (
+                await self._conn.execute(
+                    _sql(
+                        "COALESCE(CAST(json_extract(o.address_snapshot_json, '$.lat') AS REAL), a.lat)",
+                        "COALESCE(CAST(json_extract(o.address_snapshot_json, '$.lng') AS REAL), a.lng)",
+                    ),
+                    params,
+                )
+            ).fetchall()
+        except Exception:
+            rows = (await self._conn.execute(_sql("a.lat", "a.lng"), params)).fetchall()
         by_id = {str(r["stop_id"]): dict(r) for r in rows}
         found = [by_id[sid] for sid in requested if sid in by_id]
         if not found:
@@ -719,7 +734,7 @@ class TrackingService:
             json.dumps(
                 {
                     "rider": rider_id,
-                    "origin": [round(origin[0], 3), round(origin[1], 3)],
+                    "origin": [round(origin[0], 4), round(origin[1], 4)],
                     "ids": [s["stop_id"] for s in found],
                     "locked": locked["stop_id"] if locked else None,
                 },
@@ -789,7 +804,12 @@ class TrackingService:
             )
 
         if optimized:
-            await self._persist_stop_order([*ordered, *missing])
+            try:
+                await self._persist_stop_order([*ordered, *missing])
+            except Exception:
+                # Persist failure must not 500 the rider's map: the computed
+                # order still applies for this route revision client-side.
+                log.warning("route_plan seq persist failed for rider %s", rider_id, exc_info=True)
 
         result: dict[str, Any] = {
             "routing": routing,

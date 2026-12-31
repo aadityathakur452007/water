@@ -90,9 +90,12 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
   void _maybeFetchRoutePlan() {
     final rider = widget.controller.riderById(_selectedRiderId);
     if (rider == null || !rider.hasCoordinates || _routeInFlight) return;
-    if (_routeForRiderId == rider.riderId) return;
     final stops = _pendingStopsFor(rider);
     if (stops.isEmpty) return;
+    // Refetch whenever the pending set changes (stop completed/assigned),
+    // not only when the selected rider changes.
+    final routeKey = '${rider.riderId}|${stops.map((s) => s.id).join(',')}';
+    if (_routeForRiderId == routeKey) return;
     _routeInFlight = true;
     final forRider = rider.riderId;
     unawaited(() async {
@@ -124,7 +127,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
             for (final id in (res['ordered_stop_ids'] as List?) ?? const [])
               if (id is String) id,
           ];
-          _routeForRiderId = forRider;
+          _routeForRiderId = routeKey;
         });
       } catch (_) {
         // Routing shed: rider pins alone still show fleet state.
@@ -272,7 +275,11 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
         : distM < 1000
             ? ' · ${distM.round()} m away'
             : ' · ${(distM / 1000).toStringAsFixed(1)} km away';
-    return '${rider.riderName} · Stop 1 of ${pending.length} · next ${next.customerName}$dist';
+    final mine = widget.routeStops.where(
+      (s) => s.riderId == rider.riderId || (s.riderId.isEmpty && s.riderName == rider.riderName),
+    );
+    final doneCount = mine.where((s) => s.isDone).length;
+    return '${rider.riderName} · Stop ${doneCount + 1} of ${mine.length} · next ${next.customerName}$dist';
   }
 
   void _retryTilesAndRefresh() {
@@ -558,6 +565,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                                             _routeGeometry = const [];
                                         _followSelected = true;
                                       });
+                                      _maybeFetchRoutePlan();
                                       _mapCtrl.move(
                                         pos,
                                         math.max(_mapCtrl.camera.zoom, 15.0),

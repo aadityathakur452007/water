@@ -89,7 +89,7 @@ void main() {
           stops: [stop('s1', 1, 'Asha Verma'), stop('s2', 2, 'Rohit Jain')],
           tracking: tracking,
           focusStopId: 's1',
-          onMarkDelivered: (_) async {},
+          onMarkDelivered: (_) async => 'delivered',
           onCall: (_) {},
         ),
       ),

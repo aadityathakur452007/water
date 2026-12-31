@@ -4442,3 +4442,17 @@ The user requested an end-to-end load test of the Shodasha water delivery system
 
 **Consequences:** Rider arm64 APK 21,003,565 B (≤22,000,000 gate, +~185KB net over pre-map baseline). Verification: backend 36 passed (targeted), rider analyze 0 + tests 34/34, vendor analyze 0 + tests 114/114. Remaining risks are device/ops, not code-shape: OEM kill survival, pin quality on vendor-typed addresses, public-demo OSRM dependence until self-hosted, customer/admin route polish deferred.
 
+---
+
+### ADR-361 - Critical Audit Round 2 on Map/Tracking Surfaces: Seven Bugs Fixed (2026-12-31)
+**Date:** 2026-12-31
+**Status:** Implemented locally on `066-rider-inapp-map-navigation` (commit after `f5df04f`); not pushed/deployed
+
+**Context:** Owner requested an every-critical-bug pass (frontend/backend/security), premium unslopped UI, movement-visible driver icon on all surfaces, explicit success/error states, Fleetbase-grade guidance, and low-network behaviour — then to fix and enhance.
+
+**Decision:** Fixed B1–B7 (doc `10-critical-audit-and-enhancements.md`): PodSheet outcome plumbing so dismissals never advance the route; route-plan cache cell 3dp→4dp so reroutes actually reroute; frozen-snapshot coordinates win in route-plan SQL (plain-join fallback); seq-persist failure degrades to in-band plan instead of 500; vendor route refetch keyed by pending-set with correct done-offset progress text; rider puck gains live bearing arrow (vendor/customer/admin heading already existed and was verified); explicit route-unavailable copy on the rider card. Checked-clean: customer heading interpolation, admin heading rotation, httpx-in-Workers precedent, tile caching/retry, WS-first stretched fallbacks.
+
+**Alternatives rejected:** rewriting customer/admin puck rendering (already correct — verified, not churned); adding a route-history store (no product ask); client-only bearing from device compass (GPS bearing from successive fixes is enough at riding speed and needs no new permission/sensor).
+
+**Consequences:** Verification re-run green: backend targeted 36 passed, rider analyze 0 + 34/34, vendor analyze 0 + 114/114. Remaining risks unchanged and stated in doc 10: device smoke (OEM kills, sunlight), public-demo OSRM until self-hosted, customer segment trimming deferred.
+

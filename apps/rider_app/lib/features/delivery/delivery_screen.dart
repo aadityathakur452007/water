@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
@@ -102,7 +104,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     await widget.onRefresh(silent: true);
   }
 
-  Future<void> _openPodSheet(Map<String, dynamic> stop) async {
+  /// Returns the sheet outcome so callers (route map) only advance their
+  /// local stop list on a real delivery/fail/cancel — never on dismiss.
+  Future<String> _openPodSheet(Map<String, dynamic> stop) async {
     if (widget.dutyStatus != 'on_duty') {
       if (widget.onOpenShift != null) {
         widget.onOpenShift!();
@@ -113,8 +117,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           tone: AppToastTone.info,
         );
       }
-      return;
+      return 'dismissed';
     }
+    final outcome = Completer<String>();
+    void complete(String value) {
+      if (!outcome.isCompleted) outcome.complete(value);
+    }
+
     await showAppSheet<void>(
       context: context,
       builder: (_) => PodSheet(
@@ -131,13 +140,16 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           );
         },
         onSuccess: () {
+          complete('delivered');
           widget.onRefresh(silent: false);
         },
         onFailed: () {
+          complete('failed');
           showAppToast(context, 'Stop marked failed', tone: AppToastTone.info);
           widget.onRefresh(silent: false);
         },
         onQueuedOffline: () {
+          complete('delivered');
           showAppToast(
             context,
             'Saved offline — will sync automatically when signal returns',
@@ -145,11 +157,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           );
         },
         onCancelled: () {
+          complete('cancelled');
           showAppToast(context, 'Stop cancelled', tone: AppToastTone.info);
           widget.onRefresh(silent: false);
         },
       ),
     );
+    complete('dismissed');
+    return outcome.future;
   }
 
   @override
@@ -233,12 +248,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }) {
     if (widget.loadState == RouteLoadState.loading) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppGrid.page,
-          0,
-          AppGrid.page,
-          116,
-        ),
+        padding: const EdgeInsets.fromLTRB(AppGrid.page, 0, AppGrid.page, 116),
         children: const [
           ShimmerSkeleton(height: 92, borderRadius: ShodashaTheme.radius),
           SizedBox(height: AppSpacing.lg),
@@ -327,30 +337,30 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                      Text(
-                        '$delivered/$total delivered',
-                        style: ShodashaType.micro.copyWith(
-                          color: ShodashaTheme.blueAccentOf(context),
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                    Text(
+                      '$delivered/$total delivered',
+                      style: ShodashaType.micro.copyWith(
+                        color: ShodashaTheme.blueAccentOf(context),
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      const SizedBox(height: AppGrid.iconGap),
-                      SizedBox(
-                        width: 88,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: total > 0 ? (delivered / total) : 0,
-                            minHeight: 6,
-                            backgroundColor: ShodashaTheme.isDark(context)
-                                ? ShodashaTheme.borderDark
-                                : Colors.white.withValues(alpha: 0.8),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              ShodashaTheme.blueAccentOf(context),
-                            ),
+                    ),
+                    const SizedBox(height: AppGrid.iconGap),
+                    SizedBox(
+                      width: 88,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: total > 0 ? (delivered / total) : 0,
+                          minHeight: 6,
+                          backgroundColor: ShodashaTheme.isDark(context)
+                              ? ShodashaTheme.borderDark
+                              : Colors.white.withValues(alpha: 0.8),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            ShodashaTheme.blueAccentOf(context),
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -681,7 +691,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 color: ShodashaTheme.dangerTintOf(context),
                 borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
                 border: Border.all(
-                  color: ShodashaTheme.dangerInkOf(context).withValues(alpha: 0.4),
+                  color: ShodashaTheme.dangerInkOf(context)
+                      .withValues(alpha: 0.4),
                 ),
               ),
               child: Row(
@@ -886,8 +897,7 @@ class _RiderOfflineBanner extends StatelessWidget {
     final isDark = ShodashaTheme.isDark(context);
     final bg = isDark ? const Color(0xFF2D220A) : ShodashaTheme.solarTint;
     final fg = isDark ? const Color(0xFFFDE68A) : ShodashaTheme.warning;
-    final border =
-        isDark ? const Color(0x66FACC15) : ShodashaTheme.solarBorder;
+    final border = isDark ? const Color(0x66FACC15) : ShodashaTheme.solarBorder;
     return Semantics(
       container: true,
       liveRegion: true,

@@ -17,6 +17,7 @@ Verification: backend 36 targeted passed; rider analyze 0 + 34/34 tests + APK 21
 | `07-role-based-visibility-rbac.md` | Who may see which rider/stops (RBAC matrix + gaps G1–G4) |
 | `08-frontend-backend-matching-and-optimization.md` | Feature→endpoint→DB-cost map; DB/app optimization |
 | `09-failure-register-and-questions.md` | Failure count (8+4), research ledger, question ledger |
+| `10-critical-audit-and-enhancements.md` | Audit round 2: bugs B1–B7 fixed, checked-clean areas, states/low-network matrix |
 
 ## One-paragraph verdict
 

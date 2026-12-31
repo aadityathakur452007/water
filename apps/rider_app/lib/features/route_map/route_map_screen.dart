@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -34,7 +35,10 @@ class RouteMapScreen extends StatefulWidget {
   final List<Map<String, dynamic>> stops;
   final RiderTrackingController? tracking;
   final String? focusStopId;
-  final Future<void> Function(Map<String, dynamic> stop) onMarkDelivered;
+
+  /// Resolves to the PodSheet outcome: 'delivered' | 'failed' | 'cancelled'
+  /// | 'dismissed'. Only delivered/failed/cancelled advance the route.
+  final Future<String> Function(Map<String, dynamic> stop) onMarkDelivered;
   final void Function(String phone) onCall;
 
   @override
@@ -47,6 +51,7 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
   String? _selectedStopId;
   RoutePlan? _plan;
   LatLng? _riderPos;
+  double? _bearingRad;
   bool _planInFlight = false;
   bool _fitted = false;
   bool _tileError = false;
@@ -104,6 +109,15 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
   void _onTrackingChanged() {
     final pos = _trackingPos();
     if (pos == null || pos == _riderPos) return;
+    final prev = _riderPos;
+    if (prev != null && haversineMeters(prev, pos) >= 5) {
+      final dLng = (pos.longitude - prev.longitude) * math.pi / 180;
+      final dLat = (pos.latitude - prev.latitude) * math.pi / 180;
+      _bearingRad = math.atan2(
+        dLng * math.cos(prev.latitude * math.pi / 180),
+        dLat,
+      );
+    }
     _riderPos = pos;
     if (mounted) setState(() {});
     final plan = _plan;
@@ -208,12 +222,18 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
   }
 
   Future<void> _deliver(Map<String, dynamic> stop) async {
-    await widget.onMarkDelivered(stop);
-    if (!mounted) return;
+    final outcome = await widget.onMarkDelivered(stop);
+    if (!mounted || outcome == 'dismissed') return;
+    final newStatus = switch (outcome) {
+      'delivered' => 'done',
+      'failed' => 'failed',
+      'cancelled' => 'cancelled',
+      _ => 'done',
+    };
     setState(() {
       _stops = [
         for (final s in _stops)
-          if (_idOf(s) == _idOf(stop)) {...s, 'status': 'done'} else s,
+          if (_idOf(s) == _idOf(stop)) {...s, 'status': newStatus} else s,
       ];
       if (_selectedStopId == _idOf(stop)) _selectedStopId = _nextPendingId();
     });
@@ -402,6 +422,17 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                           ),
                         ],
                       ),
+                      alignment: Alignment.center,
+                      child: _bearingRad == null
+                          ? null
+                          : Transform.rotate(
+                              angle: _bearingRad!,
+                              child: const Icon(
+                                Icons.navigation_rounded,
+                                size: 13,
+                                color: Colors.white,
+                              ),
+                            ),
                     ),
                   ),
                 ],
@@ -579,6 +610,10 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     } else if (_riderPos != null && stopLatLng(stop) != null && isPending) {
       distanceLine =
           '${formatRouteDistance(haversineMeters(_riderPos!, stopLatLng(stop)!))} · straight-line';
+      if (_plan == null) {
+        distanceLine =
+            '$distanceLine · route could not be loaded, showing stops in order';
+      }
     }
     return Container(
       decoration: BoxDecoration(
