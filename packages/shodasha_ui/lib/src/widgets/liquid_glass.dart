@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme/shodasha_theme.dart';
+import 'ambient_water_hero.dart';
 
 const LinearGradient kSkyWaterHeaderGradient = LinearGradient(
   begin: Alignment.topCenter,
@@ -32,27 +33,14 @@ class SkyWaterBackdropRegion extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// Shared sky-water upper backdrop used inside `Stack`-based screens.
+/// Shared sky-water upper ambient backdrop used inside `Stack`-based screens.
 class SkyWaterBackdrop extends StatelessWidget {
-  const SkyWaterBackdrop({super.key, this.height = 240});
+  const SkyWaterBackdrop({super.key, this.height = 300});
 
   final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final topPad = MediaQuery.paddingOf(context).top;
-    return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      height: height + topPad,
-      child: const IgnorePointer(
-        child: DecoratedBox(
-          decoration: BoxDecoration(gradient: kSkyWaterHeaderGradient),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AmbientWaterCanvas(height: height);
 }
 
 typedef EmeraldGlassBackdrop = SkyWaterBackdrop;
@@ -94,6 +82,10 @@ class LiquidGlassIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = ShodashaTheme.isDark(context);
+    final effectiveColor = isDark && color == ShodashaTheme.blue
+        ? ShodashaTheme.blueAccentDark
+        : color;
     return Container(
       width: size,
       height: size,
@@ -102,20 +94,28 @@ class LiquidGlassIcon extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            const Color(0xFFFDFDFD),
-            Colors.white.withValues(alpha: 0.96),
-            ShodashaTheme.blueTint.withValues(alpha: 0.90),
-          ],
+          colors: isDark
+              ? [
+                  ShodashaTheme.surfaceElevatedDark,
+                  ShodashaTheme.surfaceDark,
+                  ShodashaTheme.blueTintDark,
+                ]
+              : [
+                  const Color(0xFFFDFDFD),
+                  Colors.white.withValues(alpha: 0.96),
+                  ShodashaTheme.blueTint.withValues(alpha: 0.90),
+                ],
           stops: const [0.0, 0.58, 1.0],
         ),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.96),
+          color: isDark
+              ? ShodashaTheme.borderDark
+              : Colors.white.withValues(alpha: 0.96),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: color.withValues(alpha: 0.16),
+            color: effectiveColor.withValues(alpha: isDark ? 0.24 : 0.16),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -137,15 +137,18 @@ class LiquidGlassIcon extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                gradient: const LinearGradient(
+                gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0xD9FFFFFF), Color(0x00FFFFFF)],
+                  colors: [
+                    Colors.white.withValues(alpha: isDark ? 0.22 : 0.85),
+                    const Color(0x00FFFFFF),
+                  ],
                 ),
               ),
             ),
           ),
-          Icon(icon, size: iconSize, color: color),
+          Icon(icon, size: iconSize, color: effectiveColor),
         ],
       ),
     );
@@ -172,7 +175,12 @@ class LiquidGlassPageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 16, 24, 14),
+      padding: const EdgeInsets.fromLTRB(
+        AppGrid.x3,
+        AppGrid.x2,
+        AppGrid.x3,
+        AppGrid.x2,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -182,7 +190,7 @@ class LiquidGlassPageHeader extends StatelessWidget {
               tooltip: 'Back',
               onPressed: onBack ?? () => Navigator.of(context).pop(),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppGrid.x2),
           ],
           Expanded(
             child: Column(
@@ -193,36 +201,25 @@ class LiquidGlassPageHeader extends StatelessWidget {
                   header: true,
                   child: Text(
                     title,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 26,
-                      height: 1.2,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.5,
-                      color: ShodashaTheme.ink,
-                    ),
+                    style: ShodashaType.titleOf(context),
                   ),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppGrid.iconGap),
                   Text(
                     subtitle!,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      height: 1.3,
-                      fontWeight: FontWeight.w500,
-                      color: ShodashaTheme.muted,
-                    ),
+                    style: ShodashaType.microOf(context),
                   ),
                 ],
               ],
             ),
           ),
           if (trailing != null) ...[
-            const SizedBox(width: 12),
+            const SizedBox(width: AppGrid.x2),
             trailing!,
           ],
         ],
@@ -301,15 +298,22 @@ class _BubbleIconButtonState extends State<BubbleIconButton> {
                       height: widget.size,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: ShodashaTheme.surface,
-                        border: Border.all(color: ShodashaTheme.border),
+                        color: ShodashaTheme.surfaceOf(context),
+                        border: Border.all(
+                          color: ShodashaTheme.borderOf(context),
+                        ),
                         boxShadow: ShodashaTheme.subtleCardShadow,
                       ),
                       alignment: Alignment.center,
                       child: Icon(
                         widget.icon,
                         size: widget.iconSize,
-                        color: enabled ? widget.color : ShodashaTheme.muted,
+                        color: enabled
+                            ? (ShodashaTheme.isDark(context) &&
+                                      widget.color == ShodashaTheme.blueDark
+                                  ? ShodashaTheme.blueAccentDark
+                                  : widget.color)
+                            : ShodashaTheme.mutedOf(context),
                       ),
                     ),
                   ),
@@ -389,11 +393,12 @@ class BubbleIconGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (actions.isEmpty) return const SizedBox.shrink();
+    final borderColor = ShodashaTheme.borderOf(context);
     return Container(
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
+        color: ShodashaTheme.surfaceOf(context),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: ShodashaTheme.border),
+        border: Border.all(color: borderColor),
         boxShadow: ShodashaTheme.subtleCardShadow,
       ),
       child: Row(
@@ -404,7 +409,7 @@ class BubbleIconGroup extends StatelessWidget {
               Container(
                 width: 1,
                 height: 20,
-                color: ShodashaTheme.border,
+                color: borderColor,
               ),
             _GroupActionButton(action: actions[i]),
           ],
@@ -422,6 +427,10 @@ class _GroupActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = action.onPressed != null;
+    final activeColor = ShodashaTheme.isDark(context) &&
+            action.color == ShodashaTheme.blueDark
+        ? ShodashaTheme.blueAccentDark
+        : action.color;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -443,7 +452,7 @@ class _GroupActionButton extends StatelessWidget {
               child: Icon(
                 action.icon,
                 size: 20,
-                color: enabled ? action.color : ShodashaTheme.muted,
+                color: enabled ? activeColor : ShodashaTheme.mutedOf(context),
               ),
             ),
           ),
@@ -453,14 +462,14 @@ class _GroupActionButton extends StatelessWidget {
   }
 }
 
-/// Calm Dew content card (`#FFFFFF` matte surface, hairline border, soft depth).
+/// Luminous layered Dew content card on an 8pt radius (`24dp`) with top highlight rim.
 class LiquidGlassCard extends StatelessWidget {
   const LiquidGlassCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = const EdgeInsets.all(AppGrid.x2),
     this.tinted = false,
-    this.outerRadius = 20,
+    this.outerRadius = AppGrid.rCard,
     this.borderRadius,
   });
 
@@ -473,24 +482,48 @@ class LiquidGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveRadius = borderRadius ?? outerRadius;
+    final isDark = ShodashaTheme.isDark(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(effectiveRadius),
         gradient: tinted
-            ? const LinearGradient(
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isDark
+                    ? [
+                        ShodashaTheme.blueTintDark.withValues(alpha: 0.94),
+                        ShodashaTheme.surfaceDark.withValues(alpha: 0.94),
+                      ]
+                    : const [
+                        Color(0xDDF0F9FF),
+                        Color(0xEBFFFFFF),
+                      ],
+              )
+            : LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFFF0F9FF), ShodashaTheme.surface],
-              )
-            : null,
-        color: tinted ? null : ShodashaTheme.surface,
+                colors: isDark
+                    ? [
+                        ShodashaTheme.surfaceElevatedDark.withValues(alpha: 0.94),
+                        ShodashaTheme.surfaceDark.withValues(alpha: 0.94),
+                      ]
+                    : [
+                        Colors.white.withValues(alpha: 0.96),
+                        Colors.white.withValues(alpha: 0.90),
+                      ],
+              ),
         border: Border.all(
-          color: tinted
-              ? ShodashaTheme.blue.withValues(alpha: 0.22)
-              : ShodashaTheme.border,
-          width: 1,
+          color: isDark
+              ? ShodashaTheme.borderDark
+              : (tinted
+                  ? Colors.white.withValues(alpha: 0.92)
+                  : const Color(0xCCFFFFFF)),
+          width: 1.2,
         ),
-        boxShadow: ShodashaTheme.subtleCardShadow,
+        boxShadow: tinted
+            ? ShodashaTheme.ambientGlassShadow
+            : ShodashaTheme.subtleCardShadow,
       ),
       child: Padding(
         padding: padding,
@@ -553,12 +586,16 @@ class _ShimmerSkeletonState extends State<ShimmerSkeleton>
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final effectiveRadius = widget.borderRadius ?? widget.radius;
+    final isDark = ShodashaTheme.isDark(context);
+    final baseColor =
+        isDark ? ShodashaTheme.skeletonDark : const Color(0xFFE2E8F0);
+    final highlightColor = ShodashaTheme.blueTintOf(context);
     if (reduceMotion) {
       return Container(
         width: widget.width,
         height: widget.height,
         decoration: BoxDecoration(
-          color: ShodashaTheme.blueTint,
+          color: highlightColor,
           borderRadius: BorderRadius.circular(effectiveRadius),
         ),
       );
@@ -575,10 +612,10 @@ class _ShimmerSkeletonState extends State<ShimmerSkeleton>
             gradient: LinearGradient(
               begin: Alignment(-1.5 + t * 3.0, -0.3),
               end: Alignment(-0.5 + t * 3.0, 0.3),
-              colors: const [
-                Color(0xFFE2E8F0),
-                ShodashaTheme.blueTint,
-                Color(0xFFE2E8F0),
+              colors: [
+                baseColor,
+                highlightColor,
+                baseColor,
               ],
             ),
           ),

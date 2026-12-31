@@ -22,6 +22,8 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   );
   final _held = TextEditingController(text: '0');
   final _dues = TextEditingController(text: '0');
+  final _draft = DraftDebouncer();
+  static const _draftId = 'vendor.add_customer';
 
   bool _startSub = false;
   bool _isOffice = false;
@@ -32,7 +34,75 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    for (final c in [_name, _phone, _address, _pincode, _container, _held, _dues]) {
+      c.addListener(_saveDraftSoon);
+    }
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (_name.text.isEmpty && saved['name'] is String) {
+        _name.text = saved['name'] as String;
+      }
+      if (_phone.text.isEmpty && saved['phone'] is String) {
+        _phone.text = saved['phone'] as String;
+      }
+      if (_address.text.isEmpty && saved['address'] is String) {
+        _address.text = saved['address'] as String;
+      }
+      if (saved['pincode'] is String && (saved['pincode'] as String).isNotEmpty) {
+        _pincode.text = saved['pincode'] as String;
+      }
+      if (saved['container'] is String &&
+          (saved['container'] as String).isNotEmpty) {
+        _container.text = saved['container'] as String;
+      }
+      if (saved['held'] is String && (saved['held'] as String).isNotEmpty) {
+        _held.text = saved['held'] as String;
+      }
+      if (saved['dues'] is String && (saved['dues'] as String).isNotEmpty) {
+        _dues.text = saved['dues'] as String;
+      }
+      if (saved['start_sub'] is bool) _startSub = saved['start_sub'] as bool;
+      if (saved['is_office'] is bool) _isOffice = saved['is_office'] as bool;
+      if (saved['schedule'] is String) {
+        _schedule = saved['schedule'] as String;
+      }
+      if (saved['sub_qty'] is int) _subQty = saved['sub_qty'] as int;
+    });
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'name': _name.text,
+          'phone': _phone.text,
+          'address': _address.text,
+          'pincode': _pincode.text,
+          'container': _container.text,
+          'held': _held.text,
+          'dues': _dues.text,
+          'start_sub': _startSub,
+          'is_office': _isOffice,
+          'schedule': _schedule,
+          'sub_qty': _subQty,
+        }),
+      );
+    });
+  }
+
+  @override
   void dispose() {
+    _draft.dispose();
+    for (final c in [_name, _phone, _address, _pincode, _container, _held, _dues]) {
+      c.removeListener(_saveDraftSoon);
+    }
     _name.dispose();
     _phone.dispose();
     _address.dispose();
@@ -77,6 +147,7 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
         subQty: _subQty,
       );
       if (!mounted) return;
+      unawaited(FormDraftStore.clear(_draftId));
       setState(() {
         _saving = false;
         _saved = true;

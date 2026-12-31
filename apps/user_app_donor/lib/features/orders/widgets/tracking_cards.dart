@@ -25,7 +25,9 @@ class _HeaderCard extends StatelessWidget {
     final title = order.itemSummary.isEmpty
         ? 'Order #${order.id}'
         : order.itemSummary;
-    return AppCard(
+    return LayeredGlassSurface(
+      accentGlow: true,
+      padding: const EdgeInsets.all(AppGrid.x2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -37,15 +39,10 @@ class _HeaderCard extends StatelessWidget {
                   title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
-                    color: ShodashaTheme.ink,
-                  ),
+                  style: ShodashaType.bodyBold,
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppGrid.x1),
               StatusPill(
                 label: orderStateLabel(order.state),
                 tone: tone,
@@ -54,7 +51,7 @@ class _HeaderCard extends StatelessWidget {
             ],
           ),
           if (order.addressLabel.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppGrid.x1),
             Row(
               children: [
                 const Icon(
@@ -62,15 +59,13 @@ class _HeaderCard extends StatelessWidget {
                   size: 16,
                   color: ShodashaTheme.muted,
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: AppGrid.iconGap),
                 Expanded(
                   child: Text(
                     order.addressLabel,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.35,
+                    style: ShodashaType.micro.copyWith(
                       color: ShodashaTheme.muted,
                     ),
                   ),
@@ -79,7 +74,7 @@ class _HeaderCard extends StatelessWidget {
             ),
           ],
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+            padding: EdgeInsets.symmetric(vertical: AppGrid.x2),
             child: Divider(height: 1, color: ShodashaTheme.border),
           ),
           Row(
@@ -91,26 +86,22 @@ class _HeaderCard extends StatelessWidget {
                   children: [
                     Text(
                       formatRupees(order.totalPaise),
-                      style: const TextStyle(
-                        fontSize: 22,
+                      style: ShodashaType.title.copyWith(
                         fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
-                        color: ShodashaTheme.ink,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: AppGrid.iconGap),
                     Text(
                       'Total bill',
-                      style: const TextStyle(
-                        fontSize: 12,
+                      style: ShodashaType.micro.copyWith(
                         color: ShodashaTheme.muted,
-                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppGrid.x1),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -118,24 +109,22 @@ class _HeaderCard extends StatelessWidget {
                     Text(
                       order.paymentLabel,
                       textAlign: TextAlign.right,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                      style: ShodashaType.micro.copyWith(
+                        fontWeight: FontWeight.w700,
                         color: order.isPaid
                             ? ShodashaTheme.successDark
                             : ShodashaTheme.muted,
                       ),
                     ),
                     if (order.refundPending) ...[
-                      const SizedBox(height: 2),
+                      const SizedBox(height: AppGrid.iconGap),
                       Text(
                         '${ordersStringsHi['refundPending']!} • '
                         '${formatRupees(order.refundAmountPaise)}',
                         textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          fontSize: 11,
+                        style: ShodashaType.micro.copyWith(
                           color: ShodashaTheme.blue,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
@@ -312,58 +301,44 @@ class _LiveStopsAheadBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isNext = stopsAhead == 0;
-    // Single brand treatment (donor status-banner grammar, token
-    // palette only): teal for both live states, depth from the icon chip —
-    // no out-of-token colors.
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Color(0xFFEFF6FF),
-        borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
-        border: Border.all(
-          color: isNext
-              ? ShodashaTheme.blue.withValues(alpha: 0.45)
-              : ShodashaTheme.border,
-        ),
-      ),
+    return LayeredGlassSurface(
+      borderRadius: AppGrid.rCard,
+      blurSigma: 16,
+      fillAlpha: 0.76,
+      accentGlow: isNext,
+      padding: const EdgeInsets.all(AppGrid.x2),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(AppGrid.x1),
             decoration: BoxDecoration(
-              color: isNext ? ShodashaTheme.blue : ShodashaTheme.surface,
+              color: isNext ? ShodashaTheme.blue : Colors.white.withValues(alpha: 0.9),
               shape: BoxShape.circle,
+              boxShadow: ShodashaTheme.subtleCardShadow,
             ),
             child: Icon(
-              isNext ? Icons.local_shipping : Icons.route,
+              isNext ? Icons.local_shipping_rounded : Icons.route_rounded,
               color: isNext ? ShodashaTheme.surface : ShodashaTheme.blue,
               size: 20,
             ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(width: AppGrid.x2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isNext
-                      ? 'Next stop is yours'
-                      : 'Driver is $stopsAhead stops away',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    color: ShodashaTheme.ink,
-                  ),
+                  isNext ? 'Next stop is yours' : 'Driver is $stopsAhead stops away',
+                  style: ShodashaType.title,
                 ),
-                const SizedBox(height: AppSpacing.xs),
+                const SizedBox(height: AppGrid.iconGap),
                 Text(
                   isNext
                       ? 'Arriving now · Please keep your empty jar ready'
                       : 'Estimated arrival in ~${stopsAhead * 10}–${stopsAhead * 15} mins · Keep empty jar ready',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: ShodashaTheme.ink,
+                  style: ShodashaType.body.copyWith(
+                    color: ShodashaTheme.inkSecondary,
                   ),
                 ),
               ],
@@ -1221,9 +1196,9 @@ class _LiveRiderMapCardState extends State<_LiveRiderMapCard>
         : null;
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+      borderRadius: BorderRadius.circular(AppGrid.rCard),
       child: SizedBox(
-        height: 180,
+        height: 224,
         child: AnimatedBuilder(
           animation: _animCtrl,
           builder: (context, _) {

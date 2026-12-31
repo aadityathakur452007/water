@@ -29,6 +29,7 @@ import 'features/shell/donor_shell.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await precacheShodashaGlass();
+  await ShodashaThemeController.instance.init();
   ErrorWidget.builder = (FlutterErrorDetails details) {
     return Material(
       color: ShodashaTheme.bg,
@@ -176,42 +177,56 @@ class _ShodashaDonorAppState extends State<ShodashaDonorApp> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_ready) {
-      return MaterialApp(
-        theme: buildShodashaTheme(),
-        home: const Scaffold(body: Center(child: CircularProgressIndicator())),
-      );
-    }
-    return MaterialApp(
-      title: 'Shodasha',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: _navigatorKey,
-      theme: buildShodashaTheme(),
-      scrollBehavior: const _AppleBouncingScrollBehavior(),
-      builder: (context, child) {
-        final clamped = MediaQuery.textScalerOf(context)
-            .scale(1.0)
-            .clamp(0.85, 1.35);
-        return MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(clamped)),
-          child: ShodashaGlassHost(child: child ?? const SizedBox.shrink()),
+    return ListenableBuilder(
+      listenable: ShodashaThemeController.instance,
+      builder: (context, _) {
+        final mode = ShodashaThemeController.instance.mode;
+        if (!_ready) {
+          return MaterialApp(
+            theme: buildShodashaTheme(),
+            darkTheme: buildShodashaDarkTheme(),
+            themeMode: mode,
+            home: const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            ),
+          );
+        }
+        return MaterialApp(
+          title: 'Shodasha',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: _navigatorKey,
+          theme: buildShodashaTheme(),
+          darkTheme: buildShodashaDarkTheme(),
+          themeMode: mode,
+          scrollBehavior: const _AppleBouncingScrollBehavior(),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            final unclamped = mq.textScaler.clamp(minScaleFactor: 0.85);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: unclamped),
+              child: ShodashaThemeTransitionScope(
+                child: ShodashaGlassHost(
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            );
+          },
+          home: AuthGate(
+            controller: _auth,
+            api: _api,
+            home: DonorShell(
+              api: _api,
+              auth: _auth,
+              booking: _booking,
+              addresses: _addresses,
+              orders: _orders,
+              profile: _profile,
+              household: _household,
+              razorpayKeyId: kRazorpayKeyId,
+            ),
+          ),
         );
       },
-      home: AuthGate(
-        controller: _auth,
-        api: _api,
-        home: DonorShell(
-          api: _api,
-          auth: _auth,
-          booking: _booking,
-          addresses: _addresses,
-          orders: _orders,
-          profile: _profile,
-          household: _household,
-          razorpayKeyId: kRazorpayKeyId,
-        ),
-      ),
     );
   }
 }

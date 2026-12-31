@@ -53,23 +53,24 @@ class AppBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = ShodashaTheme.isDark(context);
     final (ground, ink, line, icon) = switch (tone) {
       AppBannerTone.offline => (
-        ShodashaTheme.solarTint,
-        ShodashaTheme.warning,
-        ShodashaTheme.solarBorder,
+        isDark ? const Color(0xFF2D220A) : ShodashaTheme.solarTint,
+        isDark ? const Color(0xFFFDE68A) : ShodashaTheme.warning,
+        isDark ? const Color(0x66FACC15) : ShodashaTheme.solarBorder,
         Icons.cloud_off,
       ),
       AppBannerTone.stale => (
-        ShodashaTheme.blueTint,
-        ShodashaTheme.link,
-        ShodashaTheme.blue.withValues(alpha: 0.25),
+        ShodashaTheme.blueTintOf(context),
+        ShodashaTheme.blueAccentOf(context),
+        ShodashaTheme.blueAccentOf(context).withValues(alpha: 0.30),
         Icons.history,
       ),
       AppBannerTone.success => (
-        const Color(0xFFE0F2FE),
-        ShodashaTheme.blue,
-        const Color(0xFFBAE6FD),
+        ShodashaTheme.blueTintOf(context),
+        ShodashaTheme.blueAccentOf(context),
+        ShodashaTheme.blueAccentOf(context).withValues(alpha: 0.36),
         Icons.check_circle_outline,
       ),
     };

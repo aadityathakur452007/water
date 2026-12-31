@@ -760,10 +760,48 @@ class _ComplaintFormSheet extends StatefulWidget {
 class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
   final _orderCtrl = TextEditingController();
   final _textCtrl = TextEditingController();
+  final _draft = DraftDebouncer();
+  static const _draftId = 'customer.support';
   String _reason = 'water_quality';
   bool _touched = false;
   bool _sending = false;
   bool _sent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _orderCtrl.addListener(_saveDraftSoon);
+    _textCtrl.addListener(_saveDraftSoon);
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (_orderCtrl.text.isEmpty && saved['order_id'] is String) {
+        _orderCtrl.text = saved['order_id'] as String;
+      }
+      if (_textCtrl.text.isEmpty && saved['text'] is String) {
+        _textCtrl.text = saved['text'] as String;
+      }
+      if (saved['reason'] is String && (saved['reason'] as String).isNotEmpty) {
+        _reason = saved['reason'] as String;
+      }
+    });
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'order_id': _orderCtrl.text,
+          'text': _textCtrl.text,
+          'reason': _reason,
+        }),
+      );
+    });
+  }
 
   bool get _textOk {
     final length = _textCtrl.text.trim().length;
@@ -806,6 +844,9 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
 
   @override
   void dispose() {
+    _draft.dispose();
+    _orderCtrl.removeListener(_saveDraftSoon);
+    _textCtrl.removeListener(_saveDraftSoon);
     _orderCtrl.dispose();
     _textCtrl.dispose();
     super.dispose();
@@ -824,6 +865,7 @@ class _ComplaintFormSheetState extends State<_ComplaintFormSheet> {
     );
     if (!mounted) return;
     if (error == null) {
+      unawaited(FormDraftStore.clear(_draftId));
       setState(() {
         _sending = false;
         _sent = true;

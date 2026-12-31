@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:shodasha_core/shodasha_core.dart'
+    show DraftDebouncer, FormDraftStore;
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
@@ -211,15 +215,14 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                       size: 18,
                                       color: ShodashaTheme.warningDark,
                                     ),
-                                    const SizedBox(width: AppSpacing.sm),
+                                    const SizedBox(width: AppGrid.x1),
                                     Expanded(
                                       child: Text(
                                         'Cash declaration required: declare shift cash (₹${(_pendingSystemPaise / 100).round()}) before starting your next shift.',
-                                        style: const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
+                                        style: ShodashaType.micro.copyWith(
+                                          fontWeight: FontWeight.w700,
                                           color: ShodashaTheme.warningDark,
-                                          fontFeatures: [
+                                          fontFeatures: const [
                                             FontFeature.tabularFigures(),
                                           ],
                                         ),
@@ -228,7 +231,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: AppSpacing.md),
+                              const SizedBox(height: AppGrid.x2),
                             ],
                             LiquidGlassCard(
                               tinted: true,
@@ -246,7 +249,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                             ? ShodashaTheme.blue
                                             : ShodashaTheme.warning,
                                       ),
-                                      const SizedBox(width: 14),
+                                      const SizedBox(width: AppGrid.x2),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
@@ -254,19 +257,16 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                           children: [
                                             Text(
                                               isOnDuty ? 'On duty' : 'Off duty',
-                                              style: const TextStyle(
-                                                fontSize: 17,
-                                                fontWeight: FontWeight.w700,
-                                                color: ShodashaTheme.ink,
-                                              ),
+                                              style: ShodashaType.title,
                                             ),
-                                            const SizedBox(height: 2),
+                                            const SizedBox(
+                                              height: AppGrid.iconGap,
+                                            ),
                                             Text(
                                               isOnDuty
                                                   ? 'Ready to deliver today’s stops'
                                                   : 'Delivery actions are paused',
-                                              style: const TextStyle(
-                                                fontSize: 13,
+                                              style: ShodashaType.micro.copyWith(
                                                 color: ShodashaTheme.muted,
                                               ),
                                             ),
@@ -275,7 +275,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: AppSpacing.lg),
+                                  const SizedBox(height: AppGrid.x3),
                                   if (isOnDuty)
                                     AppButton(
                                       label: 'Go Off Duty',
@@ -371,6 +371,9 @@ class _ShiftScreenState extends State<ShiftScreen> {
                               _RiderEarningsCard(earnings: _earnings!),
                             ],
 
+                            const SectionHeader(title: 'Appearance'),
+                            const ShodashaThemeSelector(),
+
                             const SectionHeader(title: 'Account'),
                             LiquidGlassCard(
                               child: Column(
@@ -389,23 +392,22 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                           children: [
                                             Text(
                                               riderName,
-                                              style: const TextStyle(
-                                                fontSize: 15.5,
-                                                fontWeight: FontWeight.w700,
-                                                color: ShodashaTheme.ink,
+                                              style: ShodashaType.bodyBoldOf(
+                                                context,
                                               ),
                                             ),
                                             if (phone.isNotEmpty) ...[
                                               const SizedBox(height: 2),
                                               Text(
                                                 phone,
-                                                style: const TextStyle(
-                                                  fontSize: 13,
-                                                  color: ShodashaTheme.muted,
-                                                  fontFeatures: [
-                                                    FontFeature.tabularFigures(),
-                                                  ],
-                                                ),
+                                                style:
+                                                    ShodashaType.microOf(
+                                                      context,
+                                                    ).copyWith(
+                                                      fontFeatures: const [
+                                                        FontFeature.tabularFigures(),
+                                                      ],
+                                                    ),
                                               ),
                                             ],
                                           ],
@@ -476,7 +478,7 @@ class _StatCell extends StatelessWidget {
           style: TextStyle(
             fontSize: 22,
             fontWeight: FontWeight.w700,
-            color: accent ?? ShodashaTheme.ink,
+            color: accent ?? ShodashaTheme.inkOf(context),
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
@@ -609,10 +611,13 @@ class _RiderCashDeclarationSheetState
     extends State<_RiderCashDeclarationSheet> {
   late final TextEditingController _cashController;
   final _noteController = TextEditingController();
+  final _draft = DraftDebouncer();
+  static const _draftId = 'rider.cash_decl';
   late int _systemPaise = widget.fallbackSystemPaise;
   bool _loadingPreview = true;
   bool _submitting = false;
   bool _submitted = false;
+  bool _hasSavedDraft = false;
   String? _error;
 
   @override
@@ -621,7 +626,33 @@ class _RiderCashDeclarationSheetState
     _cashController = TextEditingController(
       text: '${(widget.fallbackSystemPaise / 100).round()}',
     );
-    _fetchPreview();
+    _cashController.addListener(_saveDraftSoon);
+    _noteController.addListener(_saveDraftSoon);
+    _restoreDraft().then((_) => _fetchPreview());
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    _hasSavedDraft = true;
+    if (saved['cash'] is String && (saved['cash'] as String).isNotEmpty) {
+      _cashController.text = saved['cash'] as String;
+    }
+    if (saved['note'] is String) {
+      _noteController.text = saved['note'] as String;
+    }
+    setState(() {});
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'cash': _cashController.text,
+          'note': _noteController.text,
+        }),
+      );
+    });
   }
 
   Future<void> _fetchPreview() async {
@@ -631,7 +662,9 @@ class _RiderCashDeclarationSheetState
       if (mounted && sys != null) {
         setState(() {
           _systemPaise = sys;
-          _cashController.text = '${(sys / 100).round()}';
+          if (!_hasSavedDraft) {
+            _cashController.text = '${(sys / 100).round()}';
+          }
         });
       }
     } catch (_) {
@@ -643,6 +676,9 @@ class _RiderCashDeclarationSheetState
 
   @override
   void dispose() {
+    _draft.dispose();
+    _cashController.removeListener(_saveDraftSoon);
+    _noteController.removeListener(_saveDraftSoon);
     _cashController.dispose();
     _noteController.dispose();
     super.dispose();
@@ -666,6 +702,7 @@ class _RiderCashDeclarationSheetState
         dutyOff: widget.dutyOff,
       );
       if (mounted) {
+        unawaited(FormDraftStore.clear(_draftId));
         setState(() {
           _submitting = false;
           _submitted = true;

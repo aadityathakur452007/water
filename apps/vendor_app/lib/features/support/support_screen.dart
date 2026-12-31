@@ -1,9 +1,13 @@
 // Support screen: verify a dispute/quality task by id (from push/admin).
 // Explicit _SupportMode enum, emerald glass header, shimmer skeleton, and AppToast.
 
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/cascade.dart';
+import 'package:shodasha_core/shodasha_core.dart'
+    show DraftDebouncer, FormDraftStore;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
 import 'support_controller.dart';
@@ -23,6 +27,8 @@ class _SupportScreenState extends State<SupportScreen> {
   final _id = TextEditingController();
   final _note = TextEditingController();
   final _scrollCtrl = ScrollController();
+  final _draft = DraftDebouncer();
+  static const _draftId = 'vendor.support';
   String _check = 'seal';
   _SupportMode _mode = _SupportMode.dispute;
 
@@ -30,8 +36,37 @@ class _SupportScreenState extends State<SupportScreen> {
   void initState() {
     super.initState();
     widget.controller.addListener(_onChange);
+    _id.addListener(_saveDraftSoon);
+    _note.addListener(_saveDraftSoon);
+    _restoreDraft();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       widget.controller.loadQueue();
+    });
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    if (_id.text.isEmpty && saved['id'] is String) {
+      _id.text = saved['id'] as String;
+    }
+    if (_note.text.isEmpty && saved['note'] is String) {
+      _note.text = saved['note'] as String;
+    }
+    if (saved['check'] is String) {
+      setState(() => _check = saved['check'] as String);
+    }
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'id': _id.text,
+          'note': _note.text,
+          'check': _check,
+        }),
+      );
     });
   }
 
@@ -41,6 +76,9 @@ class _SupportScreenState extends State<SupportScreen> {
 
   @override
   void dispose() {
+    _draft.dispose();
+    _id.removeListener(_saveDraftSoon);
+    _note.removeListener(_saveDraftSoon);
     widget.controller.removeListener(_onChange);
     _id.dispose();
     _note.dispose();
@@ -87,6 +125,7 @@ class _SupportScreenState extends State<SupportScreen> {
       );
       widget.controller.clearNotice();
       if (ok) {
+        unawaited(FormDraftStore.clear(_draftId));
         _id.clear();
         _note.clear();
       }

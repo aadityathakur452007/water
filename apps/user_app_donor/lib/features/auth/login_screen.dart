@@ -15,6 +15,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 
+import 'package:shodasha_core/shodasha_core.dart'
+    show DraftDebouncer, FormDraftStore;
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../legal/privacy_policy_screen.dart';
@@ -58,6 +60,9 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   String? _localNotice;
   Timer? _rateTimer;
 
+  final _draft = DraftDebouncer();
+  static const _draftId = 'customer.auth';
+
   AuthController get _auth => widget.controller;
 
   @override
@@ -70,20 +75,55 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
       vsync: this,
       duration: const Duration(milliseconds: 260),
     );
+    _name.addListener(_onDraftInput);
     _phone.addListener(_onInputChanged);
+    _referrerPhone.addListener(_onDraftInput);
     _password.addListener(_onInputChanged);
     if (_auth.rateLimitSecondsRemaining > 0) _startRateTimer();
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    if (_name.text.isEmpty && (saved['name']?.toString().isNotEmpty ?? false)) {
+      _name.text = saved['name'].toString();
+    }
+    if (_phone.text.isEmpty &&
+        (saved['phone']?.toString().isNotEmpty ?? false)) {
+      _phone.text = saved['phone'].toString();
+    }
+    if (_referrerPhone.text.isEmpty &&
+        (saved['referrer_phone']?.toString().isNotEmpty ?? false)) {
+      _referrerPhone.text = saved['referrer_phone'].toString();
+    }
+  }
+
+  void _onDraftInput() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'name': _name.text,
+          'phone': _phone.text,
+          'referrer_phone': _referrerPhone.text,
+        }),
+      );
+    });
   }
 
   void _onInputChanged() {
+    _onDraftInput();
     if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _draft.dispose();
     _rateTimer?.cancel();
     _shakeCtrl.dispose();
+    _name.removeListener(_onDraftInput);
     _phone.removeListener(_onInputChanged);
+    _referrerPhone.removeListener(_onDraftInput);
     _password.removeListener(_onInputChanged);
     _name.dispose();
     _phone.dispose();
@@ -171,6 +211,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     if (!mounted) return;
 
     if (ok) {
+      unawaited(FormDraftStore.clear(_draftId));
       TextInput.finishAutofillContext();
       // AuthGate swaps to the shell on the controller notification.
       setState(() => _submitting = false);
@@ -336,7 +377,7 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
   Widget build(BuildContext context) {
     final viewInsets = MediaQuery.of(context).viewInsets.bottom;
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: SafeArea(
         top: false,
         child: LayoutBuilder(

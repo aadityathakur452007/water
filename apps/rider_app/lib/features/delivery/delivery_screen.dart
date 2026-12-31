@@ -173,10 +173,10 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     }).toList();
 
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
-          const SkyWaterBackdrop(height: 240),
+          const AmbientWaterCanvas(height: 320),
           SafeArea(
             bottom: false,
             child: Center(
@@ -266,16 +266,18 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 Text(
                   widget.errorMessage ?? 'Could not load today’s route',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14.5,
-                    color: ShodashaTheme.inkSecondary,
+                    color: ShodashaTheme.inkSecondaryOf(context),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 AppGradientButton(
                   label: 'Retry',
+                  busyLabel: 'Retrying…',
                   icon: Icons.refresh_rounded,
-                  onTap: () => widget.onRefresh(silent: false),
+                  onTap: null,
+                  onTapAsync: () => widget.onRefresh(silent: false),
                 ),
               ],
             ),
@@ -290,86 +292,67 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         onRefresh: () => widget.onRefresh(silent: false),
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-            24,
+            AppGrid.x3,
             0,
-            24,
+            AppGrid.x3,
             64 + MediaQuery.viewPaddingOf(context).bottom + 24,
           ),
           children: [
-            // Shift Progress Card
-            LiquidGlassCard(
-              tinted: true,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          DewFlow(
-                            value: delivered,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                            ),
-                          ),
-                          Text(
-                            ' of $total delivered',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.ink,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
+            if (widget.errorMessage != null &&
+                widget.errorMessage!.isNotEmpty) ...[
+              _RiderOfflineBanner(
+                message: widget.errorMessage!,
+                onRetry: () => widget.onRefresh(silent: false),
+              ),
+              const SizedBox(height: AppGrid.x1),
+            ],
+            // Hero Metric First + Glass Progress Pill (stays compact above fold)
+            HeroMetricBlock(
+              eyebrow: 'Active Deliveries',
+              value: '$pending',
+              unit: pending == 1 ? 'stop left' : 'stops left',
+              trailing: LayeredGlassSurface(
+                borderRadius: AppGrid.rInner,
+                blurSigma: 14,
+                fillAlpha: 0.78,
+                accentGlow: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppGrid.x2,
+                  vertical: AppGrid.x1,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                      Text(
+                        '$delivered/$total delivered',
+                        style: ShodashaType.micro.copyWith(
+                          color: ShodashaTheme.blueAccentOf(context),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          DewFlow(
-                            value: pending,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.blueDark,
+                      const SizedBox(height: AppGrid.iconGap),
+                      SizedBox(
+                        width: 88,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: total > 0 ? (delivered / total) : 0,
+                            minHeight: 6,
+                            backgroundColor: ShodashaTheme.isDark(context)
+                                ? ShodashaTheme.borderDark
+                                : Colors.white.withValues(alpha: 0.8),
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              ShodashaTheme.blueAccentOf(context),
                             ),
                           ),
-                          const Text(
-                            ' remaining',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              color: ShodashaTheme.blueDark,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: total > 0 ? (delivered / total) : 0,
-                      minHeight: 7,
-                      backgroundColor: Colors.white.withValues(alpha: 0.8),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        ShodashaTheme.blue,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppGrid.x1),
 
             // Segmented Pill Filter
             Row(
@@ -382,7 +365,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         setState(() => _filter = _DeliveryFilter.pending),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: AppGrid.x1),
                 Expanded(
                   child: _FilterTab(
                     label: 'Completed ($closedCount)',
@@ -393,7 +376,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppGrid.x1),
 
             // Stop Search Bar
             if (widget.stops.isNotEmpty) ...[
@@ -416,20 +399,24 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       : null,
                   isDense: true,
                   filled: true,
-                  fillColor: Colors.white,
+                  fillColor: ShodashaTheme.surfaceOf(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                    borderSide: const BorderSide(color: ShodashaTheme.border),
+                    borderSide: BorderSide(
+                      color: ShodashaTheme.borderOf(context),
+                    ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                    borderSide: const BorderSide(color: ShodashaTheme.border),
+                    borderSide: BorderSide(
+                      color: ShodashaTheme.borderOf(context),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: AppGrid.x1),
             ] else
-              const SizedBox(height: AppSpacing.xs),
+              const SizedBox(height: AppGrid.iconGap),
 
             if (visibleStops.isEmpty)
               Padding(
@@ -459,20 +446,20 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                             ? 'All deliveries completed for today'
                             : 'No completed deliveries yet',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                       if (widget.stops.isEmpty) ...[
                         const SizedBox(height: AppSpacing.xs),
-                        const Text(
+                        Text(
                           'Pull down to refresh once your vendor assigns stops to your route.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
                             fontSize: 13,
-                            color: ShodashaTheme.muted,
+                            color: ShodashaTheme.mutedOf(context),
                           ),
                         ),
                       ],
@@ -517,14 +504,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               Expanded(
                 child: Text(
                   customerName,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
+                  style: ShodashaType.bodyBoldOf(context).copyWith(
                     color: isDelivered
-                        ? ShodashaTheme.muted
-                        : ShodashaTheme.ink,
+                        ? ShodashaTheme.mutedOf(context)
+                        : ShodashaTheme.inkOf(context),
                   ),
                 ),
               ),
@@ -557,26 +542,27 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           // Address + Landmark
           Text(
             formatted,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 13.5,
+            style: ShodashaType.micro.copyWith(
               height: 1.35,
               color: isDelivered
-                  ? ShodashaTheme.muted
-                  : ShodashaTheme.inkSecondary,
+                  ? ShodashaTheme.mutedOf(context)
+                  : ShodashaTheme.inkSecondaryOf(context),
             ),
           ),
           if (landmark.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
               'Landmark: $landmark',
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
+              style: ShodashaType.micro.copyWith(
+                color: ShodashaTheme.mutedOf(context),
+              ),
             ),
           ],
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppGrid.x1),
 
           // High-signal badges only: Qty + Payment (+ No OTP only when offline)
           Wrap(
@@ -886,6 +872,62 @@ class _SyncOutboxBanner extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _RiderOfflineBanner extends StatelessWidget {
+  const _RiderOfflineBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = ShodashaTheme.isDark(context);
+    final bg = isDark ? const Color(0xFF2D220A) : ShodashaTheme.solarTint;
+    final fg = isDark ? const Color(0xFFFDE68A) : ShodashaTheme.warning;
+    final border =
+        isDark ? const Color(0x66FACC15) : ShodashaTheme.solarBorder;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppGrid.x2,
+          vertical: AppGrid.x1,
+        ),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppGrid.rInner),
+          border: Border.all(color: border),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 18, color: fg),
+            const SizedBox(width: AppGrid.x1),
+            Expanded(
+              child: Text(
+                message,
+                style: ShodashaType.micro.copyWith(
+                  color: fg,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppGrid.x1),
+            AppButton(
+              label: 'Retry',
+              busyLabel: 'Retrying…',
+              kind: AppButtonKind.ghost,
+              expand: false,
+              height: 40,
+              onPressed: null,
+              onPressedAsync: onRetry,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

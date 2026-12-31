@@ -28,6 +28,8 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
   final _houseFocus = FocusNode();
   final _streetFocus = FocusNode();
   final _pincodeFocus = FocusNode();
+  final _draft = DraftDebouncer();
+  static const _draftId = 'customer.address.new';
 
   bool get _isNew => widget.existing == null;
 
@@ -67,11 +69,71 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
         _selectedTag = 'Other';
       }
       _customLabel = TextEditingController();
+      _house.addListener(_saveDraftSoon);
+      _street.addListener(_saveDraftSoon);
+      _pincode.addListener(_saveDraftSoon);
+      _landmark.addListener(_saveDraftSoon);
+      _customLabel.addListener(_saveDraftSoon);
+      _restoreDraft();
     }
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (_house.text.isEmpty && saved['house'] is String) {
+        _house.text = saved['house'] as String;
+      }
+      if (_street.text.isEmpty && saved['street'] is String) {
+        _street.text = saved['street'] as String;
+      }
+      if (_pincode.text.isEmpty && saved['pincode'] is String) {
+        _pincode.text = saved['pincode'] as String;
+      }
+      if (_landmark.text.isEmpty && saved['landmark'] is String) {
+        _landmark.text = saved['landmark'] as String;
+      }
+      if (_customLabel.text.isEmpty && saved['custom_label'] is String) {
+        _customLabel.text = saved['custom_label'] as String;
+      }
+      if (saved['tag'] is String && (saved['tag'] as String).isNotEmpty) {
+        _selectedTag = saved['tag'] as String;
+      }
+      if (saved['lift'] is bool) _lift = saved['lift'] as bool;
+    });
+    if (_pincode.text.trim().isNotEmpty) {
+      unawaited(_checkPincodeService(_pincode.text));
+    }
+  }
+
+  void _saveDraftSoon() {
+    if (!_isNew) return;
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'house': _house.text,
+          'street': _street.text,
+          'pincode': _pincode.text,
+          'landmark': _landmark.text,
+          'custom_label': _customLabel.text,
+          'tag': _selectedTag,
+          'lift': _lift,
+        }),
+      );
+    });
   }
 
   @override
   void dispose() {
+    _draft.dispose();
+    if (_isNew) {
+      _house.removeListener(_saveDraftSoon);
+      _street.removeListener(_saveDraftSoon);
+      _pincode.removeListener(_saveDraftSoon);
+      _landmark.removeListener(_saveDraftSoon);
+      _customLabel.removeListener(_saveDraftSoon);
+    }
     _house.dispose();
     _street.dispose();
     _pincode.dispose();
@@ -188,6 +250,7 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
     if (!mounted) return;
 
     if (ok) {
+      if (_isNew) unawaited(FormDraftStore.clear(_draftId));
       setState(() {
         _busy = false;
         _saved = true;

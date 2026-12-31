@@ -52,6 +52,7 @@ void main() async {
     // Corrupted secure storage falls back to signed-out login screen.
   }
   await precacheShodashaGlass();
+  await ShodashaThemeController.instance.init();
   runApp(RiderApp(api: api));
 }
 
@@ -111,36 +112,43 @@ class _RiderAppState extends State<RiderApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: _navKey,
-      title: 'Shodasha Rider',
-      debugShowCheckedModeBanner: false,
-      theme: buildShodashaTheme(),
-      scrollBehavior: const AppleBouncingScrollBehavior(),
-      builder: (context, child) {
-        final mq = MediaQuery.of(context);
-        final clamped = mq.textScaler.clamp(
-          minScaleFactor: 0.85,
-          maxScaleFactor: 1.35,
-        );
-        return MediaQuery(
-          data: mq.copyWith(textScaler: clamped),
-          child: ShodashaGlassHost(
-            child: child ?? const SizedBox.shrink(),
-          ),
+    return ListenableBuilder(
+      listenable: ShodashaThemeController.instance,
+      builder: (context, _) {
+        return MaterialApp(
+          navigatorKey: _navKey,
+          title: 'Shodasha Rider',
+          debugShowCheckedModeBanner: false,
+          theme: buildShodashaTheme(),
+          darkTheme: buildShodashaDarkTheme(),
+          themeMode: ShodashaThemeController.instance.mode,
+          scrollBehavior: const AppleBouncingScrollBehavior(),
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            final unclamped = mq.textScaler.clamp(minScaleFactor: 0.85);
+            return MediaQuery(
+              data: mq.copyWith(textScaler: unclamped),
+              child: ShodashaThemeTransitionScope(
+                child: ShodashaGlassHost(
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            );
+          },
+          home: _isAuthenticated
+              ? RiderShell(
+                  api: widget.api,
+                  onLogout: _onLogout,
+                )
+              : LoginScreen(
+                  api: widget.api,
+                  onLoginSuccess: _onLoginSuccess,
+                  initialNotice: _sessionNotice,
+                  initialMode:
+                      _sessionNotice != null ? RiderAuthMode.signIn : null,
+                ),
         );
       },
-      home: _isAuthenticated
-          ? RiderShell(
-              api: widget.api,
-              onLogout: _onLogout,
-            )
-          : LoginScreen(
-              api: widget.api,
-              onLoginSuccess: _onLoginSuccess,
-              initialNotice: _sessionNotice,
-              initialMode: _sessionNotice != null ? RiderAuthMode.signIn : null,
-            ),
     );
   }
 }

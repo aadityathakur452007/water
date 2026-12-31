@@ -1,6 +1,8 @@
 library shodasha_ui;
 
 export 'src/theme/shodasha_theme.dart';
+export 'src/widgets/ambient_water_hero.dart';
+export 'src/widgets/animated_theme_reveal.dart';
 export 'src/widgets/app_button.dart';
 export 'src/widgets/app_controls.dart';
 export 'src/widgets/app_gradient_button.dart';

@@ -1,8 +1,10 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:shodasha_core/shodasha_core.dart' show newIdempotencyKey;
+import 'package:shodasha_core/shodasha_core.dart'
+    show DraftDebouncer, FormDraftStore, newIdempotencyKey;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -47,6 +49,8 @@ class _PodSheetState extends State<PodSheet> {
   final _cancelOtpController = TextEditingController();
   final _cashController = TextEditingController();
   final _failNoteController = TextEditingController();
+  final _draft = DraftDebouncer();
+  late final String _draftId = 'rider.pod.${widget.stop['id']}';
   late final String _idemKey = newIdempotencyKey();
   late int _emptiesCount;
   late int _fullsCount;
@@ -90,10 +94,63 @@ class _PodSheetState extends State<PodSheet> {
     final dueRs = (amountDue / 100).round();
     _maxCashRs = math.min(9999, dueRs + 500);
     _cashController.text = amountDue > 0 ? '${amountDue ~/ 100}' : '0';
+    _cashController.addListener(_saveDraftSoon);
+    _failNoteController.addListener(_saveDraftSoon);
+    _restoreDraft();
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = await FormDraftStore.read(_draftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (saved['cash'] is String && (saved['cash'] as String).isNotEmpty) {
+        _cashController.text = saved['cash'] as String;
+      }
+      if (saved['fulls'] is int) {
+        _fullsCount = (saved['fulls'] as int).clamp(0, _expectedQty);
+      }
+      if (saved['empties'] is int) {
+        _emptiesCount = (saved['empties'] as int).clamp(0, _maxEmpties);
+      }
+      if (saved['damaged'] is int) {
+        _damagedEmpties = (saved['damaged'] as int).clamp(0, _emptiesCount);
+      }
+      if (saved['caps'] is int) {
+        _capsMissing = (saved['caps'] as int).clamp(0, _maxCapsMissing);
+      }
+      if (saved['seal_ok'] is bool) _sealOk = saved['seal_ok'] as bool;
+      if (saved['fail_reason'] is String &&
+          (saved['fail_reason'] as String).isNotEmpty) {
+        _failReason = saved['fail_reason'] as String;
+      }
+      if (saved['fail_note'] is String) {
+        _failNoteController.text = saved['fail_note'] as String;
+      }
+    });
+  }
+
+  void _saveDraftSoon() {
+    _draft.schedule(() {
+      unawaited(
+        FormDraftStore.write(_draftId, {
+          'cash': _cashController.text,
+          'fulls': _fullsCount,
+          'empties': _emptiesCount,
+          'damaged': _damagedEmpties,
+          'caps': _capsMissing,
+          'seal_ok': _sealOk,
+          'fail_reason': _failReason,
+          'fail_note': _failNoteController.text,
+        }),
+      );
+    });
   }
 
   @override
   void dispose() {
+    _draft.dispose();
+    _cashController.removeListener(_saveDraftSoon);
+    _failNoteController.removeListener(_saveDraftSoon);
     _otpController.dispose();
     _cancelOtpController.dispose();
     _cashController.dispose();
@@ -153,6 +210,7 @@ class _PodSheetState extends State<PodSheet> {
         idempotencyKey: _idemKey,
       );
       if (mounted) {
+        unawaited(FormDraftStore.clear(_draftId));
         setState(() => _submitState = _PodSubmitState.success);
         Navigator.of(context).pop();
         widget.onSuccess();
@@ -176,6 +234,7 @@ class _PodSheetState extends State<PodSheet> {
           },
         );
         if (mounted) {
+          unawaited(FormDraftStore.clear(_draftId));
           Navigator.of(context).pop();
           widget.onQueuedOffline?.call();
         }
@@ -203,6 +262,7 @@ class _PodSheetState extends State<PodSheet> {
         note: _failNoteController.text.trim(),
       );
       if (mounted) {
+        unawaited(FormDraftStore.clear(_draftId));
         Navigator.of(context).pop();
         widget.onFailed?.call();
       }
@@ -238,6 +298,7 @@ class _PodSheetState extends State<PodSheet> {
         reason: _cancelReason,
       );
       if (mounted) {
+        unawaited(FormDraftStore.clear(_draftId));
         Navigator.of(context).pop();
         widget.onCancelled?.call();
       }

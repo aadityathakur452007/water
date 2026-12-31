@@ -56,51 +56,46 @@ class DonorTopBar extends StatelessWidget {
     };
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+      padding: const EdgeInsets.fromLTRB(
+        AppGrid.x3,
+        AppGrid.x2,
+        AppGrid.x3,
+        AppGrid.x2,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Container(
-                width: 36,
-                height: 36,
-                padding: const EdgeInsets.all(4),
+                width: 40,
+                height: 40,
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.88),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: Colors.white, width: 1),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ShodashaTheme.blue.withValues(alpha: 0.12),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+                  color: ShodashaTheme.glassTintOf(context),
+                  borderRadius: BorderRadius.circular(AppGrid.rInner),
+                  border: Border.all(
+                    color: ShodashaTheme.glassBorderTopOf(context),
+                  ),
+                  boxShadow: ShodashaTheme.subtleCardShadow,
                 ),
                 child: Image.asset(
                   'assets/logo.png',
                   fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
+                  errorBuilder: (_, _, _) => Icon(
                     Icons.water_drop_rounded,
-                    color: ShodashaTheme.blue,
+                    color: ShodashaTheme.blueAccentOf(context),
                     size: 20,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              const Expanded(
+              const SizedBox(width: AppGrid.x2),
+              Expanded(
                 child: Text(
                   'Shodasha',
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 26,
-                    height: 1.2,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.5,
-                    color: ShodashaTheme.ink,
-                  ),
+                  style: ShodashaType.titleOf(context),
                 ),
               ),
               WaterBubbleIconButton(
@@ -110,7 +105,7 @@ class DonorTopBar extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppGrid.x2),
           _AddressGlassCapsule(
             hasAddress: hasAddress,
             addressTag: trimmedLabel,
@@ -161,26 +156,14 @@ class _AddressGlassCapsule extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.82),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: addressError
-                    ? ShodashaTheme.danger.withValues(alpha: 0.30)
-                    : Colors.white.withValues(alpha: 0.95),
-                width: 1.2,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: ShodashaTheme.blue.withValues(alpha: 0.08),
-                  blurRadius: 12,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+          borderRadius: BorderRadius.circular(AppGrid.rCard),
+          child: LayeredGlassSurface(
+            borderRadius: AppGrid.rCard,
+            blurSigma: 14,
+            fillAlpha: 0.74,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppGrid.x2,
+              vertical: AppGrid.x1,
             ),
             child: Row(
               children: [
@@ -256,10 +239,10 @@ class _AddressGlassCapsule extends StatelessWidget {
                           Flexible(
                             child: Text(
                               addressTitle,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: ShodashaTheme.ink,
+                              style: TextStyle(
+                                color: ShodashaTheme.inkOf(context),
                                 fontWeight: FontWeight.w700,
                                 fontSize: 13,
                               ),
@@ -271,10 +254,10 @@ class _AddressGlassCapsule extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           addressSubtitle!,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: ShodashaTheme.muted,
+                          style: TextStyle(
+                            color: ShodashaTheme.mutedOf(context),
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
                           ),
@@ -285,10 +268,10 @@ class _AddressGlassCapsule extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 if (addressError)
-                  const Text(
+                  Text(
                     'Retry',
                     style: TextStyle(
-                      color: ShodashaTheme.blue,
+                      color: ShodashaTheme.blueAccentOf(context),
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),

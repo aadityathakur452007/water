@@ -129,21 +129,26 @@ class AppStateView extends StatelessWidget {
       );
     }
 
+    final isDark = ShodashaTheme.isDark(context);
     final tint = switch (_kind) {
-      _StateKind.empty => const Color(0xFFE0F2FE),
-      _StateKind.stale => ShodashaTheme.solarTint,
-      _StateKind.error =>
-        isNetwork
-            ? ShodashaTheme.solarTint
-            : ShodashaTheme.danger.withValues(alpha: 0.08),
-      _StateKind.loading || _StateKind.content => const Color(0xFFE0F2FE),
+      _StateKind.empty => ShodashaTheme.blueTintOf(context),
+      _StateKind.stale =>
+        isDark ? const Color(0xFF2D220A) : ShodashaTheme.solarTint,
+      _StateKind.error => isNetwork
+          ? (isDark ? const Color(0xFF2D220A) : ShodashaTheme.solarTint)
+          : ShodashaTheme.danger.withValues(alpha: isDark ? 0.22 : 0.08),
+      _StateKind.loading || _StateKind.content =>
+        ShodashaTheme.blueTintOf(context),
     };
     final tone = switch (_kind) {
-      _StateKind.empty => ShodashaTheme.blue,
-      _StateKind.stale => ShodashaTheme.warning,
-      _StateKind.error =>
-        isNetwork ? ShodashaTheme.warning : ShodashaTheme.danger,
-      _StateKind.loading || _StateKind.content => ShodashaTheme.blue,
+      _StateKind.empty => ShodashaTheme.blueAccentOf(context),
+      _StateKind.stale =>
+        isDark ? const Color(0xFFFDE68A) : ShodashaTheme.warning,
+      _StateKind.error => isNetwork
+          ? (isDark ? const Color(0xFFFDE68A) : ShodashaTheme.warning)
+          : (isDark ? const Color(0xFFF87171) : ShodashaTheme.danger),
+      _StateKind.loading || _StateKind.content =>
+        ShodashaTheme.blueAccentOf(context),
     };
 
     final reduceMotion = MediaQuery.disableAnimationsOf(context);

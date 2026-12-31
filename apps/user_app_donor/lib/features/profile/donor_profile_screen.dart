@@ -126,7 +126,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -193,12 +193,12 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(AppSpacing.lg),
                                   decoration: BoxDecoration(
-                                    color: ShodashaTheme.surface,
+                                    color: ShodashaTheme.surfaceOf(context),
                                     borderRadius: BorderRadius.circular(
                                       ShodashaTheme.radius,
                                     ),
                                     border: Border.all(
-                                      color: ShodashaTheme.border,
+                                      color: ShodashaTheme.borderOf(context),
                                     ),
                                   ),
                                   child: Column(
@@ -232,31 +232,37 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                                   name.isEmpty
                                                       ? 'Your profile'
                                                       : name,
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 18,
                                                     fontWeight: FontWeight.w700,
                                                     letterSpacing: -0.2,
-                                                    color: ShodashaTheme.ink,
+                                                    color: ShodashaTheme.inkOf(
+                                                      context,
+                                                    ),
                                                   ),
                                                 ),
                                                 if (phone.isNotEmpty) ...[
                                                   const SizedBox(height: 4),
                                                   Text(
                                                     phone,
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontSize: 12,
                                                       color:
-                                                          ShodashaTheme.muted,
+                                                          ShodashaTheme.mutedOf(
+                                                            context,
+                                                          ),
                                                     ),
                                                   ),
                                                 ],
                                                 if (email.isNotEmpty)
                                                   Text(
                                                     email,
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontSize: 12,
                                                       color:
-                                                          ShodashaTheme.muted,
+                                                          ShodashaTheme.mutedOf(
+                                                            context,
+                                                          ),
                                                     ),
                                                   ),
                                               ],
@@ -422,6 +428,8 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 subtitle: 'RO + UV + Ozone · 20L sealed jars',
                                 onTap: () => _showQuality(),
                               ),
+                              const ShodashaThemeSelector(),
+                              const SizedBox(height: AppSpacing.lg),
                               ListenableBuilder(
                                 listenable: DonorLocaleController.instance,
                                 builder: (context, _) {
@@ -499,33 +507,42 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
           kind: AppButtonKind.secondary,
           onPressed: () => Navigator.of(ctx).pop(),
         ),
-        child: const Text(
+        child: Text(
           'Every Shodasha 20L can undergoes automated 9-stage purification '
           '(RO + UV + Ozonation), batch tested daily at our certified Bhopal '
           'facility. Mineral analysis reports are verified and available upon request.',
-          style: TextStyle(height: 1.5, fontSize: 14, color: ShodashaTheme.ink),
+          style: TextStyle(
+            height: 1.5,
+            fontSize: 14,
+            color: ShodashaTheme.inkOf(ctx),
+          ),
         ),
       ),
     );
   }
 
   Widget _stat(String value, String label) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: ShodashaTheme.blue,
+    return Builder(
+      builder: (context) => Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: ShodashaTheme.blueAccentOf(context),
+            ),
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, color: ShodashaTheme.muted),
-        ),
-      ],
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: ShodashaTheme.mutedOf(context),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -545,50 +562,56 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: ShodashaTheme.minTarget),
-          child: Row(
-            children: [
-              Container(
-                height: 40,
-                width: 40,
-                decoration: BoxDecoration(
-                  color: Color(0xFFEFF6FF),
-                  borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+          child: Builder(
+            builder: (context) => Row(
+              children: [
+                Container(
+                  height: 40,
+                  width: 40,
+                  decoration: BoxDecoration(
+                    color: ShodashaTheme.blueTintOf(context),
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: ShodashaTheme.blueAccentOf(context),
+                    size: 20,
+                  ),
                 ),
-                child: Icon(icon, color: ShodashaTheme.blue, size: 20),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                        color: ShodashaTheme.ink,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: ShodashaTheme.inkOf(context),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: ShodashaTheme.muted,
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: ShodashaTheme.mutedOf(context),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: ShodashaTheme.muted,
-                size: 22,
-              ),
-            ],
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: ShodashaTheme.mutedOf(context),
+                  size: 22,
+                ),
+              ],
+            ),
           ),
         ),
       ),

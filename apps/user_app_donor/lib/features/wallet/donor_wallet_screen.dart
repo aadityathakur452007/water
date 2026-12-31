@@ -365,10 +365,10 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.all(AppGrid.x2),
           decoration: BoxDecoration(
             color: ShodashaTheme.blue,
-            borderRadius: BorderRadius.circular(ShodashaTheme.radiusLg),
+            borderRadius: BorderRadius.circular(AppGrid.rCard),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -446,7 +446,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             ledger.referralCount > 0 ||
             ledger.isOffice ||
             ledger.monthlyDueDate != null) ...[
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppGrid.x1),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -456,10 +456,10 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                     Expanded(
                       child: Text(
                         hasDeposit ? 'Deposit details' : 'Account summary',
-                        style: const TextStyle(
+                        style: ShodashaType.microOf(context).copyWith(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: ShodashaTheme.ink,
+                          color: ShodashaTheme.inkOf(context),
                         ),
                       ),
                     ),
@@ -563,49 +563,30 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
     final duesPaise = ledger.duesPaise;
     final req = ledger.activeRequest;
     final busy = _controller.isRequestingPickup;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFE0F2FE), Color(0xFFFFFFFF)],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFFBAE6FD), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: ShodashaTheme.blue.withValues(alpha: 0.10),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+    return LayeredGlassSurface(
+      borderRadius: AppGrid.rCard,
+      accentGlow: true,
+      padding: const EdgeInsets.all(AppGrid.x2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const LiquidGlassIcon(
+                icon: Icons.payments_outlined,
+                size: 38,
+                iconSize: 19,
+              ),
+              const SizedBox(width: AppGrid.x1),
+              Expanded(
+                child: Text(
+                  '${formatInr(duesPaise)} pending cash dues',
+                  style: ShodashaType.bodyBold,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const LiquidGlassIcon(
-                  icon: Icons.payments_outlined,
-                  size: 38,
-                  iconSize: 19,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    '${formatInr(duesPaise)} pending cash dues',
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppGrid.x1),
             if (req != null) ...[
               Container(
                 padding: const EdgeInsets.all(12),
@@ -701,27 +682,25 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                 ),
               ),
             ] else ...[
-              const Text(
+              Text(
                 'Notify your delivery rider to collect cash dues at your doorstep. '
                 'You will get a 4-digit settlement code to confirm cash payment.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.45,
+                style: ShodashaType.micro.copyWith(
+                  height: 1.4,
                   color: ShodashaTheme.muted,
                 ),
               ),
               if (_controller.pickupError != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: AppGrid.x1),
                 Text(
                   _controller.pickupError!,
-                  style: const TextStyle(
-                    fontSize: 12.5,
+                  style: ShodashaType.micro.copyWith(
                     color: ShodashaTheme.danger,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: AppGrid.x1),
               AppGradientButton(
                 label: 'Pay dues (${formatInr(duesPaise)} Cash Pickup)',
                 pill: false,
@@ -745,7 +724,6 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
             ],
           ],
         ),
-      ),
     );
   }
 
@@ -793,25 +771,34 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   }
 
   Widget _row(String label, String value, {bool emphasis = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 13, color: ShodashaTheme.muted),
+    return Builder(
+      builder: (context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: ShodashaTheme.mutedOf(context),
+                ),
+              ),
             ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: emphasis ? ShodashaTheme.danger : ShodashaTheme.ink,
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: emphasis
+                    ? (ShodashaTheme.isDark(context)
+                        ? const Color(0xFFF87171)
+                        : ShodashaTheme.danger)
+                    : ShodashaTheme.inkOf(context),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -201,9 +201,13 @@ class RouteController extends ChangeNotifier {
   int _expectEmpties = 0;
   int _pendingSync = 0;
   List<Map<String, dynamic>> _extraRequests = const [];
+  bool _staleOffline = false;
+  String? _staleError;
 
   RouteState get state => _state;
   String? get error => _error;
+  bool get staleOffline => _staleOffline;
+  String? get staleError => _staleError;
   List<RouteStop> get stops => _stops;
   List<RouteStop> get skipped => _skipped;
   int get takeFulls => _takeFulls;
@@ -244,9 +248,11 @@ class RouteController extends ChangeNotifier {
   }
 
   Future<void> _loadInner({bool silent = false}) async {
-    if (!silent || _state != RouteState.loaded) {
+    if (!silent && _stops.isEmpty && _state != RouteState.loaded) {
       _state = RouteState.loading;
       _error = null;
+      _staleOffline = false;
+      _staleError = null;
       _safeNotify();
     }
     try {
@@ -266,23 +272,50 @@ class RouteController extends ChangeNotifier {
       final loading = raw['loading'] as Map<String, dynamic>?;
       _takeFulls = (loading?['take_fulls'] as num?)?.toInt() ?? 0;
       _expectEmpties = (loading?['expect_empties'] as num?)?.toInt() ?? 0;
+      _staleOffline = false;
+      _staleError = null;
       _state = _stops.isEmpty ? RouteState.empty : RouteState.loaded;
       try {
         _extraRequests = await _api.vendorExtraRequests(status: 'pending');
       } catch (_) {}
     } on ApiException catch (e) {
-      if (e.isNetwork) {
-        _state = RouteState.offline;
-        _error = vtr(
-          'नेटवर्क नहीं — Sync में कतार देखें',
-          'Network unavailable — check queued stops in Sync',
-        );
+      final msg = e.isNetwork
+          ? vtr(
+              'नेटवर्क नहीं — पुराना डेटा दिख रहा है',
+              'You’re offline — showing last loaded stops',
+            )
+          : vtr(
+              'रूट लोड नहीं हुआ — दोबारा प्रयास करें',
+              'Could not refresh route — please try again',
+            );
+      if (_stops.isNotEmpty) {
+        _state = RouteState.loaded;
+        _staleOffline = e.isNetwork;
+        _staleError = msg;
+      } else {
+        _state = e.isNetwork ? RouteState.offline : RouteState.error;
+        _error = e.isNetwork
+            ? vtr(
+                'नेटवर्क नहीं — Sync में कतार देखें',
+                'Network unavailable — check queued stops in Sync',
+              )
+            : vtr(
+                'रूट लोड नहीं हुआ — दोबारा प्रयास करें',
+                'Could not load route — please try again',
+              );
+      }
+    } catch (_) {
+      final msg = vtr(
+        'रूट लोड नहीं हुआ — दोबारा प्रयास करें',
+        'Could not load route — please try again',
+      );
+      if (_stops.isNotEmpty) {
+        _state = RouteState.loaded;
+        _staleOffline = false;
+        _staleError = msg;
       } else {
         _state = RouteState.error;
-        _error = vtr(
-          'रूट लोड नहीं हुआ — दोबारा प्रयास करें',
-          'Could not load route — please try again',
-        );
+        _error = msg;
       }
     }
     _safeNotify();

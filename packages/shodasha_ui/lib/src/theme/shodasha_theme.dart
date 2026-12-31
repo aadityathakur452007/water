@@ -1,9 +1,10 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Unified Sky-Water Blue & Liquid-Glass design tokens across Shodasha apps.
 abstract final class ShodashaTheme {
-  // Neutral ramp
+  // Neutral ramp (Light)
   static const Color bg = Color(0xFFF8FAFC);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color ink = Color(0xFF0F172A);
@@ -11,6 +12,42 @@ abstract final class ShodashaTheme {
   static const Color muted = Color(0xFF64748B);
   static const Color border = Color(0xFFE2E8F0);
   static const Color skeleton = Color(0xFFE2E8F0);
+
+  // Abyssal Ocean Neutral Ramp (Dark — avoids pure #000000 per guardrails)
+  static const Color bgDark = Color(0xFF0B1220);
+  static const Color surfaceDark = Color(0xFF131E33);
+  static const Color surfaceElevatedDark = Color(0xFF1A2842);
+  static const Color inkDark = Color(0xFFF1F5F9);
+  static const Color inkSecondaryDark = Color(0xFFCBD5E1);
+  static const Color mutedDark = Color(0xFF94A3B8);
+  static const Color borderDark = Color(0x337DD3FC);
+  static const Color skeletonDark = Color(0xFF1E293B);
+  static const Color blueAccentDark = Color(0xFF38BDF8);
+  static const Color blueTintDark = Color(0xFF0F2942);
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color bgOf(BuildContext context) => isDark(context) ? bgDark : bg;
+  static Color surfaceOf(BuildContext context) =>
+      isDark(context) ? surfaceDark : surface;
+  static Color surfaceElevatedOf(BuildContext context) =>
+      isDark(context) ? surfaceElevatedDark : surface;
+  static Color inkOf(BuildContext context) => isDark(context) ? inkDark : ink;
+  static Color inkSecondaryOf(BuildContext context) =>
+      isDark(context) ? inkSecondaryDark : inkSecondary;
+  static Color mutedOf(BuildContext context) =>
+      isDark(context) ? mutedDark : muted;
+  static Color borderOf(BuildContext context) =>
+      isDark(context) ? borderDark : border;
+  static Color blueAccentOf(BuildContext context) =>
+      isDark(context) ? blueAccentDark : blueDark;
+  static Color blueTintOf(BuildContext context) =>
+      isDark(context) ? blueTintDark : blueTint;
+  static Color glassTintOf(BuildContext context) =>
+      isDark(context) ? const Color(0xCC16243B) : const Color(0xB8FFFFFF);
+  static Color glassBorderTopOf(BuildContext context) =>
+      isDark(context) ? const Color(0x477DD3FC) : const Color(0xE6FFFFFF);
 
   // Sky-Water Blue brand identity
   static const Color blueBright = Color(0xFF0EA5E9);
@@ -65,18 +102,36 @@ abstract final class ShodashaTheme {
   static const Color dangerDark = Color(0xFFB91C1C);
   static const Color dangerTint = Color(0xFFFEF2F2);
 
-  // Metrics
-  static const double radiusSm = 12.0;
-  static const double radius = 16.0;
-  static const double radiusLg = 20.0;
-  static const double radiusSheet = 28.0;
+  // Metrics (8pt grid locked)
+  static const double radiusSm = 16.0;
+  static const double radius = 24.0;
+  static const double radiusLg = 24.0;
+  static const double radiusSheet = 32.0;
   static const double minTarget = 48.0;
 
   static const List<BoxShadow> subtleCardShadow = [
     BoxShadow(
+      color: Color(0x140284C7),
+      blurRadius: 24,
+      offset: Offset(0, 8),
+    ),
+    BoxShadow(
       color: Color(0x0A0F172A),
-      blurRadius: 14,
-      offset: Offset(0, 4),
+      blurRadius: 4,
+      offset: Offset(0, 1),
+    ),
+  ];
+
+  static const List<BoxShadow> ambientGlassShadow = [
+    BoxShadow(
+      color: Color(0x1F0284C7),
+      blurRadius: 32,
+      offset: Offset(0, 12),
+    ),
+    BoxShadow(
+      color: Color(0x0D0F172A),
+      blurRadius: 6,
+      offset: Offset(0, 2),
     ),
   ];
 
@@ -85,13 +140,138 @@ abstract final class ShodashaTheme {
       );
 
   static ThemeData get lightTheme => buildShodashaTheme();
+  static ThemeData get darkTheme => buildShodashaDarkTheme();
 }
 
-/// 4/8/12/16/24/32 spacing scale.
+/// Manages persistent [ThemeMode] (`system`, `light`, `dark`) plus focal origin
+/// metadata for animated Apple/Emil-calibrated Light <-> Dark reveals.
+class ShodashaThemeController extends ChangeNotifier {
+  ShodashaThemeController._();
+
+  static final ShodashaThemeController instance = ShodashaThemeController._();
+  static const String _prefKey = 'shodasha_theme_mode_v1';
+
+  ThemeMode _mode = ThemeMode.system;
+  Offset? _lastOrigin;
+  int _changeRevision = 0;
+
+  ThemeMode get mode => _mode;
+  Offset? get lastOrigin => _lastOrigin;
+  int get changeRevision => _changeRevision;
+
+  Future<void> init() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_prefKey);
+      _mode = switch (saved) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> setMode(ThemeMode next, {Offset? origin}) async {
+    _lastOrigin = origin;
+    if (_mode == next) return;
+    _mode = next;
+    _changeRevision++;
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefKey, switch (next) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+      });
+    } catch (_) {}
+  }
+
+  /// Resets in-memory state cleanly for deterministic widget tests.
+  void resetForTest([ThemeMode mode = ThemeMode.system]) {
+    _mode = mode;
+    _lastOrigin = null;
+    _changeRevision = 0;
+    notifyListeners();
+  }
+}
+
+/// Strict 4-size typographic scale across all Shodasha mobile surfaces:
+/// Hero (`44sp`), Title (`20sp`), Body (`15sp`), Micro (`12sp`).
+abstract final class ShodashaType {
+  static const TextStyle hero = TextStyle(
+    fontSize: 44.0,
+    height: 1.05,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -1.5,
+    color: ShodashaTheme.ink,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  static const TextStyle title = TextStyle(
+    fontSize: 20.0,
+    height: 1.25,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.4,
+    color: ShodashaTheme.ink,
+  );
+
+  static const TextStyle body = TextStyle(
+    fontSize: 15.0,
+    height: 1.45,
+    fontWeight: FontWeight.w500,
+    letterSpacing: -0.1,
+    color: ShodashaTheme.ink,
+  );
+
+  static const TextStyle bodyBold = TextStyle(
+    fontSize: 15.0,
+    height: 1.45,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.1,
+    color: ShodashaTheme.ink,
+  );
+
+  static const TextStyle micro = TextStyle(
+    fontSize: 12.0,
+    height: 1.35,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 0.2,
+    color: ShodashaTheme.muted,
+  );
+
+  static TextStyle heroOf(BuildContext context) =>
+      hero.copyWith(color: ShodashaTheme.inkOf(context));
+  static TextStyle titleOf(BuildContext context) =>
+      title.copyWith(color: ShodashaTheme.inkOf(context));
+  static TextStyle bodyOf(BuildContext context) =>
+      body.copyWith(color: ShodashaTheme.inkOf(context));
+  static TextStyle bodyBoldOf(BuildContext context) =>
+      bodyBold.copyWith(color: ShodashaTheme.inkOf(context));
+  static TextStyle microOf(BuildContext context) =>
+      micro.copyWith(color: ShodashaTheme.mutedOf(context));
+}
+
+/// Strict 8-point spatial grid (`4dp` strictly for micro icon-label gaps).
+abstract final class AppGrid {
+  static const double iconGap = 4.0;
+  static const double x1 = 8.0;
+  static const double x2 = 16.0;
+  static const double x3 = 24.0;
+  static const double x4 = 32.0;
+  static const double x6 = 48.0;
+
+  static const double rInner = 16.0;
+  static const double rCard = 24.0;
+  static const double rSheet = 32.0;
+}
+
+/// Backwards-compatible spacing scale aligned to 8pt multiples.
 abstract final class AppSpacing {
-  static const double xs = 4.0;
+  static const double xs = 8.0;
   static const double sm = 8.0;
-  static const double md = 12.0;
+  static const double md = 16.0;
   static const double lg = 16.0;
   static const double xl = 24.0;
   static const double xxl = 32.0;
@@ -333,6 +513,92 @@ ThemeData buildShodashaTheme() {
     ),
     dividerTheme: const DividerThemeData(
       color: ShodashaTheme.border,
+      thickness: 1,
+      space: 1,
+    ),
+  );
+}
+
+ThemeData buildShodashaDarkTheme() {
+  final base = ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: ShodashaTheme.blueBright,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: ShodashaTheme.blueBright,
+      onPrimary: ShodashaTheme.bgDark,
+      secondary: ShodashaTheme.skyWash,
+      surface: ShodashaTheme.surfaceDark,
+      onSurface: ShodashaTheme.inkDark,
+      error: const Color(0xFFF87171),
+    ),
+    scaffoldBackgroundColor: ShodashaTheme.bgDark,
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: ShodashaTheme.blueBright,
+      selectionColor: Color(0x5538BDF8),
+      selectionHandleColor: ShodashaTheme.blueBright,
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      },
+    ),
+  );
+  return base.copyWith(
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.transparent,
+      foregroundColor: ShodashaTheme.inkDark,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: ShodashaTheme.surfaceElevatedDark,
+      contentTextStyle: const TextStyle(
+        color: ShodashaTheme.inkDark,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    cardTheme: CardThemeData(
+      color: ShodashaTheme.surfaceDark,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+        side: const BorderSide(color: ShodashaTheme.borderDark),
+      ),
+      margin: EdgeInsets.zero,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: ShodashaTheme.surfaceElevatedDark,
+      labelStyle: const TextStyle(color: ShodashaTheme.mutedDark),
+      hintStyle: const TextStyle(color: ShodashaTheme.mutedDark),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: const BorderSide(color: ShodashaTheme.borderDark),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: const BorderSide(color: ShodashaTheme.borderDark),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: const BorderSide(color: ShodashaTheme.blueBright, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        borderSide: const BorderSide(color: Color(0xFFF87171)),
+      ),
+    ),
+    dividerTheme: const DividerThemeData(
+      color: ShodashaTheme.borderDark,
       thickness: 1,
       space: 1,
     ),

@@ -185,14 +185,22 @@ class _RiderShellState extends State<RiderShell> with WidgetsBindingObserver {
         }
       }
     } catch (e) {
-      if (mounted && !silent) {
-        setState(() {
-          _loadState = RouteLoadState.error;
-          _errorMessage = friendlyErrorText(
-            e,
-            fallback: 'Could not load today’s route. Please retry.',
-          );
-        });
+      if (mounted) {
+        final msg = friendlyErrorText(
+          e,
+          fallback: 'Could not load today’s route. Please retry.',
+        );
+        if (_stops.isNotEmpty) {
+          setState(() {
+            _loadState = RouteLoadState.ready;
+            _errorMessage = msg;
+          });
+        } else if (!silent) {
+          setState(() {
+            _loadState = RouteLoadState.error;
+            _errorMessage = msg;
+          });
+        }
       }
     }
   }

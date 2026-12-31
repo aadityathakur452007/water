@@ -4,6 +4,31 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**OFFLINE RESILIENCE, LARGE TEXT, SAVED DRAFTS, DOUBLE-TAP LOCKS & DARK MODE (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-353):**
+- **No Internet (Offline Message + Retain Loaded Data + Retry):**
+  - Updated `RiderShell` + `DeliveryScreen` (`_RiderOfflineBanner`) and `Vendor` `RouteController` (`staleOffline` / `staleError`) + `RouteScreen` (`_OfflineStaleBanner`) to retain already-loaded stops on offline refresh failure and surface inline `Retry` (`onPressedAsync`) alongside existing Customer Home (`BookingController` + `DonorHomeTab`), Wallet, Orders, and Subscriptions offline banners.
+- **Large Text (`2.0x+` Accessibility Support):**
+  - Removed artificial `maxScaleFactor: 1.35` clamps from `apps/user_app_donor/lib/main.dart`, `apps/rider_app/lib/main.dart`, and `apps/vendor_app/lib/main.dart` (`clamp(minScaleFactor: 0.85)`).
+  - Updated `AppButton`, `AppGradientButton` (`ConstrainedBox(minHeight: ...)` + `Center(heightFactor: 1.0)` + removed `maxLines: 1`), `AppSheet` (bounded `0.42 * maxHeight` scrollable footer + wrapped `ShodashaType.titleOf`), `LiquidGlassNavBar` (`72dp` at scale > 1.35 + `FittedBox.scaleDown`), and screen rows/cards across all 3 apps so buttons stay visible and nothing overflows at `2.2x–2.4x` text scale.
+- **Saved Forms (`FormDraftStore` in `packages/shodasha_core`):**
+  - Added `FormDraftStore` and `DraftDebouncer` backed by `SharedPreferences` (blocking credential keys `password`/`passwd`/`otp`/`secret`/`token`/`code`/`_code`/`pin`) and wired restore/autosave/clear-on-submit across Customer (`LoginScreen`, `AddressFormSheet`, `SupportScreen`), Rider (`PodSheet`, `ShiftScreen`), and Vendor (`AddCustomerSheet`, `SupportScreen`).
+- **Double Taps (`AppButton` & `AppGradientButton`):**
+  - Added synchronous `_asyncBusy` re-entrancy locks (`onPressedAsync` / `onTapAsync`) firing async handlers once and showing busy spinner (`busyLabel`) until completion.
+- **Dark Mode (`ThemeMode.system` + Animated `Auto / Light / Dark` Switcher):**
+  - Added `ShodashaTheme` dark slate palette (`bgDark` `#0B1220`, `surfaceDark` `#131D2E`, `inkDark` `#F1F5F9`, WCAG AA foregrounds), `*Of(context)` brightness helpers, `buildShodashaDarkTheme()`, `ShodashaThemeController`, `ShodashaThemeTransitionScope` (`AnimatedTheme` + radial luminance wave), and `ShodashaThemeSelector` in Customer Profile, Rider Shift, and Vendor Profile screens.
+- **Verification:** `flutter analyze` `No issues found!` across all 5 packages; `flutter test` **3/3** (`shodasha_core`), **12/12** (`shodasha_ui`), **173/173** (`user_app_donor`), **30/30** (`rider_app`), **113/113** (`vendor_app`).
+
+**SLEEK CRYSTAL-GLASS UI ELEVATION (`feat/ui-crystal-glass-elevation`, `2026-12-30`, ADR-352):**
+- **OpenUI Shared Design Grammar (`packages/shodasha_ui`):**
+  - Added `ShodashaType` strict 4-size type scale (`44sp` `hero` tabular, `20sp` `title`, `15sp` `body`/`bodyBold`, `12sp` `micro`), strict 8-point `AppGrid` (`4dp` `iconGap`, `8/16/24/32/48dp`, `16/24/32dp` radii), aligned `AppSpacing` to 8pt multiples, and added `ambientGlassShadow` in `shodasha_theme.dart`.
+  - Created sunlit crystal-water hero image asset (`assets/water_hero_bg.jpg`, `44.5 KB`, `720x1280`) and shared widgets `AmbientWaterCanvas` (painted via `DecorationImage` so foreground `Image` finders stay unambiguous + sunlit radial refraction caustics), `LayeredGlassSurface` (`BackdropFilter` translucent frost + top-lit specular border), and `HeroMetricBlock` (`ambient_water_hero.dart`).
+  - Delegated `SkyWaterBackdrop` to `AmbientWaterCanvas` and aligned `LiquidGlassCard`, `LiquidGlassPageHeader`, and `SectionHeader` to `AppGrid` and `ShodashaType`.
+- **All 3 Flutter Apps Elevated (`user_app_donor`, `rider_app`, `vendor_app`):**
+  - **Customer (`user_app_donor`):** Upgraded Home (`customer_home_screen.dart`, `top_bar.dart`, `featured_products.dart`, `home_delivery_cards.dart`), Orders tracking (`tracking_cards.dart` `_HeaderCard`, `_LiveStopsAheadBanner`, and `224dp` Live Lens map), and Wallet (`donor_wallet_screen.dart` `_duesCard` + `AppGrid` spacing) with full-bleed water backdrop, `₹30 / 20L jar` hero hierarchy first, and translucent frosted glass.
+  - **Rider (`apps/rider_app`):** Upgraded `DeliveryScreen` (`AmbientWaterCanvas`, `HeroMetricBlock` `$pending stop(s) left` with right-aligned frosted progress capsule keeping Stop #1 `Mark Delivered` CTA above the fold/nav bar) and `ShiftScreen` (`ShodashaType` + `AppGrid`).
+  - **Vendor (`apps/vendor_app`):** Upgraded `RouteScreen` (`AmbientWaterCanvas`, consolidated `_todaySummaryCard` with `$remainingStops stop(s) left` hero readout inside `LayeredGlassSurface`, plus glass `_liveFleetStrip`, `_newOrdersStrip`, and `_extraRequestsBanner`).
+- **Verification:** `flutter analyze` `No issues found!` across all 4 packages; `flutter test` **9/9** (`shodasha_ui`), **170/170** (`user_app_donor`), **28/28** (`rider_app`), **111/111** (`vendor_app`).
+
 **OSM & LIVE RIDER TRACKING PRODUCTION FIXES (`fix/osm-rider-live-tracking-audit`, `2026-12-30`, ADR-351):**
 - **Audit Report & Benchmark:** Documented full root-cause audit ([audit-report.md](file:///c:/Users/Hp/Water/Feature_docs/osm-live-tracking-audit/audit-report.md)) comparing Water against Traccar, OwnTracks, `flutter_map`, and OSM Tile Usage Policy.
 - **Backend & `TrackingShardDO` (`workers/api`):**

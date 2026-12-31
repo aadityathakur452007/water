@@ -43,13 +43,17 @@ class AppSheet extends StatelessWidget {
       math.min(mqHeight * 0.9, mqHeight - keyboardInset - topPad - 16.0),
     );
 
+    final surfaceColor = ShodashaTheme.surfaceOf(context);
+    final borderColor = ShodashaTheme.borderOf(context);
+    final mutedColor = ShodashaTheme.mutedOf(context);
+
     return Padding(
       padding: EdgeInsets.only(bottom: keyboardInset),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
         child: Material(
           type: MaterialType.canvas,
-          color: ShodashaTheme.surface,
+          color: surfaceColor,
           clipBehavior: Clip.antiAlias,
           shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(
@@ -70,7 +74,7 @@ class AppSheet extends StatelessWidget {
                       bottom: AppSpacing.sm,
                     ),
                     decoration: BoxDecoration(
-                      color: ShodashaTheme.muted.withValues(alpha: 0.35),
+                      color: mutedColor.withValues(alpha: 0.35),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -89,10 +93,9 @@ class AppSheet extends StatelessWidget {
                             header: true,
                             child: Text(
                               title!,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(color: ShodashaTheme.ink),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: ShodashaType.titleOf(context),
                             ),
                           ),
                         ),
@@ -118,21 +121,26 @@ class AppSheet extends StatelessWidget {
                   ),
                 ),
                 if (footer != null)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                      AppSpacing.lg,
-                      AppSpacing.lg,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: ShodashaTheme.surface,
-                      border: Border(
-                        top: BorderSide(color: ShodashaTheme.border),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeight * 0.42),
+                    child: Container(
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: surfaceColor,
+                        border: Border(
+                          top: BorderSide(color: borderColor),
+                        ),
+                      ),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.lg,
+                          AppSpacing.md,
+                          AppSpacing.lg,
+                          AppSpacing.lg,
+                        ),
+                        child: footer,
                       ),
                     ),
-                    child: footer,
                   ),
               ],
             ),
@@ -161,7 +169,7 @@ Future<T?> showAppSheet<T>({
     isDismissible: isDismissible,
     enableDrag: enableDrag,
     barrierColor: barrierColor,
-    backgroundColor: ShodashaTheme.surface,
+    backgroundColor: ShodashaTheme.surfaceOf(context),
     clipBehavior: Clip.antiAlias,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(
@@ -203,28 +211,28 @@ Future<T?> showAppDialog<T>({
     context: context,
     barrierDismissible: barrierDismissible,
     builder: (ctx) => AlertDialog(
-      backgroundColor: ShodashaTheme.surface,
+      backgroundColor: ShodashaTheme.surfaceOf(ctx),
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: ShodashaTheme.border),
+        side: BorderSide(color: ShodashaTheme.borderOf(ctx)),
       ),
       title: Text(
         title,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 17,
           fontWeight: FontWeight.w700,
-          color: ShodashaTheme.ink,
+          color: ShodashaTheme.inkOf(ctx),
         ),
       ),
       content: content ??
           (message != null
               ? Text(
                   message,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     height: 1.45,
-                    color: ShodashaTheme.inkSecondary,
+                    color: ShodashaTheme.inkSecondaryOf(ctx),
                   ),
                 )
               : null),
@@ -241,8 +249,8 @@ Future<T?> showAppDialog<T>({
               foregroundColor: a.isDestructive
                   ? ShodashaTheme.danger
                   : a.isDefault
-                      ? ShodashaTheme.blue
-                      : ShodashaTheme.inkSecondary,
+                      ? ShodashaTheme.blueAccentOf(ctx)
+                      : ShodashaTheme.inkSecondaryOf(ctx),
               textStyle: TextStyle(
                 fontWeight: a.isDefault ? FontWeight.w700 : FontWeight.w600,
               ),
@@ -275,10 +283,10 @@ Future<bool?> showConfirmSheet({
         children: [
           Text(
             message,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               height: 1.45,
-              color: ShodashaTheme.inkSecondary,
+              color: ShodashaTheme.inkSecondaryOf(ctx),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -295,7 +303,7 @@ Future<bool?> showConfirmSheet({
             onPressed: () => Navigator.of(ctx).pop(false),
             style: TextButton.styleFrom(
               minimumSize: const Size(48, ShodashaTheme.minTarget),
-              foregroundColor: ShodashaTheme.muted,
+              foregroundColor: ShodashaTheme.mutedOf(ctx),
             ),
             child: Text(cancelLabel),
           ),

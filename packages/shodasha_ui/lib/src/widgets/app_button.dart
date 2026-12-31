@@ -14,6 +14,7 @@ class AppButton extends StatefulWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.onPressedAsync,
     this.kind = AppButtonKind.primary,
     this.icon,
     this.busy = false,
@@ -28,6 +29,7 @@ class AppButton extends StatefulWidget {
 
   final String label;
   final VoidCallback? onPressed;
+  final Future<void> Function()? onPressedAsync;
   final AppButtonKind kind;
   final IconData? icon;
   final bool busy;
@@ -55,6 +57,21 @@ class _AppButtonState extends State<AppButton>
   );
   bool _hapticFiredForSuccess = false;
   bool _initialized = false;
+  bool _asyncBusy = false;
+
+  Future<void> _handleTap() async {
+    if (widget.busy || _asyncBusy || widget.success) return;
+    if (widget.onPressedAsync != null) {
+      setState(() => _asyncBusy = true);
+      try {
+        await widget.onPressedAsync!();
+      } finally {
+        if (mounted) setState(() => _asyncBusy = false);
+      }
+      return;
+    }
+    widget.onPressed?.call();
+  }
 
   @override
   void initState() {
@@ -118,31 +135,39 @@ class _AppButtonState extends State<AppButton>
     final buttonHeight = widget.height < ShodashaTheme.minTarget
         ? ShodashaTheme.minTarget
         : widget.height;
-    final interactive = !widget.busy && !widget.success && widget.onPressed != null;
-    final keepActiveFill = widget.busy || widget.success;
+    final effectiveBusy = widget.busy || _asyncBusy;
+    final hasHandler = widget.onPressedAsync != null || widget.onPressed != null;
+    final interactive = !effectiveBusy && !widget.success && hasHandler;
+    final keepActiveFill = effectiveBusy || widget.success;
 
-    const primaryBlue = ShodashaTheme.blue;
-    const borderBlue = ShodashaTheme.blue;
+    final isDark = ShodashaTheme.isDark(context);
+    final primaryBlue =
+        isDark ? ShodashaTheme.blueAccentDark : ShodashaTheme.blue;
+    final solidBlue = ShodashaTheme.blue;
+    final surfaceColor = ShodashaTheme.surfaceOf(context);
+    final borderColor = ShodashaTheme.borderOf(context);
+    final mutedColor = ShodashaTheme.mutedOf(context);
+    final inkColor = ShodashaTheme.inkOf(context);
 
     final fill = switch (widget.kind) {
       AppButtonKind.money =>
-        widget.skyBlue ? ShodashaTheme.blue : ShodashaTheme.greenDark,
-      AppButtonKind.primary => primaryBlue,
+        widget.skyBlue ? solidBlue : ShodashaTheme.greenDark,
+      AppButtonKind.primary => solidBlue,
       AppButtonKind.danger => ShodashaTheme.danger,
-      AppButtonKind.secondary => ShodashaTheme.surface,
+      AppButtonKind.secondary => surfaceColor,
       AppButtonKind.ghost => Colors.transparent,
     };
     final foreground = switch (widget.kind) {
       AppButtonKind.money ||
       AppButtonKind.primary ||
-      AppButtonKind.danger => ShodashaTheme.surface,
+      AppButtonKind.danger => Colors.white,
       AppButtonKind.secondary || AppButtonKind.ghost => primaryBlue,
     };
     final disabledFill =
         widget.kind == AppButtonKind.secondary ||
                 widget.kind == AppButtonKind.ghost
             ? fill
-            : ShodashaTheme.border;
+            : borderColor;
 
     final style = ButtonStyle(
       backgroundColor: WidgetStateProperty.resolveWith((states) {
@@ -153,7 +178,7 @@ class _AppButtonState extends State<AppButton>
       }),
       foregroundColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled) && !keepActiveFill) {
-          return ShodashaTheme.muted;
+          return mutedColor;
         }
         return foreground;
       }),
@@ -170,13 +195,13 @@ class _AppButtonState extends State<AppButton>
         if (widget.kind == AppButtonKind.secondary) {
           return BorderSide(
             color: states.contains(WidgetState.disabled) && !keepActiveFill
-                ? ShodashaTheme.border
-                : borderBlue,
+                ? borderColor
+                : primaryBlue,
           );
         }
         if (widget.kind == AppButtonKind.ghost) return BorderSide.none;
         if (states.contains(WidgetState.focused)) {
-          return const BorderSide(color: ShodashaTheme.ink, width: 2);
+          return BorderSide(color: inkColor, width: 2);
         }
         return BorderSide.none;
       }),
@@ -186,7 +211,7 @@ class _AppButtonState extends State<AppButton>
         Size(interactive ? ShodashaTheme.minTarget : 0, buttonHeight),
       ),
       padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 20),
+        EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       ),
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(
@@ -204,7 +229,7 @@ class _AppButtonState extends State<AppButton>
       animationDuration: reduceMotion ? Duration.zero : AppMotion.press,
     );
 
-    final Widget innerState = widget.busy
+    final Widget innerState = effectiveBusy
         ? KeyedSubtree(
             key: const ValueKey('app-btn-busy'),
             child: Row(
@@ -223,8 +248,8 @@ class _AppButtonState extends State<AppButton>
                   Flexible(
                     child: Text(
                       widget.busyLabel!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
+                      textAlign: TextAlign.center,
                     ),
                   ),
                 ],
@@ -249,8 +274,8 @@ class _AppButtonState extends State<AppButton>
                         reduceMotion: reduceMotion,
                         child: Text(
                           widget.successLabel ?? widget.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          softWrap: true,
+                          textAlign: TextAlign.center,
                         ),
                       ),
                     ),
@@ -269,8 +294,8 @@ class _AppButtonState extends State<AppButton>
                     Flexible(
                       child: Text(
                         widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        softWrap: true,
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ],
@@ -292,7 +317,7 @@ class _AppButtonState extends State<AppButton>
       child: innerState,
     );
 
-    final VoidCallback? onTap = interactive ? () => widget.onPressed!() : null;
+    final VoidCallback? onTap = interactive ? _handleTap : null;
 
     final button = switch (widget.kind) {
       AppButtonKind.secondary => OutlinedButton(
@@ -314,12 +339,12 @@ class _AppButtonState extends State<AppButton>
         ),
     };
 
-    final activeLabel = widget.busy
+    final activeLabel = effectiveBusy
         ? (widget.busyLabel ?? widget.label)
         : widget.success
             ? (widget.successLabel ?? widget.label)
             : widget.label;
-    final semanticValue = widget.busy
+    final semanticValue = effectiveBusy
         ? 'Busy'
         : widget.success
             ? 'Success'
@@ -328,16 +353,21 @@ class _AppButtonState extends State<AppButton>
     return Semantics(
       button: true,
       enabled: interactive,
-      liveRegion: widget.busy || widget.success,
+      liveRegion: effectiveBusy || widget.success,
       label: activeLabel,
       value: semanticValue,
       child: ExcludeSemantics(
         child: _PressScaleWrap(
           enabled: interactive,
-          child: SizedBox(
-            width: widget.expand ? double.infinity : null,
-            height: buttonHeight,
-            child: button,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: widget.expand ? double.infinity : 0,
+              minHeight: buttonHeight,
+            ),
+            child: SizedBox(
+              width: widget.expand ? double.infinity : null,
+              child: button,
+            ),
           ),
         ),
       ),

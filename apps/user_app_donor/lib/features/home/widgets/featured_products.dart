@@ -61,26 +61,21 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          children: const [
+          children: [
             Expanded(
               child: Text(
                 'Order 20L Water',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                  color: ShodashaTheme.ink,
-                ),
+                style: ShodashaType.title,
               ),
             ),
-            StatusPill(
+            const StatusPill(
               label: 'RO + UV',
               tone: StatusPillTone.info,
               icon: Icons.verified_outlined,
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppGrid.x2),
         if (widget.loading && widget.rates == null)
           const _ProductsSkeleton()
         else if (widget.error != null && widget.rates == null)
@@ -181,7 +176,6 @@ class _JarColumnCardState extends State<_JarColumnCard> {
         ? Duration.zero
         : (_pressed ? _pressDown : _release);
     final curve = _pressed ? Curves.easeOut : _releaseCurve;
-    final radius = BorderRadius.circular(22);
 
     return Semantics(
       button: true,
@@ -202,62 +196,71 @@ class _JarColumnCardState extends State<_JarColumnCard> {
           child: AnimatedContainer(
             duration: duration,
             curve: curve,
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(AppGrid.x2),
             decoration: BoxDecoration(
-              color: ShodashaTheme.surface,
-              borderRadius: radius,
-              border: Border.all(
-                color: _pressed || widget.primary
-                    ? ShodashaTheme.blue.withValues(
-                        alpha: _pressed ? 0.45 : 0.22,
-                      )
-                    : ShodashaTheme.border,
-                width: widget.primary ? 1.3 : 1.0,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: ShodashaTheme.isDark(context)
+                    ? [
+                        ShodashaTheme.surfaceElevatedDark.withValues(
+                          alpha: 0.94,
+                        ),
+                        ShodashaTheme.blueTintDark.withValues(alpha: 0.85),
+                      ]
+                    : [
+                        Colors.white.withValues(alpha: 0.94),
+                        const Color(0xFFE0F2FE).withValues(alpha: 0.65),
+                      ],
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: ShodashaTheme.blue.withValues(
-                    alpha: widget.primary ? 0.08 : 0.04,
-                  ),
-                  blurRadius: _pressed ? 8 : 16,
-                  offset: Offset(0, _pressed ? 2 : 6),
-                ),
-              ],
+              borderRadius: BorderRadius.circular(AppGrid.rCard),
+              border: Border.all(
+                color: _pressed
+                    ? ShodashaTheme.blueAccentOf(context).withValues(alpha: 0.55)
+                    : ShodashaTheme.glassBorderTopOf(context),
+                width: 1.3,
+              ),
+              boxShadow: _pressed
+                  ? ShodashaTheme.subtleCardShadow
+                  : ShodashaTheme.ambientGlassShadow,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Clean centered sky-tinted jar image frame with subtle press ripple
                 AnimatedContainer(
                   duration: duration,
                   curve: curve,
-                  height: 124,
+                  height: 128,
                   width: double.infinity,
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: _pressed
-                          ? const [Color(0xFFE0F2FE), Color(0xFFBAE6FD)]
-                          : const [Color(0xFFF0F9FF), Color(0xFFE0F2FE)],
+                      colors: ShodashaTheme.isDark(context)
+                          ? (_pressed
+                              ? const [Color(0xFF132A45), Color(0xFF1B3A5E)]
+                              : const [Color(0xFF0F2238), Color(0xFF16304E)])
+                          : (_pressed
+                              ? const [Color(0xFFE0F2FE), Color(0xFFBAE6FD)]
+                              : const [Color(0xFFF0F9FF), Color(0xFFE0F2FE)]),
                     ),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(AppGrid.rInner),
                   ),
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(AppGrid.x2),
                   child: Center(
                     child: AnimatedScale(
                       scale: _pressed && !reduceMotion ? 1.06 : 1.0,
                       duration: duration,
                       curve: curve,
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(AppGrid.rInner),
                         child: Image.asset(
                           'assets/20l.jpg',
                           fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const Icon(
+                          errorBuilder: (_, _, _) => Icon(
                             Icons.water_drop_rounded,
-                            color: ShodashaTheme.blue,
+                            color: ShodashaTheme.blueAccentOf(context),
                             size: 40,
                           ),
                         ),
@@ -265,32 +268,21 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppGrid.x2),
                 Text(
                   widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
-                    color: ShodashaTheme.ink,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  widget.subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: ShodashaTheme.muted,
-                    height: 1.32,
-                  ),
+                  style: ShodashaType.titleOf(context),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: AppGrid.iconGap),
+                Text(
+                  widget.subtitle,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: ShodashaType.microOf(context),
+                ),
+                const SizedBox(height: AppGrid.x2),
                 Row(
                   children: [
                     Expanded(
@@ -299,17 +291,13 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           widget.price,
-                          style: const TextStyle(
-                            fontSize: 19.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
-                            color: ShodashaTheme.ink,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                          style: ShodashaType.titleOf(context).copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: AppGrid.x1),
                     AnimatedScale(
                       scale: _pressed && !reduceMotion ? 0.94 : 1.0,
                       duration: duration,
@@ -317,8 +305,11 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                       child: AnimatedContainer(
                         duration: duration,
                         curve: curve,
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        constraints: const BoxConstraints(minHeight: 36),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 8,
+                        ),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
@@ -368,9 +359,9 @@ class _ProductsSkeleton extends StatelessWidget {
     return Container(
       height: 224,
       decoration: BoxDecoration(
-        color: ShodashaTheme.surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: ShodashaTheme.border),
+        color: ShodashaTheme.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppGrid.rCard),
+        border: Border.all(color: ShodashaTheme.borderOf(context)),
       ),
     );
   }

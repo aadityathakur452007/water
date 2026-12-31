@@ -308,7 +308,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: ShodashaTheme.bg,
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const EmeraldGlassBackdrop(height: 220),
@@ -387,20 +387,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 children: [
                   Text(
                     (user['name'] ?? 'Vendor') as String,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                      color: ShodashaTheme.ink,
-                    ),
+                    style: ShodashaType.titleOf(context),
                   ),
                   if (phone.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       phone,
-                      style: const TextStyle(
-                        fontFeatures: [FontFeature.tabularFigures()],
-                        color: ShodashaTheme.inkSecondary,
+                      style: TextStyle(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: ShodashaTheme.inkSecondaryOf(context),
                       ),
                     ),
                   ],
@@ -410,14 +405,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       'भूमिका: वेंडर पार्टनर • भाषा: हिंदी',
                       'Role: Vendor Partner · Language: English',
                     ),
-                    style: const TextStyle(
-                      color: ShodashaTheme.muted,
-                      fontSize: 13,
-                    ),
+                    style: ShodashaType.microOf(context),
                   ),
                 ],
               ),
             ),
+            const SizedBox(height: AppSpacing.md),
+            const ShodashaThemeSelector(),
             const SizedBox(height: AppSpacing.md),
             LiquidGlassCard(
               child: Column(
