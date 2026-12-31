@@ -18,6 +18,8 @@ import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../addresses/address_screen.dart';
 import '../auth/auth_controller.dart';
+import '../auth/auth_gate.dart';
+import '../auth/login_screen.dart';
 import '../booking/booking_controller.dart';
 import '../booking/booking_sheet.dart';
 import '../booking/quote_confirm.dart';
@@ -72,6 +74,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   };
 
   bool _wasOffline = false;
+  bool _wasAuthed = false;
   bool _showRestored = false;
   bool _retrying = false;
   bool _routeBusy = false;
@@ -95,14 +98,19 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _wasOffline = widget.api.offline.value;
+    _wasAuthed = widget.auth.isAuthenticated;
     widget.api.offline.addListener(_onOffline);
-    if (widget.addresses.status == AddrStatus.initial &&
+    widget.auth.addListener(_onAuthChanged);
+    if (widget.auth.isAuthenticated &&
+        widget.addresses.status == AddrStatus.initial &&
         (widget.household?.state.canViewAddresses ?? true)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.addresses.load();
+        if (mounted && widget.auth.isAuthenticated) widget.addresses.load();
       });
     }
-    if (widget.household != null && !widget.household!.hasLoaded) {
+    if (widget.auth.isAuthenticated &&
+        widget.household != null &&
+        !widget.household!.hasLoaded) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && widget.auth.isAuthenticated) {
           widget.household!.load(silent: true);
@@ -269,6 +277,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.api.offline.removeListener(_onOffline);
+    widget.auth.removeListener(_onAuthChanged);
     _restoredTimer?.cancel();
     _resumeTimer?.cancel();
     _autoRefreshTimer?.cancel();
@@ -278,6 +287,42 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       c.dispose();
     }
     super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (!mounted) return;
+    final authed = widget.auth.isAuthenticated;
+    if (authed == _wasAuthed) return;
+    _wasAuthed = authed;
+    if (authed) {
+      if (widget.household?.state.canViewAddresses ?? true) {
+        unawaited(widget.addresses.load());
+      }
+      unawaited(widget.orders.load());
+      unawaited(widget.profile.load());
+      if (widget.household != null) {
+        unawaited(widget.household!.load(silent: true));
+      }
+      unawaited(_refreshLedger());
+      unawaited(widget.booking.refreshRates());
+      unawaited(_connectEventsWs());
+    } else {
+      _closeEventsWs();
+    }
+    setState(() {});
+  }
+
+  void _requestLogin({
+    AuthMode initialMode = AuthMode.welcome,
+    String? promptContext,
+  }) {
+    if (!AuthGate.requestLogin(
+      context,
+      initialMode: initialMode,
+      promptContext: promptContext,
+    )) {
+      unawaited(widget.auth.forceLogout());
+    }
   }
 
   void _onOffline() {
@@ -363,6 +408,12 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openAddresses() async {
+    if (!widget.auth.isAuthenticated) {
+      _requestLogin(
+        promptContext: 'Sign in or create an account to save a delivery address.',
+      );
+      return;
+    }
     final hhState = widget.household?.state;
     await _pushRoute(
       AddressScreen(
@@ -377,6 +428,12 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   }
 
   void _openHousehold() {
+    if (!widget.auth.isAuthenticated) {
+      _requestLogin(
+        promptContext: 'Sign in to manage household members.',
+      );
+      return;
+    }
     final hh = widget.household;
     if (hh == null) return;
     unawaited(
@@ -424,6 +481,12 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   }
 
   void _openNotifications() {
+    if (!widget.auth.isAuthenticated) {
+      _requestLogin(
+        promptContext: 'Sign in to view delivery updates & notifications.',
+      );
+      return;
+    }
     unawaited(
       _pushRoute(
         DonorNotificationsScreen(
@@ -464,6 +527,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
   }
 
   Future<bool> _confirmExtraJarOrder() async {
+    if (!widget.api.hasToken) return true;
     try {
       final subs = await widget.api.listSubscriptions();
       final hasActiveSub = subs.any((s) {
@@ -594,7 +658,12 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
           );
           _refreshLedger();
         },
-        onSignIn: () => unawaited(widget.auth.forceLogout()),
+        onSignIn: () {
+          if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+          _requestLogin(
+            promptContext: 'Sign in to add your delivery address and place this order.',
+          );
+        },
       );
     } finally {
       _openingCheckout = false;
@@ -630,7 +699,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
         }
       },
       child: Scaffold(
-        backgroundColor: ShodashaTheme.bg,
+        backgroundColor: ShodashaTheme.bgOf(context),
         extendBody: true,
         body: SafeArea(
           bottom: false,
@@ -753,6 +822,10 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
     DonorTab.orders => DonorOrdersScreen(
       controller: widget.orders,
       household: widget.household,
+      isGuest: !widget.auth.isAuthenticated,
+      onSignIn: () => _requestLogin(
+        promptContext: 'Sign in to track active deliveries and view past orders.',
+      ),
       onSupport: _openSupport,
       onStartOrder: _instantOrder,
     ),
@@ -760,14 +833,18 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
       api: widget.api,
       household: widget.household,
       onOpenWallet: () => _selectTab(DonorTab.wallet),
-      onSignIn: () => unawaited(widget.auth.forceLogout()),
+      onSignIn: () => _requestLogin(
+        promptContext: 'Sign in to activate your customized delivery plan.',
+      ),
       onAddAddress: _openAddresses,
     ),
     DonorTab.wallet => DonorWalletScreen(
       api: widget.api,
       household: widget.household,
       onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
-      onSignIn: () => unawaited(widget.auth.forceLogout()),
+      onSignIn: () => _requestLogin(
+        promptContext: 'Sign in to view your jar ledger and receipts.',
+      ),
       refreshTick: _walletTick,
     ),
     DonorTab.profile => ListenableBuilder(
@@ -785,6 +862,7 @@ class _DonorShellState extends State<DonorShell> with WidgetsBindingObserver {
         onOpenSupport: _openSupport,
         onOpenSubscriptions: () => _selectTab(DonorTab.subscriptions),
         onOpenHousehold: _openHousehold,
+        onSignIn: () => _requestLogin(),
       ),
     ),
   };

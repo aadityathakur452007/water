@@ -62,9 +62,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   void initState() {
     super.initState();
     _controller = SubscriptionController(api: widget.api);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _controller.load();
-    });
+    if (widget.api.hasToken) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.api.hasToken) _controller.load();
+      });
+    }
   }
 
   @override
@@ -80,10 +82,6 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 
   Future<void> _openBuilder() async {
-    if (!widget.api.hasToken) {
-      _showMessage(subStrings['signedOutPlan']!, tone: AppToastTone.error);
-      return;
-    }
     final res = await showPlanBuilderSheet(
       context,
       api: widget.api,
@@ -91,7 +89,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       onAddAddress: widget.onAddAddress,
     );
     if (res == null || !mounted) return;
-    await _controller.load();
+    if (widget.api.hasToken) {
+      await _controller.load();
+    }
   }
 
   /// One prepaid top-up: server intent → UPI app → poll the plan until the
@@ -341,7 +341,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -351,17 +351,39 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               children: [
                 SkyWaterPageHeader(
                   title: subStrings['title']!,
-                  trailing: ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) => WaterBubbleIconButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: subStrings['refresh']!,
-                      onPressed: _controller.busy ? null : _controller.load,
-                    ),
-                  ),
+                  trailing: !widget.api.hasToken
+                      ? null
+                      : ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) => WaterBubbleIconButton(
+                            icon: Icons.refresh_rounded,
+                            tooltip: subStrings['refresh']!,
+                            onPressed: _controller.busy ? null : _controller.load,
+                          ),
+                        ),
                 ),
                 Expanded(
-                  child: ListenableBuilder(
+                  child: !widget.api.hasToken
+                      ? ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            AppGrid.x3,
+                            AppGrid.x1,
+                            AppGrid.x3,
+                            MediaQuery.viewPaddingOf(context).bottom + 92,
+                          ),
+                          children: [
+                            _EmptyState(onBuild: _openBuilder),
+                            if (widget.onSignIn != null) ...[
+                              const SizedBox(height: AppGrid.x2),
+                              AppButton(
+                                label: 'Sign in',
+                                kind: AppButtonKind.secondary,
+                                onPressed: widget.onSignIn,
+                              ),
+                            ],
+                          ],
+                        )
+                      : ListenableBuilder(
                     listenable: Listenable.merge([
                       _controller,
                       if (widget.household != null) widget.household!,

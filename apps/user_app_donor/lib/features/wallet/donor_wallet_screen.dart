@@ -152,7 +152,7 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -162,14 +162,16 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
               children: [
                 SkyWaterPageHeader(
                   title: 'Wallet',
-                  trailing: ListenableBuilder(
-                    listenable: _controller,
-                    builder: (context, _) => WaterBubbleIconButton(
-                      icon: Icons.refresh_rounded,
-                      tooltip: 'Refresh wallet',
-                      onPressed: _controller.isRefreshing ? null : _load,
-                    ),
-                  ),
+                  trailing: !widget.api.hasToken
+                      ? null
+                      : ListenableBuilder(
+                          listenable: _controller,
+                          builder: (context, _) => WaterBubbleIconButton(
+                            icon: Icons.refresh_rounded,
+                            tooltip: 'Refresh wallet',
+                            onPressed: _controller.isRefreshing ? null : _load,
+                          ),
+                        ),
                 ),
                 Expanded(
                   child: !(widget.household?.state.canAccessWallet ?? true)
@@ -187,17 +189,37 @@ class _DonorWalletScreenState extends State<DonorWalletScreen> {
                           ),
                         )
                       : !widget.api.hasToken
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 24),
-                          child: AppStateView.empty(
-                            icon: Icons.account_balance_wallet_outlined,
-                            title: 'Sign in to view your wallet',
-                            message: 'Your held jars, deposits, and payment receipts live here.',
-                            actionLabel: widget.onSignIn != null
-                                ? 'Sign in'
-                                : null,
-                            onAction: widget.onSignIn,
+                      ? ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            AppGrid.x3,
+                            AppGrid.x1,
+                            AppGrid.x3,
+                            MediaQuery.viewPaddingOf(context).bottom + 92,
                           ),
+                          children: [
+                            LayeredGlassSurface(
+                              padding: const EdgeInsets.all(AppGrid.x3),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  HeroMetricBlock(
+                                    eyebrow: 'Jar security deposit',
+                                    value: '₹0',
+                                    unit: 'upfront',
+                                    subtitle:
+                                        'Zero upfront jar deposit. Pay only ₹650 if a jar is damaged or lost, and earn ₹30 credit per friend referral.',
+                                  ),
+                                  const SizedBox(height: AppGrid.x3),
+                                  if (widget.onSignIn != null)
+                                    AppButton(
+                                      label: 'Sign in to view your wallet',
+                                      kind: AppButtonKind.primary,
+                                      onPressed: widget.onSignIn,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
                         )
                       : ListenableBuilder(
                           listenable: _controller,

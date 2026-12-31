@@ -4,6 +4,14 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**GUEST-FIRST REAL APP ENTRY, UNSLOPPED CINEMATIC AUTH & 1.0x BASELINE TYPOGRAPHY (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-354):**
+- **Removed Separate Pre-Login Wall:** Deleted deprecated `apps/user_app_donor/lib/features/shell/guest_home_screen.dart` and `test/guest_shell_test.dart`; updated `AuthGate` to boot cold-start unauthenticated users directly into `DonorShell` (`guest-shell`) with static `AuthGate.requestLogin(...)` and auth-transition data hydration in `DonorShell`.
+- **Endowment-First Guest Capabilities Across All 5 Tabs:**
+  - Guests browse Home catalog prices, preview/customize one-time jar counts in `BookingSheet` and recurring Daily/Alternate plans in `PlanBuilderSheet` (`customer.plan_preview` persisted in `FormDraftStore`), view Orders & `₹0` deposit Wallet details, toggle Dark Mode & Language, and see a dedicated **Guest user** Profile card in `DonorProfileScreen` (`Sign in or create account`). Sign-in is deferred strictly to confirming orders, activating plans, or saving addresses.
+- **Unslopped + Cinematic `DonorLoginScreen` (`login_screen.dart`):** Preserved hero-image-top → value rows → bottom CTAs while replacing pastel gradient washes and glowing pill buttons with neutral Light/Dark surfaces (`ShodashaTheme.*Of`), smooth hero height compaction (`340ms`), and shared-axis slide-fade form transitions (`Cubic(0.23, 1.0, 0.32, 1.0)`).
+- **Restored `1.0x` Baseline Font Sizes (`shodasha_theme.dart` → `ShodashaType`):** Reset baseline sizes (`hero: 36sp`, `title: 17.5sp`, `body/bodyBold: 14sp`, `micro: 12sp`) while keeping `textScaler` unclamped across all 3 apps (`minScaleFactor: 0.85`) for OS large-text accessibility.
+- **Verification:** `flutter analyze` `No issues found!` across all 5 packages; `flutter test` **3/3** (`shodasha_core`), **12/12** (`shodasha_ui`), **173/173** (`user_app_donor`), **30/30** (`rider_app`), **113/113** (`vendor_app`).
+
 **OFFLINE RESILIENCE, LARGE TEXT, SAVED DRAFTS, DOUBLE-TAP LOCKS & DARK MODE (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-353):**
 - **No Internet (Offline Message + Retain Loaded Data + Retry):**
   - Updated `RiderShell` + `DeliveryScreen` (`_RiderOfflineBanner`) and `Vendor` `RouteController` (`staleOffline` / `staleError`) + `RouteScreen` (`_OfflineStaleBanner`) to retain already-loaded stops on offline refresh failure and surface inline `Retry` (`onPressedAsync`) alongside existing Customer Home (`BookingController` + `DonorHomeTab`), Wallet, Orders, and Subscriptions offline banners.

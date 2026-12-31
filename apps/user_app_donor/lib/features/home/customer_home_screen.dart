@@ -120,6 +120,7 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
   }
 
   Future<void> _loadAllowance() async {
+    if (!widget.api.hasToken) return;
     if (!(widget.household?.state.canOrder ?? true)) return;
     try {
       final addrId = widget.addresses.resolve()?.id;

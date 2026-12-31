@@ -399,6 +399,16 @@
 
 ## Decision Entries
 
+### ADR-354 — Guest-First App Entry, Unslopped Cinematic Auth & 1.0x Baseline Font Restoration (2026-12-31)
+
+- **Context**: Review of cold-start onboarding identified two blockers: (1) `GuestHomeScreen` forced users onto a narrow, separate pre-login landing screen before seeing real app features or building any investment; (2) `DonorLoginScreen` stacked gradient/glow slop over its hero-value-action layout; and (3) `ShodashaType` (`20sp` title / `15sp` body / `44sp` hero) slightly enlarged text even at standard `1.0x` phone font size.
+- **Decision**:
+  1. **Delete `GuestHomeScreen` & Boot Straight into `DonorShell`**: `AuthGate` boots unauthenticated sessions into `DonorShell` (`guest-shell`) with `AuthGate.requestLogin` on delayed gating boundaries (ordering, activating a plan, saving addresses, or Profile `Sign in or create account`). Guests interactively customize `BookingSheet` and `PlanBuilderSheet` (`customer.plan_preview` draft persistence) before sign-in to preserve ownership.
+  2. **Unslop + Cinematic `DonorLoginScreen`**: Preserve Hero-image-top → value promise rows → bottom CTAs, replace pastel washes and glowing gradient pills with neutral Light/Dark surfaces, animated hero compaction, and `Cubic(0.23, 1.0, 0.32, 1.0)` shared-axis transition into `Sign In` / `Create Account` / `Family Invite OTP`.
+  3. **Restore `1.0x` Typography Baseline**: Set `ShodashaType` to `hero: 36sp`, `title: 17.5sp`, `body/bodyBold: 14sp`, `micro: 12sp` while keeping `textScaler` unclamped in all 3 `main.dart` apps.
+- **Why**: Letting users experience the real app and customize a water plan before asking for credentials avoids upfront abandonment while restoring compact `1.0x` reading density on normal devices without breaking max accessibility scaling.
+- **Affects**: `packages/shodasha_ui` (`shodasha_theme.dart`), `apps/user_app_donor` (`auth_gate.dart`, `login_screen.dart`, `donor_shell.dart`, `customer_home_screen.dart`, `booking_sheet.dart`, `subscription_screen.dart`, `plan_builder_sheet.dart`, `my_orders_screen.dart`, `donor_wallet_screen.dart`, `donor_profile_screen.dart`, tests; `guest_home_screen.dart` deleted), `context/{progress-tracker,flow,decision}.md`.
+
 ### ADR-353 — Offline Retain+Retry, Unclamped Large Text, Encrypted-Hygiene Draft Store, Double-Tap Locks & Animated Dark Mode (2026-12-31)
 
 - **Context**: Five real-world mobile UX & resilience guarantees were missing or incomplete across the 3 Flutter apps on branch `feat/ui-crystal-glass-elevation`: (1) Rider (`RiderShell`/`DeliveryScreen`) and Vendor (`RouteController`/`RouteScreen`) replaced or omitted inline Retry recovery when going offline after data loaded; (2) all 3 `main.dart` files clamped OS `textScaler` to `max 1.35x`, blocking phone large-text accessibility, and `AppSheet`/`AppButton`/`LiquidGlassNavBar` overflowed at `2.2x–2.4x` scale; (3) half-typed forms across Customer, Rider, and Vendor were lost if the app closed before submit; (4) inline async button handlers lacked uniform synchronous double-tap busy locks; (5) only light `ShodashaTheme` existed.

@@ -123,18 +123,46 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     super.dispose();
   }
 
+  static const _planPreviewDraftId = 'customer.plan_preview';
+
   @override
   void initState() {
     super.initState();
-    _phase = widget.api.hasToken
-        ? _PlanBuilderPhase.selectJars
-        : _PlanBuilderPhase.signedOut;
+    _phase = _PlanBuilderPhase.selectJars;
     _loadDamageAcceptance();
-    if (_phase != _PlanBuilderPhase.signedOut) {
-      _loadCatalogSupport();
+    _loadCatalogSupport();
+    _restorePlanPreview();
+    if (widget.api.hasToken) {
       _loadAddresses();
       _refreshEstimate();
+    } else {
+      _estimateState = _EstimateState.ready;
     }
+  }
+
+  Future<void> _restorePlanPreview() async {
+    final saved = await FormDraftStore.read(_planPreviewDraftId);
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (saved['schedule'] == 'alternate') {
+        _schedule = _PlanSchedule.alternate;
+      } else if (saved['schedule'] == 'daily') {
+        _schedule = _PlanSchedule.daily;
+      }
+      if (saved['qty'] is int) {
+        _qty = (saved['qty'] as int).clamp(1, _maxQty);
+      }
+    });
+    if (widget.api.hasToken) unawaited(_refreshEstimate());
+  }
+
+  void _savePlanPreview() {
+    unawaited(
+      FormDraftStore.write(_planPreviewDraftId, {
+        'schedule': _schedule.apiValue,
+        'qty': _qty,
+      }),
+    );
   }
 
   Future<void> _loadCatalogSupport() async {
@@ -142,9 +170,11 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
       final raw = await widget.api.catalogFresh();
       final parsed = CatalogRates.fromCatalog(raw);
       Map<String, dynamic>? allow;
-      try {
-        allow = await widget.api.dailyAllowance();
-      } catch (_) {}
+      if (widget.api.hasToken) {
+        try {
+          allow = await widget.api.dailyAllowance();
+        } catch (_) {}
+      }
       if (!mounted) return;
       final isOffice = allow?['is_office'] == true;
       final lim = (allow?['daily_limit'] as num?)?.toInt() ?? 10;
@@ -275,15 +305,20 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     HapticFeedback.selectionClick();
     setState(() {
       _qty = next;
-      _estimate = null;
-      _estimateState = _EstimateState.loading;
+      if (widget.api.hasToken) {
+        _estimate = null;
+        _estimateState = _EstimateState.loading;
+      }
       _estimateError = null;
       _idemKey = const Uuid().v4();
     });
-    _estDebounce?.cancel();
-    _estDebounce = Timer(const Duration(milliseconds: 180), () {
-      if (mounted) _refreshEstimate();
-    });
+    _savePlanPreview();
+    if (widget.api.hasToken) {
+      _estDebounce?.cancel();
+      _estDebounce = Timer(const Duration(milliseconds: 180), () {
+        if (mounted) _refreshEstimate();
+      });
+    }
   }
 
   void _setSchedule(_PlanSchedule next) {
@@ -291,15 +326,20 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
     HapticFeedback.selectionClick();
     setState(() {
       _schedule = next;
-      _estimate = null;
-      _estimateState = _EstimateState.loading;
+      if (widget.api.hasToken) {
+        _estimate = null;
+        _estimateState = _EstimateState.loading;
+      }
       _estimateError = null;
       _idemKey = const Uuid().v4();
     });
-    _estDebounce?.cancel();
-    _estDebounce = Timer(const Duration(milliseconds: 180), () {
-      if (mounted) _refreshEstimate();
-    });
+    _savePlanPreview();
+    if (widget.api.hasToken) {
+      _estDebounce?.cancel();
+      _estDebounce = Timer(const Duration(milliseconds: 180), () {
+        if (mounted) _refreshEstimate();
+      });
+    }
   }
 
   void _setAddress(String value) {
@@ -352,6 +392,7 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             .then((prefs) => prefs.setBool(_damagePrefKey, true))
             .catchError((_) => false),
       );
+      unawaited(FormDraftStore.clear(_planPreviewDraftId));
       unawaited(ConfirmSound.play());
       setState(() {
         _createdResult = res;
@@ -737,71 +778,102 @@ class _PlanBuilderSheetState extends State<PlanBuilderSheet> {
             ),
           ),
           const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFEFF6FF),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFBAE6FD)),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: AnimatedOpacity(
-                    opacity: 1.0,
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 140),
-                    child: Text(
-                      (_estimateState == _EstimateState.ready &&
-                              monthlyApprox != null)
-                          ? '~${formatInr(monthlyApprox)} / month · ${_schedule.shortLabel}'
-                          : (_estimateState == _EstimateState.error
-                                ? (_estimateError ??
-                                      subStrings['estimateFailed']!)
-                                : 'Updating price…'),
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: _estimateState == _EstimateState.error
-                            ? ShodashaTheme.danger
-                            : ShodashaTheme.ink,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+          Builder(
+            builder: (context) {
+              final guestMode = !widget.api.hasToken;
+              final unitPaise = _rates?.containerPaise;
+              final cycles = _schedule == _PlanSchedule.daily ? 30 : 15;
+              final previewMonthly = unitPaise != null
+                  ? unitPaise * _qty * cycles
+                  : null;
+              final previewLabel = guestMode
+                  ? (previewMonthly != null
+                        ? '~${formatInr(previewMonthly)} / month · ${_schedule.shortLabel}'
+                        : '${_schedule.shortLabel} · ${_schedule.hint}')
+                  : ((_estimateState == _EstimateState.ready &&
+                            monthlyApprox != null)
+                        ? '~${formatInr(monthlyApprox)} / month · ${_schedule.shortLabel}'
+                        : (_estimateState == _EstimateState.error
+                              ? (_estimateError ??
+                                    subStrings['estimateFailed']!)
+                              : 'Updating price…'));
+
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: ShodashaTheme.blueTintOf(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: ShodashaTheme.borderOf(context)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AnimatedOpacity(
+                        opacity: 1.0,
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 140),
+                        child: Text(
+                          previewLabel,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: (!guestMode &&
+                                    _estimateState == _EstimateState.error)
+                                ? ShodashaTheme.danger
+                                : ShodashaTheme.inkOf(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: ShodashaTheme.blue,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: ShodashaTheme.surfaceOf(context),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${subStrings['billPostpaid']!} · ${subStrings['payCod']!}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: ShodashaTheme.blueAccentOf(context),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           ),
           const SizedBox(height: 18),
-          AppGradientButton(
-            label: _estimateState == _EstimateState.loading
-                ? 'Updating price…'
-                : 'Continue',
-            icon: Icons.arrow_forward_rounded,
-            enabled:
-                _estimateState == _EstimateState.ready && _estimate != null,
-            onTap: (_estimateState == _EstimateState.ready && _estimate != null)
-                ? () => _goToPhase(_PlanBuilderPhase.confirmPlan)
-                : null,
-          ),
+          if (!widget.api.hasToken)
+            AppGradientButton(
+              label: 'Sign in to activate this plan',
+              icon: Icons.login_rounded,
+              onTap: () {
+                _savePlanPreview();
+                _signIn();
+              },
+            )
+          else
+            AppGradientButton(
+              label: _estimateState == _EstimateState.loading
+                  ? 'Updating price…'
+                  : 'Continue',
+              icon: Icons.arrow_forward_rounded,
+              enabled:
+                  _estimateState == _EstimateState.ready && _estimate != null,
+              onTap:
+                  (_estimateState == _EstimateState.ready && _estimate != null)
+                  ? () => _goToPhase(_PlanBuilderPhase.confirmPlan)
+                  : null,
+            ),
         ],
       ),
     );

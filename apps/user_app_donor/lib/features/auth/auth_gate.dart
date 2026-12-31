@@ -1,17 +1,13 @@
-// Donor auth gate: cold-start restore splash → donor login / customer shell.
+// Donor auth gate: cold-start restore splash → real app shell (Guest Mode by default) / auth flow.
 //
-// Login-first. Session restore is bounded by AuthController.restoreTimeout
-// (20s, above the 12s refresh timeout) so a slow keychain or refresh cannot
-// strand the splash. 034 adds the one-shot session-expiry notice: a forced
-// 401/403 wipe explains why the user is back at login; manual logout and
-// transient network failures never get that copy.
+// Cold starts without a session boot straight into the real customer shell as
+// Guest (endowment-first onboarding). Forced 401/403 session expiry or explicit
+// sign-in prompts transition cleanly into DonorLoginScreen.
 
 import 'package:material_ui/material_ui.dart';
-
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../../core/api_client.dart';
-import '../shell/guest_home_screen.dart';
 import 'auth_api_impl.dart';
 import 'auth_controller.dart';
 import 'login_screen.dart';
@@ -28,6 +24,19 @@ class AuthGate extends StatefulWidget {
   final Widget home;
   final ApiClient? api;
 
+  /// Opens the redesigned login/signup flow from any descendant screen
+  /// while in Guest Mode. Returns `false` if no [AuthGate] ancestor is mounted.
+  static bool requestLogin(
+    BuildContext context, {
+    AuthMode initialMode = AuthMode.welcome,
+    String? promptContext,
+  }) {
+    final state = context.findAncestorStateOfType<_AuthGateState>();
+    if (state == null) return false;
+    state.openLogin(initialMode: initialMode, promptContext: promptContext);
+    return true;
+  }
+
   @override
   State<AuthGate> createState() => _AuthGateState();
 }
@@ -35,8 +44,22 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   bool _ready = false;
   bool _showLogin = false;
+  AuthMode? _loginInitialMode;
+  String? _promptContext;
 
   String? _gateNotice;
+
+  void openLogin({
+    AuthMode initialMode = AuthMode.welcome,
+    String? promptContext,
+  }) {
+    if (!mounted) return;
+    setState(() {
+      _loginInitialMode = initialMode;
+      _promptContext = promptContext;
+      _showLogin = true;
+    });
+  }
 
   @override
   void initState() {
@@ -70,10 +93,12 @@ class _AuthGateState extends State<AuthGate> {
   void _onAuthChanged() {
     if (!mounted) return;
     if (widget.controller.isAuthenticated) {
-      if (_gateNotice != null || _showLogin) {
+      if (_gateNotice != null || _showLogin || _promptContext != null) {
         setState(() {
           _gateNotice = null;
           _showLogin = false;
+          _loginInitialMode = null;
+          _promptContext = null;
         });
       }
       return;
@@ -114,36 +139,52 @@ class _AuthGateState extends State<AuthGate> {
             key: const ValueKey('auth-home'),
             child: widget.home,
           );
-        } else if (!_showLogin && _gateNotice == null) {
-          child = KeyedSubtree(
-            key: const ValueKey('guest-home'),
-            child: GuestHomeScreen(
-              api: widget.api,
-              onRequestAuth: (_, {pincode}) {
-                if (mounted) setState(() => _showLogin = true);
-              },
-            ),
-          );
-        } else {
+        } else if (_showLogin || _gateNotice != null) {
           child = KeyedSubtree(
             key: const ValueKey('auth-login'),
             child: DonorLoginScreen(
               controller: widget.controller,
               notice: _gateNotice,
+              initialMode: _loginInitialMode,
+              contextPrompt: _promptContext,
+              onBackToGuest: _gateNotice == null
+                  ? () {
+                      if (!mounted) return;
+                      setState(() {
+                        _showLogin = false;
+                        _loginInitialMode = null;
+                        _promptContext = null;
+                      });
+                    }
+                  : null,
             ),
+          );
+        } else {
+          child = KeyedSubtree(
+            key: const ValueKey('guest-shell'),
+            child: widget.home,
           );
         }
         return AnimatedSwitcher(
-          duration: Duration(milliseconds: reduceMotion ? 0 : 340),
+          duration: Duration(milliseconds: reduceMotion ? 0 : 380),
           switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
           switchOutCurve: Curves.easeOut,
-          transitionBuilder: (c, anim) => FadeTransition(
-            opacity: anim,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.985, end: 1.0).animate(anim),
-              child: c,
-            ),
-          ),
+          transitionBuilder: (c, anim) {
+            if (reduceMotion) return FadeTransition(opacity: anim, child: c);
+            return FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.03),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.98, end: 1.0).animate(anim),
+                  child: c,
+                ),
+              ),
+            );
+          },
           child: child,
         );
       },

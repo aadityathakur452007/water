@@ -31,6 +31,7 @@ class DonorProfileScreen extends StatefulWidget {
     required this.onOpenSupport,
     required this.onOpenSubscriptions,
     this.onOpenHousehold,
+    this.onSignIn,
   });
 
   final AuthController auth;
@@ -43,6 +44,7 @@ class DonorProfileScreen extends StatefulWidget {
   final VoidCallback onOpenSupport;
   final VoidCallback onOpenSubscriptions;
   final VoidCallback? onOpenHousehold;
+  final VoidCallback? onSignIn;
 
   @override
   State<DonorProfileScreen> createState() => _DonorProfileScreenState();
@@ -51,17 +53,23 @@ class DonorProfileScreen extends StatefulWidget {
 class _DonorProfileScreenState extends State<DonorProfileScreen> {
   bool _loggedOut = false;
 
+  bool get _isGuest =>
+      widget.onSignIn != null &&
+      !widget.auth.isAuthenticated &&
+      widget.controller.user == null;
+
   @override
   void initState() {
     super.initState();
-    if (widget.controller.status == ProfileStatus.initial) {
+    if (!_isGuest && widget.controller.status == ProfileStatus.initial) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.controller.load();
+        if (mounted && !_isGuest) widget.controller.load();
       });
     }
   }
 
   Future<void> _refresh() async {
+    if (_isGuest) return;
     await Future.wait([
       widget.controller.load(),
       if (widget.household?.state.canViewAddresses ?? true)
@@ -96,6 +104,10 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
   }
 
   Future<void> _openAddresses() async {
+    if (_isGuest) {
+      widget.onSignIn?.call();
+      return;
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => AddressScreen(controller: widget.addressController),
@@ -136,11 +148,13 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
               children: [
                 SkyWaterPageHeader(
                   title: 'Profile',
-                  trailing: WaterBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh profile',
-                    onPressed: _refresh,
-                  ),
+                  trailing: _isGuest
+                      ? null
+                      : WaterBubbleIconButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Refresh profile',
+                          onPressed: _refresh,
+                        ),
                 ),
                 Expanded(
                   child: ListenableBuilder(
@@ -180,7 +194,63 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                               MediaQuery.viewPaddingOf(context).bottom + 92,
                             ),
                             children: [
-                              if (loading)
+                              if (_isGuest)
+                                LayeredGlassSurface(
+                                  padding: const EdgeInsets.all(AppGrid.x3),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 28,
+                                            backgroundColor: ShodashaTheme
+                                                .blueTintOf(context),
+                                            child: Icon(
+                                              Icons.person_outline_rounded,
+                                              size: 28,
+                                              color: ShodashaTheme.blueAccentOf(
+                                                context,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppGrid.x2),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  'Guest user',
+                                                  style: ShodashaType.titleOf(
+                                                    context,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'Browse pricing & build plans freely. Sign in when you are ready to save an address and order.',
+                                                  style: ShodashaType.micro
+                                                      .copyWith(
+                                                        color: ShodashaTheme
+                                                            .mutedOf(context),
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: AppGrid.x2),
+                                      AppButton(
+                                        label: 'Sign in or create account',
+                                        kind: AppButtonKind.primary,
+                                        onPressed: widget.onSignIn,
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else if (loading)
                                 const _ProfileSkeleton()
                               else if (loadFailed)
                                 _ProfileError(
@@ -378,7 +448,7 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.sm),
-                              if (widget.household != null)
+                              if (!_isGuest && widget.household != null)
                                 _menuTile(
                                   icon: Icons.group_outlined,
                                   title: 'Household & Members',
@@ -391,7 +461,15 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                       : '${hhState.role.displayLabel} · ${hhState.headName ?? 'Household'}',
                                   onTap: _openHousehold,
                                 ),
-                              if (hhState == null || hhState.canViewAddresses)
+                              if (_isGuest)
+                                _menuTile(
+                                  icon: Icons.location_on_outlined,
+                                  title: 'Delivery addresses',
+                                  subtitle: 'Sign in to add your delivery address',
+                                  onTap: _openAddresses,
+                                )
+                              else if (hhState == null ||
+                                  hhState.canViewAddresses)
                                 _menuTile(
                                   icon: Icons.location_on_outlined,
                                   title: 'Saved addresses',
@@ -400,12 +478,13 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                       : '$addresses saved',
                                   onTap: _openAddresses,
                                 ),
-                              _menuTile(
-                                icon: Icons.notifications_outlined,
-                                title: 'Notifications',
-                                subtitle: 'Order and subscription updates',
-                                onTap: widget.onOpenNotifications,
-                              ),
+                              if (!_isGuest)
+                                _menuTile(
+                                  icon: Icons.notifications_outlined,
+                                  title: 'Notifications',
+                                  subtitle: 'Order and subscription updates',
+                                  onTap: widget.onOpenNotifications,
+                                ),
                               const SizedBox(height: AppSpacing.xl),
                               const Text(
                                 'Help & legal',
@@ -443,29 +522,39 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                   );
                                 },
                               ),
-                              _menuTile(
-                                icon: Icons.shield_outlined,
-                                title: 'Privacy Policy & Terms',
-                                subtitle:
-                                    'DPDP Act 2023 · Data security · Grievance',
-                                onTap: () => PrivacyPolicyScreen.open(
-                                  context,
-                                  onRequestDeletion:
-                                      widget.controller.requestAccountDeletion,
-                                  onDeleted: () {
-                                    widget.auth.logout();
-                                  },
+                              if (!_isGuest) ...[
+                                _menuTile(
+                                  icon: Icons.shield_outlined,
+                                  title: 'Privacy Policy & Terms',
+                                  subtitle:
+                                      'DPDP Act 2023 · Data security · Grievance',
+                                  onTap: () => PrivacyPolicyScreen.open(
+                                    context,
+                                    onRequestDeletion: widget
+                                        .controller
+                                        .requestAccountDeletion,
+                                    onDeleted: () {
+                                      widget.auth.logout();
+                                    },
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.xl),
-                              AppButton(
-                                label: 'Log out',
-                                kind: AppButtonKind.danger,
-                                icon: Icons.logout_rounded,
-                                success: _loggedOut,
-                                successLabel: 'Logged out',
-                                onPressed: _loggedOut ? null : _logout,
-                              ),
+                                const SizedBox(height: AppSpacing.xl),
+                                AppButton(
+                                  label: 'Log out',
+                                  kind: AppButtonKind.danger,
+                                  icon: Icons.logout_rounded,
+                                  success: _loggedOut,
+                                  successLabel: 'Logged out',
+                                  onPressed: _loggedOut ? null : _logout,
+                                ),
+                              ] else
+                                _menuTile(
+                                  icon: Icons.shield_outlined,
+                                  title: 'Privacy Policy & Terms',
+                                  subtitle:
+                                      'DPDP Act 2023 · Data security · Grievance',
+                                  onTap: () => PrivacyPolicyScreen.open(context),
+                                ),
                               const SizedBox(height: AppSpacing.md),
                               const Center(
                                 child: Text(

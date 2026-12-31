@@ -23,12 +23,16 @@ class DonorOrdersScreen extends StatefulWidget {
     super.key,
     required this.controller,
     this.household,
+    this.isGuest = false,
+    this.onSignIn,
     this.onSupport,
     this.onStartOrder,
   });
 
   final OrdersController controller;
   final HouseholdController? household;
+  final bool isGuest;
+  final VoidCallback? onSignIn;
   final VoidCallback? onSupport;
   final VoidCallback? onStartOrder;
 
@@ -45,9 +49,9 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.controller.status == OrdersListStatus.initial) {
+    if (!widget.isGuest && widget.controller.status == OrdersListStatus.initial) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.controller.load();
+        if (mounted && !widget.isGuest) widget.controller.load();
       });
     }
   }
@@ -161,7 +165,7 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: ShodashaTheme.bgOf(context),
       body: Stack(
         children: [
           const SkyWaterBackdrop(height: 240),
@@ -171,14 +175,67 @@ class _DonorOrdersScreenState extends State<DonorOrdersScreen> {
               children: [
                 SkyWaterPageHeader(
                   title: 'My orders',
-                  trailing: WaterBubbleIconButton(
-                    icon: Icons.refresh_rounded,
-                    tooltip: 'Refresh orders',
-                    onPressed: widget.controller.load,
-                  ),
+                  trailing: widget.isGuest
+                      ? null
+                      : WaterBubbleIconButton(
+                          icon: Icons.refresh_rounded,
+                          tooltip: 'Refresh orders',
+                          onPressed: widget.controller.load,
+                        ),
                 ),
                 Expanded(
-                  child: ListenableBuilder(
+                  child: widget.isGuest
+                      ? ListView(
+                          padding: EdgeInsets.fromLTRB(
+                            AppGrid.x3,
+                            AppGrid.x1,
+                            AppGrid.x3,
+                            MediaQuery.viewPaddingOf(context).bottom + 92,
+                          ),
+                          children: [
+                            LayeredGlassSurface(
+                              padding: const EdgeInsets.all(AppGrid.x3),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Icon(
+                                    Icons.local_shipping_outlined,
+                                    size: 36,
+                                    color: ShodashaTheme.blueAccentOf(context),
+                                  ),
+                                  const SizedBox(height: AppGrid.x2),
+                                  Text(
+                                    'Track deliveries live',
+                                    style: ShodashaType.titleOf(context),
+                                  ),
+                                  const SizedBox(height: AppGrid.x1),
+                                  Text(
+                                    'Once signed in, every order shows your delivery partner on the map, your 4-digit handover OTP, and itemized bills.',
+                                    style: ShodashaType.bodyOf(context).copyWith(
+                                      color: ShodashaTheme.inkSecondaryOf(context),
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppGrid.x3),
+                                  if (widget.onStartOrder != null) ...[
+                                    AppButton(
+                                      label: 'Preview order pricing',
+                                      kind: AppButtonKind.primary,
+                                      onPressed: widget.onStartOrder,
+                                    ),
+                                    const SizedBox(height: AppGrid.x1),
+                                  ],
+                                  if (widget.onSignIn != null)
+                                    AppButton(
+                                      label: 'Sign in',
+                                      kind: AppButtonKind.secondary,
+                                      onPressed: widget.onSignIn,
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : ListenableBuilder(
                     listenable: widget.controller,
                     builder: (context, _) {
                       final c = widget.controller;

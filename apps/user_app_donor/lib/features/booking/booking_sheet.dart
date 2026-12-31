@@ -182,14 +182,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       c.paymentMode = PaymentMode.cod;
-      if (widget.api.hasToken) {
-        widget.api
-            .dailyAllowance(addressId: widget.address?.id)
-            .then((res) {
-              if (mounted) c.applyAllowance(res);
-            })
-            .catchError((_) {});
-      }
+      if (!widget.api.hasToken) return;
+      widget.api
+          .dailyAllowance(addressId: widget.address?.id)
+          .then((res) {
+            if (mounted) c.applyAllowance(res);
+          })
+          .catchError((_) {});
       if (_isOnce) {
         _loadSlots();
       } else {
@@ -847,6 +846,123 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   }
 
   Widget _buildSheet(bool busy) {
+    if (!widget.api.hasToken) {
+      final rates = c.rates;
+      final qty = c.containerQty > 0 ? c.containerQty : 1;
+      final estTotal = rates != null ? rates.containerPaise * qty : null;
+      return SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: AppSheet(
+            title: 'Preview order',
+            onClose: () => Navigator.of(context).pop(),
+            footer: AppButton(
+              label: 'Sign in to add address & order',
+              kind: AppButtonKind.primary,
+              onPressed: () {
+                Navigator.of(context).pop();
+                widget.onSignIn?.call();
+              },
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _scheduleChips(),
+                const SizedBox(height: AppGrid.x2),
+                Container(
+                  padding: const EdgeInsets.all(AppGrid.x2),
+                  decoration: BoxDecoration(
+                    color: ShodashaTheme.bgOf(context),
+                    borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                    border: Border.all(color: ShodashaTheme.borderOf(context)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '20L Water Container',
+                              style: ShodashaType.bodyBoldOf(context),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              rates != null
+                                  ? '${rupeesLabel(rates.containerPaise)} / jar · ₹0 deposit'
+                                  : '₹0 upfront jar deposit',
+                              style: ShodashaType.micro.copyWith(
+                                color: ShodashaTheme.mutedOf(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Decrease jars',
+                        onPressed: qty > 1
+                            ? () => c.setContainer(qty - 1)
+                            : null,
+                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                      ),
+                      Text(
+                        '$qty',
+                        style: ShodashaType.titleOf(context).copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Increase jars',
+                        onPressed: qty < 10
+                            ? () => c.setContainer(qty + 1)
+                            : null,
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                      ),
+                    ],
+                  ),
+                ),
+                if (estTotal != null) ...[
+                  const SizedBox(height: AppGrid.x2),
+                  Container(
+                    padding: const EdgeInsets.all(AppGrid.x2),
+                    decoration: BoxDecoration(
+                      color: ShodashaTheme.blueTintOf(context),
+                      borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _isOnce ? 'Estimated order total' : 'Per-delivery estimate',
+                            style: ShodashaType.bodyOf(context),
+                          ),
+                        ),
+                        Text(
+                          rupeesLabel(estTotal),
+                          style: ShodashaType.titleOf(context).copyWith(
+                            color: ShodashaTheme.blueAccentOf(context),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: AppGrid.x2),
+                Text(
+                  'Your selection stays ready while you sign in and add a delivery address.',
+                  style: ShodashaType.micro.copyWith(
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(

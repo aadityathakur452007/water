@@ -198,27 +198,27 @@ class ShodashaThemeController extends ChangeNotifier {
 }
 
 /// Strict 4-size typographic scale across all Shodasha mobile surfaces:
-/// Hero (`44sp`), Title (`20sp`), Body (`15sp`), Micro (`12sp`).
+/// Hero (`36sp`), Title (`17.5sp`), Body (`14sp`), Micro (`12sp`).
 abstract final class ShodashaType {
   static const TextStyle hero = TextStyle(
-    fontSize: 44.0,
-    height: 1.05,
+    fontSize: 36.0,
+    height: 1.08,
     fontWeight: FontWeight.w700,
-    letterSpacing: -1.5,
+    letterSpacing: -1.1,
     color: ShodashaTheme.ink,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
   static const TextStyle title = TextStyle(
-    fontSize: 20.0,
+    fontSize: 17.5,
     height: 1.25,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
+    letterSpacing: -0.3,
     color: ShodashaTheme.ink,
   );
 
   static const TextStyle body = TextStyle(
-    fontSize: 15.0,
+    fontSize: 14.0,
     height: 1.45,
     fontWeight: FontWeight.w500,
     letterSpacing: -0.1,
@@ -226,7 +226,7 @@ abstract final class ShodashaType {
   );
 
   static const TextStyle bodyBold = TextStyle(
-    fontSize: 15.0,
+    fontSize: 14.0,
     height: 1.45,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.1,
