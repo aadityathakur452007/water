@@ -27,7 +27,7 @@ from app.api.v1.admin._common import *  # noqa: F401, F403
 router = APIRouter(tags=["admin"])
 
 @router.post("/admin/vendors", status_code=201)
-async def vendor_create(payload: VendorCreateIn, conn=Depends(get_db_conn), user=Admin):
+async def vendor_create(payload: VendorCreateIn, conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     from app.db_schema import vendor_profile_columns  # noqa: PLC0415
     from app.repositories.customer_rate_repo import (  # noqa: PLC0415
         default_vendor_pricing,
@@ -122,12 +122,12 @@ async def vendor_create(payload: VendorCreateIn, conn=Depends(get_db_conn), user
 
 
 @router.post("/admin/vendors/{vendor_id}/capacity")
-async def vendor_capacity_post(vendor_id: str, payload: CapacityPatchIn, conn=Depends(get_db_conn), user=Admin):
+async def vendor_capacity_post(vendor_id: str, payload: CapacityPatchIn, conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     return await vendor_capacity(vendor_id, payload, conn, user)
 
 
 @router.patch("/admin/vendors/{vendor_id}/capacity")
-async def vendor_capacity(vendor_id: str, payload: CapacityPatchIn, conn=Depends(get_db_conn), user=Admin):
+async def vendor_capacity(vendor_id: str, payload: CapacityPatchIn, conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     with WRITE_LOCK:
         before = await ensure_profile(conn, vendor_id)
         sets, args = [], []
@@ -164,7 +164,7 @@ async def vendor_pricing_patch(
     vendor_id: str,
     payload: VendorPricingPatchIn,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("vendors.manage"),
 ):
     from app.core import memo  # noqa: PLC0415
     from app.db_schema import vendor_profile_columns  # noqa: PLC0415
@@ -240,7 +240,7 @@ async def vendor_pricing_patch(
 
 
 @router.get("/admin/vendors")
-async def vendor_list(conn=Depends(get_db_conn), user=Admin):
+async def vendor_list(conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     from app.db_schema import vendor_profile_columns  # noqa: PLC0415
     from app.repositories.customer_rate_repo import default_vendor_pricing  # noqa: PLC0415
 
@@ -275,7 +275,7 @@ async def vendor_list(conn=Depends(get_db_conn), user=Admin):
 
 
 @router.get("/admin/vendors/{vendor_id}/duty")
-async def vendor_duty(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+async def vendor_duty(vendor_id: str, conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     from app.core.time_utils import ist_today_iso  # noqa: PLC0415
 
     prof = await ensure_profile(conn, vendor_id)
@@ -293,7 +293,7 @@ async def vendor_duty(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
 
 
 @router.post("/admin/vendors/{vendor_id}/verify")
-async def vendor_verify(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+async def vendor_verify(vendor_id: str, conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT id, role, kyc_status FROM users WHERE id = ?", (vendor_id,))).fetchone()
         if row is None:
@@ -308,7 +308,7 @@ async def vendor_verify(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
 
 
 @router.post("/admin/vendors/{vendor_id}/review-hold")
-async def vendor_hold(vendor_id: str, payload: HoldIn, conn=Depends(get_db_conn), user=Admin):
+async def vendor_hold(vendor_id: str, payload: HoldIn, conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     with WRITE_LOCK:
         await ensure_profile(conn, vendor_id)
         await conn.execute("UPDATE vendor_profile SET review_hold = 1, updated_at = ? WHERE user_id = ?",
@@ -319,7 +319,7 @@ async def vendor_hold(vendor_id: str, payload: HoldIn, conn=Depends(get_db_conn)
 
 
 @router.post("/admin/vendors/{vendor_id}/release")
-async def vendor_release(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+async def vendor_release(vendor_id: str, conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     with WRITE_LOCK:
         await ensure_profile(conn, vendor_id)
         await conn.execute(
@@ -385,14 +385,14 @@ async def _require_vendor(conn, vendor_id: str) -> dict:
 
 
 @router.get("/admin/vendors/{vendor_id}/access-codes")
-async def vendor_access_list(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+async def vendor_access_list(vendor_id: str, conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     await _require_vendor(conn, vendor_id)
     return {"data": await VendorAccessRepo(conn).list_for_vendor(vendor_id)}
 
 
 @router.post("/admin/vendors/{vendor_id}/access-codes", status_code=201)
 async def vendor_access_issue(vendor_id: str, payload: AccessCodeIssueIn,
-                              conn=Depends(get_db_conn), user=Admin):
+                              conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     await _require_vendor(conn, vendor_id)
     code = secrets.token_urlsafe(12)
     code_id = uuid.uuid4().hex
@@ -412,7 +412,7 @@ async def vendor_access_issue(vendor_id: str, payload: AccessCodeIssueIn,
 
 @router.post("/admin/vendors/{vendor_id}/access-codes/{code_id}/revoke")
 async def vendor_access_revoke(vendor_id: str, code_id: str,
-                               conn=Depends(get_db_conn), user=Admin):
+                               conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     await _require_vendor(conn, vendor_id)
     if not await VendorAccessRepo(conn).revoke(code_id, vendor_id):
         raise NotFoundError(message="Access code not found.", details={"id": code_id})
@@ -455,14 +455,14 @@ async def _require_code_target(conn, user_id: str) -> dict:
 
 
 @router.get("/admin/users/{user_id}/access-codes")
-async def access_list(user_id: str, conn=Depends(get_db_conn), user=Admin):
+async def access_list(user_id: str, conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     await _require_code_target(conn, user_id)
     return {"data": await AccessCodeRepo(conn).list_masked(user_id)}
 
 
 @router.post("/admin/users/{user_id}/access-codes", status_code=201)
 async def access_issue(user_id: str, payload: AccessCodeIssueIn,
-                       conn=Depends(get_db_conn), user=Admin):
+                       conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     target = await _require_code_target(conn, user_id)
     code = secrets.token_urlsafe(12)
     code_id = uuid.uuid4().hex
@@ -484,7 +484,7 @@ async def access_issue(user_id: str, payload: AccessCodeIssueIn,
 
 @router.post("/admin/users/{user_id}/access-codes/{code_id}/revoke")
 async def access_revoke(user_id: str, code_id: str,
-                        conn=Depends(get_db_conn), user=Admin):
+                        conn=Depends(get_db_conn), user=AdminPerm("vendors.manage")):
     await _require_code_target(conn, user_id)
     if not await AccessCodeRepo(conn).revoke(code_id, user_id):
         raise NotFoundError(message="Access code not found.", details={"id": code_id})
@@ -497,7 +497,7 @@ async def access_revoke(user_id: str, code_id: str,
 
 @router.get("/admin/vendors/{vendor_id}/preview")
 async def admin_vendor_preview(vendor_id: str, date: str | None = None,
-                               conn=Depends(get_db_conn), user=Admin):
+                               conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     """Read-only view-as-vendor: vendor_detail basics + existing VendorService
     reads composed with an explicit vendor_id param. No writes."""
     detail = await AdminReadRepo(conn).vendor_detail(vendor_id)
@@ -517,7 +517,7 @@ async def admin_vendor_preview(vendor_id: str, date: str | None = None,
 
 
 @router.get("/admin/vendors/{vendor_id}/orphan-customers")
-async def get_orphan_customers(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+async def get_orphan_customers(vendor_id: str, conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     """List all customers assigned to this vendor (especially if suspended)."""
     v = (await conn.execute("SELECT id, name, role, suspended FROM users WHERE id = ?", (vendor_id,))).fetchone()
     if v is None:
@@ -538,7 +538,7 @@ async def get_orphan_customers(vendor_id: str, conn=Depends(get_db_conn), user=A
 @router.post("/admin/vendors/{vendor_id}/reassign-customers")
 async def reassign_vendor_customers(
     vendor_id: str, payload: ReassignCustomersIn,
-    conn=Depends(get_db_conn), user=Admin,
+    conn=Depends(get_db_conn), user=AdminPerm("vendors.manage"),
 ):
     """1-click reassign all customers from vendor_id to new_vendor_id.
     Also auto-assigns any placed/accepted/picked/packed orders for these customers to the new vendor.

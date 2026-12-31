@@ -14,7 +14,7 @@ from workers import WorkerEntrypoint
 from app.core.worker_env import set_worker_env
 from app.factory import create_app
 
-app = create_app("customer")
+app = create_app("customer", expose_docs=False)
 _REQ_COUNT = 0
 
 

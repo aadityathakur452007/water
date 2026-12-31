@@ -174,6 +174,15 @@ async def get_current_user(request: Request, conn=Depends(get_db_conn)) -> dict:
         resolved_hh_role = "head" if role == "user" else ""
     head_suspended = bool(su.get("head_suspended"))
     head_del = su.get("head_deletion_purge_after")
+    admin_role = ""
+    admin_perms: list[str] = []
+    if role == "admin":
+        from app.core.admin_rbac import normalize_admin_role, resolve_admin_permissions  # noqa: PLC0415
+
+        admin_role = normalize_admin_role(su.get("admin_role"))
+        admin_perms = list(
+            resolve_admin_permissions(admin_role, su.get("admin_permissions_json"))
+        )
     user = {
         "id": actor_uid,
         "actor_user_id": actor_uid,
@@ -184,6 +193,8 @@ async def get_current_user(request: Request, conn=Depends(get_db_conn)) -> dict:
         "head_suspended": head_suspended,
         "head_deletion_purge_after": head_del,
         "role": role,
+        "admin_role": admin_role,
+        "permissions": admin_perms,
         "phone": su["phone"],
         "name": su.get("name"),
         "suspended": bool(su.get("suspended")) or head_suspended,
@@ -228,6 +239,30 @@ def require_role(*roles: str):
     def _dep(user: dict = Depends(get_current_user)) -> dict:
         if user.get("role") not in roles or user.get("suspended") or user.get("deletion_purge_after"):
             raise HTTPException(status_code=403, detail="Forbidden.")
+        return user
+
+    return _dep
+
+
+def require_admin_perm(perm: str):
+    """Granular admin RBAC gate: verifies role=='admin', active status, and perm."""
+
+    def _dep(user: dict = Depends(get_current_user)) -> dict:
+        if user.get("role") != "admin" or user.get("suspended") or user.get("deletion_purge_after"):
+            raise HTTPException(status_code=403, detail="Forbidden.")
+        if "permissions" in user:
+            perms = user.get("permissions") or ()
+        else:
+            from app.core.admin_rbac import resolve_admin_permissions  # noqa: PLC0415
+
+            perms = resolve_admin_permissions(
+                user.get("admin_role"), user.get("admin_permissions_json")
+            )
+        if perm not in perms:
+            raise HTTPException(
+                status_code=403,
+                detail=f"Missing required admin permission: {perm}.",
+            )
         return user
 
     return _dep

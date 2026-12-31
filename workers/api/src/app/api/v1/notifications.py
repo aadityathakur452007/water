@@ -34,12 +34,26 @@ _APP_CONFIG_DEFAULTS: dict[str, str] = {
     "min_version_hard_vendor": "1.0.0",
     "min_version_soft_rider": "1.0.0",
     "min_version_hard_rider": "1.0.0",
+    "home_banner_enabled": "0",
+    "home_banner_title": "",
+    "home_banner_subtitle": "",
+    "home_banner_tone": "info",
+    "home_offer_badge": "",
+    "catalog_container_title": "20L Water Container",
+    "catalog_container_subtitle": "Pure RO + UV water · Food-grade 20L container",
 }
 
 _COMMON_KEYS = (
     "deposit_per_jar_paise",
     "cap_charge_paise",
     "damage_charge_per_jar_paise",
+    "home_banner_enabled",
+    "home_banner_title",
+    "home_banner_subtitle",
+    "home_banner_tone",
+    "home_offer_badge",
+    "catalog_container_title",
+    "catalog_container_subtitle",
 )
 
 
@@ -177,5 +191,14 @@ async def get_public_app_config(
             "deposit_per_jar_paise": int(values["deposit_per_jar_paise"] or 0),
             "cap_charge_paise": int(values["cap_charge_paise"] or 300),
             "damage_charge_per_jar_paise": int(values["damage_charge_per_jar_paise"] or 65000),
+        },
+        "cms": {
+            "home_banner_enabled": values["home_banner_enabled"] in ("1", "true", "True"),
+            "home_banner_title": values["home_banner_title"],
+            "home_banner_subtitle": values["home_banner_subtitle"],
+            "home_banner_tone": values["home_banner_tone"] or "info",
+            "home_offer_badge": values["home_offer_badge"],
+            "catalog_container_title": values["catalog_container_title"],
+            "catalog_container_subtitle": values["catalog_container_subtitle"],
         },
     }

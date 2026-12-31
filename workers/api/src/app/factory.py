@@ -12,6 +12,8 @@ points import this module directly, never ``app.main``, to avoid building a
 second full app at import time.
 """
 
+import os
+
 from fastapi import FastAPI
 
 from app.api.deps import trace_middleware
@@ -117,10 +119,17 @@ def _mount_track(app: FastAPI) -> None:
     app.include_router(customer_tracking_router, prefix=_V1)
 
 
-def create_app(surface: str = "all") -> FastAPI:
+def create_app(surface: str = "all", *, expose_docs: bool | None = None) -> FastAPI:
     if surface not in SURFACES:
         raise ValueError(f"Unknown surface {surface!r}; expected one of {SURFACES}.")
-    app = FastAPI(title="Shodasha API v1")
+    if expose_docs is None:
+        expose_docs = os.environ.get("APP_ENV", "").strip().lower() != "prod"
+    app = FastAPI(
+        title="Shodasha API v1",
+        docs_url="/docs" if expose_docs else None,
+        redoc_url="/redoc" if expose_docs else None,
+        openapi_url="/openapi.json" if expose_docs else None,
+    )
     # Last added runs outermost. Trace is added last (before CORS) so throttle
     # and body-cap rejections still get a trace id and a structured log line.
     # Security headers are added after CORS so they wrap even CORS-preflight

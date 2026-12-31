@@ -19,7 +19,7 @@ from app.api.v1.admin._common import *  # noqa: F401, F403
 router = APIRouter(tags=["admin"])
 
 @router.get("/admin/returns")
-async def returns_queue(status: str | None = Query(default=None), conn=Depends(get_db_conn), user=Admin):
+async def returns_queue(status: str | None = Query(default=None), conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     args: list[object] = []
     where = ""
     if status:
@@ -40,7 +40,7 @@ class ReturnAssignIn(BaseModel):
 
 @router.post("/admin/returns/{return_id}/assign")
 async def return_assign(return_id: str, payload: ReturnAssignIn,
-                  conn=Depends(get_db_conn), user=Admin):
+                  conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     """F8: queue a pickup stop for a requested return on a vendor's route."""
     import uuid as _uuid
 
@@ -80,7 +80,7 @@ class ReturnRefundIn(BaseModel):
 
 @router.post("/admin/returns/{return_id}/refund")
 async def return_refund(return_id: str, payload: ReturnRefundIn,
-                  conn=Depends(get_db_conn), user=Admin):
+                  conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     """F8: refund deposit for collected empties (picked only, audited)."""
     from app.api.deps import get_settings
 
@@ -113,7 +113,7 @@ async def return_refund(return_id: str, payload: ReturnRefundIn,
 
 
 @router.get("/admin/complaints")
-async def complaints_queue(conn=Depends(get_db_conn), user=Admin):
+async def complaints_queue(conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     rows = (await conn.execute("SELECT * FROM complaints ORDER BY created_at DESC LIMIT 200")).fetchall()
     counts = (await conn.execute(
         "SELECT status, COUNT(*) c FROM complaints GROUP BY status")).fetchall()
@@ -123,7 +123,7 @@ async def complaints_queue(conn=Depends(get_db_conn), user=Admin):
 
 @router.post("/admin/complaints/{complaint_id}/resolve")
 async def complaint_resolve(complaint_id: str, payload: ComplaintResolveIn,
-                      conn=Depends(get_db_conn), user=Admin):
+                      conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT * FROM complaints WHERE id = ?", (complaint_id,))).fetchone()
         if row is None:
@@ -138,7 +138,7 @@ async def complaint_resolve(complaint_id: str, payload: ComplaintResolveIn,
 
 
 @router.get("/admin/quality")
-async def quality_queue(status: str | None = Query(default=None), conn=Depends(get_db_conn), user=Admin):
+async def quality_queue(status: str | None = Query(default=None), conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     args: list[object] = []
     where = ""
     if status:
@@ -155,7 +155,7 @@ async def quality_queue(status: str | None = Query(default=None), conn=Depends(g
 
 @router.post("/admin/quality/{incident_id}/confirm")
 async def quality_confirm(incident_id: str, payload: QualityDecisionIn,
-                    conn=Depends(get_db_conn), user=Admin):
+                    conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT * FROM quality_incidents WHERE id = ?", (incident_id,))).fetchone()
         if row is None:
@@ -177,7 +177,7 @@ async def quality_confirm(incident_id: str, payload: QualityDecisionIn,
 
 @router.post("/admin/quality/{incident_id}/reject")
 async def quality_reject(incident_id: str, payload: QualityDecisionIn,
-                   conn=Depends(get_db_conn), user=Admin):
+                   conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT * FROM quality_incidents WHERE id = ?", (incident_id,))).fetchone()
         if row is None:
@@ -193,7 +193,7 @@ async def quality_reject(incident_id: str, payload: QualityDecisionIn,
 # -- strikes -------------------------------------------------------------------
 
 @router.get("/admin/strikes")
-async def strikes_list(conn=Depends(get_db_conn), user=Admin):
+async def strikes_list(conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     rows = (await conn.execute("SELECT * FROM strikes ORDER BY created_at DESC LIMIT 200")).fetchall()
     counts = (await conn.execute(
         "SELECT CASE WHEN cleared_at IS NULL THEN 'open' ELSE 'cleared' END AS status,"
@@ -203,7 +203,7 @@ async def strikes_list(conn=Depends(get_db_conn), user=Admin):
 
 
 @router.post("/admin/strikes/{strike_id}/clear")
-async def strike_clear(strike_id: str, conn=Depends(get_db_conn), user=Admin):
+async def strike_clear(strike_id: str, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT * FROM strikes WHERE id = ?", (strike_id,))).fetchone()
         if row is None:
@@ -228,7 +228,7 @@ class LeaveReviewIn(BaseModel):
 async def list_all_vendor_leaves(
     status: str | None = Query(default=None),
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("ops.dispatch"),
 ):
     where = "WHERE vl.status = ?" if status else ""
     args = (status,) if status else ()
@@ -249,7 +249,7 @@ async def review_vendor_leave(
     leave_id: str,
     payload: LeaveReviewIn,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("ops.dispatch"),
 ):
     with WRITE_LOCK:
         leave = (await conn.execute("SELECT * FROM vendor_leaves WHERE id = ?", (leave_id,))).fetchone()

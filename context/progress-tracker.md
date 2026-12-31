@@ -4,6 +4,29 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**ADMIN PANEL COMPLETENESS — RBAC, BROADCAST NOTIFICATIONS, CSV REPORTS & NO-APP-UPDATE CMS (`main`, `2026-12-31`, ADR-360):**
+- **Phase 1 — Admin Team & Server-Side RBAC (`workers/api` + `apps/admin_app`):**
+  - Added migration `060_admin_rbac_cms_announcements.sql` (`users.admin_role`, `users.admin_permissions_json`, `admin_announcements` table + index, CMS seed keys in `config`) and shared permission resolver `workers/api/src/app/core/admin_rbac.py` (`super_admin`, `ops`, `finance`, `viewer` presets + `grant`/`revoke` overrides across 12 permissions).
+  - Enforced `AdminPerm(...)` / `require_admin_perm(...)` server-side across all Admin API routers (`orders.py`, `zones.py`, `vendors.py`, `users.py`, `finance.py`, `ops_support.py`, `system.py`, `payments.py`), loaded RBAC claims in `session_repo.py` and `AuthService.me` (`auth_service.py`), added `/v1/admin/team` CRUD (`team.py`) with self-lockout/last-manager guard & session revocation, and filtered `apps/admin_app` sidebar navigation (`sidebar-items.ts`, `app-sidebar.tsx`) + added `/dashboard/team`.
+- **Phase 2 — Broadcast Notifications (`workers/api` + `apps/admin_app`):**
+  - Added `GET /v1/admin/notifications/broadcasts` & `POST /v1/admin/notifications/broadcast` (`cms_broadcast.py`) fanning announcements/offers/alerts to active `user`, `vendor`, `rider`, or `all` accounts via `notifications`, plus `/dashboard/notifications` UI in `apps/admin_app`.
+- **Phase 3 — Self-Serve CSV Reports (`workers/api` + `apps/admin_app`):**
+  - Added `GET /v1/admin/reports/{orders,payments,revenue_commission,custody_dues,vendor_settlement}/export?from=&to=` (`reports.py`) with `_csv_safe` formula-injection neutralization, `adminDownloadCsvServer`, and `/dashboard/reports` UI.
+- **Phase 4 — Live Content CMS Without App Updates (`workers/api`, `apps/admin_app`, `apps/user_app_donor`):**
+  - Added `workers/api/src/app/core/cms.py`, `GET/PATCH /v1/admin/content` (`cms_broadcast.py`), dynamic CMS fields on `GET /v1/catalog` (`catalog.py`, `schemas/catalog.py`) and `GET /v1/app-config` (`notifications.py`), `/dashboard/content` editor with live preview card in `apps/admin_app`, and dynamic banner + offer pill + listing copy in `apps/user_app_donor` (`booking_controller.dart`, `customer_home_screen.dart`, `featured_products.dart`).
+- **Verification & Remote Schema (`C:\Users\Hp\Water` main folder, pushed to `origin/main`):**
+  - `check_migration_safety.py`: `059_tracking_session_id.sql` and `060_admin_rbac_cms_announcements.sql` passed expand-only checks (`OK`); applied both to remote D1 `shodasha` via existing local Wrangler OAuth (`npx wrangler d1 migrations apply shodasha --remote`; chat-pasted token/R2 keys refused per ADR-294).
+  - `workers/api`: full suite `uv run pytest -q` **710 passed, 1 skipped** (including `test_admin_completeness` and `test_caching_045` after final `core/cms.py` guard).
+  - `apps/admin_app`: `pnpm generate-routes`, `npx tsc --noEmit` (0 errors), and `NITRO_PRESET=cloudflare_module pnpm build` built cleanly.
+  - `apps/user_app_donor`: `flutter analyze` (`No issues found!`) and `flutter test` **177 passed** (`test/home_tab_test.dart` incl. live CMS banner & catalog copy).
+
+**BUNDLE A SECURITY & REVERSE-ENGINEERING HARDENING (`main`, `2026-12-31`, ADR-359):**
+- **Disabled Prod FastAPI Docs/OpenAPI (`workers/api/src/app/factory.py` & all 6 `entry*.py` Worker entrypoints):** Added `expose_docs` to `create_app()` (defaults to `APP_ENV != "prod"` locally, forced `expose_docs=False` in `entry.py`, `entry_admin.py`, `entry_ops.py`, `entry_track.py`, `entry_rider.py`, `entry_vendor.py`) so `/docs`, `/redoc`, and `/openapi.json` return `404` on all deployed Workers while keeping pytest `.openapi()` tests intact.
+- **Blocked Bare `/.git` in Gateway WAF (`workers/api/src/entry_gateway.py`):** Extended `_waf_target_blocked` so bare `/.git` (without trailing slash) returns `403 WAF_BLOCKED` alongside `/.git/`, `/.env`, and `.php`.
+- **Admin Prod Build Hardening (`apps/admin_app/vite.config.ts`):** Restricted `devtools(injectSource: true)` strictly to `mode === "development"` and enforced `build.sourcemap: false` (verified `SOURCEMAPS_FOUND: 0` in `.output/public`).
+- **Flutter APK Dart Obfuscation (`.github/workflows/release.yml`):** Added `--obfuscate --split-debug-info=build/symbols/${{ matrix.app }}` to `flutter build apk --release` across customer, vendor, and rider builds.
+- **Verification (`C:\Users\Hp\Water` main folder):** `workers/api` pytest **49 passed** (`test_gateway_waf`, `test_surfaces`, `test_security_headers`, `test_gateway_routing`, `test_hardening`, `test_perf_ssdlc_nav`, `test_live_tracking`), `release.yml` YAML valid, `admin_app` `tsc --noEmit` 0 errors, `NITRO_PRESET=cloudflare_module pnpm build` green (`0` `.map` files).
+
 **FIRST-LAUNCH ONBOARDING, FULL-TOP SKY-WATER HERO, LUMINOUS DEEP-OCEAN DARK MODE & JELLY MOTION (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-358):**
 - **3-Step First-Launch Onboarding Stepper (`apps/user_app_donor/lib/features/auth/onboarding_screen.dart` & `auth_gate.dart`):**
   - Added swipeable `OnboardingScreen` shown once on fresh install (`shodasha_onboarding_seen_v1` in `SharedPreferences`), featuring top-right `Skip` (`>= 48dp`), animated step pill dots, Step 1 Sky-Water Hero (`delivery_hero.webp`), Step 2 UI-preview plan & live `/catalog`-aware deposit truth (`₹0 upfront jar deposit · ₹650 only if damaged/lost`), Step 3 UI-preview live route + 4-digit OTP card, and final fork (**Explore App First (Guest)** vs **Sign In / Create Account**).

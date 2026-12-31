@@ -9,6 +9,7 @@ from app.api.auth_deps import get_optional_user
 from app.api.caching import cached
 from app.api.deps import get_db_conn, get_settings
 from app.core import memo
+from app.core.cms import catalog_cms_fields, load_cms_content
 from app.core.errors import ValidationError
 from app.schemas.catalog import CatalogOut, SkuOut
 
@@ -67,6 +68,7 @@ async def get_catalog(
             uid = _eid(user)
             resolved = await resolve_customer_pricing(conn, uid)
             mr = await db_money_rates(conn)
+            cms = catalog_cms_fields(await load_cms_content(conn))
             skus = [SkuOut(id="container", price_paise=int(resolved["sell_paise"]))]
             user_body = CatalogOut(
                 skus=skus,
@@ -74,6 +76,7 @@ async def get_catalog(
                 cap_charge=int(mr["cap"]),
                 hours=str(getattr(s, "business_hours", _HOURS_DEFAULT)),
                 holidays=list(getattr(s, "holidays", None) or []),
+                **cms,
             ).model_dump(mode="json")
             return cached(user_body, request, private=True)  # type: ignore[arg-type]
 
@@ -115,6 +118,7 @@ async def get_catalog(
                 else:
                     zone_matched = False
                     serviceable = False
+        cms = catalog_cms_fields(await load_cms_content(conn))
         return CatalogOut(
             skus=[
                 SkuOut(id="container", price_paise=sell_paise),
@@ -125,6 +129,7 @@ async def get_catalog(
             holidays=list(getattr(s, "holidays", None) or []),
             serviceable=serviceable,
             zone_matched=zone_matched,
+            **cms,
         ).model_dump(mode="json")
 
     cache_key = (

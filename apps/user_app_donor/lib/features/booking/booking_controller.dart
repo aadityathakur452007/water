@@ -76,11 +76,25 @@ class CatalogRates {
     required this.containerPaise,
     required this.depositPaise,
     required this.capPaise,
+    this.containerTitle = '20L Water Container',
+    this.containerSubtitle,
+    this.offerBadge = '',
+    this.bannerEnabled = false,
+    this.bannerTitle = '',
+    this.bannerSubtitle = '',
+    this.bannerTone = 'info',
   });
 
   final int containerPaise;
   final int depositPaise;
   final int capPaise;
+  final String containerTitle;
+  final String? containerSubtitle;
+  final String offerBadge;
+  final bool bannerEnabled;
+  final String bannerTitle;
+  final String bannerSubtitle;
+  final String bannerTone;
 
   /// Parses GET /catalog. Throws [CatalogUnavailable] when any priced
   /// field is absent/invalid — no per-field defaults, no hardcoded rates.
@@ -115,10 +129,28 @@ class CatalogRates {
       throw const CatalogUnavailable('Price list is incomplete.');
     }
 
+    final rawTitle = (res['container_title'] as String?)?.trim();
+    final rawSub = (res['container_subtitle'] as String?)?.trim();
+    final rawBadge = (res['offer_badge'] as String?)?.trim();
+    final rawBanner = res['banner'];
+    final bannerMap = rawBanner is Map ? rawBanner : null;
+    final bannerTitle = (bannerMap?['title'] as String?)?.trim() ?? '';
+    final bannerSub = (bannerMap?['subtitle'] as String?)?.trim() ?? '';
+    final bannerTone = (bannerMap?['tone'] as String?)?.trim() ?? 'info';
+
     return CatalogRates(
       containerPaise: containerPrice,
       depositPaise: deposit,
       capPaise: cap,
+      containerTitle: (rawTitle != null && rawTitle.isNotEmpty)
+          ? rawTitle
+          : '20L Water Container',
+      containerSubtitle: (rawSub != null && rawSub.isNotEmpty) ? rawSub : null,
+      offerBadge: rawBadge ?? '',
+      bannerEnabled: bannerMap != null && bannerTitle.isNotEmpty,
+      bannerTitle: bannerTitle,
+      bannerSubtitle: bannerSub,
+      bannerTone: bannerTone.isNotEmpty ? bannerTone : 'info',
     );
   }
 }

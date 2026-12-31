@@ -49,15 +49,42 @@ export type CurrentAdminUser = {
   phone: string;
   name: string;
   role: string;
+  admin_role?: string;
+  permissions?: string[];
   avatar?: string;
 };
+
+const ALL_MOCK_PERMISSIONS = [
+  "users.view",
+  "users.manage",
+  "vendors.manage",
+  "ops.dispatch",
+  "finance.view",
+  "refunds.act",
+  "reports.export",
+  "notifications.send",
+  "content.edit",
+  "config.edit",
+  "audit.view",
+  "team.manage",
+];
 
 export type AdminMeOutcome = { ok: true; user: CurrentAdminUser } | { ok: false; reason: "unauth" | "network" };
 
 export const adminMeStatusServer = createServerFn({ method: "GET" }).handler(async (): Promise<AdminMeOutcome> => {
   const wc = await import("./worker-client.server");
   if (wc.apiMode() === "mock") {
-    return { ok: true, user: { id: "admin-root", phone: "+917828442476", name: "Admin", role: "admin" } };
+    return {
+      ok: true,
+      user: {
+        id: "admin-root",
+        phone: "+917828442476",
+        name: "Admin",
+        role: "admin",
+        admin_role: "super_admin",
+        permissions: ALL_MOCK_PERMISSIONS,
+      },
+    };
   }
   try {
     let res = await wc.executeAuthedFetch({
@@ -88,7 +115,7 @@ export const adminMeStatusServer = createServerFn({ method: "GET" }).handler(asy
     if (res.status === 401 || res.status === 403) return { ok: false, reason: "unauth" };
     if (!res.ok) return { ok: false, reason: "network" };
     const body = (await res.json().catch(() => null)) as {
-      user?: { id?: string; phone?: string; name?: string; role?: string };
+      user?: { id?: string; phone?: string; name?: string; role?: string; admin_role?: string; permissions?: string[] };
     } | null;
     if (!body?.user?.id) return { ok: false, reason: "unauth" };
     return {
@@ -98,6 +125,8 @@ export const adminMeStatusServer = createServerFn({ method: "GET" }).handler(asy
         phone: body.user.phone ?? "",
         name: body.user.name ?? "Admin",
         role: body.user.role ?? "admin",
+        admin_role: body.user.admin_role,
+        permissions: Array.isArray(body.user.permissions) ? body.user.permissions : undefined,
       },
     };
   } catch {
@@ -143,6 +172,49 @@ export const adminExportCsvServer = createServerFn({ method: "GET" })
           bindingName: "WATER_API",
           baseUrl: wc.apiUrl(),
           cookieNames: ADMIN_COOKIES,
+          logTag: "admin-api",
+          retry5xx: true,
+        });
+        if (retry.ok) return retry.text().catch(() => "");
+      }
+      throw new AdminApiError(401, "UNAUTH", "Session expired — sign in again.");
+    }
+    if (!res.ok) {
+      throw new AdminApiError(res.status, "SERVER", `Export failed (${res.status}).`);
+    }
+    return res.text().catch(() => "");
+  });
+
+export const adminDownloadCsvServer = createServerFn({ method: "GET" })
+  .validator((input: { path: string }) => input)
+  .handler(async ({ data }): Promise<string> => {
+    if (!data.path.startsWith(ADMIN_PREFIX)) {
+      throw new AdminApiError(400, "VALIDATION", "path must be an admin /v1 path");
+    }
+    const wc = await import("./worker-client.server");
+    if (wc.apiMode() === "mock") {
+      return "sample_col_a,sample_col_b\nmock_row_1,100.00\n";
+    }
+    const res = await wc.executeAuthedFetch({
+      path: data.path,
+      method: "GET",
+      bindingName: "WATER_API",
+      baseUrl: wc.apiUrl(),
+      cookieNames: ADMIN_COOKIES,
+      logTag: "admin-api",
+      retry5xx: true,
+    });
+    if (res.status === 401) {
+      const pair = await refreshSessionServer();
+      if (pair) {
+        await storeRotatedSessionServer({ data: pair });
+        const retry = await wc.executeAuthedFetch({
+          path: data.path,
+          method: "GET",
+          bindingName: "WATER_API",
+          baseUrl: wc.apiUrl(),
+          cookieNames: ADMIN_COOKIES,
+          tokenOverride: pair.access,
           logTag: "admin-api",
           retry5xx: true,
         });

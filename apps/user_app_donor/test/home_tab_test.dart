@@ -91,6 +91,71 @@ void main() {
       expect(instantTapped, isFalse);
     },
   );
+
+  testWidgets(
+    'home tab renders live CMS announcement banner, badge, and product copy',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final api = _FakeHomeApi();
+      final cmsRates = CatalogRates.fromCatalog(const {
+        'skus': [
+          {'id': 'container', 'price_paise': 3500},
+        ],
+        'deposit_per_jar': 15000,
+        'cap_charge': 300,
+        'container_title': 'Shodasha Pure 20L Jar',
+        'container_subtitle': 'Triple-tested mineral balanced drinking water',
+        'offer_badge': 'Zero Delivery Fee',
+        'banner': {
+          'title': 'Monsoon Purity Drive',
+          'subtitle': 'Every sealed batch tested before dispatch',
+          'tone': 'offer',
+        },
+      });
+      final booking = BookingController(initialRates: cmsRates);
+      final addresses = AddressController(api: api);
+      final orders = OrdersController(repo: StubOrdersRepository());
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          home: Scaffold(
+            body: DonorHomeTab(
+              api: api,
+              booking: booking,
+              addresses: addresses,
+              orders: orders,
+              onInstantOrder: () {},
+              onSubscribe: () {},
+              onOpenAddresses: () {},
+              onOpenNotifications: () {},
+              onOpenProfile: () {},
+              onOpenSupport: () {},
+              onOpenCart: () {},
+              onOrderProduct: ({required int container}) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Monsoon Purity Drive'), findsOneWidget);
+      expect(
+        find.text('Every sealed batch tested before dispatch'),
+        findsOneWidget,
+      );
+      expect(find.text('Zero Delivery Fee'), findsOneWidget);
+      expect(find.text('Shodasha Pure 20L Jar'), findsOneWidget);
+      expect(
+        find.text('Triple-tested mineral balanced drinking water'),
+        findsOneWidget,
+      );
+    },
+  );
 }
 
 class _FakeHomeApi extends ApiClient {

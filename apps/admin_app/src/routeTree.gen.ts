@@ -15,10 +15,14 @@ import { Route as mainDashboardIndexRouteImport } from './routes/(main)/dashboar
 import { Route as mainDashboardSplatRouteImport } from './routes/(main)/dashboard/$'
 import { Route as mainDashboardAuditRouteRouteImport } from './routes/(main)/dashboard/audit/route'
 import { Route as mainDashboardConfigRouteRouteImport } from './routes/(main)/dashboard/config/route'
+import { Route as mainDashboardContentRouteRouteImport } from './routes/(main)/dashboard/content/route'
 import { Route as mainDashboardDefaultRouteRouteImport } from './routes/(main)/dashboard/default/route'
 import { Route as mainDashboardLedgerRouteRouteImport } from './routes/(main)/dashboard/ledger/route'
+import { Route as mainDashboardNotificationsRouteRouteImport } from './routes/(main)/dashboard/notifications/route'
 import { Route as mainDashboardOrdersRouteRouteImport } from './routes/(main)/dashboard/orders/route'
 import { Route as mainDashboardPaymentsRouteRouteImport } from './routes/(main)/dashboard/payments/route'
+import { Route as mainDashboardReportsRouteRouteImport } from './routes/(main)/dashboard/reports/route'
+import { Route as mainDashboardTeamRouteRouteImport } from './routes/(main)/dashboard/team/route'
 import { Route as mainDashboardTrustRouteRouteImport } from './routes/(main)/dashboard/trust/route'
 import { Route as mainDashboardUsersRouteRouteImport } from './routes/(main)/dashboard/users/route'
 import { Route as mainDashboardVendorsRouteRouteImport } from './routes/(main)/dashboard/vendors/route'
@@ -80,6 +84,12 @@ const mainDashboardConfigRouteRoute =
     path: '/config',
     getParentRoute: () => mainDashboardRouteRoute,
   } as any)
+const mainDashboardContentRouteRoute =
+  mainDashboardContentRouteRouteImport.update({
+    id: '/content',
+    path: '/content',
+    getParentRoute: () => mainDashboardRouteRoute,
+  } as any)
 const mainDashboardDefaultRouteRoute =
   mainDashboardDefaultRouteRouteImport.update({
     id: '/default',
@@ -90,6 +100,12 @@ const mainDashboardLedgerRouteRoute =
   mainDashboardLedgerRouteRouteImport.update({
     id: '/ledger',
     path: '/ledger',
+    getParentRoute: () => mainDashboardRouteRoute,
+  } as any)
+const mainDashboardNotificationsRouteRoute =
+  mainDashboardNotificationsRouteRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
     getParentRoute: () => mainDashboardRouteRoute,
   } as any)
 const mainDashboardOrdersRouteRoute =
@@ -104,6 +120,17 @@ const mainDashboardPaymentsRouteRoute =
     path: '/payments',
     getParentRoute: () => mainDashboardRouteRoute,
   } as any)
+const mainDashboardReportsRouteRoute =
+  mainDashboardReportsRouteRouteImport.update({
+    id: '/reports',
+    path: '/reports',
+    getParentRoute: () => mainDashboardRouteRoute,
+  } as any)
+const mainDashboardTeamRouteRoute = mainDashboardTeamRouteRouteImport.update({
+  id: '/team',
+  path: '/team',
+  getParentRoute: () => mainDashboardRouteRoute,
+} as any)
 const mainDashboardTrustRouteRoute = mainDashboardTrustRouteRouteImport.update({
   id: '/trust',
   path: '/trust',
@@ -274,10 +301,14 @@ export interface FileRoutesByFullPath {
   '/': typeof externalIndexRoute
   '/dashboard/audit': typeof mainDashboardAuditRouteRoute
   '/dashboard/config': typeof mainDashboardConfigRouteRoute
+  '/dashboard/content': typeof mainDashboardContentRouteRoute
   '/dashboard/default': typeof mainDashboardDefaultRouteRoute
   '/dashboard/ledger': typeof mainDashboardLedgerRouteRoute
+  '/dashboard/notifications': typeof mainDashboardNotificationsRouteRoute
   '/dashboard/orders': typeof mainDashboardOrdersRouteRouteWithChildren
   '/dashboard/payments': typeof mainDashboardPaymentsRouteRoute
+  '/dashboard/reports': typeof mainDashboardReportsRouteRoute
+  '/dashboard/team': typeof mainDashboardTeamRouteRoute
   '/dashboard/trust': typeof mainDashboardTrustRouteRoute
   '/dashboard/users': typeof mainDashboardUsersRouteRouteWithChildren
   '/dashboard/vendors': typeof mainDashboardVendorsRouteRouteWithChildren
@@ -314,9 +345,13 @@ export interface FileRoutesByTo {
   '/': typeof externalIndexRoute
   '/dashboard/audit': typeof mainDashboardAuditRouteRoute
   '/dashboard/config': typeof mainDashboardConfigRouteRoute
+  '/dashboard/content': typeof mainDashboardContentRouteRoute
   '/dashboard/default': typeof mainDashboardDefaultRouteRoute
   '/dashboard/ledger': typeof mainDashboardLedgerRouteRoute
+  '/dashboard/notifications': typeof mainDashboardNotificationsRouteRoute
   '/dashboard/payments': typeof mainDashboardPaymentsRouteRoute
+  '/dashboard/reports': typeof mainDashboardReportsRouteRoute
+  '/dashboard/team': typeof mainDashboardTeamRouteRoute
   '/dashboard/trust': typeof mainDashboardTrustRouteRoute
   '/dashboard/$': typeof mainDashboardSplatRoute
   '/dashboard': typeof mainDashboardIndexRoute
@@ -350,10 +385,14 @@ export interface FileRoutesById {
   '/(external)/': typeof externalIndexRoute
   '/(main)/dashboard/audit': typeof mainDashboardAuditRouteRoute
   '/(main)/dashboard/config': typeof mainDashboardConfigRouteRoute
+  '/(main)/dashboard/content': typeof mainDashboardContentRouteRoute
   '/(main)/dashboard/default': typeof mainDashboardDefaultRouteRoute
   '/(main)/dashboard/ledger': typeof mainDashboardLedgerRouteRoute
+  '/(main)/dashboard/notifications': typeof mainDashboardNotificationsRouteRoute
   '/(main)/dashboard/orders': typeof mainDashboardOrdersRouteRouteWithChildren
   '/(main)/dashboard/payments': typeof mainDashboardPaymentsRouteRoute
+  '/(main)/dashboard/reports': typeof mainDashboardReportsRouteRoute
+  '/(main)/dashboard/team': typeof mainDashboardTeamRouteRoute
   '/(main)/dashboard/trust': typeof mainDashboardTrustRouteRoute
   '/(main)/dashboard/users': typeof mainDashboardUsersRouteRouteWithChildren
   '/(main)/dashboard/vendors': typeof mainDashboardVendorsRouteRouteWithChildren
@@ -393,10 +432,14 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard/audit'
     | '/dashboard/config'
+    | '/dashboard/content'
     | '/dashboard/default'
     | '/dashboard/ledger'
+    | '/dashboard/notifications'
     | '/dashboard/orders'
     | '/dashboard/payments'
+    | '/dashboard/reports'
+    | '/dashboard/team'
     | '/dashboard/trust'
     | '/dashboard/users'
     | '/dashboard/vendors'
@@ -433,9 +476,13 @@ export interface FileRouteTypes {
     | '/'
     | '/dashboard/audit'
     | '/dashboard/config'
+    | '/dashboard/content'
     | '/dashboard/default'
     | '/dashboard/ledger'
+    | '/dashboard/notifications'
     | '/dashboard/payments'
+    | '/dashboard/reports'
+    | '/dashboard/team'
     | '/dashboard/trust'
     | '/dashboard/$'
     | '/dashboard'
@@ -468,10 +515,14 @@ export interface FileRouteTypes {
     | '/(external)/'
     | '/(main)/dashboard/audit'
     | '/(main)/dashboard/config'
+    | '/(main)/dashboard/content'
     | '/(main)/dashboard/default'
     | '/(main)/dashboard/ledger'
+    | '/(main)/dashboard/notifications'
     | '/(main)/dashboard/orders'
     | '/(main)/dashboard/payments'
+    | '/(main)/dashboard/reports'
+    | '/(main)/dashboard/team'
     | '/(main)/dashboard/trust'
     | '/(main)/dashboard/users'
     | '/(main)/dashboard/vendors'
@@ -557,6 +608,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainDashboardConfigRouteRouteImport
       parentRoute: typeof mainDashboardRouteRoute
     }
+    '/(main)/dashboard/content': {
+      id: '/(main)/dashboard/content'
+      path: '/content'
+      fullPath: '/dashboard/content'
+      preLoaderRoute: typeof mainDashboardContentRouteRouteImport
+      parentRoute: typeof mainDashboardRouteRoute
+    }
     '/(main)/dashboard/default': {
       id: '/(main)/dashboard/default'
       path: '/default'
@@ -571,6 +629,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof mainDashboardLedgerRouteRouteImport
       parentRoute: typeof mainDashboardRouteRoute
     }
+    '/(main)/dashboard/notifications': {
+      id: '/(main)/dashboard/notifications'
+      path: '/notifications'
+      fullPath: '/dashboard/notifications'
+      preLoaderRoute: typeof mainDashboardNotificationsRouteRouteImport
+      parentRoute: typeof mainDashboardRouteRoute
+    }
     '/(main)/dashboard/orders': {
       id: '/(main)/dashboard/orders'
       path: '/orders'
@@ -583,6 +648,20 @@ declare module '@tanstack/react-router' {
       path: '/payments'
       fullPath: '/dashboard/payments'
       preLoaderRoute: typeof mainDashboardPaymentsRouteRouteImport
+      parentRoute: typeof mainDashboardRouteRoute
+    }
+    '/(main)/dashboard/reports': {
+      id: '/(main)/dashboard/reports'
+      path: '/reports'
+      fullPath: '/dashboard/reports'
+      preLoaderRoute: typeof mainDashboardReportsRouteRouteImport
+      parentRoute: typeof mainDashboardRouteRoute
+    }
+    '/(main)/dashboard/team': {
+      id: '/(main)/dashboard/team'
+      path: '/team'
+      fullPath: '/dashboard/team'
+      preLoaderRoute: typeof mainDashboardTeamRouteRouteImport
       parentRoute: typeof mainDashboardRouteRoute
     }
     '/(main)/dashboard/trust': {
@@ -878,10 +957,14 @@ const mainDashboardZonesRouteRouteWithChildren =
 interface mainDashboardRouteRouteChildren {
   mainDashboardAuditRouteRoute: typeof mainDashboardAuditRouteRoute
   mainDashboardConfigRouteRoute: typeof mainDashboardConfigRouteRoute
+  mainDashboardContentRouteRoute: typeof mainDashboardContentRouteRoute
   mainDashboardDefaultRouteRoute: typeof mainDashboardDefaultRouteRoute
   mainDashboardLedgerRouteRoute: typeof mainDashboardLedgerRouteRoute
+  mainDashboardNotificationsRouteRoute: typeof mainDashboardNotificationsRouteRoute
   mainDashboardOrdersRouteRoute: typeof mainDashboardOrdersRouteRouteWithChildren
   mainDashboardPaymentsRouteRoute: typeof mainDashboardPaymentsRouteRoute
+  mainDashboardReportsRouteRoute: typeof mainDashboardReportsRouteRoute
+  mainDashboardTeamRouteRoute: typeof mainDashboardTeamRouteRoute
   mainDashboardTrustRouteRoute: typeof mainDashboardTrustRouteRoute
   mainDashboardUsersRouteRoute: typeof mainDashboardUsersRouteRouteWithChildren
   mainDashboardVendorsRouteRoute: typeof mainDashboardVendorsRouteRouteWithChildren
@@ -897,10 +980,14 @@ interface mainDashboardRouteRouteChildren {
 const mainDashboardRouteRouteChildren: mainDashboardRouteRouteChildren = {
   mainDashboardAuditRouteRoute: mainDashboardAuditRouteRoute,
   mainDashboardConfigRouteRoute: mainDashboardConfigRouteRoute,
+  mainDashboardContentRouteRoute: mainDashboardContentRouteRoute,
   mainDashboardDefaultRouteRoute: mainDashboardDefaultRouteRoute,
   mainDashboardLedgerRouteRoute: mainDashboardLedgerRouteRoute,
+  mainDashboardNotificationsRouteRoute: mainDashboardNotificationsRouteRoute,
   mainDashboardOrdersRouteRoute: mainDashboardOrdersRouteRouteWithChildren,
   mainDashboardPaymentsRouteRoute: mainDashboardPaymentsRouteRoute,
+  mainDashboardReportsRouteRoute: mainDashboardReportsRouteRoute,
+  mainDashboardTeamRouteRoute: mainDashboardTeamRouteRoute,
   mainDashboardTrustRouteRoute: mainDashboardTrustRouteRoute,
   mainDashboardUsersRouteRoute: mainDashboardUsersRouteRouteWithChildren,
   mainDashboardVendorsRouteRoute: mainDashboardVendorsRouteRouteWithChildren,

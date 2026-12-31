@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, Field
 
 from app.adapters.upi import get_provider
-from app.api.auth_deps import require_household_scope, require_role
+from app.api.auth_deps import require_admin_perm, require_household_scope
 from app.api.deps import get_db_conn
 from app.repositories.ledger_repo import LedgerRepo
 from app.repositories.order_repo import OrderRepo
@@ -195,15 +195,15 @@ async def invoice(order_id: str, conn=Depends(get_db_conn), user=Depends(_user_r
 
 
 @admin_router.post("/refunds/{refund_id}/claim")
-async def refund_claim(refund_id: str, conn=Depends(get_db_conn), user=Depends(require_role("admin"))):
+async def refund_claim(refund_id: str, conn=Depends(get_db_conn), user=Depends(require_admin_perm("refunds.act"))):
     return await _service(conn).claim_refund(_uid(user), refund_id)
 
 
 @admin_router.post("/refunds/{refund_id}/done")
-async def refund_done(refund_id: str, conn=Depends(get_db_conn), user=Depends(require_role("admin"))):
+async def refund_done(refund_id: str, conn=Depends(get_db_conn), user=Depends(require_admin_perm("refunds.act"))):
     return await _service(conn).complete_refund(_uid(user), refund_id, "done")
 
 
 @admin_router.post("/refunds/{refund_id}/failed")
-async def refund_failed(refund_id: str, conn=Depends(get_db_conn), user=Depends(require_role("admin"))):
+async def refund_failed(refund_id: str, conn=Depends(get_db_conn), user=Depends(require_admin_perm("refunds.act"))):
     return await _service(conn).complete_refund(_uid(user), refund_id, "failed")

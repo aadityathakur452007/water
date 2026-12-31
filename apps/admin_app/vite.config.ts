@@ -29,17 +29,24 @@ const SECURITY_HEADERS = {
   ].join("; "),
 };
 
-const config = defineConfig({
+const config = defineConfig(({ mode }) => ({
   resolve: { tsconfigPaths: true },
+  build: {
+    sourcemap: false,
+  },
   plugins: [
-    devtools({
-      injectSource: {
-        enabled: true,
-        ignore: {
-          components: ["FullCalendar"],
-        },
-      },
-    }),
+    ...(mode === "development"
+      ? [
+          devtools({
+            injectSource: {
+              enabled: true,
+              ignore: {
+                components: ["FullCalendar"],
+              },
+            },
+          }),
+        ]
+      : []),
     tailwindcss(),
     tanstackStart(),
     nitro({
@@ -49,6 +56,6 @@ const config = defineConfig({
     }),
     viteReact(),
   ],
-});
+}));
 
 export default config;

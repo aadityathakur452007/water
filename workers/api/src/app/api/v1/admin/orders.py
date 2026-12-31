@@ -28,7 +28,7 @@ async def orders_queue(state: str | None = Query(default=None),
                  query: str | None = Query(default=None, max_length=80),  # F-SA: user_id/phone search
                  limit: int = Query(default=50, ge=1, le=200),
                  cursor: str = Query(default=""),  # F-SA: rowid cursor (backward compatible)
-                 conn=Depends(get_db_conn), user=Admin):
+                 conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     args: list[object] = []
     clauses = []
     if state:
@@ -91,18 +91,18 @@ async def orders_queue(state: str | None = Query(default=None),
 
 
 @router.post("/admin/orders/{order_id}/assign")
-async def admin_assign(order_id: str, payload: AssignIn, conn=Depends(get_db_conn), user=Admin):
+async def admin_assign(order_id: str, payload: AssignIn, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     return await assign_order(conn, order_id, payload.vendor_id, {"id": _uid(user), "role": "admin"})
 
 @router.post("/admin/orders/{order_id}/reassign")
 async def admin_reassign(order_id: str, payload: ReassignIn,
-                  conn=Depends(get_db_conn), user=Admin):
+                  conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     return await reassign_order(conn, order_id, payload.vendor_id,
                           {"id": _uid(user), "role": "admin"}, payload.reason)
 
 
 @router.post("/admin/orders/{order_id}/accept")
-async def admin_accept(order_id: str, conn=Depends(get_db_conn), user=Admin):
+async def admin_accept(order_id: str, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     out = await OrderRepo(conn).transition(
         order_id, "accepted", {"id": _uid(user), "role": "admin"}, "dispatcher accept")
     with WRITE_LOCK:
@@ -113,7 +113,7 @@ async def admin_accept(order_id: str, conn=Depends(get_db_conn), user=Admin):
 
 @router.post("/admin/orders/{order_id}/reject")
 async def admin_reject(order_id: str, payload: RejectIn,
-                conn=Depends(get_db_conn), user=Admin):
+                conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     out = await OrderRepo(conn).transition(
         order_id, "rejected", {"id": _uid(user), "role": "admin"}, payload.reason)
     with WRITE_LOCK:
@@ -123,7 +123,7 @@ async def admin_reject(order_id: str, payload: RejectIn,
 
 
 @router.post("/admin/orders/{order_id}/pack")
-async def admin_pack(order_id: str, conn=Depends(get_db_conn), user=Admin):
+async def admin_pack(order_id: str, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     actor = {"id": _uid(user), "role": "admin"}
     await OrderRepo(conn).transition(order_id, "picked", actor, "dispatcher single-touch pack")
     out = await OrderRepo(conn).transition(order_id, "packed", actor, "dispatcher single-touch pack")
@@ -134,7 +134,7 @@ async def admin_pack(order_id: str, conn=Depends(get_db_conn), user=Admin):
 
 
 @router.post("/admin/routes/{route_id}/dispatch")
-async def admin_dispatch_route(route_id: str, conn=Depends(get_db_conn), user=Admin):
+async def admin_dispatch_route(route_id: str, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     actor = {"id": _uid(user), "role": "admin"}
     stops = (await conn.execute(
         "SELECT s.id, s.order_id, o.state AS order_state"
@@ -163,7 +163,7 @@ async def admin_dispatch_route(route_id: str, conn=Depends(get_db_conn), user=Ad
 
 @router.post("/admin/orders/{order_id}/cancel-override")
 async def admin_cancel_override(order_id: str, payload: CancelOverrideIn,
-                          conn=Depends(get_db_conn), user=Admin):
+                          conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     outcome = await OrderRepo(conn).cancel_settle(order_id, {"id": _uid(user), "role": "admin"})
     with WRITE_LOCK:
         await _audit(conn, user, "order.cancel_override", "orders", order_id, "", payload.reason)
@@ -172,7 +172,7 @@ async def admin_cancel_override(order_id: str, payload: CancelOverrideIn,
 
 
 @router.post("/admin/routes/generate")
-async def admin_generate_routes(payload: dict, conn=Depends(get_db_conn), user=Admin):
+async def admin_generate_routes(payload: dict, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     try:
         date, zone_id = str(payload.get("date", "")), str(payload.get("zone", payload.get("zone_id", "")))
     except AttributeError:
@@ -181,7 +181,7 @@ async def admin_generate_routes(payload: dict, conn=Depends(get_db_conn), user=A
 
 
 @router.post("/admin/vendors/{vendor_id}/repool")
-async def admin_repool(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+async def admin_repool(vendor_id: str, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     return await auto_repool(conn, vendor_id, {"id": _uid(user), "role": "admin"})
 
 

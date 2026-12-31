@@ -41,6 +41,8 @@ def test_waf_blocks_classic_attack_targets():
         "/v1/catalog?x=sleep(5)",
         "/shell.php?cmd=whoami",
         "/.env",
+        "/.git",
+        "/.git/",
         "/.git/config",
         "/v1/catalog?pincode=462001%00",
         "/v1/orders?q=document.cookie",

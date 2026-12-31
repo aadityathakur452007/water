@@ -47,7 +47,7 @@ class AdminCreateCustomerIn(BaseModel):
 async def admin_create_customer(
     payload: AdminCreateCustomerIn,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("users.manage"),
 ):
     """Create a customer from Admin with explicit Shodasha App vs Vendor origin differentiation."""
     name = payload.name.strip()
@@ -220,7 +220,7 @@ async def admin_users(query: str | None = Query(default=None, max_length=80),
                 unassigned: int | None = Query(default=None, ge=0, le=1),
                 limit: int = Query(default=50, ge=1, le=200),
                 cursor: str = Query(default=""),
-                conn=Depends(get_db_conn), user=Admin):
+                conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     data, next_cursor = await AdminReadRepo(conn).users_page(
         query=(query or "").strip(), role=role or "", suspended=suspended,
         source=source or "", vendor_id=(vendor_id or "").strip(),
@@ -247,7 +247,7 @@ async def admin_user_margin_patch(
     user_id: str,
     payload: UserMarginOverrideIn,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("config.edit"),
 ):
     from app.repositories.customer_rate_repo import set_customer_margin_override  # noqa: PLC0415
 
@@ -260,7 +260,7 @@ async def admin_user_margin_patch(
 
 
 @router.get("/admin/users/{user_id}/detail")
-async def admin_user_detail(user_id: str, conn=Depends(get_db_conn), user=Admin):
+async def admin_user_detail(user_id: str, conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     detail = await AdminReadRepo(conn).user_detail(user_id)
     if detail is None:
         raise NotFoundError(message="User not found.", details={"id": user_id})
@@ -268,7 +268,7 @@ async def admin_user_detail(user_id: str, conn=Depends(get_db_conn), user=Admin)
 
 
 @router.get("/admin/vendors/{vendor_id}/detail")
-async def admin_vendor_detail(vendor_id: str, conn=Depends(get_db_conn), user=Admin):
+async def admin_vendor_detail(vendor_id: str, conn=Depends(get_db_conn), user=AdminPerm("users.view")):
     detail = await AdminReadRepo(conn).vendor_detail(vendor_id)
     if detail is None:
         raise NotFoundError(message="Vendor not found.", details={"id": vendor_id})
@@ -277,7 +277,7 @@ async def admin_vendor_detail(vendor_id: str, conn=Depends(get_db_conn), user=Ad
 
 @router.post("/admin/users/{user_id}/suspend")
 async def admin_suspend_user(user_id: str, payload: SuspendIn,
-                       conn=Depends(get_db_conn), user=Admin):
+                       conn=Depends(get_db_conn), user=AdminPerm("users.manage")):
     """§14.5 block: restrict (flag only) or suspend (flag + revoke all sessions).
     Never deletes the account; never touches admins (no lockout path).
     If user is a vendor:
@@ -394,7 +394,7 @@ async def admin_suspend_user(user_id: str, payload: SuspendIn,
 
 
 @router.post("/admin/users/{user_id}/unsuspend")
-async def admin_unsuspend_user(user_id: str, conn=Depends(get_db_conn), user=Admin):
+async def admin_unsuspend_user(user_id: str, conn=Depends(get_db_conn), user=AdminPerm("users.manage")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT * FROM users WHERE id = ?", (user_id,))).fetchone()
         if row is None:
@@ -420,7 +420,7 @@ async def admin_unsuspend_user(user_id: str, conn=Depends(get_db_conn), user=Adm
 @router.post("/admin/users/{user_id}/password-reset")
 async def admin_password_reset(
     user_id: str, payload: PasswordResetIn,
-    conn=Depends(get_db_conn), user=Admin,
+    conn=Depends(get_db_conn), user=AdminPerm("users.manage"),
 ):
     """Support-only reset: new hash, all sessions revoked, admin audit row.
 
@@ -437,7 +437,7 @@ async def admin_assign_user_vendor(
     user_id: str,
     payload: AssignUserVendorIn,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("users.manage"),
 ):
     """Directly assign or unassign a customer to a vendor.
 
@@ -519,7 +519,7 @@ async def admin_set_user_daily_limit(
     user_id: str,
     payload: dict,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("users.manage"),
 ):
     from app.repositories.jar_limit_repo import JarLimitRepo
 
@@ -537,7 +537,7 @@ async def admin_set_user_office(
     user_id: str,
     payload: dict,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("users.manage"),
 ):
     from app.repositories.jar_limit_repo import JarLimitRepo
 
@@ -564,7 +564,7 @@ async def admin_list_assisted_reset_requests(
     status: str = "pending",
     limit: int = 50,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("users.view"),
 ):
     """List customer assisted password reset requests for Admin review."""
     st = status if status in ("pending", "completed", "dismissed", "all") else "pending"
@@ -599,7 +599,7 @@ async def admin_list_assisted_reset_requests(
 async def admin_issue_temp_password(
     user_id: str,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("users.manage"),
 ):
     """Issue a 24h temporary password for any customer (revokes all sessions, forces change)."""
     from app.adapters.firebase import get_verifier  # noqa: PLC0415
@@ -614,7 +614,7 @@ async def admin_settle_lost_jars(
     user_id: str,
     payload: dict | None = None,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("users.manage"),
 ):
     from app.repositories.jar_limit_repo import JarLimitRepo  # noqa: PLC0415
     from app.services.account_deletion import settle_lost_jars  # noqa: PLC0415

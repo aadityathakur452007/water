@@ -513,6 +513,19 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
                               onRetry: widget.booking.refreshRates,
                             ),
                           ),
+                        if (widget.booking.rates?.bannerEnabled == true &&
+                            widget.booking.rates!.bannerTitle.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppGrid.page,
+                              0,
+                              AppGrid.page,
+                              AppGrid.x3,
+                            ),
+                            child: _CmsAnnouncementBanner(
+                              rates: widget.booking.rates!,
+                            ),
+                          ),
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: AppGrid.page,
@@ -576,6 +589,61 @@ class _DonorHomeTabState extends State<DonorHomeTab> {
           ],
         );
       },
+    );
+  }
+}
+
+class _CmsAnnouncementBanner extends StatelessWidget {
+  const _CmsAnnouncementBanner({required this.rates});
+
+  final CatalogRates rates;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = ShodashaTheme.isDark(context);
+    final (accent, icon) = switch (rates.bannerTone) {
+      'offer' => (const Color(0xFF10B981), Icons.local_offer_rounded),
+      'warning' => (const Color(0xFFF59E0B), Icons.campaign_rounded),
+      _ => (ShodashaTheme.blueAccentOf(context), Icons.info_outline_rounded),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.35 : 0.25),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rates.bannerTitle,
+                  style: ShodashaType.bodyOf(context).copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: ShodashaTheme.inkOf(context),
+                  ),
+                ),
+                if (rates.bannerSubtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    rates.bannerSubtitle,
+                    style: ShodashaType.microOf(context),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

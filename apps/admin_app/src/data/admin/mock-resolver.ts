@@ -204,6 +204,66 @@ export function resolveFixture(path: string, method: "GET" | "POST" | "PATCH", _
       },
     };
   }
+  if (path.startsWith("/v1/admin/team")) {
+    return {
+      data: [
+        {
+          id: "admin-root",
+          name: "Primary Admin",
+          phone: "+917828442476",
+          suspended: false,
+          created_at: "2026-10-01T10:00:00Z",
+          admin_role: "super_admin",
+          grant: [],
+          revoke: [],
+          permissions: [
+            "users.view", "users.manage", "vendors.manage", "ops.dispatch",
+            "finance.view", "refunds.act", "reports.export", "notifications.send",
+            "content.edit", "config.edit", "audit.view", "team.manage",
+          ],
+        },
+      ],
+      presets: {
+        super_admin: { label: "Super Admin", permissions: ["users.view", "users.manage", "vendors.manage", "ops.dispatch", "finance.view", "refunds.act", "reports.export", "notifications.send", "content.edit", "config.edit", "audit.view", "team.manage"] },
+        ops: { label: "Operations Lead", permissions: ["users.view", "users.manage", "vendors.manage", "ops.dispatch", "notifications.send"] },
+        finance: { label: "Finance & Accounts", permissions: ["users.view", "finance.view", "refunds.act", "reports.export"] },
+        viewer: { label: "Read-Only Analyst", permissions: ["users.view", "finance.view", "reports.export", "audit.view"] },
+      },
+      all_permissions: [
+        "users.view", "users.manage", "vendors.manage", "ops.dispatch",
+        "finance.view", "refunds.act", "reports.export", "notifications.send",
+        "content.edit", "config.edit", "audit.view", "team.manage",
+      ],
+    };
+  }
+  if (path.startsWith("/v1/admin/notifications/broadcasts")) {
+    return {
+      data: [
+        {
+          id: "ann_mock_1",
+          title: "Morning Delivery Window",
+          body: "7 AM - 9 PM doorstep refills are running on schedule.",
+          kind: "announcement",
+          audience: "user",
+          recipient_count: 42,
+          created_by: "admin-root",
+          created_at: "2026-10-05T07:00:00Z",
+        },
+      ],
+    };
+  }
+  if (path.startsWith("/v1/admin/content")) {
+    return {
+      home_banner_enabled: false,
+      home_banner_title: "",
+      home_banner_subtitle: "",
+      home_banner_tone: "info",
+      home_offer_badge: "",
+      catalog_container_title: "20L Water Container",
+      catalog_container_subtitle: "Pure RO + UV water · Food-grade 20L container",
+      support_hours_user: "7 AM – 9 PM",
+    };
+  }
   if (path.startsWith("/v1/admin/config")) return { data: configFixture };
   return {};
 }

@@ -783,6 +783,25 @@ class AuthService(AuthStaffMixin):
         pub = _public_user(user)
         pub["is_office"] = is_office
         pub["daily_jar_limit"] = daily_limit
+        if str(user.get("role") or "") == "admin":
+            from app.core.admin_rbac import normalize_admin_role, resolve_admin_permissions  # noqa: PLC0415
+
+            raw_role = user.get("admin_role")
+            raw_ov = user.get("admin_permissions_json")
+            if raw_role is None:
+                try:
+                    rbac_row = (await self._conn.execute(
+                        "SELECT admin_role, admin_permissions_json FROM users WHERE id = ?",
+                        (user_id,),
+                    )).fetchone()
+                    if rbac_row is not None:
+                        raw_role = rbac_row["admin_role"]
+                        raw_ov = rbac_row["admin_permissions_json"]
+                except Exception:  # noqa: BLE001 — pre-060 DBs default to super_admin
+                    pass
+            a_role = normalize_admin_role(raw_role)
+            pub["admin_role"] = a_role
+            pub["permissions"] = list(resolve_admin_permissions(a_role, raw_ov))
         out = {
             "user": pub,
             "addresses_count": await _count(self._conn, "addresses", "user_id", entity_uid) if hh_role in ("head", "manager") else 0,

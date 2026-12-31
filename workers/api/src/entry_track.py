@@ -8,7 +8,7 @@ from app.core.worker_env import set_worker_env
 from app.durable_objects.tracking_shard import TrackingShardDO
 from app.factory import create_app
 
-app = create_app("track")
+app = create_app("track", expose_docs=False)
 _REQ_COUNT = 0
 
 __all__ = ["Default", "TrackingShardDO"]

@@ -92,7 +92,8 @@ def _waf_target_blocked(raw_target: str) -> bool:
     low = h.lower()
     if "\x00" in h:
         return True
-    if ".php" in low or "/.git/" in low or "/.env/" in low or low.rstrip("/").endswith("/.env"):
+    trimmed = low.rstrip("/")
+    if ".php" in low or "/.git/" in low or trimmed.endswith("/.git") or "/.env/" in low or trimmed.endswith("/.env"):
         return True
     return _waf_hit(h)
 

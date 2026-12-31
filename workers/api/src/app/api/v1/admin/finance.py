@@ -22,7 +22,7 @@ from app.api.v1.admin._common import *  # noqa: F401, F403
 router = APIRouter(tags=["admin"])
 
 @router.post("/admin/ledger/{customer_id}/adjust")
-async def ledger_adjust(customer_id: str, payload: LedgerAdjustIn, conn=Depends(get_db_conn), user=Admin):
+async def ledger_adjust(customer_id: str, payload: LedgerAdjustIn, conn=Depends(get_db_conn), user=AdminPerm("refunds.act")):
     repo = LedgerRepo(conn)
     before = await repo.get(customer_id)
     with WRITE_LOCK:
@@ -36,7 +36,7 @@ async def ledger_adjust(customer_id: str, payload: LedgerAdjustIn, conn=Depends(
 
 
 @router.post("/admin/dues/{customer_id}/write-off")
-async def dues_writeoff(customer_id: str, payload: WriteOffIn, conn=Depends(get_db_conn), user=Admin):
+async def dues_writeoff(customer_id: str, payload: WriteOffIn, conn=Depends(get_db_conn), user=AdminPerm("refunds.act")):
     repo = LedgerRepo(conn)
     before = await repo.get(customer_id)
     if int(before.get("dues", 0)) <= 0:
@@ -51,7 +51,7 @@ async def dues_writeoff(customer_id: str, payload: WriteOffIn, conn=Depends(get_
 
 
 @router.post("/admin/invoices/{invoice_id}/send-whatsapp")
-async def invoice_whatsapp(invoice_id: str, conn=Depends(get_db_conn), user=Admin):
+async def invoice_whatsapp(invoice_id: str, conn=Depends(get_db_conn), user=AdminPerm("refunds.act")):
     # TODO: wire the configured WhatsApp provider adapter (templates + opt-out + DLT).
     with WRITE_LOCK:
         await _audit(conn, user, "invoice.send_whatsapp", "invoices", invoice_id, "", "queued:stub")
@@ -61,7 +61,7 @@ async def invoice_whatsapp(invoice_id: str, conn=Depends(get_db_conn), user=Admi
 
 @router.get("/admin/reconciliation")
 async def reconciliation(date: str | None = Query(default=None),
-                   conn=Depends(get_db_conn), user=Admin):
+                   conn=Depends(get_db_conn), user=AdminPerm("finance.view")):
     day = (date or "").strip() or ist_today()
     led = (await conn.execute(
         "SELECT COALESCE(SUM(held),0) h, COALESCE(SUM(deposit_paid),0) p,"
@@ -152,7 +152,7 @@ async def reconciliation(date: str | None = Query(default=None),
 
 
 @router.get("/admin/custody")
-async def custody(conn=Depends(get_db_conn), user=Admin):
+async def custody(conn=Depends(get_db_conn), user=AdminPerm("finance.view")):
     rows = (await conn.execute(
         "SELECT u.id AS vendor_id, COALESCE(u.name, '') AS name, COALESCE(u.phone, '') AS phone,"
         " COALESCE(p.on_duty, 0) AS on_duty, COALESCE(p.in_hand, 0) AS in_hand"
@@ -164,7 +164,7 @@ async def custody(conn=Depends(get_db_conn), user=Admin):
 
 
 @router.get("/admin/dunning")
-async def dunning(conn=Depends(get_db_conn), user=Admin):
+async def dunning(conn=Depends(get_db_conn), user=AdminPerm("finance.view")):
     rows = (await conn.execute(
         "SELECT customer_id, dues FROM ledger WHERE dues > 0 ORDER BY dues DESC LIMIT 200"
     )).fetchall()
@@ -180,7 +180,7 @@ class PayoutGenerateIn(BaseModel):
 
 @router.get("/admin/payouts")
 async def payouts_list(vendor_id: str | None = None, status: str | None = None,
-                 conn=Depends(get_db_conn), user=Admin):
+                 conn=Depends(get_db_conn), user=AdminPerm("finance.view")):
     args: list[object] = []
     clauses = []
     if vendor_id:
@@ -196,7 +196,7 @@ async def payouts_list(vendor_id: str | None = None, status: str | None = None,
 
 
 @router.post("/admin/payouts/generate")
-async def payout_generate(payload: PayoutGenerateIn, conn=Depends(get_db_conn), user=Admin):
+async def payout_generate(payload: PayoutGenerateIn, conn=Depends(get_db_conn), user=AdminPerm("refunds.act")):
     """Accrue a pending payout: done stops in period × per_stop_fee."""
     with WRITE_LOCK:
         prof = await ensure_profile(conn, payload.vendor_id)
@@ -246,7 +246,7 @@ async def payout_generate(payload: PayoutGenerateIn, conn=Depends(get_db_conn), 
 
 
 @router.post("/admin/payouts/{payout_id}/approve")
-async def payout_approve(payout_id: str, conn=Depends(get_db_conn), user=Admin):
+async def payout_approve(payout_id: str, conn=Depends(get_db_conn), user=AdminPerm("refunds.act")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT * FROM payouts WHERE id = ?", (payout_id,))).fetchone()
         if row is None:
@@ -271,7 +271,7 @@ class CustodyConfirmIn(BaseModel):
 
 
 @router.post("/admin/custody/confirm")
-async def custody_confirm(payload: CustodyConfirmIn, conn=Depends(get_db_conn), user=Admin):
+async def custody_confirm(payload: CustodyConfirmIn, conn=Depends(get_db_conn), user=AdminPerm("refunds.act")):
     """Record cash handover received from a vendor (decrements in_hand)."""
     with WRITE_LOCK:
         prof = await ensure_profile(conn, payload.vendor_id)
@@ -300,7 +300,7 @@ async def admin_cash_declarations(
     vendor_id: str | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=200),
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("finance.view"),
 ):
     from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
 
@@ -317,7 +317,7 @@ async def admin_review_cash_declaration(
     declaration_id: str,
     payload: AdminDeclarationReviewIn,
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("refunds.act"),
 ):
     from app.services.dues_collection_service import DuesCollectionService  # noqa: PLC0415
 
@@ -335,7 +335,7 @@ async def admin_review_cash_declaration(
 async def admin_list_riders(
     limit: int = Query(default=200, ge=1, le=500),
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("finance.view"),
 ):
     """Single-JOIN admin list of riders with duty, pay config, vendor, and active stops."""
     from app.db_schema import rider_profile_columns, user_columns  # noqa: PLC0415
@@ -376,7 +376,7 @@ async def admin_list_subscriptions(
     status: str | None = Query(default=None, pattern=r"^(active|paused|canceled|all)$"),
     limit: int = Query(default=200, ge=1, le=500),
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("finance.view"),
 ):
     """Single-JOIN admin list of subscriptions with customer and vendor names."""
     from app.db_schema import subscription_columns  # noqa: PLC0415
@@ -414,7 +414,7 @@ async def admin_list_subscriptions(
 async def admin_damage_charges(
     limit: int = Query(default=100, ge=1, le=200),
     conn=Depends(get_db_conn),
-    user=Admin,
+    user=AdminPerm("finance.view"),
 ):
     """Summary total and recent orders carrying damage_charge_paise > 0."""
     from app.db_schema import order_columns  # noqa: PLC0415
@@ -447,7 +447,7 @@ class RecoCloseIn(BaseModel):
 
 
 @router.post("/admin/reconciliation/close")
-async def reconciliation_close(payload: RecoCloseIn, conn=Depends(get_db_conn), user=Admin):
+async def reconciliation_close(payload: RecoCloseIn, conn=Depends(get_db_conn), user=AdminPerm("refunds.act")):
     """Day-close marker: money truth comes from `payments` rows (paid/partial
     by method for the day); the triple JSON sums stay as a non-blocking
     cross-check (declared vs posted diverge on offline timing)."""
@@ -502,7 +502,7 @@ async def admin_payments(status: str | None = Query(default=None),
                    query: str | None = Query(default=None, max_length=80),
                    limit: int = Query(default=50, ge=1, le=200),
                    cursor: str = Query(default=""),
-                   conn=Depends(get_db_conn), user=Admin):
+                   conn=Depends(get_db_conn), user=AdminPerm("finance.view")):
     data, next_cursor = await AdminReadRepo(conn).payments_page(
         status=status or "", method=method or "", query=query or "",
         limit=limit, cursor=_cursor(cursor))
@@ -513,7 +513,7 @@ async def admin_payments(status: str | None = Query(default=None),
 async def admin_refunds(status: str | None = Query(default=None),
                   limit: int = Query(default=50, ge=1, le=200),
                   cursor: str = Query(default=""),
-                  conn=Depends(get_db_conn), user=Admin):
+                  conn=Depends(get_db_conn), user=AdminPerm("finance.view")):
     data, next_cursor = await AdminReadRepo(conn).refunds_page(
         status=status or "", limit=limit, cursor=_cursor(cursor))
     return {"data": data, "next_cursor": next_cursor}
@@ -522,7 +522,7 @@ async def admin_refunds(status: str | None = Query(default=None),
 @router.get("/admin/ledger")
 async def admin_ledger(limit: int = Query(default=50, ge=1, le=200),
                  cursor: str = Query(default=""),
-                 conn=Depends(get_db_conn), user=Admin):
+                 conn=Depends(get_db_conn), user=AdminPerm("finance.view")):
     data, next_cursor = await AdminReadRepo(conn).ledger_page(limit=limit, cursor=_cursor(cursor))
     return {"data": data, "next_cursor": next_cursor}
 

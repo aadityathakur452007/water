@@ -20,6 +20,10 @@ class CatalogOut(BaseModel):
     holidays: list[str] = Field(default_factory=list)
     serviceable: bool = True
     zone_matched: bool | None = None
+    container_title: str = "20L Water Container"
+    container_subtitle: str = "Sealed IS:10500 pure drinking water"
+    offer_badge: str = ""
+    banner: dict | None = None
 
 
 class QuoteItemIn(BaseModel):

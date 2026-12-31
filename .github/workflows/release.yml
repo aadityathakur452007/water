@@ -150,7 +150,7 @@ jobs:
 
       - name: Build release APK
         working-directory: ${{ matrix.dir }}
-        run: flutter build apk --release --build-name=${{ needs.version.outputs.build_name }} --build-number=${{ github.run_number }} ${{ matrix.defines }} ${{ matrix.target_platform }}
+        run: flutter build apk --release --obfuscate --split-debug-info=build/symbols/${{ matrix.app }} --build-name=${{ needs.version.outputs.build_name }} --build-number=${{ github.run_number }} ${{ matrix.defines }} ${{ matrix.target_platform }}
 
       # APK size gate: enforces strict on-disk and download footprint budgets
       # across all apps (donor <= 25MB, vendor <= 25MB, rider <= 22MB).

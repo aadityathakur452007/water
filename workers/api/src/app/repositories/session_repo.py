@@ -133,7 +133,22 @@ class SessionRepo:
         )
         try:  # 050+: household-aware single-query join
             row = (await self._conn.execute(hh_sql, (now_iso, h))).fetchone()
-            return dict(row) if row is not None else None
+            if row is not None:
+                d = dict(row)
+                if str(d.get("role") or "") == "admin":
+                    try:
+                        ar = (await self._conn.execute(
+                            "SELECT admin_role, admin_permissions_json FROM users WHERE id = ?",
+                            (d["user_id"],),
+                        )).fetchone()
+                        if ar is not None:
+                            d["admin_role"] = ar["admin_role"]
+                            d["admin_permissions_json"] = ar["admin_permissions_json"]
+                    except Exception:  # noqa: BLE001 — pre-060 DB fallback
+                        d.setdefault("admin_role", "super_admin")
+                        d.setdefault("admin_permissions_json", "{}")
+                return d
+            return None
         except Exception:  # noqa: BLE001 — pre-050 DB fallback
             pass
         try:  # 047+: carry the deletion schedule so write gates can honor it

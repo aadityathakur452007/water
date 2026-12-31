@@ -18,7 +18,7 @@ from app.api.v1.admin._common import *  # noqa: F401, F403
 router = APIRouter(tags=["admin"])
 
 @router.patch("/admin/config")
-async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=Admin):
+async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=AdminPerm("config.edit")):
     from app.core import memo  # noqa: PLC0415
     from app.core.errors import ValidationError  # noqa: PLC0415
 
@@ -84,7 +84,7 @@ async def config_patch(payload: ConfigPatchIn, conn=Depends(get_db_conn), user=A
 
 
 @router.get("/admin/config")
-async def config_read(request: Request, conn=Depends(get_db_conn), user=Admin):
+async def config_read(request: Request, conn=Depends(get_db_conn), user=AdminPerm("config.edit")):
     try:
         rows = (await conn.execute("SELECT key, value, effective_from, updated_by, updated_at"
                             " FROM config ORDER BY key")).fetchall()
@@ -101,7 +101,7 @@ async def audit_read(entity: str | None = Query(default=None),
                action: str | None = Query(default=None, max_length=80),  # F-SA additive
                limit: int = Query(default=50, ge=1, le=200),
                cursor: str = Query(default=""),
-               conn=Depends(get_db_conn), user=Admin):
+               conn=Depends(get_db_conn), user=AdminPerm("audit.view")):
     args: list[object] = []
     clauses = []
     if entity:
@@ -134,7 +134,7 @@ async def audit_export(entity: str | None = Query(default=None),
                  actor_id: str | None = Query(default=None, max_length=80),
                  action: str | None = Query(default=None, max_length=80),
                  limit: int = Query(default=200, ge=1, le=1000),
-                 conn=Depends(get_db_conn), user=Admin):
+                 conn=Depends(get_db_conn), user=AdminPerm("audit.view")):
     """Filtered audit as CSV (same filters as the viewer; header follows the
     live table shape, whichever migration owns it)."""
     import csv

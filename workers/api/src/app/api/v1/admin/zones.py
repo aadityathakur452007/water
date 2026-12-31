@@ -26,7 +26,7 @@ async def _invalidate_zone_pricing() -> None:
     await invalidate_pricing_cache()
 
 @router.get("/admin/zones")
-async def zone_list(request: Request, conn=Depends(get_db_conn), user=Admin):
+async def zone_list(request: Request, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     rows = (await conn.execute(
         """SELECT z.id, z.name, z.pincodes, z.polygon, z.active,
                   COUNT(vz.vendor_id) AS vendor_count
@@ -42,7 +42,7 @@ async def zone_list(request: Request, conn=Depends(get_db_conn), user=Admin):
 
 
 @router.post("/admin/zones", status_code=201)
-async def zone_create(payload: ZoneCreateIn, conn=Depends(get_db_conn), user=Admin):
+async def zone_create(payload: ZoneCreateIn, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     import re
     name = payload.name.strip()
     zid = (payload.id.strip() if payload.id and payload.id.strip() else None)
@@ -67,7 +67,7 @@ async def zone_create(payload: ZoneCreateIn, conn=Depends(get_db_conn), user=Adm
 
 
 @router.patch("/admin/zones/{zone_id}")
-async def zone_patch(zone_id: str, payload: ZonePatchIn, conn=Depends(get_db_conn), user=Admin):
+async def zone_patch(zone_id: str, payload: ZonePatchIn, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     with WRITE_LOCK:
         row = (await conn.execute("SELECT id, name, pincodes, polygon, active FROM zones WHERE id = ?", (zone_id,))).fetchone()
         if row is None:
@@ -92,7 +92,7 @@ async def zone_patch(zone_id: str, payload: ZonePatchIn, conn=Depends(get_db_con
 
 
 @router.post("/admin/zones/{zone_id}/vendors/attach")
-async def zone_attach(zone_id: str, payload: AttachIn, conn=Depends(get_db_conn), user=Admin):
+async def zone_attach(zone_id: str, payload: AttachIn, conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     with WRITE_LOCK:
         if (await conn.execute("SELECT id FROM zones WHERE id = ?", (zone_id,))).fetchone() is None:
             raise NotFoundError(message="Zone not found.", details={"id": zone_id})
@@ -106,7 +106,7 @@ async def zone_attach(zone_id: str, payload: AttachIn, conn=Depends(get_db_conn)
 
 @router.post("/admin/zones/{zone_id}/vendors/{vendor_id}/detach")
 async def zone_detach(zone_id: str, vendor_id: str, payload: DetachIn,
-                conn=Depends(get_db_conn), user=Admin):
+                conn=Depends(get_db_conn), user=AdminPerm("ops.dispatch")):
     with WRITE_LOCK:
         prof = await ensure_profile(conn, vendor_id)
         if int(prof.get("in_hand", 0)) != 0:

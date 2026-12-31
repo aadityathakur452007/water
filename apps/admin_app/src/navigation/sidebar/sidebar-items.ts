@@ -1,14 +1,18 @@
 import {
   Banknote,
+  Bell,
   ChartBarBig,
   ClipboardList,
+  FileDown,
   Layers,
+  LayoutTemplate,
   type LucideIcon,
   MapPin,
   Radio,
   Route,
   ScrollText,
   Settings2,
+  ShieldCheck,
   ShieldHalf,
   TrendingUp,
   Truck,
@@ -29,6 +33,7 @@ export interface NavSubItem {
   badge?: NavBadge;
   disabled?: boolean;
   newTab?: boolean;
+  requiredPermission?: string;
 }
 
 interface NavItemBase {
@@ -38,6 +43,7 @@ interface NavItemBase {
   badge?: NavBadge;
   disabled?: boolean;
   newTab?: boolean;
+  requiredPermission?: string;
 }
 
 export interface NavMainLinkItem extends NavItemBase {
@@ -92,6 +98,7 @@ export const sidebarItems: NavGroup[] = [
         title: "Orders",
         url: "/dashboard/orders",
         icon: ClipboardList,
+        requiredPermission: "users.view",
       },
     ],
   },
@@ -104,18 +111,29 @@ export const sidebarItems: NavGroup[] = [
         title: "Finance",
         url: "/dashboard/finance",
         icon: Banknote,
+        requiredPermission: "finance.view",
       },
       {
         id: "payments",
         title: "Payments",
         url: "/dashboard/payments",
         icon: Wallet,
+        requiredPermission: "finance.view",
       },
       {
         id: "ledger",
         title: "Jar ledger",
         url: "/dashboard/ledger",
         icon: Layers,
+        requiredPermission: "finance.view",
+      },
+      {
+        id: "reports",
+        title: "Reports",
+        url: "/dashboard/reports" as AppPath,
+        icon: FileDown,
+        badge: "new",
+        requiredPermission: "reports.export",
       },
     ],
   },
@@ -128,18 +146,21 @@ export const sidebarItems: NavGroup[] = [
         title: "Users",
         url: "/dashboard/users",
         icon: Users,
+        requiredPermission: "users.view",
       },
       {
         id: "vendors",
         title: "Vendors",
         url: "/dashboard/vendors",
         icon: Truck,
+        requiredPermission: "users.view",
       },
       {
         id: "trust",
         title: "Trust",
         url: "/dashboard/trust",
         icon: ShieldHalf,
+        requiredPermission: "ops.dispatch",
       },
     ],
   },
@@ -153,6 +174,7 @@ export const sidebarItems: NavGroup[] = [
         url: "/dashboard/dispatch",
         icon: Route,
         badge: "new",
+        requiredPermission: "ops.dispatch",
       },
       {
         id: "zones",
@@ -160,19 +182,57 @@ export const sidebarItems: NavGroup[] = [
         url: "/dashboard/zones" as AppPath,
         icon: MapPin,
         badge: "new",
+        requiredPermission: "ops.dispatch",
+      },
+      {
+        id: "notifications",
+        title: "Broadcasts",
+        url: "/dashboard/notifications" as AppPath,
+        icon: Bell,
+        badge: "new",
+        requiredPermission: "notifications.send",
+      },
+      {
+        id: "content",
+        title: "App content",
+        url: "/dashboard/content" as AppPath,
+        icon: LayoutTemplate,
+        badge: "new",
+        requiredPermission: "content.edit",
+      },
+      {
+        id: "team",
+        title: "Team & roles",
+        url: "/dashboard/team" as AppPath,
+        icon: ShieldCheck,
+        badge: "new",
+        requiredPermission: "team.manage",
       },
       {
         id: "audit",
         title: "Audit log",
         url: "/dashboard/audit",
         icon: ScrollText,
+        requiredPermission: "audit.view",
       },
       {
         id: "config",
         title: "Config",
         url: "/dashboard/config",
         icon: Settings2,
+        requiredPermission: "config.edit",
       },
     ],
   },
 ];
+
+export function filterSidebarItems(groups: NavGroup[], permissions?: string[]): NavGroup[] {
+  if (!permissions || permissions.length === 0) return groups;
+  const permSet = new Set(permissions);
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.requiredPermission || permSet.has(item.requiredPermission)),
+    }))
+    .filter((group) => group.items.length > 0);
+}

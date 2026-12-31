@@ -91,10 +91,15 @@ class _FeaturedProductsShowcaseState extends State<FeaturedProductsShowcase>
             end: 0.9,
             reduceMotion: reduceMotion,
             child: _JarColumnCard(
-              title: '20L Water Container',
-              subtitle: widget.rates!.depositPaise > 0
-                  ? 'Pure RO + UV water · ${formatInr(widget.rates!.depositPaise)} deposit on new jar'
-                  : 'Pure RO + UV water · Food-grade 20L container',
+              title: widget.rates!.containerTitle,
+              subtitle:
+                  (widget.rates!.containerSubtitle != null &&
+                      widget.rates!.containerSubtitle!.isNotEmpty)
+                  ? widget.rates!.containerSubtitle!
+                  : (widget.rates!.depositPaise > 0
+                        ? 'Pure RO + UV water · ${formatInr(widget.rates!.depositPaise)} deposit on new jar'
+                        : 'Pure RO + UV water · Food-grade 20L container'),
+              offerBadge: widget.rates!.offerBadge,
               price: formatInr(widget.rates!.containerPaise),
               primary: true,
               onTap: () => widget.onOrder(container: 1),
@@ -147,6 +152,7 @@ class _JarColumnCard extends StatefulWidget {
   const _JarColumnCard({
     required this.title,
     required this.subtitle,
+    this.offerBadge = '',
     required this.price,
     required this.primary,
     required this.onTap,
@@ -154,6 +160,7 @@ class _JarColumnCard extends StatefulWidget {
 
   final String title;
   final String subtitle;
+  final String offerBadge;
   final String price;
   final bool primary;
   final VoidCallback onTap;
@@ -272,11 +279,26 @@ class _JarColumnCardState extends State<_JarColumnCard> {
                   ),
                 ),
                 const SizedBox(height: AppGrid.x2),
-                Text(
-                  widget.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: ShodashaType.titleOf(context),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: ShodashaType.titleOf(context),
+                      ),
+                    ),
+                    if (widget.offerBadge.isNotEmpty) ...[
+                      const SizedBox(width: AppGrid.x2),
+                      StatusPill(
+                        label: widget.offerBadge,
+                        tone: StatusPillTone.brand,
+                        icon: Icons.local_offer_rounded,
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: AppGrid.iconGap),
                 Text(

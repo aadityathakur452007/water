@@ -77,3 +77,14 @@ def test_unknown_surface_rejected():
 def test_wrong_surface_returns_404(surface: str, wrong_path: str):
     client = TestClient(create_app(surface))
     assert client.get(wrong_path).status_code == 404
+
+
+def test_prod_hides_openapi_and_docs(monkeypatch):
+    prod_explicit = TestClient(create_app("customer", expose_docs=False))
+    for doc_path in ("/docs", "/redoc", "/openapi.json"):
+        assert prod_explicit.get(doc_path).status_code == 404
+
+    monkeypatch.setenv("APP_ENV", "prod")
+    prod_env = TestClient(create_app("admin"))
+    for doc_path in ("/docs", "/redoc", "/openapi.json"):
+        assert prod_env.get(doc_path).status_code == 404

@@ -5,15 +5,22 @@ import json
 from fastapi import Depends
 from pydantic import BaseModel, Field
 
-from app.api.auth_deps import get_current_user, require_role  # noqa: F401
+from app.api.auth_deps import get_current_user, require_admin_perm, require_role  # noqa: F401
 from app.core.db_utils import write_audit
 from app.core.http_utils import user_id as _uid
 from app.core.time_utils import utc_now_iso as _now
 
 Admin = Depends(require_role("admin"))
 
+
+def AdminPerm(perm: str):
+    """FastAPI Depends enforcing granular admin permission ``perm``."""
+    return Depends(require_admin_perm(perm))
+
+
 __all__ = [
     "Admin",
+    "AdminPerm",
     "_audit",
     "_cursor",
     "_now",

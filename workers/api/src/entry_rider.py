@@ -7,7 +7,7 @@ from app.api.ws_edge import maybe_handle_ws_upgrade
 from app.core.worker_env import set_worker_env
 from app.factory import create_app
 
-app = create_app("rider")
+app = create_app("rider", expose_docs=False)
 _REQ_COUNT = 0
 
 
