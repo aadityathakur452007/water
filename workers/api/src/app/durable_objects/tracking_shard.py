@@ -315,6 +315,11 @@ class TrackingShardDO(DurableObject):
                     *([normalized["active_order_id"]] if normalized.get("active_order_id") else []),
                 ])
             )[:50]
+            if fallback_order_ids:
+                # ADR-359 G1: when the edge supplied the server policy list,
+                # fan-out may contain only those orders.
+                _allowed = set(fallback_order_ids)
+                merged_orders = [oid for oid in merged_orders if oid in _allowed]
             normalized["active_order_ids"] = merged_orders
             if not normalized.get("active_order_id") and merged_orders:
                 normalized["active_order_id"] = merged_orders[0]
@@ -383,9 +388,11 @@ class TrackingShardDO(DurableObject):
             except ValueError:
                 pass
             if role in ("admin", "vendor"):
+                # ADR-359 G3: fail closed — a vendor attach without a vendor_id
+                # receives nothing, never every rider.
                 riders = [
                     dict(v) for v in self._mem.values()
-                    if role == "admin" or not vendor_id or v.get("vendor_id") == vendor_id
+                    if role == "admin" or (vendor_id and v.get("vendor_id") == vendor_id)
                 ]
                 try:
                     server.send(json.dumps({"type": "snapshot", "riders": riders}))
@@ -400,12 +407,8 @@ class TrackingShardDO(DurableObject):
                     ),
                     None,
                 )
-                # Ensure future rider pings fan out to this active customer order
-                if rider is not None:
-                    cur_orders = list(rider.get("active_order_ids") or [])
-                    if order_id not in cur_orders:
-                        cur_orders.append(order_id)
-                        rider["active_order_ids"] = cur_orders[:50]
+                # ADR-359 G2: viewer attach is read-only. Fan-out membership is
+                # built at rider ingest from server policy, never mutated here.
                 try:
                     if rider is not None:
                         freshness, age_s = compute_freshness(

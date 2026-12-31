@@ -13,13 +13,15 @@ import math
 import time
 from typing import Any
 
+import httpx
 from pydantic import BaseModel, Field
 
 from app.core import memo as _memo
 from app.core.errors import AppError, ConflictError, NotFoundError, ValidationError
 from app.core.ids import new_uuid7
-from app.core.time_utils import parse_utc_dt, utc_now, utc_now_iso
+from app.core.time_utils import ist_today_iso, parse_utc_dt, utc_now, utc_now_iso
 from app.core.worker_env import env_get
+from app.db import WRITE_LOCK
 from app.repositories.tracking_repo import TRACKING_CONFIG_DEFAULTS, TrackingRepo
 
 log = logging.getLogger(__name__)
@@ -32,6 +34,9 @@ MAX_RATE_STRIKES = 5
 _CONFIG_CACHE_TTL_S = 60.0
 _config_cache: tuple[float, dict[str, str]] | None = None
 _used_tickets: dict[str, float] = {}
+_route_plan_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+_ROUTE_PLAN_TTL_S = 120.0
+_OSRM_MIN_SAVING = 0.95  # auto-optimize only when ≥5% shorter (doc 03 guardrail)
 
 
 class RateLimitExceededError(AppError):
@@ -65,6 +70,22 @@ class LocationPingIn(BaseModel):
 
 class TrackingSessionIn(BaseModel):
     action: str = Field(pattern=r"^(start|stop|pause)$")
+
+
+class RoutePlanIn(BaseModel):
+    """Rider/vendor route-plan request (ADR-358/359).
+
+    stop_ids are candidate pending stops; the server re-validates ownership
+    and may silently re-sequence them (auto-optimize, ≥5% saving only).
+    rider_id is used only by the vendor surface and is re-checked against
+    the vendor's fleet server-side — never trusted from the client.
+    """
+
+    origin_lat: float = Field(ge=-90.0, le=90.0)
+    origin_lng: float = Field(ge=-180.0, le=180.0)
+    stop_ids: list[str] = Field(min_length=1, max_length=25)
+    locked_stop_id: str | None = Field(default=None, max_length=64)
+    rider_id: str | None = Field(default=None, max_length=64)
 
 
 class TrackingConfigPatchIn(BaseModel):
@@ -525,11 +546,13 @@ class TrackingService:
         min_interval = int(policy["policy"]["min_ping_interval_s"])
         shard_id = int(policy["shard_id"])
 
-        # Enrich active order/stop & full route order list from server truth
+        # Fan-out set is server truth only (ADR-359 G1): client-supplied
+        # active_order_ids are never trusted to widen who receives this
+        # rider's location. Intersect with the eligibility policy list.
         policy_order_ids = list(policy.get("active_order_ids") or [])
-        merged_order_ids = list(
-            dict.fromkeys([*policy_order_ids, *(ping.active_order_ids or [])])
-        )[:50]
+        merged_order_ids = policy_order_ids[:50]
+        if ping.active_order_id and ping.active_order_id not in merged_order_ids:
+            ping = ping.model_copy(update={"active_order_id": None})
         update_fields: dict[str, Any] = {}
         if not ping.active_order_id and policy.get("active_order_id"):
             update_fields["active_order_id"] = policy.get("active_order_id")
@@ -570,6 +593,235 @@ class TrackingService:
         if res["status"] == "accepted":
             await self._repo.upsert_live_status(res["event"])
         return res
+
+    # -- Route plan (OSRM proxy, ADR-358): geometry + legs + silent optimize --
+    # One cached computation per (rider, origin cell, stop set, locked stop)
+    # revision. Any OSRM failure degrades to labelled straight-line geometry;
+    # routing must never 500 a rider's map (breaker-shed = fallback, doc 05).
+
+    @staticmethod
+    async def _osrm_json(path: str) -> dict[str, Any] | None:
+        base = (env_get("TRACKING_OSRM_BASE_URL") or "https://router.project-osrm.org").rstrip("/")
+        try:
+            async with httpx.AsyncClient(timeout=8.0) as client:
+                resp = await client.get(base + path)
+        except Exception:
+            return None
+        if resp.status_code != 200:
+            return None
+        try:
+            data = resp.json()
+        except Exception:
+            return None
+        return data if isinstance(data, dict) and data.get("code") == "Ok" else None
+
+    @staticmethod
+    def _coords_param(points: list[tuple[float, float]]) -> str:
+        return ";".join(f"{lng},{lat}" for lat, lng in points)
+
+    @staticmethod
+    def _parse_osrm_route(data: dict[str, Any]) -> tuple[list[list[float]], list[tuple[float, float]], float, float] | None:
+        try:
+            route = (data.get("routes") or [None])[0]
+            if not route:
+                return None
+            geometry = [
+                [round(float(lat), 6), round(float(lng), 6)]
+                for lng, lat in route["geometry"]["coordinates"]
+            ]
+            legs = [
+                (float(leg.get("distance") or 0.0), float(leg.get("duration") or 0.0))
+                for leg in (route.get("legs") or [])
+            ]
+            return geometry, legs, float(route.get("distance") or 0.0), float(route.get("duration") or 0.0)
+        except Exception:
+            return None
+
+    async def _osrm_route(self, origin: tuple[float, float], stops: list[dict[str, Any]]):
+        points = [origin, *[(float(s["lat"]), float(s["lng"])) for s in stops]]
+        data = await self._osrm_json(
+            f"/route/v1/driving/{self._coords_param(points)}?overview=full&geometries=geojson"
+        )
+        return self._parse_osrm_route(data) if data else None
+
+    @staticmethod
+    def _trip_rest_order(data: dict[str, Any], rest_ids: list[str]) -> list[str]:
+        # OSRM trip waypoints[i].waypoint_index = visit position of input i.
+        # Input 0 is the fixed start (locked stop or origin); 1.. are rest.
+        pairs: list[tuple[int, int]] = []
+        for idx, wp in enumerate(data.get("waypoints") or []):
+            wi = wp.get("waypoint_index")
+            if isinstance(wi, int):
+                pairs.append((wi, idx))
+        ordered = [idx for _wi, idx in sorted(pairs) if idx >= 1]
+        rest = [rest_ids[i - 1] for i in ordered if 1 <= i <= len(rest_ids)]
+        return rest if len(rest) == len(rest_ids) else list(rest_ids)
+
+    async def _persist_stop_order(self, ordered_rows: list[dict[str, Any]]) -> None:
+        """Persist optimized seq for pending stops, grouped by route (1 txn)."""
+        by_route: dict[str, list[dict[str, Any]]] = {}
+        for row in ordered_rows:
+            by_route.setdefault(str(row["route_id"]), []).append(row)
+        with WRITE_LOCK:
+            for route_id, rows in by_route.items():
+                base_row = (
+                    await self._conn.execute(
+                        "SELECT COALESCE(MAX(seq), 0) AS mx FROM stops WHERE route_id = ? AND status != 'pending'",
+                        (route_id,),
+                    )
+                ).fetchone()
+                nxt = int(base_row["mx"] or 0)
+                for row in rows:
+                    nxt += 1
+                    await self._conn.execute(
+                        "UPDATE stops SET seq = ? WHERE id = ? AND status = 'pending'",
+                        (nxt, row["stop_id"]),
+                    )
+            self._conn.commit()
+
+    async def route_plan(self, rider_id: str, payload: RoutePlanIn) -> dict[str, Any]:
+        requested = list(dict.fromkeys(payload.stop_ids))
+        today = ist_today_iso()
+        ph = ",".join("?" * len(requested))
+        # Frozen order snapshot coordinates win over the live address row
+        # (ADR-102: the rider drives to the address as ordered). Minimal
+        # pre-snapshot test DBs fall back to the plain address join.
+        def _sql(lat_expr: str, lng_expr: str) -> str:
+            return (
+                f"SELECT s.id AS stop_id, s.seq AS seq, s.route_id AS route_id, {lat_expr} AS lat, {lng_expr} AS lng"
+                " FROM stops s JOIN routes r ON r.id = s.route_id"
+                " LEFT JOIN orders o ON o.id = s.order_id"
+                " LEFT JOIN addresses a ON a.id = o.address_id"
+                f" WHERE s.id IN ({ph}) AND s.status = 'pending'"
+                " AND (r.date = ? OR substr(o.window_start, 1, 10) = ?)"
+                " AND (s.rider_id = ? OR (s.rider_id IS NULL AND r.vendor_id ="
+                "      (SELECT assigned_vendor_id FROM users WHERE id = ?)))"
+            )
+
+        params = (*requested, today, today, rider_id, rider_id)
+        try:
+            rows = (
+                await self._conn.execute(
+                    _sql(
+                        "COALESCE(CAST(json_extract(o.address_snapshot_json, '$.lat') AS REAL), a.lat)",
+                        "COALESCE(CAST(json_extract(o.address_snapshot_json, '$.lng') AS REAL), a.lng)",
+                    ),
+                    params,
+                )
+            ).fetchall()
+        except Exception:
+            rows = (await self._conn.execute(_sql("a.lat", "a.lng"), params)).fetchall()
+        by_id = {str(r["stop_id"]): dict(r) for r in rows}
+        found = [by_id[sid] for sid in requested if sid in by_id]
+        if not found:
+            raise NotFoundError("No pending stops found for this rider.", {"stop_ids": requested})
+
+        def _coord(stop: dict[str, Any]) -> tuple[float, float] | None:
+            lat, lng = stop.get("lat"), stop.get("lng")
+            if lat is None or lng is None:
+                return None
+            lat_f, lng_f = float(lat), float(lng)
+            return None if (lat_f == 0.0 and lng_f == 0.0) else (lat_f, lng_f)
+
+        origin = (float(payload.origin_lat), float(payload.origin_lng))
+        routable = [s for s in found if _coord(s) is not None]
+        missing = [s for s in found if _coord(s) is None]
+        locked = None
+        if payload.locked_stop_id:
+            locked = next((s for s in routable if s["stop_id"] == payload.locked_stop_id), None)
+
+        cache_key = hashlib.sha256(
+            json.dumps(
+                {
+                    "rider": rider_id,
+                    "origin": [round(origin[0], 4), round(origin[1], 4)],
+                    "ids": [s["stop_id"] for s in found],
+                    "locked": locked["stop_id"] if locked else None,
+                },
+                sort_keys=True,
+            ).encode()
+        ).hexdigest()
+        cached = _route_plan_cache.get(cache_key)
+        if cached and (time.monotonic() - cached[0]) < _ROUTE_PLAN_TTL_S:
+            return json.loads(json.dumps(cached[1]))
+
+        ordered: list[dict[str, Any]] = list(routable)
+        routing = "osrm"
+        optimized = False
+        geometry: list[list[float]] = [[origin[0], origin[1]]]
+        leg_pairs: list[tuple[float, float]] = []
+        total_m = 0.0
+        total_s = 0.0
+
+        parsed = await self._osrm_route(origin, ordered) if ordered else None
+        if parsed is None:
+            routing = "straight-line"
+            prev = origin
+            for stop in ordered:
+                pt = _coord(stop) or prev
+                d = haversine_m(prev[0], prev[1], pt[0], pt[1])
+                leg_pairs.append((d, d / 5.0))
+                geometry.append([pt[0], pt[1]])
+                prev = pt
+            total_m = sum(d for d, _ in leg_pairs)
+            total_s = sum(d for _, d in leg_pairs)
+        else:
+            geometry, leg_pairs, total_m, total_s = parsed
+            if len(routable) >= 3:
+                rest = routable[1:] if locked else routable
+                start = _coord(locked) or origin  # type: ignore[arg-type]
+                trip_points = [start, *[_coord(s) for s in rest]]  # type: ignore[misc]
+                trip = await self._osrm_json(
+                    f"/trip/v1/driving/{self._coords_param(trip_points)}"
+                    "?source=first&roundtrip=false&overview=false&geometries=geojson"
+                )
+                if trip:
+                    rest_ids = [str(s["stop_id"]) for s in rest]
+                    rest_ordered_ids = self._trip_rest_order(trip, rest_ids)
+                    by_stop = {str(s["stop_id"]): s for s in routable}
+                    candidate = ([locked] if locked else []) + [by_stop[sid] for sid in rest_ordered_ids]
+                    if [s["stop_id"] for s in candidate] != [s["stop_id"] for s in routable]:
+                        cand = await self._osrm_route(origin, candidate)
+                        if cand and cand[2] < total_m * _OSRM_MIN_SAVING:
+                            ordered = candidate
+                            geometry, leg_pairs, total_m, total_s = cand
+                            optimized = True
+
+        legs_out: list[dict[str, Any]] = []
+        for i, stop in enumerate(ordered):
+            d, dur = leg_pairs[i] if i < len(leg_pairs) else (0.0, 0.0)
+            legs_out.append(
+                {
+                    "stop_id": stop["stop_id"],
+                    "distance_m": round(float(d), 1),
+                    "duration_s": round(float(dur), 1),
+                    "pin_missing": False,
+                }
+            )
+        for stop in missing:
+            legs_out.append(
+                {"stop_id": stop["stop_id"], "distance_m": 0.0, "duration_s": 0.0, "pin_missing": True}
+            )
+
+        if optimized:
+            try:
+                await self._persist_stop_order([*ordered, *missing])
+            except Exception:
+                # Persist failure must not 500 the rider's map: the computed
+                # order still applies for this route revision client-side.
+                log.warning("route_plan seq persist failed for rider %s", rider_id, exc_info=True)
+
+        result: dict[str, Any] = {
+            "routing": routing,
+            "optimized": optimized,
+            "ordered_stop_ids": [s["stop_id"] for s in ordered] + [s["stop_id"] for s in missing],
+            "legs": legs_out,
+            "geometry": geometry,
+            "total_distance_m": round(float(total_m), 1),
+            "total_duration_s": round(float(total_s), 1),
+        }
+        _route_plan_cache[cache_key] = (time.monotonic(), json.loads(json.dumps(result)))
+        return result
 
     async def get_live_snapshot(
         self,

@@ -43,6 +43,24 @@ class VendorTrackingController extends ChangeNotifier {
   // socket must not schedule reconnects or leak (connection-abort fix).
   int _wsGen = 0;
 
+  /// Road route plan for one of this vendor's riders (ADR-358 shared
+  /// geometry). Server re-validates fleet ownership of [riderId].
+  Future<Map<String, dynamic>> fetchRoutePlan({
+    required String riderId,
+    required double originLat,
+    required double originLng,
+    required List<String> stopIds,
+    String? lockedStopId,
+  }) {
+    return _api.getVendorRoutePlan(
+      riderId: riderId,
+      originLat: originLat,
+      originLng: originLng,
+      stopIds: stopIds,
+      lockedStopId: lockedStopId,
+    );
+  }
+
   VendorStreamState get state => _state;
   bool get isLive => _state == VendorStreamState.live && _ws != null;
   List<VendorLiveRider> get riders => _riders;

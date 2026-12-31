@@ -503,7 +503,10 @@ class _RouteScreenState extends State<RouteScreen> {
             child: InkWell(
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => VendorFleetMapScreen(controller: tracking),
+                  builder: (_) => VendorFleetMapScreen(
+                    controller: tracking,
+                    routeStops: widget.controller.stops,
+                  ),
                 ),
               ),
               borderRadius: BorderRadius.circular(AppGrid.rCard),

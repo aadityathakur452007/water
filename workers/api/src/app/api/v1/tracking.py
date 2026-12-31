@@ -20,6 +20,7 @@ from app.services.tracking_service import (
     MAX_WS_FRAME_BYTES,
     LocationPingIn,
     RateLimitExceededError,
+    RoutePlanIn,
     TrackingConfigPatchIn,
     TrackingNotEligibleError,
     TrackingService,
@@ -166,6 +167,19 @@ async def issue_rider_ws_ticket(user=Depends(_rider)):
     return {**ticket, "ws_origin": env_get("TRACK_WS_ORIGIN") or ""}
 
 
+@rider_tracking_router.post("/rider/tracking/route-plan")
+async def post_rider_route_plan(payload: RoutePlanIn, conn=Depends(get_db_conn), user=Depends(_rider)):
+    """Road geometry + leg distances for the rider's own stops (ADR-358).
+
+    Server re-validates stop ownership and may silently re-sequence pending
+    stops (≥5% saving, locked stop fixed). OSRM failures degrade to
+    straight-line geometry in-band; this endpoint never 500s for routing.
+    """
+    rid = _uid(user)
+    _enforce_http_rate(f"rider_route:{rid}")
+    return await TrackingService(conn).route_plan(rid, payload)
+
+
 @rider_tracking_router.websocket("/rider/tracking/ws")
 async def rider_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
     ticket = websocket.query_params.get("ticket", "").strip()
@@ -213,15 +227,16 @@ async def rider_tracking_ws(websocket: WebSocket, conn=Depends(get_db_conn)):
                 continue
             ping = LocationPingIn.model_validate(data)
             if policy.get("active_order_ids"):
-                merged = list(
-                    dict.fromkeys([
-                        *policy["active_order_ids"],
-                        *(ping.active_order_ids or []),
-                    ])
-                )[:50]
+                # Fan-out is server policy truth only (ADR-359 G1): never widen
+                # with client-supplied active_order_ids.
+                merged = list(policy["active_order_ids"])[:50]
                 ping = ping.model_copy(
                     update={
-                        "active_order_id": ping.active_order_id or policy.get("active_order_id"),
+                        "active_order_id": (
+                            ping.active_order_id
+                            if ping.active_order_id in merged
+                            else policy.get("active_order_id")
+                        ),
                         "active_stop_id": ping.active_stop_id or policy.get("active_stop_id"),
                         "active_order_ids": merged,
                     }
@@ -264,6 +279,24 @@ async def get_vendor_live_tracking(
         status_filter=status,
         do_namespace=_do_namespace(request),
     )
+
+
+@vendor_tracking_router.post("/vendor/tracking/route-plan")
+async def post_vendor_route_plan(payload: RoutePlanIn, conn=Depends(get_db_conn), user=Depends(_vendor)):
+    """Same route plan for one of the vendor's own riders (ADR-359 scope)."""
+    vid = _uid(user)
+    _enforce_http_rate(f"vendor_route:{vid}")
+    if not payload.rider_id:
+        raise HTTPException(status_code=422, detail="rider_id is required")
+    row = (
+        await conn.execute(
+            "SELECT assigned_vendor_id FROM users WHERE id = ? AND role = 'rider'",
+            (payload.rider_id,),
+        )
+    ).fetchone()
+    if row is None or str(row["assigned_vendor_id"] or "") != vid:
+        raise HTTPException(status_code=404, detail="Rider not found")
+    return await TrackingService(conn).route_plan(payload.rider_id, payload)
 
 
 @vendor_tracking_router.post("/vendor/tracking/ws-ticket")
@@ -407,6 +440,14 @@ def _is_ws_ping(msg: str) -> bool:
     return False
 
 
+def _public_customer_tracking(snap: dict) -> dict:
+    """ADR-359 G4: internal routing ids never leave the server to customers."""
+    out = dict(snap)
+    out.pop("vendor_id", None)
+    out.pop("shard_id", None)
+    return out
+
+
 # -- Customer Order Tracking Routes (strictly owner-scoped) --------------------
 
 @customer_tracking_router.get("/orders/{order_id}/tracking")
@@ -418,9 +459,10 @@ async def get_customer_order_tracking(
 ):
     uid = _eid(user)
     _enforce_http_rate(f"cust_track:{uid}")
-    return await TrackingService(conn).get_customer_order_tracking(
+    snap = await TrackingService(conn).get_customer_order_tracking(
         uid, order_id, do_namespace=_do_namespace(request)
     )
+    return _public_customer_tracking(snap)
 
 
 @customer_tracking_router.post("/orders/{order_id}/tracking/ws-ticket")
@@ -466,7 +508,9 @@ async def customer_order_tracking_ws(order_id: str, websocket: WebSocket, conn=D
     tag = f"order:{order_id}"
     hub.subscribe(tag, websocket)
     try:
-        await websocket.send_text(json.dumps({"type": "order_snapshot", **snapshot}))
+        await websocket.send_text(
+            json.dumps({"type": "order_snapshot", **_public_customer_tracking(snapshot)})
+        )
         while True:
             msg = await websocket.receive_text()
             if _is_ws_ping(msg):

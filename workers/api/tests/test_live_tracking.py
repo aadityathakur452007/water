@@ -513,3 +513,47 @@ def test_multistop_customer_ws_fanout_and_preserve_last_coords(monkeypatch):
 
     tk = mint_ws_ticket({"id": "v1", "role": "vendor"})["ticket"]
     assert verify_ws_ticket(tk, expected_role="vendor") is not None
+
+
+def test_osrm_route_parse_swaps_lng_lat():
+    from app.services.tracking_service import TrackingService
+
+    data = {
+        "code": "Ok",
+        "routes": [
+            {
+                "geometry": {"coordinates": [[77.41, 23.25], [77.42, 23.26]]},
+                "legs": [{"distance": 1500.0, "duration": 300.0}],
+                "distance": 1500.0,
+                "duration": 300.0,
+            }
+        ],
+    }
+    geometry, legs, total_m, total_s = TrackingService._parse_osrm_route(data)
+    assert geometry == [[23.25, 77.41], [23.26, 77.42]]  # [lat, lng] for flutter_map
+    assert legs == [(1500.0, 300.0)]
+    assert (total_m, total_s) == (1500.0, 300.0)
+
+
+def test_trip_rest_order_maps_waypoint_index():
+    from app.services.tracking_service import TrackingService
+
+    # Input coords: 0=start(locked), 1=A, 2=B, 3=C. Visit order: start, C, A, B.
+    data = {
+        "waypoints": [
+            {"waypoint_index": 0},
+            {"waypoint_index": 2},
+            {"waypoint_index": 3},
+            {"waypoint_index": 1},
+        ]
+    }
+    assert TrackingService._trip_rest_order(data, ["A", "B", "C"]) == ["C", "A", "B"]
+    # Degenerate payload keeps input order.
+    assert TrackingService._trip_rest_order({}, ["A", "B"]) == ["A", "B"]
+
+
+def test_public_customer_tracking_strips_internal_ids():
+    from app.api.v1.tracking import _public_customer_tracking
+
+    out = _public_customer_tracking({"vendor_id": "v1", "shard_id": 1, "lat": 23.25, "state": "dispatched"})
+    assert out == {"lat": 23.25, "state": "dispatched"}
