@@ -66,14 +66,18 @@ jobs:
             dir: apps/user_app_donor
             label: Shodasha Customer App (User)
             asset: shodasha-customer
-            defines: --dart-define=SHODASHA_API_BASE=https://water.adityathakur452007.workers.dev/v1 --dart-define=RAZORPAY_KEY_ID=rzp_test_Thq4I47cEMIjbF
+            # ADR-353: gateway-only primary (matches api_client defaults) so edge
+            # rate-limit/WAF/breaker apply; no RAZORPAY_KEY_ID define — the
+            # rzp_test key must never ship baked into a release APK (UPI frozen,
+            # booking_sheet guards empty key -> COD path).
+            defines: --dart-define=SHODASHA_API_BASE=https://water-gateway.adityathakur452007.workers.dev/v1
             target_platform: --target-platform android-arm64
             max_size_bytes: 25000000
           - app: vendor
             dir: apps/vendor_app
             label: Shodasha Vendor (agency)
             asset: shodasha-vendor
-            defines: --dart-define=SHODASHA_API_BASE=https://water-ops.adityathakur452007.workers.dev/v1
+            defines: --dart-define=SHODASHA_API_BASE=https://water-gateway.adityathakur452007.workers.dev/v1
             target_platform: --target-platform android-arm64
             max_size_bytes: 25000000
           - app: rider
@@ -81,7 +85,7 @@ jobs:
             label: Shodasha Rider (delivery)
             asset: shodasha-rider
             # Rider paths already include /v1 (rider api_client.dart) — host only.
-            defines: --dart-define=SHODASHA_API_BASE=https://water-ops.adityathakur452007.workers.dev
+            defines: --dart-define=SHODASHA_API_BASE=https://water-gateway.adityathakur452007.workers.dev
             target_platform: --target-platform android-arm64
             max_size_bytes: 22000000
     steps:

@@ -14,8 +14,9 @@ bindings (all bindings share one D1; the DB, not the worker, is overloaded).
 from __future__ import annotations
 
 import json
+import re
 import time
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 from workers import Response, WorkerEntrypoint
 
@@ -32,6 +33,106 @@ _OVERLOAD_WINDOW_S = 10.0
 _OVERLOAD_SHED_THRESHOLD = 10
 _SAFE_RETRY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _RETRYABLE_STATUSES = frozenset({502, 503, 504})
+_SECURITY_HEADERS = {
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "X-Content-Type-Options": "nosniff",
+}
+
+# Edge WAF (ADR-353): this account has no custom-domain zone, so Cloudflare
+# zone WAF rules cannot attach to *.workers.dev hostnames — payload blocking
+# lives here at the gateway instead (SafeLine catalogue translated; see
+# Feature_docs/security-pentest-zap-mobsf-safeline/spec.md §6). Patterns are
+# deliberately high-confidence (classic SQLi/XSS/RCE probes) to avoid false
+# positives on legit names/addresses/free text; parameterized queries and
+# server-side authz remain the real boundary (this is a seatbelt, not brakes).
+_WAF_PATTERNS = [
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"union\s+(all\s+)?select\b",
+        r"'\s*or\s+'?1'?\s*=\s*'?1",
+        r"\bor\b\s+\d+\s*=\s*\d+",
+        r";\s*(drop|delete|update|insert|truncate|alter)\b",
+        r"information_schema",
+        r"\b(sleep|benchmark)\s*\(",
+        r"xp_cmdshell",
+        r"<\s*script\b",
+        r"<\s*iframe\b",
+        r"javascript\s*:",
+        r"\bon(error|load|click|mouseover|focus)\w*\s*=",
+        r"\beval\s*\(",
+        r"document\s*\.\s*cookie",
+        r"/etc/passwd",
+        r"(\.\./){2,}",
+        r"\.\.\\",
+        r"<!entity",
+        r"169\.254\.169\.254",
+        r"metadata\.google",
+        r"\r\n",
+    )
+]
+_WAF_SCANNER_UAS = ("sqlmap", "nikto", "nmap", "masscan", "zgrab", "hydra", "dirbuster", "gobuster")
+_WAF_BODY_SCAN_LIMIT = 16384
+
+
+def _waf_decode(s: str) -> str:
+    for _ in range(2):
+        d = unquote(s)
+        if d == s:
+            break
+        s = d
+    return s
+
+
+def _waf_hit(text: str) -> bool:
+    return any(p.search(text) for p in _WAF_PATTERNS)
+
+
+def _waf_target_blocked(raw_target: str) -> bool:
+    h = _waf_decode(raw_target)
+    low = h.lower()
+    if "\x00" in h:
+        return True
+    if ".php" in low or "/.git/" in low or "/.env/" in low or low.rstrip("/").endswith("/.env"):
+        return True
+    return _waf_hit(h)
+
+
+def _waf_ua_blocked(ua: str) -> bool:
+    u = (ua or "").lower()
+    return any(s in u for s in _WAF_SCANNER_UAS)
+
+
+async def _request_waf_blocked(request, path: str) -> bool:
+    parsed = urlparse(str(getattr(request, "url", "") or ""))
+    if _waf_target_blocked(f"{path}?{parsed.query}"):
+        return True
+    headers = getattr(request, "headers", None)
+    ua = ""
+    try:
+        ua = (headers.get("user-agent") or "") if headers is not None else ""
+    except Exception:
+        ua = ""
+    if _waf_ua_blocked(ua):
+        return True
+    method = str(getattr(request, "method", "GET") or "GET").upper()
+    if method in ("POST", "PUT", "PATCH", "DELETE"):
+        cloner = getattr(request, "clone", None)
+        clone = None
+        if callable(cloner):
+            try:
+                clone = cloner()
+            except Exception:
+                clone = None
+        if clone is not None:  # never consume the real body without a clone
+            text_fn = getattr(clone, "text", None)
+            if callable(text_fn):
+                try:
+                    body = await text_fn()
+                    if _waf_hit(_waf_decode(str(body)[:_WAF_BODY_SCAN_LIMIT])):
+                        return True
+                except Exception:
+                    pass
+    return False
 
 _edge_hits: dict[str, list[float]] = {}
 _circuit_until: dict[str, float] = {}
@@ -233,6 +334,8 @@ def _with_gateway_headers(
     """Clone/append gateway telemetry headers cleanly onto Response."""
     try:
         headers = response.headers
+        for _name, _value in _SECURITY_HEADERS.items():
+            headers.set(_name, _value)
         headers.set("X-Gateway-Worker", gateway_name)
         headers.set("X-Upstream-Binding", upstream_name)
         if failover_from:
@@ -278,7 +381,7 @@ class Default(WorkerEntrypoint):
                     "overload_hits_10s": _overload_count(),
                 }),
                 status=200,
-                headers={"content-type": "application/json", "X-Gateway-Worker": gateway_name},
+                headers={"content-type": "application/json", "X-Gateway-Worker": gateway_name, **_SECURITY_HEADERS},
             )
 
         ip = request.headers.get("cf-connecting-ip") or "unknown"
@@ -287,13 +390,19 @@ class Default(WorkerEntrypoint):
             return Response(
                 json.dumps({"error": {"code": "PAYLOAD_TOO_LARGE", "message": "Request body too large."}}),
                 status=413,
-                headers={"content-type": "application/json"},
+                headers={"content-type": "application/json", **_SECURITY_HEADERS},
             )
         if not _allow_ip(ip, path):
             return Response(
                 json.dumps({"error": {"code": "RATE_LIMITED", "message": "Edge rate limit exceeded."}}),
                 status=429,
-                headers={"content-type": "application/json", "Retry-After": "15"},
+                headers={"content-type": "application/json", "Retry-After": "15", **_SECURITY_HEADERS},
+            )
+        if await _request_waf_blocked(request, path):
+            return Response(
+                json.dumps({"error": {"code": "WAF_BLOCKED", "message": "Request rejected by edge firewall."}}),
+                status=403,
+                headers={"content-type": "application/json", "X-Gateway-Worker": gateway_name, **_SECURITY_HEADERS},
             )
 
         method = str(getattr(request, "method", "GET") or "GET").upper()
@@ -301,7 +410,7 @@ class Default(WorkerEntrypoint):
             return Response(
                 json.dumps({"error": {"code": "D1_OVERLOADED", "message": "Database is busy — retry shortly."}}),
                 status=503,
-                headers={"content-type": "application/json", "Retry-After": "10", "X-Gateway-Worker": gateway_name},
+                headers={"content-type": "application/json", "Retry-After": "10", "X-Gateway-Worker": gateway_name, **_SECURITY_HEADERS},
             )
 
         chain = route_chain_for_path(path)
@@ -310,7 +419,7 @@ class Default(WorkerEntrypoint):
             return Response(
                 json.dumps({"error": {"code": "SERVICE_UNAVAILABLE", "message": f"Upstream {chain[0]} unbound."}}),
                 status=503,
-                headers={"content-type": "application/json", "X-Gateway-Worker": gateway_name},
+                headers={"content-type": "application/json", "X-Gateway-Worker": gateway_name, **_SECURITY_HEADERS},
             )
 
         now = time.monotonic()
@@ -385,7 +494,7 @@ class Default(WorkerEntrypoint):
         return Response(
             json.dumps({"error": {"code": "UPSTREAM_UNAVAILABLE", "message": "All upstream workers failed health check."}}),
             status=503,
-            headers={"content-type": "application/json", "Retry-After": "5", "X-Gateway-Worker": gateway_name},
+            headers={"content-type": "application/json", "Retry-After": "5", "X-Gateway-Worker": gateway_name, **_SECURITY_HEADERS},
         )
 
     async def scheduled(self, controller=None, env=None, ctx=None):

@@ -34,6 +34,7 @@ _throttle_lock = threading.Lock()
 
 
 def _secure(response: JSONResponse) -> JSONResponse:
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
