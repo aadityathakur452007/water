@@ -385,165 +385,167 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
     final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final isWelcome = _mode == AuthMode.welcome;
-    final showBack =
-        !isWelcome ||
-        widget.onBackToGuest != null ||
-        Navigator.of(context).canPop();
+    final canSystemPop =
+        isWelcome && widget.onBackToGuest == null && widget.notice == null;
 
-    return Scaffold(
-      backgroundColor: ShodashaTheme.bgOf(context),
-      body: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final minHeight = (constraints.maxHeight - viewInsets - 16).clamp(
-              0.0,
-              double.infinity,
-            );
-            return SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.only(bottom: viewInsets + 16),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: minHeight),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: kMaxContentWidth,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildHeroBanner(
-                          showBackButton: showBack,
-                          compact: !isWelcome,
-                          reduceMotion: reduceMotion,
-                        ),
-                        AnimatedSwitcher(
-                          duration: Duration(
-                            milliseconds: reduceMotion ? 0 : 320,
+    return PopScope(
+      canPop: canSystemPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _submitting) return;
+        if (_mode != AuthMode.welcome &&
+            (widget.initialMode == null ||
+                widget.initialMode == AuthMode.welcome)) {
+          _switchMode(AuthMode.welcome);
+          return;
+        }
+        if (widget.onBackToGuest != null) {
+          widget.onBackToGuest!();
+          return;
+        }
+        if (_mode != AuthMode.welcome) {
+          _switchMode(AuthMode.welcome);
+          return;
+        }
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: ShodashaTheme.bgOf(context),
+        body: SafeArea(
+          top: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final minHeight = (constraints.maxHeight - viewInsets - 16).clamp(
+                0.0,
+                double.infinity,
+              );
+              return SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.only(bottom: viewInsets + 16),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: minHeight),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildHeroBanner(
+                        compact: !isWelcome,
+                        reduceMotion: reduceMotion,
+                      ),
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: kMaxContentWidth,
                           ),
-                          switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
-                          switchOutCurve: Curves.easeOut,
-                          transitionBuilder: (child, anim) {
-                            if (reduceMotion) {
-                              return FadeTransition(opacity: anim, child: child);
-                            }
-                            final offset = Tween<Offset>(
-                              begin: const Offset(0, 0.045),
-                              end: Offset.zero,
-                            ).animate(anim);
-                            return FadeTransition(
-                              opacity: anim,
-                              child: SlideTransition(
-                                position: offset,
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: isWelcome
-                              ? KeyedSubtree(
-                                  key: const ValueKey('auth-welcome'),
-                                  child: _buildWelcomeView(),
-                                )
-                              : KeyedSubtree(
-                                  key: const ValueKey('auth-form'),
-                                  child: _buildFormView(),
+                          child: AnimatedSwitcher(
+                            duration: Duration(
+                              milliseconds: reduceMotion ? 0 : 320,
+                            ),
+                            switchInCurve: const Cubic(0.23, 1.0, 0.32, 1.0),
+                            switchOutCurve: Curves.easeOut,
+                            transitionBuilder: (child, anim) {
+                              if (reduceMotion) {
+                                return FadeTransition(
+                                  opacity: anim,
+                                  child: child,
+                                );
+                              }
+                              final offset = Tween<Offset>(
+                                begin: const Offset(0, 0.045),
+                                end: Offset.zero,
+                              ).animate(anim);
+                              return FadeTransition(
+                                opacity: anim,
+                                child: SlideTransition(
+                                  position: offset,
+                                  child: child,
                                 ),
+                              );
+                            },
+                            child: isWelcome
+                                ? KeyedSubtree(
+                                    key: const ValueKey('auth-welcome'),
+                                    child: _buildWelcomeView(),
+                                  )
+                                : KeyedSubtree(
+                                    key: const ValueKey('auth-form'),
+                                    child: _buildFormView(),
+                                  ),
+                          ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
   Widget _buildHeroBanner({
-    required bool showBackButton,
     required bool compact,
     required bool reduceMotion,
   }) {
     final bgColor = ShodashaTheme.bgOf(context);
-    final surfaceColor = ShodashaTheme.surfaceOf(context);
-    final borderColor = ShodashaTheme.borderOf(context);
-    final inkColor = ShodashaTheme.inkOf(context);
+    final isDark = ShodashaTheme.isDark(context);
+    final screenH = MediaQuery.sizeOf(context).height;
+    final topPad = MediaQuery.paddingOf(context).top;
+    final welcomeHeight = (screenH * 0.45).clamp(260.0, 420.0);
+    final compactHeight = 96.0 + topPad;
+    final targetHeight = compact ? compactHeight : welcomeHeight;
 
-    return Container(
+    return AnimatedContainer(
+      duration: Duration(milliseconds: reduceMotion ? 0 : 340),
+      curve: const Cubic(0.23, 1.0, 0.32, 1.0),
+      height: targetHeight,
       width: double.infinity,
       color: bgColor,
-      child: SafeArea(
-        bottom: false,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AnimatedContainer(
-              duration: Duration(milliseconds: reduceMotion ? 0 : 340),
-              curve: const Cubic(0.23, 1.0, 0.32, 1.0),
-              height: compact ? 92 : 204,
-              width: double.infinity,
-              padding: EdgeInsets.only(top: compact ? 4 : 8, bottom: 4),
-              child: ShaderMask(
-                shaderCallback: (bounds) => LinearGradient(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/delivery_hero.webp',
+            fit: BoxFit.cover,
+            alignment: compact
+                ? const Alignment(0, -0.35)
+                : const Alignment(0, -0.12),
+          ),
+          if (isDark)
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white,
-                    Colors.white,
-                    Colors.white.withValues(alpha: 0.0),
-                  ],
-                  stops: const [0.0, 0.85, 1.0],
-                ).createShader(bounds),
-                blendMode: BlendMode.dstIn,
-                child: Image.asset(
-                  'assets/delivery_hero.png',
-                  fit: BoxFit.contain,
+                  colors: [Color(0x52081629), Color(0x00081629)],
+                  stops: [0.0, 0.36],
                 ),
               ),
             ),
-            if (showBackButton)
-              Positioned(
-                top: AppGrid.x1,
-                left: AppGrid.x2,
-                child: Semantics(
-                  button: true,
-                  label: 'Back',
-                  child: Material(
-                    color: surfaceColor.withValues(alpha: 0.92),
-                    shape: CircleBorder(side: BorderSide(color: borderColor)),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        if (_mode != AuthMode.welcome &&
-                            widget.initialMode == null) {
-                          _switchMode(AuthMode.welcome);
-                        } else if (widget.onBackToGuest != null) {
-                          widget.onBackToGuest!();
-                        } else if (_mode != AuthMode.welcome) {
-                          _switchMode(AuthMode.welcome);
-                        } else if (Navigator.of(context).canPop()) {
-                          Navigator.of(context).pop();
-                        }
-                      },
-                      child: SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 16,
-                          color: inkColor,
-                        ),
-                      ),
-                    ),
-                  ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: compact ? targetHeight * 0.55 : targetHeight * 0.34,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    bgColor.withValues(alpha: 0.0),
+                    bgColor.withValues(alpha: 0.72),
+                    bgColor,
+                  ],
+                  stops: const [0.0, 0.62, 1.0],
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -635,6 +637,23 @@ class _DonorLoginScreenState extends State<DonorLoginScreen>
               ),
             ),
           ),
+          if (widget.onBackToGuest != null)
+            Center(
+              child: TextButton(
+                onPressed: widget.onBackToGuest,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                ),
+                child: Text(
+                  'Explore app as guest',
+                  textAlign: TextAlign.center,
+                  style: ShodashaType.microOf(context).copyWith(
+                    fontSize: 13,
+                    color: mutedColor,
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 4),
           Center(
             child: InkWell(

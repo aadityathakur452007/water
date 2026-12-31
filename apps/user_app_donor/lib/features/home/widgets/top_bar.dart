@@ -67,29 +67,19 @@ class DonorTopBar extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: ShodashaTheme.glassTintOf(context),
-                  borderRadius: BorderRadius.circular(AppGrid.rInner),
-                  border: Border.all(
-                    color: ShodashaTheme.glassBorderTopOf(context),
-                  ),
-                  boxShadow: ShodashaTheme.subtleCardShadow,
-                ),
-                child: Image.asset(
-                  'assets/logo.png',
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Icon(
-                    Icons.water_drop_rounded,
-                    color: ShodashaTheme.blueAccentOf(context),
-                    size: 20,
-                  ),
+              Image.asset(
+                'assets/logo.png',
+                height: 34,
+                fit: BoxFit.contain,
+                color: ShodashaTheme.inkOf(context),
+                colorBlendMode: BlendMode.srcIn,
+                errorBuilder: (_, _, _) => Icon(
+                  Icons.water_drop_rounded,
+                  color: ShodashaTheme.blueAccentOf(context),
+                  size: 26,
                 ),
               ),
-              const SizedBox(width: AppGrid.x2),
+              const SizedBox(width: AppGrid.mid),
               Expanded(
                 child: Text(
                   'Shodasha',

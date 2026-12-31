@@ -4,6 +4,20 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**FIRST-LAUNCH ONBOARDING, FULL-TOP SKY-WATER HERO, LUMINOUS DEEP-OCEAN DARK MODE & JELLY MOTION (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-358):**
+- **3-Step First-Launch Onboarding Stepper (`apps/user_app_donor/lib/features/auth/onboarding_screen.dart` & `auth_gate.dart`):**
+  - Added swipeable `OnboardingScreen` shown once on fresh install (`shodasha_onboarding_seen_v1` in `SharedPreferences`), featuring top-right `Skip` (`>= 48dp`), animated step pill dots, Step 1 Sky-Water Hero (`delivery_hero.webp`), Step 2 UI-preview plan & live `/catalog`-aware deposit truth (`₹0 upfront jar deposit · ₹650 only if damaged/lost`), Step 3 UI-preview live route + 4-digit OTP card, and final fork (**Explore App First (Guest)** vs **Sign In / Create Account**).
+- **Full-Top Edge-to-Edge Hero & Unboxed Logo (`login_screen.dart`, `top_bar.dart`, `assets/delivery_hero.webp`, `assets/logo.png`):**
+  - Generated and compressed `assets/delivery_hero.webp` (`28.5 KB`, `880×728`, Sky-Water Blue 3D delivery auto + 20L jars) replacing `delivery_hero.png`, rendered full-bleed edge-to-edge (`BoxFit.cover`, `45%` welcome viewport height, compact `96dp + topPad` in form mode) with seamless multi-stop bottom gradient fade into `bgOf(context)`.
+  - Removed the floating circular back button over the hero and cleaned `assets/logo.png` alpha (`0` white halo pixels) so `DonorTopBar` renders the plain native logo mark (`34dp`, `inkOf(context)` `srcIn` tint) with no square box.
+- **Step-by-Step Predictive Back (`PopScope`):**
+  - Added `PopScope` in `OnboardingScreen` (`Step 3 → 2 → 1`) and `DonorLoginScreen` (`Form → Welcome → Guest Home`), pairing with `DonorShell` (`Secondary tab → Home → double-back exit`).
+- **Luminous Deep-Ocean Dark Mode & Ghost-Card Fix (`shodasha_theme.dart`, `ambient_water_hero.dart`, `liquid_glass.dart`, `featured_products.dart`):**
+  - Tuned Dark palette (`bgDark #081629`, `surfaceDark #0F243E`, `surfaceElevatedDark #163152`, `mutedDark #9FB1C8`, single `borderDark #21E0F2FE`) and `AmbientWaterCanvas` rich ocean gradient (`#0C4A7E` → `#0D355C` → `#0A213A` → `#081629`); fixed `buildShodashaTheme()` Light-mode `*Dark` token leak.
+  - Eliminated overlapping ghost-card border+shadow+blur stacks in `LayeredGlassSurface`, `LiquidGlassCard`, and `_JarColumnCard`.
+- **Interactive Jelly Motion (`button_motion_parts.dart`, `app_button.dart`, `app_gradient_button.dart`):**
+  - Replaced binary scale press with shared `JellyPressMotion` (`Listener` + `rubberBandDisplacement` `±8dp`/`±5dp` finger follow + velocity-aware `SpringSimulation` settle + `28dp` drag-out tap cancel + `disableAnimations` guard).
+
 **FULL DARK MODE CONTRAST HARDENING (`feat/ui-crystal-glass-elevation`, `2026-12-31`, ADR-357):**
 - Extended `ShodashaTheme` (`shodasha_theme.dart`) with semantic dark/light tint & ink helpers (`skeletonOf`, `softBlueTintOf`, `successTintOf`, `successInkOf`, `warningTintOf`, `warningInkOf`, `dangerTintOf`, `dangerInkOf`) and explicit dark `ThemeData` overrides (`iconTheme`, `textTheme`, `bottomSheetTheme`, `dialogTheme`, `popupMenuTheme`, `listTileTheme`), plus dark-aware `DewFlow`.
 - Swept **all** screens, modals, bottom sheets, secondary routes, `ErrorWidget.builder`s, map controls/attributions, and custom painters across `apps/user_app_donor`, `apps/rider_app`, and `apps/vendor_app` so no dark ink (`#0F172A`/`#475569`) or light card/wash (`Colors.white`/`#F8FAFC`/`#F5F7FA`/`#EFF6FF`/`#F0F9FF`/`emeraldTint`) traps remain in Dark mode (`>= 4.5:1` WCAG AA contrast verified in `shodasha_ui`).

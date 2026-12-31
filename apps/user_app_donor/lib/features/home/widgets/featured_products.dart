@@ -177,6 +177,7 @@ class _JarColumnCardState extends State<_JarColumnCard> {
         : (_pressed ? _pressDown : _release);
     final curve = _pressed ? Curves.easeOut : _releaseCurve;
 
+    final isDark = ShodashaTheme.isDark(context);
     return Semantics(
       button: true,
       label: '${widget.title}, ${widget.price}. ${widget.subtitle}',
@@ -201,28 +202,30 @@ class _JarColumnCardState extends State<_JarColumnCard> {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: ShodashaTheme.isDark(context)
-                    ? [
-                        ShodashaTheme.surfaceElevatedDark.withValues(
-                          alpha: 0.94,
-                        ),
-                        ShodashaTheme.blueTintDark.withValues(alpha: 0.85),
+                colors: isDark
+                    ? const [
+                        ShodashaTheme.surfaceElevatedDark,
+                        ShodashaTheme.surfaceDark,
                       ]
-                    : [
-                        Colors.white.withValues(alpha: 0.94),
-                        const Color(0xFFE0F2FE).withValues(alpha: 0.65),
+                    : const [
+                        Color(0xFFFFFFFF),
+                        Color(0xFFF3F9FF),
                       ],
               ),
               borderRadius: BorderRadius.circular(AppGrid.rCard),
               border: Border.all(
                 color: _pressed
                     ? ShodashaTheme.blueAccentOf(context).withValues(alpha: 0.55)
-                    : ShodashaTheme.glassBorderTopOf(context),
-                width: 1.3,
+                    : (isDark
+                          ? ShodashaTheme.borderDark
+                          : const Color(0xFFDBEAFE)),
+                width: 1.0,
               ),
-              boxShadow: _pressed
-                  ? ShodashaTheme.subtleCardShadow
-                  : ShodashaTheme.ambientGlassShadow,
+              boxShadow: isDark
+                  ? null
+                  : (_pressed
+                        ? ShodashaTheme.subtleCardShadow
+                        : ShodashaTheme.ambientGlassShadow),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,

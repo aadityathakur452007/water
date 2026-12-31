@@ -174,131 +174,118 @@ class _AppGradientButtonState extends State<AppGradientButton>
       label: activeLabel,
       value: semanticValue,
       child: ExcludeSemantics(
-        child: Listener(
-          onPointerDown: interactive
-              ? (_) {
-                  HapticFeedback.lightImpact();
-                  setState(() => _pressed = true);
-                }
-              : null,
-          onPointerUp: interactive
-              ? (_) => setState(() => _pressed = false)
-              : null,
-          onPointerCancel: interactive
-              ? (_) => setState(() => _pressed = false)
-              : null,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: interactive ? _handleTap : null,
-            child: AnimatedScale(
-              scale: pressed && !reduceMotion ? 0.97 : 1.0,
-              duration: pressDuration,
-              curve: AppMotion.spring,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: widget.pill ? 52 : ShodashaTheme.minTarget,
-                ),
-                child: ClipRRect(
+        child: JellyPressMotion(
+          enabled: interactive,
+          onTap: interactive ? _handleTap : null,
+          onPressChanged: (down) {
+            if (mounted && _pressed != down) {
+              setState(() => _pressed = down);
+            }
+          },
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: widget.pill ? 52 : ShodashaTheme.minTarget,
+            ),
+            child: ClipRRect(
+              borderRadius: radius,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
                   borderRadius: radius,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: radius,
-                      gradient: activeSurface
-                          ? LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [spec.top, spec.mid, spec.bottom],
-                              stops: const [0.0, 0.55, 1.0],
-                            )
-                          : null,
-                      color: activeSurface
-                          ? null
-                          : (ShodashaTheme.isDark(context)
-                              ? ShodashaTheme.surfaceElevatedDark
-                              : spec.disabled),
-                      border: Border.all(
-                        color: activeSurface
-                            ? spec.edge
-                            : ShodashaTheme.borderOf(context),
-                        width: 0.9,
-                      ),
-                      boxShadow: activeSurface
-                          ? [
-                              BoxShadow(
-                                color: spec.shadow,
-                                blurRadius: pressed ? 9 : 16,
-                                offset: Offset(0, pressed ? 2 : 6),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Dew upper specular gloss highlight; softens while pressed.
-                        if (activeSurface)
-                          Positioned(
-                            top: 1.5,
-                            left: 8,
-                            right: 8,
-                            height: 18,
-                            child: IgnorePointer(
-                              child: AnimatedOpacity(
-                                opacity: pressed ? 0.35 : 0.82,
-                                duration: pressDuration,
-                                curve: AppMotion.spring,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        spec.gloss,
-                                        const Color(0x00FFFFFF),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
+                  gradient: activeSurface
+                      ? LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [spec.top, spec.mid, spec.bottom],
+                          stops: const [0.0, 0.55, 1.0],
+                        )
+                      : null,
+                  color: activeSurface
+                      ? null
+                      : (ShodashaTheme.isDark(context)
+                            ? ShodashaTheme.surfaceElevatedDark
+                            : spec.disabled),
+                  border: Border.all(
+                    color: activeSurface
+                        ? spec.edge
+                        : ShodashaTheme.borderOf(context),
+                    width: 0.9,
+                  ),
+                  boxShadow: activeSurface
+                      ? [
+                          BoxShadow(
+                            color: spec.shadow,
+                            blurRadius: pressed ? 9 : 16,
+                            offset: Offset(0, pressed ? 2 : 6),
                           ),
-                        Padding(
-                          padding: widget.pill
-                              ? const EdgeInsets.fromLTRB(22, 8, 8, 8)
-                              : const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 12,
+                        ]
+                      : null,
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Dew upper specular gloss highlight; softens while pressed.
+                    if (activeSurface)
+                      Positioned(
+                        top: 1.5,
+                        left: 8,
+                        right: 8,
+                        height: 18,
+                        child: IgnorePointer(
+                          child: AnimatedOpacity(
+                            opacity: pressed ? 0.35 : 0.82,
+                            duration: pressDuration,
+                            curve: AppMotion.spring,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    spec.gloss,
+                                    const Color(0x00FFFFFF),
+                                  ],
                                 ),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: widget.pill ? 36 : 24,
-                            ),
-                            child: AnimatedSwitcher(
-                              duration: reduceMotion
-                                  ? AppMotion.fast
-                                  : (state == _ButtonVisualState.success
-                                      ? AppMotion.normal
-                                      : AppMotion.toastIn),
-                              reverseDuration:
-                                  reduceMotion ? AppMotion.fast : AppMotion.toastIn,
-                              switchInCurve: AppMotion.easeOut,
-                              switchOutCurve: AppMotion.easeOut,
-                              layoutBuilder: centeredButtonSwitcherLayout,
-                              transitionBuilder: (child, anim) =>
-                                  FadeTransition(opacity: anim, child: child),
-                              child: _stateRow(
-                                state: state,
-                                activeSurface: activeSurface,
-                                spec: spec,
-                                reduceMotion: reduceMotion,
                               ),
                             ),
                           ),
                         ),
-                      ],
+                      ),
+                    Padding(
+                      padding: widget.pill
+                          ? const EdgeInsets.fromLTRB(22, 8, 8, 8)
+                          : const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: widget.pill ? 36 : 24,
+                        ),
+                        child: AnimatedSwitcher(
+                          duration: reduceMotion
+                              ? AppMotion.fast
+                              : (state == _ButtonVisualState.success
+                                    ? AppMotion.normal
+                                    : AppMotion.toastIn),
+                          reverseDuration: reduceMotion
+                              ? AppMotion.fast
+                              : AppMotion.toastIn,
+                          switchInCurve: AppMotion.easeOut,
+                          switchOutCurve: AppMotion.easeOut,
+                          layoutBuilder: centeredButtonSwitcherLayout,
+                          transitionBuilder: (child, anim) =>
+                              FadeTransition(opacity: anim, child: child),
+                          child: _stateRow(
+                            state: state,
+                            activeSurface: activeSurface,
+                            spec: spec,
+                            reduceMotion: reduceMotion,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),

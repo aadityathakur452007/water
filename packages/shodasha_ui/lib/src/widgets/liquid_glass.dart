@@ -491,39 +491,28 @@ class LiquidGlassCard extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: isDark
-                    ? [
-                        ShodashaTheme.blueTintDark.withValues(alpha: 0.94),
-                        ShodashaTheme.surfaceDark.withValues(alpha: 0.94),
+                    ? const [
+                        ShodashaTheme.blueTintDark,
+                        ShodashaTheme.surfaceDark,
                       ]
                     : const [
-                        Color(0xDDF0F9FF),
-                        Color(0xEBFFFFFF),
+                        Color(0xFFF0F9FF),
+                        Color(0xFFFFFFFF),
                       ],
               )
-            : LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: isDark
-                    ? [
-                        ShodashaTheme.surfaceElevatedDark.withValues(alpha: 0.94),
-                        ShodashaTheme.surfaceDark.withValues(alpha: 0.94),
-                      ]
-                    : [
-                        Colors.white.withValues(alpha: 0.96),
-                        Colors.white.withValues(alpha: 0.90),
-                      ],
-              ),
+            : null,
+        color: tinted
+            ? null
+            : (isDark ? ShodashaTheme.surfaceDark : ShodashaTheme.surface),
         border: Border.all(
           color: isDark
               ? ShodashaTheme.borderDark
-              : (tinted
-                  ? Colors.white.withValues(alpha: 0.92)
-                  : const Color(0xCCFFFFFF)),
-          width: 1.2,
+              : (tinted ? const Color(0xFFDBEAFE) : ShodashaTheme.border),
+          width: 1.0,
         ),
-        boxShadow: tinted
-            ? ShodashaTheme.ambientGlassShadow
-            : ShodashaTheme.subtleCardShadow,
+        boxShadow: isDark
+            ? null
+            : (tinted ? ShodashaTheme.subtleCardShadow : null),
       ),
       child: Padding(
         padding: padding,

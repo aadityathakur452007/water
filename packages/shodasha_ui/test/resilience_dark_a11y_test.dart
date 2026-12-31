@@ -241,6 +241,7 @@ void main() {
       expect(contrast(ShodashaTheme.inkOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
       expect(contrast(ShodashaTheme.inkSecondaryOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
       expect(contrast(ShodashaTheme.mutedOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
+      expect(contrast(ShodashaTheme.mutedOf(scaffoldCtx), ShodashaTheme.surfaceElevatedOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
       expect(contrast(ShodashaTheme.blueAccentOf(scaffoldCtx), ShodashaTheme.surfaceOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
       expect(contrast(ShodashaTheme.successInkOf(scaffoldCtx), ShodashaTheme.successTintOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
       expect(contrast(ShodashaTheme.warningInkOf(scaffoldCtx), ShodashaTheme.warningTintOf(scaffoldCtx)), greaterThanOrEqualTo(4.5));
@@ -251,6 +252,92 @@ void main() {
         debugPrint('CAUGHT_LAYOUT_ERR: $err');
       }
       expect(err, isNull);
+    },
+  );
+
+  testWidgets(
+    'JellyPressMotion tracks finger via rubber-band formula, springs home, cancels on drag-out, and honors reduceMotion',
+    (tester) async {
+      // 1. Pure rubber-band formula stays strictly bounded within dimension.
+      expect(rubberBandDisplacement(0, 8), 0);
+      expect(rubberBandDisplacement(200, 8).abs(), lessThan(8.0));
+      expect(rubberBandDisplacement(-200, 8).abs(), lessThan(8.0));
+
+      var taps = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                child: AppGradientButton(
+                  label: 'Continue',
+                  onTap: () => taps++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final btnCenter = tester.getCenter(find.byType(AppGradientButton));
+
+      // 2. Slight drag within safe radius moves button via rubber-band and fires tap on release.
+      final gesture1 = await tester.startGesture(btnCenter);
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture1.moveBy(const Offset(10, 4));
+      await tester.pump();
+      await gesture1.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+
+      // 3. Dragging far outside (>28dp past edge) cancels tap and springs home cleanly.
+      final gesture2 = await tester.startGesture(btnCenter);
+      await tester.pump(const Duration(milliseconds: 20));
+      await gesture2.moveBy(const Offset(0, 120));
+      await tester.pump();
+      await gesture2.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+
+      // 4. Reduced motion skips translation/stretch while still firing taps.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildShodashaTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                child: AppGradientButton(
+                  label: 'Continue',
+                  onTap: () => taps++,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final gesture3 = await tester.startGesture(
+        tester.getCenter(find.byType(AppGradientButton)),
+      );
+      await gesture3.moveBy(const Offset(12, 4));
+      await tester.pump();
+      // No Transform.translate should be active under disableAnimations.
+      final translates = tester.widgetList<Transform>(
+        find.descendant(
+          of: find.byType(JellyPressMotion),
+          matching: find.byType(Transform),
+        ),
+      );
+      expect(translates, isEmpty);
+      await gesture3.up();
+      await tester.pumpAndSettle();
+      expect(taps, 2);
     },
   );
 }
