@@ -1,0 +1,52 @@
+﻿===== gateway: 109 alerts, 2 unique =====
+
+[Low] Strict-Transport-Security Header Not Set (plugin 10035) x105
+  example: https://water-gateway.adityathakur452007.workers.dev/health
+  desc: HTTP Strict Transport Security (HSTS) is a web security policy mechanism whereby a web server declares that complying user agents (such as a web browser) are to interact with it using only secure HTTPS connections (i.e. 
+  solution: Ensure that your web server, application server, load balancer, etc. is configured to enforce Strict-Transport-Security.
+
+[Informational] Re-examine Cache-control Directives (plugin 10015) x4
+  example: https://water-gateway.adityathakur452007.workers.dev/health
+  desc: The cache-control header has not been set properly or is missing, allowing the browser and proxies to cache content. For static assets like css, js, or image files this might be intended, however, the resources should be
+  evidence: no-store
+  solution: For secure content, ensure the cache-control HTTP header is set with "no-cache, no-store, must-revalidate". If an asset should be cached consider setting the di
+
+===== admin: 101 alerts, 7 unique =====
+
+[Low] Strict-Transport-Security Header Not Set (plugin 10035) x41
+  example: https://shodasha-admin.adityathakur452007.workers.dev/auth/v1/login?next=%2Fdashboard%2Fdefault
+  desc: HTTP Strict Transport Security (HSTS) is a web security policy mechanism whereby a web server declares that complying user agents (such as a web browser) are to interact with it using only secure HTTPS connections (i.e. 
+  solution: Ensure that your web server, application server, load balancer, etc. is configured to enforce Strict-Transport-Security.
+
+[Low] X-Content-Type-Options Header Missing (plugin 10021) x38
+  example: https://shodasha-admin.adityathakur452007.workers.dev/auth/v1/login?next=%2Fdashboard%2Fdefault
+  desc: The Anti-MIME-Sniffing header X-Content-Type-Options was not set to 'nosniff'. This allows older versions of Internet Explorer and Chrome to perform MIME-sniffing on the response body, potentially causing the response bo
+  solution: Ensure that the application/web server sets the Content-Type header appropriately, and that it sets the X-Content-Type-Options header to 'nosniff' for all web p
+
+[Medium] Content Security Policy (CSP) Header Not Set (plugin 10038) x6
+  example: https://shodasha-admin.adityathakur452007.workers.dev/auth/v1/login?next=%2Fdashboard%2Fdefault
+  desc: Content Security Policy (CSP) is an added layer of security that helps to detect and mitigate certain types of attacks, including Cross Site Scripting (XSS) and data injection attacks. These attacks are used for everythi
+  solution: Ensure that your web server, application server, load balancer, etc. is configured to set the Content-Security-Policy header.
+
+[Medium] Sub Resource Integrity Attribute Missing (plugin 90003) x6
+  example: https://shodasha-admin.adityathakur452007.workers.dev/auth/v1/login?next=%2Fdashboard%2Fdefault
+  desc: The integrity attribute is missing on a script or link tag served by an external server. The integrity tag prevents an attacker who have gained access to this server from injecting a malicious content.
+  evidence: <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&amp;display=swap" data-precedence="default"/>
+  solution: Provide a valid integrity attribute to the tag.
+
+[Informational] Re-examine Cache-control Directives (plugin 10015) x5
+  example: https://shodasha-admin.adityathakur452007.workers.dev/auth/v1/login?next=%2Fdashboard%2Fdefault
+  desc: The cache-control header has not been set properly or is missing, allowing the browser and proxies to cache content. For static assets like css, js, or image files this might be intended, however, the resources should be
+  solution: For secure content, ensure the cache-control HTTP header is set with "no-cache, no-store, must-revalidate". If an asset should be cached consider setting the di
+
+[Medium] Missing Anti-clickjacking Header (plugin 10020) x3
+  example: https://shodasha-admin.adityathakur452007.workers.dev/auth/v1/login?next=%2Fdashboard%2Fdefault
+  desc: The response does not protect against 'ClickJacking' attacks. It should include either Content-Security-Policy with 'frame-ancestors' directive or X-Frame-Options.
+  solution: Modern Web browsers support the Content-Security-Policy and X-Frame-Options HTTP headers. Ensure one of them is set on all web pages returned by your site/app. 
+
+[Informational] Modern Web Application (plugin 10109) x2
+  example: https://shodasha-admin.adityathakur452007.workers.dev/auth/v1/login?next=%2Fdashboard%2Fdefault
+  desc: The application appears to be a modern web application. If you need to explore it automatically then the Client Spider may well be more effective than the standard one.
+  evidence: <script>     (function () {       try {         var root = document.documentElement;         var REGISTRY = {"theme_mode":{"values":["light","dark","system"],"d
+  solution: This is an informational alert and so no changes are required.
+

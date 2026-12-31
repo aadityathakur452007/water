@@ -19,7 +19,7 @@ from app.core.worker_env import env_get
 
 log = logging.getLogger(__name__)
 
-_THROTTLED_PATHS = frozenset({"/v1/catalog", "/v1/windows", "/v1/serviceability", "/v1/app-config"})
+_THROTTLED_PATHS = frozenset({"/v1/catalog", "/v1/windows", "/v1/serviceability", "/v1/app-config", "/v1/quotes"})
 _THROTTLE_WINDOW_S = 60
 _THROTTLE_MAX_KEYS = 2048
 
@@ -34,6 +34,7 @@ _throttle_lock = threading.Lock()
 
 
 def _secure(response: JSONResponse) -> JSONResponse:
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
@@ -67,8 +68,18 @@ async def body_cap_middleware(request: Request, call_next):
     claimed = (request.headers.get("content-length") or "").strip()
     if claimed.isdigit() and int(claimed) > maximum:
         return _too_large(request, maximum)
-    if len(await request.body()) > maximum:
-        return _too_large(request, maximum)
+    # Stream with early reject (ADR-355): never buffer more than maximum+1
+    # bytes, even for chunked bodies with no/lying Content-Length. The old
+    # `len(await request.body())` buffered the ENTIRE body before checking —
+    # a memory-exhaustion vector on direct surface-worker hits.
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > maximum:
+            return _too_large(request, maximum)
+        chunks.append(chunk)
+    request._body = b"".join(chunks)  # Starlette cache: downstream body()/json() reuse
     return await call_next(request)
 
 

@@ -123,11 +123,13 @@ def create_app(surface: str = "all") -> FastAPI:
     app = FastAPI(title="Shodasha API v1")
     # Last added runs outermost. Trace is added last (before CORS) so throttle
     # and body-cap rejections still get a trace id and a structured log line.
-    app.middleware("http")(security_headers_middleware)
+    # Security headers are added after CORS so they wrap even CORS-preflight
+    # short-circuits, which otherwise bypass all inner middleware.
     app.middleware("http")(body_cap_middleware)
     app.middleware("http")(throttle_middleware)
     app.middleware("http")(trace_middleware)
     configure_cors(app)
+    app.middleware("http")(security_headers_middleware)
     register_exception_handlers(app)
 
     # refresh/logout/me exist on every surface: sessions live in shared D1.

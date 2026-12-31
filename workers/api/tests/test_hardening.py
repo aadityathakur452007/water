@@ -11,11 +11,14 @@ API_ROOT = Path(__file__).resolve().parents[1]
 if str(API_ROOT) not in sys.path:
     sys.path.insert(0, str(API_ROOT))
 
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from app.api.deps import get_settings
-from app.api.middleware import reset_throttle
+from app.api.middleware import body_cap_middleware, reset_throttle
 from app.main import create_app
 
 client = TestClient(create_app())
@@ -131,8 +134,46 @@ def test_throttle_burst_429_envelope():
     assert last.headers["X-Content-Type-Options"] == "nosniff"
 
 
-def test_throttle_scoped_to_anon_gets():
+def test_throttle_scoped_to_anon_paths_not_auth_posts():
+    # ADR-355: /v1/quotes joined the anon-throttled set (public pricing compute);
+    # ordinary POSTs (auth doors have their own D1 counters) stay unthrottled here.
     get_settings().throttle_anon_per_min = 5
     for _ in range(6):
-        r = client.post("/v1/quotes", json=_quote_payload())
-        assert r.status_code == 200, r.text
+        r = client.post("/v1/auth/user/login", json={})
+        assert r.status_code != 429, r.text
+
+
+def test_throttle_covers_quotes():
+    get_settings().throttle_anon_per_min = 5
+    burst = [client.post("/v1/quotes", json=_quote_payload()) for _ in range(6)]
+    assert [r.status_code for r in burst[:5]] == [200] * 5
+    assert burst[5].status_code == 429
+    assert _envelope(burst[5].json())["code"] == "RATE_LIMITED"
+
+
+def test_body_cap_rejects_chunked_oversize_without_content_length():
+    # ADR-355: chunked body, no Content-Length header — middleware must reject
+    # by streaming count (early), never buffering the whole body first.
+    maximum = get_settings().body_max_bytes
+    sent = {"n": 0}
+
+    async def receive():
+        sent["n"] += 1
+        if sent["n"] == 1:
+            return {"type": "http.request", "body": b"x" * (maximum // 2), "more_body": True}
+        return {"type": "http.request", "body": b"x" * (maximum // 2 + 16), "more_body": False}
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/v1/quotes",
+        "headers": [[b"host", b"test"]],
+        "query_string": b"",
+    }
+    req = Request(scope, receive)
+
+    async def call_next(r):  # pragma: no cover - must not be reached
+        raise AssertionError("oversize chunked body reached handler")
+
+    resp = asyncio.run(body_cap_middleware(req, call_next))
+    assert resp.status_code == 413
