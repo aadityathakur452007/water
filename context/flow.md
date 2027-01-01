@@ -12,6 +12,9 @@
 
 ## Overview
 
+- Launch Readiness Commit 8 — Link Previews & Cookieless Cloudflare Analytics (`068-launch-readiness-fixes`, `2027-01-01`, ADR-370):
+  - **SSR Metadata & Analytics Loader (`__root.tsx` → `publicAnalyticsConfigServer` → `analyticsToken`):** Root route renders `1200x630` `/og-image.png`, `/favicon.ico`, and conditionally injects `static.cloudflareinsights.com/beacon.min.js` when `CF_ANALYTICS_TOKEN` is configured via Worker secret/env.
+  - **Core Conversion Event (`order_service.py:OrderService.create`):** Logs PII-free `order_created` telemetry alongside DO sync signals.
 - Launch Readiness Commit 7 — Accurate Privacy Policies Across All 3 Apps (`068-launch-readiness-fixes`, `2027-01-01`, ADR-369):
   - **Matched Legal Disclosures (`privacy_policy_screen.dart` ×3):** Aligned customer, rider, and vendor privacy notices with actual backend/mobile telemetry, third-party processors (`Cloudflare` global edge/APAC D1, `FCM`, `Carto`/`OSM`, `OSRM`, `SMS`/`WhatsApp`), and DPDP Act 2023 statutory controls while preserving all deletion gates.
 - Launch Readiness Commit 6 — COD ₹2,000 Limit & Dues Pickup Notification Flow (`068-launch-readiness-fixes`, `2027-01-01`, ADR-368):

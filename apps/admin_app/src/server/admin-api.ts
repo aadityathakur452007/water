@@ -10,6 +10,13 @@ export type AdminEnvelope = WorkerEnvelope;
 const ADMIN_PREFIX = "/v1/admin";
 const ADMIN_COOKIES = ["sh_admin_session", "sh_session"];
 
+export const publicAnalyticsConfigServer = createServerFn({ method: "GET" }).handler(
+  async (): Promise<{ cfAnalyticsToken: string }> => {
+    const wc = await import("./worker-client.server");
+    return { cfAnalyticsToken: await wc.analyticsToken() };
+  },
+);
+
 export const adminRoleServer = createServerFn({ method: "GET" }).handler(async (): Promise<{ role: string } | null> => {
   const wc = await import("./worker-client.server");
   if (wc.apiMode() === "mock") return { role: "admin" };

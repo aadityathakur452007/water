@@ -389,6 +389,22 @@ class OrderService:
                 scope="orders",
                 resource_id=str(created["id"]),
             )
+            import json as _json  # noqa: PLC0415
+            import logging as _logging  # noqa: PLC0415
+
+            _logging.getLogger("app.analytics").info(
+                _json.dumps(
+                    {
+                        "event": "order_created",
+                        "order_id": str(created["id"]),
+                        "qty": n,
+                        "payment_mode": payment_mode,
+                        "assigned": bool(assigned_vid),
+                        "state": str(created.get("state") or "placed"),
+                    },
+                    separators=(",", ":"),
+                )
+            )
             return created
         except ConflictError:
             # Lost a concurrent insert race: fall back to the replay path.

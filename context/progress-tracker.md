@@ -4,6 +4,12 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 8: LINK PREVIEWS & COOKIELESS CLOUDFLARE ANALYTICS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-370):**
+- **Open Graph, Twitter Cards & Icons (`apps/admin_app`):** Generated branded `1200x630` `public/og-image.png`, updated `public/manifest.json` (`Shodasha Admin`), and added `<link rel="icon">`, `apple-touch-icon`, `og:*`, and `twitter:card` (`summary_large_image`) meta tags in `src/routes/__root.tsx`.
+- **Cookieless Cloudflare Web Analytics (Env-Configured, No Hardcoded Token):** Added `analyticsToken()` (`worker-client.server.ts`) and `publicAnalyticsConfigServer` (`admin-api.ts`) reading `CF_ANALYTICS_TOKEN` (Cloudflare Worker binding/secret or `VITE_CF_ANALYTICS_TOKEN`), updated CSP `script-src` (`vite.config.ts`, `public/_headers`) to allow `static.cloudflareinsights.com`, and rendered `beacon.min.js` conditionally in `__root.tsx`.
+- **Order Conversion Telemetry (`workers/api/src/app/services/order_service.py`):** Emits PII-free structured `order_created` JSON log events (`order_id`, `qty`, `payment_mode`, `assigned`, `state`) after order creation.
+- **Verification:** `apps/admin_app` Biome check (0 errors) + `npx tsc --noEmit` + `NITRO_PRESET=cloudflare_module pnpm build`; `workers/api` (`test_orders.py`, `test_security_headers.py`) **26 passed**.
+
 **LAUNCH READINESS — COMMIT 7: ACCURATE PRIVACY POLICIES ACROSS ALL 3 APPS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-369):**
 - **Accurate Collection & Third-Party Disclosures (`apps/{user_app_donor,vendor_app,rider_app}/lib/features/legal/privacy_policy_screen.dart`):** Updated all 3 privacy policies to remove the inaccurate `"hosted on secure Indian cloud infrastructure"` claim and accurately list all collected fields (mobile, name, optional email, address/GPS pins, live on-duty GPS for riders, referral/household phone numbers, jar/dues ledger, app device ID & push tokens) and all real processors (Cloudflare global edge Workers/DO/KV/Queues + APAC D1, Google/Firebase FCM, Carto & OpenStreetMap tiles, OSRM routing, and SMS/WhatsApp providers when enabled).
 - **Verification:** `user_app_donor`, `vendor_app`, and `rider_app` `flutter analyze` (0 issues each) and `privacy_policy_screen_test.dart` (+ `damage_agreement_test.dart`) passing across all 3 apps.

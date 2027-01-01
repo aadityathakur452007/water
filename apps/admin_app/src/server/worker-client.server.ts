@@ -9,6 +9,20 @@ const _STANDBY_BINDING: Partial<Record<WorkerBindingName, WorkerBindingName>> = 
   OPS_API: "OPS_API_STANDBY",
 };
 
+export async function analyticsToken(): Promise<string> {
+  try {
+    // @vite-ignore keeps the client bundle from resolving cloudflare:workers.
+    const { env } = await import(/* @vite-ignore */ "cloudflare:workers");
+    const envRecord = env as Record<string, unknown>;
+    const raw = envRecord.CF_ANALYTICS_TOKEN;
+    if (typeof raw === "string" && raw.trim()) return raw.trim();
+  } catch {
+    // Local Node/Vite fallback when not executing inside a Worker isolate.
+  }
+  const proc = (process.env.CF_ANALYTICS_TOKEN ?? process.env.VITE_CF_ANALYTICS_TOKEN ?? "").trim();
+  return proc;
+}
+
 export function apiFailoverUrls(): string[] {
   const primary = apiUrl();
   const extra = (process.env.API_FAILOVER_URLS ?? "")

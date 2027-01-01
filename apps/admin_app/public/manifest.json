@@ -1,7 +1,7 @@
 {
-  "short_name": "Studio Admin",
-  "name": "Studio Admin - TanStack Start Dashboard",
-  "description": "A modern, customizable admin dashboard template built with TanStack Start and shadcn/ui.",
+  "short_name": "Shodasha Admin",
+  "name": "Shodasha Admin — Operations & Vendor Console",
+  "description": "Operations console for Shodasha Mineral Waters: orders, vendors, riders, jar ledger, and trust.",
   "icons": [
     {
       "src": "favicon.ico",
@@ -22,6 +22,6 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "theme_color": "#000000",
+  "theme_color": "#0c4a7e",
   "background_color": "#ffffff"
 }
