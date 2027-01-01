@@ -227,3 +227,20 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Mobile touch-target (>=44px) and iOS anti-zoom (>=16px) safeguards (<768px) */
+@media (max-width: 47.9375rem) {
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="select-trigger"],
+  [data-slot="native-select"] {
+    min-height: 2.75rem;
+  }
+
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="native-select"] {
+    font-size: 1rem;
+  }
+}

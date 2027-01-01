@@ -114,7 +114,7 @@ export function Orders() {
             </Select>
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <InputGroup className="h-7 w-full md:w-64">
+            <InputGroup className="min-h-11 w-full md:h-8 md:min-h-8 md:w-64">
               <InputGroupAddon align="inline-start">
                 <Search className="size-3.5" />
               </InputGroupAddon>

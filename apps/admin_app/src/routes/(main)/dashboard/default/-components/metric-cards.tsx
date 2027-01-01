@@ -114,11 +114,11 @@ export function MetricCards() {
           <div className="font-medium text-3xl tabular-nums leading-none tracking-tight">
             <CountUp value={money.dues_paise} format={rupees} />
           </div>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => navigate({ to: "/dashboard/orders" })}
-              className="text-muted-foreground text-xs underline-offset-2 hover:underline"
+              className="inline-flex min-h-11 items-center px-1 text-muted-foreground text-xs underline-offset-2 hover:underline md:min-h-0 md:px-0"
             >
               View orders
             </button>
@@ -126,7 +126,7 @@ export function MetricCards() {
             <button
               type="button"
               onClick={() => navigate({ to: "/dashboard/ledger" })}
-              className="text-muted-foreground text-xs underline-offset-2 hover:underline"
+              className="inline-flex min-h-11 items-center px-1 text-muted-foreground text-xs underline-offset-2 hover:underline md:min-h-0 md:px-0"
             >
               Jar ledger
             </button>

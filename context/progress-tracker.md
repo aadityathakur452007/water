@@ -4,6 +4,10 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 4: MOBILE WEB TOUCH TARGETS & 16PX INPUTS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-366):**
+- **Mobile Touch & Anti-Zoom Rules (`apps/admin_app`):** Added `<768px` rules in `src/styles/styles.css` enforcing `min-height: 2.75rem` (`44px`) on `[data-slot="button"|"input"|"select-trigger"|"native-select"]` and `font-size: 1rem` (`16px`) on inputs/selects/textareas (without editing `src/components/ui/*`), plus `44px` mobile targets on login password toggles (`admin-login-form.tsx`, `vendor-login-form.tsx`), `orders.tsx` search input, `metric-cards.tsx` links, and visible WhatsApp button (`github-repositories-menu.tsx`).
+- **Verification:** `apps/admin_app` Biome check + `npx tsc --noEmit` (`0` errors).
+
 **LAUNCH READINESS — COMMIT 3: PRODUCTION ERROR ALERTS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-365):**
 - **PII-Free Ops Alerts (`workers/api/src/app/core/alerts.py`, `errors.py`, `entry_gateway.py`):** Added rate-capped (5-min cooldown) PII-free alerts targeting `ALERT_TO_EMAIL` (`admin@shodasha.kz.ci`, viewable at OpenInbox) via `ALERT_RESEND_API_KEY` and/or `ALERT_WEBHOOK_URL` on unexpected `500`/`503` handler exceptions and gateway cron `/health` failures.
 - **Verification:** `uv run pytest -q tests/test_worker_auto_healing.py tests/test_hardening.py` passing (`test_ops_alert_cooldown_and_pii_free_payload`).

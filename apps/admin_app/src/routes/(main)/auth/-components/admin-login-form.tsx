@@ -122,7 +122,7 @@ export function AdminLoginForm() {
               type="button"
               onClick={() => setShowCode((s) => !s)}
               aria-label={showCode ? "Hide access code" : "Show access code"}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              className="absolute inset-y-0 right-0 flex w-11 min-h-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
             >
               {showCode ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
             </button>
