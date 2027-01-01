@@ -1,10 +1,15 @@
+import * as React from "react";
+
 import { createFileRoute } from "@tanstack/react-router";
+
+import { Skeleton } from "@/components/ui/skeleton";
 
 import { AlertsFeed } from "./-components/alerts-feed";
 import { MetricCards } from "./-components/metric-cards";
-import { OrdersChart } from "./-components/orders-chart";
-import { PaymentSplit } from "./-components/payment-split";
-import { OnTimeTrend } from "./-components/state-mix";
+
+const OrdersChart = React.lazy(() => import("./-components/orders-chart").then((m) => ({ default: m.OrdersChart })));
+const PaymentSplit = React.lazy(() => import("./-components/payment-split").then((m) => ({ default: m.PaymentSplit })));
+const OnTimeTrend = React.lazy(() => import("./-components/state-mix").then((m) => ({ default: m.OnTimeTrend })));
 
 export const Route = createFileRoute("/(main)/dashboard/default")({
   component: Page,
@@ -16,13 +21,19 @@ function Page() {
       <MetricCards />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <OrdersChart />
+          <React.Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+            <OrdersChart />
+          </React.Suspense>
         </div>
-        <PaymentSplit />
+        <React.Suspense fallback={<Skeleton className="h-72 w-full rounded-xl" />}>
+          <PaymentSplit />
+        </React.Suspense>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <OnTimeTrend />
+          <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+            <OnTimeTrend />
+          </React.Suspense>
         </div>
         <AlertsFeed />
       </div>

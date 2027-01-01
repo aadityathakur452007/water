@@ -7,11 +7,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { VendorDetail } from "@/lib/admin-types";
 import { dateTime, num, phoneMasked, rupees } from "@/lib/money";
 
-import { VendorCharts } from "./vendor-charts";
+const VendorCharts = React.lazy(() => import("./vendor-charts").then((m) => ({ default: m.VendorCharts })));
 
 type VendorDetailPanelsProps = {
   vendorId: string;
@@ -67,7 +68,9 @@ export function VendorDetailPanels({
 
   return (
     <div className="flex flex-col gap-4">
-      <VendorCharts dailySeries={dailySeries} customerSummary={customerSummary} />
+      <React.Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
+        <VendorCharts dailySeries={dailySeries} customerSummary={customerSummary} />
+      </React.Suspense>
 
       <Card>
         <CardHeader>

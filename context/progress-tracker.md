@@ -4,6 +4,12 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 5: FLUTTER APP SIZE & SERVER/WEB LOAD (`068-launch-readiness-fixes`, `2027-01-01`, ADR-367):**
+- **Flutter APK Size (`apps/user_app_donor`):** Removed unused `razorpay_flutter` (^1.4.7) + `eventify` transitive package (`pubspec.{yaml,lock}`), Razorpay native keep rules (`proguard-rules.pro`), AndroidManifest merge removals (`AndroidManifest.xml`), and gateway SDK bindings (`booking_sheet.dart`) since launch is COD-only.
+- **Admin Web Bundle Code-Splitting (`apps/admin_app`):** Converted `LiveFleetView` (`dashboard/live/index.tsx`), dashboard/analytics Recharts components (`OrdersChart`, `PaymentSplit`, `OnTimeTrend`, `PaymentMixTrend`), and `VendorCharts` (`vendor-detail-panels.tsx`) to `React.lazy` + `Suspense` so `maplibre-gl` (`1.13 MB`) and `chart`/Recharts (`334 KB`) split out of initial login/orders JS bundles (`index` `303 KB`).
+- **API Edge/Client Caching (`workers/api/src/app/api/v1/notifications.py`):** Wrapped `GET /v1/app-config` HTTP responses in `cached(body, request, max_age_s=300)` (`Cache-Control: public, max-age=300`, `CDN-Cache-Control`, `ETag`/`304`), cutting repeat D1 config reads across all 3 mobile apps.
+- **Verification:** `workers/api` targeted pytest (`test_notifications_and_app_config.py`, `test_caching_045.py`, `test_admin_completeness.py`) **12 passed**; `apps/admin_app` Biome + `npx tsc --noEmit` + `NITRO_PRESET=cloudflare_module pnpm build` clean; `apps/user_app_donor` `flutter pub get` + `flutter analyze` (`0` issues) + `flutter test` verified.
+
 **LAUNCH READINESS — COMMIT 4: MOBILE WEB TOUCH TARGETS & 16PX INPUTS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-366):**
 - **Mobile Touch & Anti-Zoom Rules (`apps/admin_app`):** Added `<768px` rules in `src/styles/styles.css` enforcing `min-height: 2.75rem` (`44px`) on `[data-slot="button"|"input"|"select-trigger"|"native-select"]` and `font-size: 1rem` (`16px`) on inputs/selects/textareas (without editing `src/components/ui/*`), plus `44px` mobile targets on login password toggles (`admin-login-form.tsx`, `vendor-login-form.tsx`), `orders.tsx` search input, `metric-cards.tsx` links, and visible WhatsApp button (`github-repositories-menu.tsx`).
 - **Verification:** `apps/admin_app` Biome check + `npx tsc --noEmit` (`0` errors).

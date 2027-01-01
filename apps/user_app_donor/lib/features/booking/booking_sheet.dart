@@ -15,7 +15,6 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -39,7 +38,7 @@ Future<void> showCheckoutSheet(
   BuildContext context, {
   required BookingController controller,
   required ApiClient api,
-  required String razorpayKeyId,
+  String razorpayKeyId = '',
   required AddressEntry? address,
   required VoidCallback onChangeAddress,
   required ValueChanged<CheckoutResult> onDone,
@@ -55,7 +54,6 @@ Future<void> showCheckoutSheet(
     builder: (_) => _CheckoutSheet(
       controller: controller,
       api: api,
-      razorpayKeyId: razorpayKeyId,
       address: address,
       onChangeAddress: onChangeAddress,
       onDone: onDone,
@@ -100,7 +98,6 @@ class _CheckoutSheet extends StatefulWidget {
   const _CheckoutSheet({
     required this.controller,
     required this.api,
-    required this.razorpayKeyId,
     required this.address,
     required this.onChangeAddress,
     required this.onDone,
@@ -109,7 +106,6 @@ class _CheckoutSheet extends StatefulWidget {
 
   final BookingController controller;
   final ApiClient api;
-  final String razorpayKeyId;
   final AddressEntry? address;
   final VoidCallback onChangeAddress;
   final ValueChanged<CheckoutResult> onDone;
@@ -149,9 +145,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   int _estSeq = 0;
 
   bool _advancing = false;
-
-  Razorpay? _gateway;
-  CheckoutResult? _pendingUpi;
 
   /// The created order/subscription. Set as soon as the server confirms it;
   /// the recovery flow never re-posts create while this is non-null.
@@ -201,7 +194,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   void dispose() {
     _quoteDebounce?.cancel();
     c.removeListener(_onChange);
-    _gateway?.clear();
     super.dispose();
   }
 
@@ -600,36 +592,18 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
         });
         return;
       }
-      _pendingUpi = result;
       setState(() => _phase = _Phase.paying);
       await _verifyOrPollPayment(result);
       return;
     }
 
-    if (widget.razorpayKeyId.isEmpty) {
-      if (!mounted) return;
-      setState(() {
-        _phase = _Phase.error;
-        _recovery = _Recovery.created;
-        _error =
-            'Your order is placed. Online payment is not available right '
-            'now — use Cash on Delivery or check Orders.';
-      });
-      return;
-    }
-
-    _pendingUpi = result;
-    _gateway ??= Razorpay()
-      ..on(Razorpay.EVENT_PAYMENT_SUCCESS, _onGatewaySuccess)
-      ..on(Razorpay.EVENT_PAYMENT_ERROR, _onGatewayError)
-      ..on(Razorpay.EVENT_EXTERNAL_WALLET, _onExternalWallet);
-    _gateway!.open({
-      'key': widget.razorpayKeyId,
-      'order_id': result.providerRef,
-      'amount': result.totalPaise,
-      'currency': 'INR',
-      'name': 'Shodasha',
-      'description': 'Water order ${result.orderId}',
+    if (!mounted) return;
+    setState(() {
+      _phase = _Phase.error;
+      _recovery = _Recovery.created;
+      _error =
+          'Your order is placed. Online payment is not enabled right '
+          'now — use Cash on Delivery or check Orders.';
     });
   }
 
@@ -779,32 +753,6 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           'Payment is not confirmed yet. Your order is placed — check '
           'the payment again or open Orders.';
     });
-  }
-
-  Future<void> _onGatewaySuccess(PaymentSuccessResponse _) async {
-    final pending = _pendingUpi;
-    if (pending == null || !mounted) return;
-    setState(() => _phase = _Phase.paying);
-    await _verifyOrPollPayment(pending);
-  }
-
-  void _onGatewayError(PaymentFailureResponse resp) {
-    if (!mounted) return;
-    setState(() {
-      _phase = _Phase.error;
-      _recovery = _Recovery.created;
-      _error = resp.message?.isNotEmpty == true
-          ? resp.message!
-          : 'Your order is placed. Payment failed — retry payment, use '
-                'Cash on Delivery, or check Orders.';
-    });
-  }
-
-  void _onExternalWallet(ExternalWalletResponse _) {
-    final pending = _pendingUpi;
-    if (pending == null || !mounted) return;
-    setState(() => _phase = _Phase.paying);
-    _verifyOrPollPayment(pending);
   }
 
   /// Leaving mid-payment is allowed, but only after an explicit warning:

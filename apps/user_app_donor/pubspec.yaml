@@ -17,7 +17,6 @@ dependencies:
   http: ^1.6.0
   uuid: ^4.6.0
   url_launcher: ^6.3.2
-  razorpay_flutter: ^1.4.7
   table_calendar: ^3.2.1
   shared_preferences: ^2.5.5
   geolocator: ^14.1.1

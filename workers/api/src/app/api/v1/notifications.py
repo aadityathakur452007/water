@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from app.api.auth_deps import get_current_user
+from app.api.caching import cached
 from app.api.deps import get_db_conn
 from app.core.time_utils import utc_now_iso
 from app.db import WRITE_LOCK
@@ -147,6 +148,7 @@ async def mark_notifications_read(
 
 @router.get("/app-config")
 async def get_public_app_config(
+    request: Request = None,  # type: ignore[assignment]
     app: str = Query(default="user", max_length=16),
     conn=Depends(get_db_conn),
 ):
@@ -176,7 +178,7 @@ async def get_public_app_config(
     except Exception:  # noqa: BLE001 — return defaults if config table absent
         pass
 
-    return {
+    body = {
         "app": role,
         "support": {
             "phone": values[f"support_phone_{role}"],
@@ -202,3 +204,6 @@ async def get_public_app_config(
             "catalog_container_subtitle": values["catalog_container_subtitle"],
         },
     }
+    if request is None:
+        return body
+    return cached(body, request, max_age_s=300)

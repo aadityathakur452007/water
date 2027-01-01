@@ -12,6 +12,10 @@
 
 ## Overview
 
+- Launch Readiness Commit 5 — Flutter App Size & Server/Web Load (`068-launch-readiness-fixes`, `2027-01-01`, ADR-367):
+  - **Customer Checkout COD-Only Slimming (`apps/user_app_donor`):** Removed `razorpay_flutter` dependency and `_gateway` bindings in `booking_sheet.dart` while keeping server-issued UPI link fallback messaging harmlessly guarded.
+  - **Admin Chart & Map Code-Splitting (`apps/admin_app`):** `LiveFleetView`, `OrdersChart`, `PaymentSplit`, `OnTimeTrend`, `PaymentMixTrend`, and `VendorCharts` lazy-load via `React.lazy` + `Suspense`, isolating `maplibre-gl` and `recharts` off initial page loads.
+  - **Cached Public Config (`workers/api` → `notifications.py:get_public_app_config`):** HTTP callers receive `Cache-Control`, `CDN-Cache-Control`, and `ETag`/`304` via `cached(..., max_age_s=300)` while direct unit calls preserve dict returns.
 - Launch Readiness Commit 4 — Mobile Web Touch Targets & 16px Inputs (`068-launch-readiness-fixes`, `2027-01-01`, ADR-366):
   - **`apps/admin_app` Responsive Mobile Rules (`styles.css`, login/dashboard components):** Below `768px`, form inputs/selects render at `16px` and buttons/triggers/toggles enforce `>= 44px` (`min-h-11` / `2.75rem`) while keeping `src/components/ui/*` intact.
 - Launch Readiness Commit 3 — Production Error Alerts (`068-launch-readiness-fixes`, `2027-01-01`, ADR-365):
