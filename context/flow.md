@@ -12,6 +12,9 @@
 
 ## Overview
 
+- Launch Readiness Commit 9 — Safe Rollback Pipeline, D1 PITR & Read-Replica Runbook (`068-launch-readiness-fixes`, `2027-01-01`, ADR-371):
+  - **Progressive Main Push Deploy (`deploy-workers.yml` → `gradual_deploy.sh`):** Validates expand-only migrations, uploads 0%-traffic Worker versions, runs preview health probes, steps `5→25→50→100%`, and automatically rolls back to the prior `100%` version ID if any gate fails.
+  - **Code vs DB Rollback Separation (`pitr-runbook.md`):** Code regressions roll back via `versions deploy <prev>@100`; D1 Time Travel restores apply strictly to data recovery (`read_replication.mode` currently `disabled`, session-ready in `db_d1.py`).
 - Launch Readiness Commit 8 — Link Previews & Cookieless Cloudflare Analytics (`068-launch-readiness-fixes`, `2027-01-01`, ADR-370):
   - **SSR Metadata & Analytics Loader (`__root.tsx` → `publicAnalyticsConfigServer` → `analyticsToken`):** Root route renders `1200x630` `/og-image.png`, `/favicon.ico`, and conditionally injects `static.cloudflareinsights.com/beacon.min.js` when `CF_ANALYTICS_TOKEN` is configured via Worker secret/env.
   - **Core Conversion Event (`order_service.py:OrderService.create`):** Logs PII-free `order_created` telemetry alongside DO sync signals.

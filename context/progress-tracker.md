@@ -4,6 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 9: SAFE ROLLBACK PIPELINE, D1 PITR & READ-REPLICA RUNBOOK (`068-launch-readiness-fixes`, `2027-01-01`, ADR-371):**
+- **Gradual Push Deploy & Rollback (`.github/workflows/deploy-workers.yml`):** Replaced instant `pywrangler deploy` on push to `main` with `check_migration_safety.py` gate + `scripts/gradual_deploy.sh` progressive rollouts (`5→25→50→100` with preview `/health` checks and automatic previous-version rollback).
+- **PITR & Read-Replica Clarity (`Feature_docs/resilience-security-perf-ui/pitr-runbook.md`):** Verified remote `shodasha` D1 Time Travel bookmark (`00001fab-00000000-00005153-932a3ff023ad76fde978c341b9f92d7e`), documented `read_replication.mode = disabled` (`db_d1.py` session-ready if enabled later), and added explicit Section 0 separating instant Worker version rollbacks from database Time Travel restores.
+- **Verification:** `check_migration_safety.py --dir src/app/db/migrations` (`OK`) and `npx wrangler d1 time-travel info shodasha` clean.
+
 **LAUNCH READINESS — COMMIT 8: LINK PREVIEWS & COOKIELESS CLOUDFLARE ANALYTICS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-370):**
 - **Open Graph, Twitter Cards & Icons (`apps/admin_app`):** Generated branded `1200x630` `public/og-image.png`, updated `public/manifest.json` (`Shodasha Admin`), and added `<link rel="icon">`, `apple-touch-icon`, `og:*`, and `twitter:card` (`summary_large_image`) meta tags in `src/routes/__root.tsx`.
 - **Cookieless Cloudflare Web Analytics (Env-Configured, No Hardcoded Token):** Added `analyticsToken()` (`worker-client.server.ts`) and `publicAnalyticsConfigServer` (`admin-api.ts`) reading `CF_ANALYTICS_TOKEN` (Cloudflare Worker binding/secret or `VITE_CF_ANALYTICS_TOKEN`), updated CSP `script-src` (`vite.config.ts`, `public/_headers`) to allow `static.cloudflareinsights.com`, and rendered `beacon.min.js` conditionally in `__root.tsx`.
