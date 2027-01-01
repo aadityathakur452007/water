@@ -120,10 +120,29 @@ async def request_validation_handler(request: Request, exc: RequestValidationErr
 
 
 async def unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
+    import asyncio  # noqa: PLC0415
+
     trace_id = get_trace_id(request)
+    from app.core.alerts import send_ops_alert  # noqa: PLC0415
     from app.db_d1 import is_overload_error  # noqa: PLC0415
 
-    if is_overload_error(exc):
+    scope = getattr(request, "scope", None)
+    route_obj = scope.get("route") if isinstance(scope, dict) else None
+    route_tpl = getattr(route_obj, "path", None) or "<unmatched>"
+    is_overload = is_overload_error(exc)
+    try:
+        asyncio.create_task(
+            send_ops_alert(
+                event="d1_overloaded" if is_overload else "unhandled_500",
+                target=str(route_tpl),
+                detail=type(exc).__name__,
+                trace_id=trace_id,
+            )
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+    if is_overload:
         return JSONResponse(
             status_code=503,
             content=error_envelope("D1_OVERLOADED", "Database is busy — retry shortly.", {}, trace_id),

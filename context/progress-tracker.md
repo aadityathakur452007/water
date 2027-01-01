@@ -4,6 +4,10 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 3: PRODUCTION ERROR ALERTS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-365):**
+- **PII-Free Ops Alerts (`workers/api/src/app/core/alerts.py`, `errors.py`, `entry_gateway.py`):** Added rate-capped (5-min cooldown) PII-free alerts targeting `ALERT_TO_EMAIL` (`admin@shodasha.kz.ci`, viewable at OpenInbox) via `ALERT_RESEND_API_KEY` and/or `ALERT_WEBHOOK_URL` on unexpected `500`/`503` handler exceptions and gateway cron `/health` failures.
+- **Verification:** `uv run pytest -q tests/test_worker_auto_healing.py tests/test_hardening.py` passing (`test_ops_alert_cooldown_and_pii_free_payload`).
+
 **LAUNCH READINESS — COMMIT 2: SAFE 404 & ERROR PAGES (`068-launch-readiness-fixes`, `2027-01-01`, ADR-364):**
 - **Sanitized Error & 404 Boundaries (`apps/admin_app`):** Removed raw `error.message` leakage from `RootError` (`root-error.tsx`) and `VendorRouteError` (`vendor/(guard)/route.tsx`), and routed `NotFound` (`not-found.tsx`) home links cleanly (`/vendor` for vendor paths, `/` otherwise) with `>= 44px` (`min-h-11`) action targets.
 - **Verification:** `apps/admin_app` Biome check (`0` errors) and `npx tsc --noEmit` (`0` errors).

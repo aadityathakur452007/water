@@ -358,6 +358,68 @@ def _clone_request_for_attempt(request, has_more: bool):
     return request
 
 
+async def _send_gateway_alert(env, *, event: str, changed: list[str], unhealthy: list[str]) -> None:
+    """Best-effort PII-free alert on health monitor failure transitions."""
+    resend_key = str(getattr(env, "ALERT_RESEND_API_KEY", None) or "").strip()
+    webhook_url = str(getattr(env, "ALERT_WEBHOOK_URL", None) or "").strip()
+    if not resend_key and not webhook_url:
+        return
+    to_addr = str(getattr(env, "ALERT_TO_EMAIL", None) or "admin@shodasha.kz.ci").strip()
+    from_addr = str(getattr(env, "ALERT_FROM_EMAIL", None) or "alerts@shodasha.kz.ci").strip()
+    app_env = str(getattr(env, "APP_ENV", None) or "prod").strip()
+    subject = f"[Shodasha {app_env}] {event}: {', '.join(unhealthy or changed)}"[:160]
+    text = (
+        f"Environment: {app_env}\n"
+        f"Event: {event}\n"
+        f"Changed: {', '.join(changed) or 'none'}\n"
+        f"Unhealthy: {', '.join(unhealthy) or 'none'}"
+    )
+    try:
+        from js import fetch as js_fetch  # noqa: PLC0415
+    except Exception:
+        return
+    try:
+        if resend_key:
+            await js_fetch(
+                "https://api.resend.com/emails",
+                {
+                    "method": "POST",
+                    "headers": {
+                        "authorization": f"Bearer {resend_key}",
+                        "content-type": "application/json",
+                    },
+                    "body": json.dumps({
+                        "from": from_addr,
+                        "to": [to_addr],
+                        "subject": subject,
+                        "text": text,
+                    }),
+                },
+            )
+        if webhook_url:
+            headers = {"content-type": "application/json"}
+            token = str(getattr(env, "ALERT_WEBHOOK_TOKEN", None) or "").strip()
+            if token:
+                headers["authorization"] = f"Bearer {token}"
+            await js_fetch(
+                webhook_url,
+                {
+                    "method": "POST",
+                    "headers": headers,
+                    "body": json.dumps({
+                        "env": app_env,
+                        "event": event,
+                        "to": to_addr,
+                        "subject": subject,
+                        "text": text,
+                        "content": text,
+                    }),
+                },
+            )
+    except Exception:
+        pass
+
+
 class Default(WorkerEntrypoint):
     async def fetch(self, request):
         path = urlparse(str(request.url)).path
@@ -511,6 +573,7 @@ class Default(WorkerEntrypoint):
             "WATER_OPS", "WATER_TRACK",
         )
         changed: list[str] = []
+        unhealthy: list[str] = []
         for name in names:
             binding = getattr(env, name, None)
             if binding is None:
@@ -521,8 +584,12 @@ class Default(WorkerEntrypoint):
                 healthy = int(getattr(resp, "status", 500) or 500) < 500
             except Exception:
                 healthy = False
+            if not healthy:
+                unhealthy.append(name)
             before = _reported_state.get(name)
             await _publish_health(env, name, not healthy, time.time() + 60.0 if not healthy else 0.0)
             if _reported_state.get(name) != before:
                 changed.append(name)
-        print(json.dumps({"event": "health_monitor", "changed": changed}))
+        if unhealthy and changed:
+            await _send_gateway_alert(env, event="worker_health_failed", changed=changed, unhealthy=unhealthy)
+        print(json.dumps({"event": "health_monitor", "changed": changed, "unhealthy": unhealthy}))

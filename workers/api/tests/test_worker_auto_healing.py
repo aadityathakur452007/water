@@ -145,3 +145,46 @@ def test_emit_sync_signal_prefers_queue_binding():
     assert len(q.sent) == 1
     assert q.sent[0]["shard_tags"] == ["vendor:v1", "order:o1"]
     assert q.sent[0]["id"] == "o1"
+
+
+def test_ops_alert_cooldown_and_pii_free_payload(monkeypatch):
+    import httpx
+    from app.core.alerts import build_alert_payload, reset_alert_cooldown, send_ops_alert
+
+    reset_alert_cooldown()
+    payload = build_alert_payload(
+        event="unhandled_500",
+        target="/v1/orders",
+        detail="RuntimeError",
+        trace_id="tr-abc",
+    )
+    assert payload["to"] == "admin@shodasha.kz.ci"
+    assert "phone" not in payload and "password" not in payload
+
+    calls = []
+
+    class _FakeResp:
+        status_code = 200
+
+    class _FakeClient:
+        def __init__(self, *a, **kw):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def post(self, url, headers=None, json=None, content=None):
+            calls.append((url, json, content))
+            return _FakeResp()
+
+    monkeypatch.setenv("ALERT_RESEND_API_KEY", "re_dummy")
+    monkeypatch.setattr(httpx, "AsyncClient", _FakeClient)
+
+    assert asyncio.run(send_ops_alert(event="unhandled_500", target="/v1/orders", detail="RuntimeError")) is True
+    assert asyncio.run(send_ops_alert(event="unhandled_500", target="/v1/orders", detail="RuntimeError")) is False
+    assert len(calls) == 1
+    assert calls[0][0] == "https://api.resend.com/emails"
+    assert calls[0][1]["to"] == ["admin@shodasha.kz.ci"]

@@ -12,6 +12,8 @@
 
 ## Overview
 
+- Launch Readiness Commit 3 — Production Error Alerts (`068-launch-readiness-fixes`, `2027-01-01`, ADR-365):
+  - **Unhandled 500/503 & Cron Health Alerts (`core/alerts.py` → `core/errors.py`, `entry_gateway.py`):** `unhandled_handler` schedules `send_ops_alert()` and gateway `scheduled()` triggers `_send_gateway_alert()` on health-transition failures, posting PII-free summaries (env, event, route/worker, trace_id) via `ALERT_RESEND_API_KEY` / `ALERT_WEBHOOK_URL` to `ALERT_TO_EMAIL` (`admin@shodasha.kz.ci`) with a 5-min cooldown.
 - Launch Readiness Commit 2 — Safe 404 & Error Pages (`068-launch-readiness-fixes`, `2027-01-01`, ADR-364):
   - **Admin/Vendor Error & 404 Boundaries (`root-error.tsx`, `not-found.tsx`, `vendor/(guard)/route.tsx`):** Errors render generic user-safe copy (no `error.message` or stack trace) with `Try again` and path-aware home navigation (`/vendor` vs `/`).
 - Launch Readiness Commit 1 — WS Ticket Fail-Closed & Staff Auth Rate Limits (`068-launch-readiness-fixes`, `2027-01-01`, ADR-363):
