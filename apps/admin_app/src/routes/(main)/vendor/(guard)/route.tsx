@@ -37,14 +37,14 @@ function VendorNotFound() {
   );
 }
 
-function VendorRouteError({ error }: { error: unknown }) {
+function VendorRouteError() {
   return (
     <Card>
       <CardHeader>
         <CardTitle>Could not load vendor page</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
-        <p className="text-destructive">{error instanceof Error ? error.message : "Unexpected error"}</p>
+        <p className="text-muted-foreground">Something went wrong while loading this view. Please try again.</p>
         <div>
           <Link to="/vendor" className="underline">
             Back to Vendor Overview

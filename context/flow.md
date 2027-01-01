@@ -12,6 +12,8 @@
 
 ## Overview
 
+- Launch Readiness Commit 2 — Safe 404 & Error Pages (`068-launch-readiness-fixes`, `2027-01-01`, ADR-364):
+  - **Admin/Vendor Error & 404 Boundaries (`root-error.tsx`, `not-found.tsx`, `vendor/(guard)/route.tsx`):** Errors render generic user-safe copy (no `error.message` or stack trace) with `Try again` and path-aware home navigation (`/vendor` vs `/`).
 - Launch Readiness Commit 1 — WS Ticket Fail-Closed & Staff Auth Rate Limits (`068-launch-readiness-fixes`, `2027-01-01`, ADR-363):
   - **WS Ticket Signing (`tracking_service.py` → `_ws_secret`):** In `prod`/`production`/`staging`, missing `WS_TICKET_SECRET` & `API_SECRET` now returns `None` instead of falling back to public `FIREBASE_PROJECT_ID`; `mint_ws_ticket` fails closed (`503 WS_SECRET_UNCONFIGURED`) and `verify_ws_ticket` returns `None` (WS falls back to D1 Bearer session or closes `4401`).
   - **Staff/Demo Login Rate Limiting (`auth.py` → `auth_staff.py` / `auth_service.py`):** `vendor_login`, `admin_login`, `rider_login`, and `demo_login` pass `client_ip(request)` and enforce D1 `rate_counters` + L1 limits on `(phone, ip, device_id)`.

@@ -4,6 +4,10 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 2: SAFE 404 & ERROR PAGES (`068-launch-readiness-fixes`, `2027-01-01`, ADR-364):**
+- **Sanitized Error & 404 Boundaries (`apps/admin_app`):** Removed raw `error.message` leakage from `RootError` (`root-error.tsx`) and `VendorRouteError` (`vendor/(guard)/route.tsx`), and routed `NotFound` (`not-found.tsx`) home links cleanly (`/vendor` for vendor paths, `/` otherwise) with `>= 44px` (`min-h-11`) action targets.
+- **Verification:** `apps/admin_app` Biome check (`0` errors) and `npx tsc --noEmit` (`0` errors).
+
 **LAUNCH READINESS — COMMIT 1: WS SECRET FAIL-CLOSED & STAFF AUTH RATE LIMITS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-363):**
 - **Fail-Closed WS Ticket Secret (`workers/api/src/app/services/tracking_service.py`):** Removed fallback to public `FIREBASE_PROJECT_ID` in `prod`/`production`/`staging` when `WS_TICKET_SECRET` / `API_SECRET` are unset (`mint_ws_ticket` raises `503 WsSecretNotConfiguredError`; `verify_ws_ticket` returns `None`).
 - **Staff & Demo Login D1 Rate Limits (`workers/api/src/app/api/v1/auth.py`, `auth_staff.py`, `auth_service.py`):** Added D1 + L1 `phone` (`LOGIN_PHONE_LIMIT`) and socket `ip` (`LOGIN_IP_LIMIT`) rate-limit checks alongside `device` on `code_login` (`vendor_login`, `admin_login`), `rider_login`, and `demo_login` to defeat client `device.id` rotation.
