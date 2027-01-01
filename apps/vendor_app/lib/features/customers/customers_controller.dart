@@ -30,6 +30,34 @@ class CustomerStop {
 }
 
 @immutable
+class VendorDuesPickup {
+  const VendorDuesPickup({
+    required this.id,
+    required this.requestedAmountPaise,
+    this.note = '',
+    this.createdAt = '',
+  });
+
+  final String id;
+  final int requestedAmountPaise;
+  final String note;
+  final String createdAt;
+
+  static VendorDuesPickup? tryFromJson(Object? raw) {
+    if (raw is! Map<String, dynamic>) return null;
+    final id = (raw['id'] ?? '').toString();
+    final amt = (raw['requested_amount_paise'] as num?)?.toInt() ?? 0;
+    if (id.isEmpty || amt <= 0) return null;
+    return VendorDuesPickup(
+      id: id,
+      requestedAmountPaise: amt,
+      note: (raw['note'] ?? '').toString(),
+      createdAt: (raw['created_at'] ?? '').toString(),
+    );
+  }
+}
+
+@immutable
 class VendorCustomer {
   const VendorCustomer({
     required this.id,
@@ -61,6 +89,7 @@ class VendorCustomer {
     this.subscriptionQty = 1,
     this.subscriptionSkuMix = 'container',
     this.billingMode = 'monthly_postpaid',
+    this.pendingDuesPickup,
   });
 
   final String id;
@@ -93,6 +122,7 @@ class VendorCustomer {
   final int subscriptionQty;
   final String subscriptionSkuMix;
   final String billingMode;
+  final VendorDuesPickup? pendingDuesPickup;
 
   bool get hasActiveSubscription => subscriptionStatus == 'active';
 
@@ -140,6 +170,7 @@ class VendorCustomer {
     subscriptionQty: (j['subscription_qty'] as num?)?.toInt() ?? 1,
     subscriptionSkuMix: (j['subscription_sku_mix'] as String?) ?? 'container',
     billingMode: (j['billing_mode'] as String?) ?? 'monthly_postpaid',
+    pendingDuesPickup: VendorDuesPickup.tryFromJson(j['pending_dues_pickup']),
   );
 }
 

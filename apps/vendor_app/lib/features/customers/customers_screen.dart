@@ -424,6 +424,37 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                                 ],
                                               ),
                                             ),
+                                          if (v.pendingDuesPickup != null)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color:
+                                                    ShodashaTheme.warningTintOf(
+                                                      context,
+                                                    ),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                'Pay req ₹${v.pendingDuesPickup!.requestedAmountPaise ~/ 100}',
+                                                style: TextStyle(
+                                                  color:
+                                                      ShodashaTheme.warningInkOf(
+                                                        context,
+                                                      ),
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 11,
+                                                  fontFeatures: const [
+                                                    FontFeature
+                                                        .tabularFigures(),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
                                           if (v.total > 0)
                                             Text(
                                               '${v.done}/${v.total} today',
@@ -1033,6 +1064,20 @@ class _CustomerDetailSheetState extends State<_CustomerDetailSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.xl),
+          if (c.pendingDuesPickup != null && c.duesPaise > 0) ...[
+            _VendorDuesPickupCard(
+              customer: c,
+              pickup: c.pendingDuesPickup!,
+              onConfirmCollected: () async {
+                await widget.controller.collectCustomerDues(
+                  c.id,
+                  amountPaise: c.pendingDuesPickup!.requestedAmountPaise,
+                );
+                if (context.mounted) Navigator.of(context).pop();
+              },
+            ),
+            const SizedBox(height: AppSpacing.xl),
+          ],
           if (widget.customer.isVendorCreated) ...[
             Text(
               'Custom jar rate (₹20 – ₹100)',
@@ -1897,6 +1942,121 @@ class _CustomerOriginBadge extends StatelessWidget {
           fontWeight: FontWeight.w700,
           color: fg,
         ),
+      ),
+    );
+  }
+}
+
+class _VendorDuesPickupCard extends StatefulWidget {
+  const _VendorDuesPickupCard({
+    required this.customer,
+    required this.pickup,
+    required this.onConfirmCollected,
+  });
+
+  final VendorCustomer customer;
+  final VendorDuesPickup pickup;
+  final Future<void> Function() onConfirmCollected;
+
+  @override
+  State<_VendorDuesPickupCard> createState() => _VendorDuesPickupCardState();
+}
+
+class _VendorDuesPickupCardState extends State<_VendorDuesPickupCard> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onConfirmCollected();
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = friendlyErrorText(e);
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Could not clear dues. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final duesRs = widget.customer.duesPaise ~/ 100;
+    final reqRs = widget.pickup.requestedAmountPaise ~/ 100;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ShodashaTheme.warningTintOf(context),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+        border: Border.all(
+          color: ShodashaTheme.warningInkOf(context).withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.notifications_active_outlined,
+                size: 18,
+                color: ShodashaTheme.warningInkOf(context),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Cash dues pickup request: ₹$reqRs (of ₹$duesRs total dues)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.warningInkOf(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (widget.pickup.note.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              widget.pickup.note,
+              style: TextStyle(
+                fontSize: 12,
+                color: ShodashaTheme.inkSecondaryOf(context),
+              ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              _error!,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: ShodashaTheme.dangerInkOf(context),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          AppButton(
+            label: 'Confirm ₹$reqRs Cash Received & Clear Dues',
+            kind: AppButtonKind.money,
+            busy: _busy,
+            busyLabel: 'Clearing dues…',
+            onPressed: _busy ? null : _submit,
+          ),
+        ],
       ),
     );
   }

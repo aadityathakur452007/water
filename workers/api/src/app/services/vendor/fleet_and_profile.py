@@ -486,6 +486,26 @@ class VendorFleetMixin:
 
         from app.repositories.customer_rate_repo import vendor_pricing_detail  # noqa: PLC0415
 
+        open_pickups_by_cid: dict[str, dict] = {}
+        try:
+            prows = (await self._conn.execute(
+                "SELECT id, customer_id, requested_amount_paise, note, created_at"
+                " FROM dues_collection_requests"
+                " WHERE vendor_id = ? AND status = 'requested'"
+                " ORDER BY created_at DESC",
+                (vendor_id,),
+            )).fetchall()
+            for pr in prows:
+                pcid = str(pr["customer_id"])
+                open_pickups_by_cid.setdefault(pcid, {
+                    "id": str(pr["id"]),
+                    "requested_amount_paise": int(pr["requested_amount_paise"] or 0),
+                    "note": str(pr["note"] or ""),
+                    "created_at": str(pr["created_at"]),
+                })
+        except Exception:
+            pass
+
         vendor_buy, vendor_sell, vc_margin = await vendor_pricing_detail(self._conn, vendor_id)
         today_d = _dt.date.fromisoformat(day)
         for g in customers:
@@ -493,6 +513,8 @@ class VendorFleetMixin:
             g["held"] = held_by_cid.get(cid, 0)
             g["dues"] = dues_by_cid.get(cid, 0)
             g["advance_paise"] = adv_by_cid.get(cid, 0)
+            req = open_pickups_by_cid.get(cid)
+            g["pending_dues_pickup"] = req if (req is not None and g["dues"] > 0) else None
             addr_fmt, addr_pin = addr_by_cid.get(cid, ("", ""))
             g["customer_address"] = addr_fmt
             g["customer_pincode"] = addr_pin

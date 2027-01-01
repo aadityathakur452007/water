@@ -12,6 +12,9 @@
 
 ## Overview
 
+- Launch Readiness Commit 6 — COD ₹2,000 Limit & Dues Pickup Notification Flow (`068-launch-readiness-fixes`, `2027-01-01`, ADR-368):
+  - **In-Checkout Cash Dues Request (`booking_sheet.dart` → `POST /v1/billing/dues/request`):** When `duesPaise > 200000` (`kCodCapPaise`) gates COD checkout, customers can submit an editable cash pickup amount directly inside `BookingSheet`, view their 4-digit settlement code, and tap `Refresh dues` (`GET /v1/ledger/me`).
+  - **Dual Vendor + Rider Alerts & Clear-on-Submit (`dues_collection_service.py`, `vendor/fleet_and_profile.py`, `vendor_app/customers_screen.dart`):** `request_cash_pickup` writes `dues_pickup_requested` rows into `notifications` and fires DO `NOTIFY` signals to the assigned vendor and every active rider, surfaces `pending_dues_pickup` in `GET /v1/vendor/customers` and Vendor `CustomersScreen`, and decrements `ledger.dues` strictly when Rider (`collect_dues_cash`) or Vendor (`Confirm ₹X Cash Received & Clear Dues`) submits collection.
 - Launch Readiness Commit 5 — Flutter App Size & Server/Web Load (`068-launch-readiness-fixes`, `2027-01-01`, ADR-367):
   - **Customer Checkout COD-Only Slimming (`apps/user_app_donor`):** Removed `razorpay_flutter` dependency and `_gateway` bindings in `booking_sheet.dart` while keeping server-issued UPI link fallback messaging harmlessly guarded.
   - **Admin Chart & Map Code-Splitting (`apps/admin_app`):** `LiveFleetView`, `OrdersChart`, `PaymentSplit`, `OnTimeTrend`, `PaymentMixTrend`, and `VendorCharts` lazy-load via `React.lazy` + `Suspense`, isolating `maplibre-gl` and `recharts` off initial page loads.

@@ -243,7 +243,40 @@ class DuesCollectionService:
         fresh = (await self._conn.execute(
             "SELECT * FROM dues_collection_requests WHERE id = ?", (req_id,)
         )).fetchone()
+        rider_rows = (await self._conn.execute(
+            "SELECT id FROM users WHERE role = 'rider' AND assigned_vendor_id = ? AND suspended = 0",
+            (vendor_id,),
+        )).fetchall()
+        rider_ids = [str(rr["id"]) for rr in rider_rows if rr["id"]]
+
+        from app.services.notifications import emit_notification  # noqa: PLC0415
         from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        notif_payload = {
+            "request_id": req_id,
+            "customer_id": customer_id,
+            "customer_name": str(cust.get("name") or "Customer"),
+            "dues_paise": dues,
+            "requested_amount_paise": req_amt,
+            "note": clean_note,
+        }
+        await emit_notification(
+            self._conn,
+            user_id=vendor_id,
+            event_type="dues_pickup_requested",
+            entity_type="dues_collection_requests",
+            entity_id=req_id,
+            payload=notif_payload,
+        )
+        for rid in rider_ids:
+            await emit_notification(
+                self._conn,
+                user_id=rid,
+                event_type="dues_pickup_requested",
+                entity_type="dues_collection_requests",
+                entity_id=req_id,
+                payload=notif_payload,
+            )
 
         await emit_sync_signal(
             vendor_id=vendor_id,
@@ -251,6 +284,13 @@ class DuesCollectionService:
             scope="wallet",
             resource_id=req_id,
         )
+        for rid in rider_ids:
+            await emit_sync_signal(
+                vendor_id=vendor_id,
+                rider_id=rid,
+                scope="money",
+                resource_id=req_id,
+            )
         return {
             "request": _serialize_request(dict(fresh), include_code=True),
             "dues_paise": dues,
@@ -649,7 +689,34 @@ class DuesCollectionService:
         from app.core import memo  # noqa: PLC0415
 
         memo.invalidate_prefix(f"vendor-analytics:{vendor_id}:")
+        from app.services.notifications import emit_notification  # noqa: PLC0415
         from app.services.realtime_notify import emit_sync_signal  # noqa: PLC0415
+
+        collected_payload = {
+            "receipt_id": receipt_id,
+            "customer_id": customer_id,
+            "customer_name": str(crow["name"] or "Customer"),
+            "collected_paise": amt,
+            "remaining_dues_paise": dues_after,
+            "actor_role": actor_role,
+        }
+        await emit_notification(
+            self._conn,
+            user_id=customer_id,
+            event_type="dues_cash_collected",
+            entity_type="dues_cash_receipts",
+            entity_id=receipt_id,
+            payload=collected_payload,
+        )
+        if actor_role != "vendor":
+            await emit_notification(
+                self._conn,
+                user_id=vendor_id,
+                event_type="dues_cash_collected",
+                entity_type="dues_cash_receipts",
+                entity_id=receipt_id,
+                payload=collected_payload,
+            )
 
         await emit_sync_signal(
             vendor_id=vendor_id,

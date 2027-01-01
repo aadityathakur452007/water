@@ -21,7 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/api_client.dart';
 
 import 'package:shodasha_ui/shodasha_ui.dart';
-import 'package:shodasha_core/shodasha_core.dart';
+import 'package:shodasha_core/shodasha_core.dart' hide newIdempotencyKey;
 
 import '../../shared/audio/confirm_sound.dart';
 import '../addresses/address_screen.dart';
@@ -158,6 +158,13 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   bool _alreadyAcceptedDamage = false;
   static const _damagePrefKey = 'shodasha.damage_agreement_v1';
 
+  final TextEditingController _duesPayCtrl = TextEditingController();
+  bool _duesPayBusy = false;
+  String? _duesPayError;
+  String? _duesPayCode;
+  int _duesPayRequestedPaise = 0;
+  String _duesPickupIdemKey = newIdempotencyKey();
+
   BookingController get c => widget.controller;
   bool get _isOnce => c.deliveryType == DeliveryType.once;
   bool get _paying => _phase == _Phase.paying;
@@ -172,6 +179,9 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
     super.initState();
     c.addListener(_onChange);
     _loadDamageAcceptance();
+    if (c.duesPaise > 0) {
+      _duesPayCtrl.text = '${c.duesPaise ~/ 100}';
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       c.paymentMode = PaymentMode.cod;
@@ -193,8 +203,82 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
   @override
   void dispose() {
     _quoteDebounce?.cancel();
+    _duesPayCtrl.dispose();
     c.removeListener(_onChange);
     super.dispose();
+  }
+
+  Future<void> _submitDuesPickupInCheckout(int maxDuesPaise) async {
+    if (_duesPayBusy) return;
+    final rawRs = int.tryParse(_duesPayCtrl.text.trim()) ?? 0;
+    final reqPaise = rawRs * 100;
+    if (reqPaise <= 0 || reqPaise > maxDuesPaise) {
+      setState(() {
+        _duesPayError =
+            'Enter a cash amount between Rs 1 and Rs ${maxDuesPaise ~/ 100}.';
+      });
+      return;
+    }
+    setState(() {
+      _duesPayBusy = true;
+      _duesPayError = null;
+    });
+    try {
+      final res = await widget.api.requestDuesCashPickup(
+        amountPaise: reqPaise,
+        note: 'Clear dues before COD order',
+        idempotencyKey: _duesPickupIdemKey,
+      );
+      _duesPickupIdemKey = newIdempotencyKey();
+      final req = (res['request'] as Map?)?.cast<String, dynamic>() ?? res;
+      if (!mounted) return;
+      setState(() {
+        _duesPayBusy = false;
+        _duesPayRequestedPaise =
+            (req['requested_amount_paise'] as num?)?.toInt() ?? reqPaise;
+        _duesPayCode = (req['verification_code'] ?? '').toString();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _duesPayBusy = false;
+        _duesPayError = friendlyErrorText(
+          e,
+          fallback: 'Could not notify vendor & rider. Try again.',
+        );
+      });
+    }
+  }
+
+  Future<void> _refreshLedgerInCheckout() async {
+    if (_duesPayBusy) return;
+    setState(() => _duesPayBusy = true);
+    try {
+      final led = await widget.api.ledgerMe();
+      if (!mounted) return;
+      c.applyLedger(
+        dues: (led['dues'] as num?)?.toInt() ?? 0,
+        held: (led['held'] as num?)?.toInt() ?? 0,
+        depositPaid:
+            (led['wallet_held'] as num?)?.toInt() ??
+            (led['deposit_paid'] as num?)?.toInt() ??
+            0,
+      );
+      setState(() {
+        _duesPayBusy = false;
+        _duesPayError = null;
+        if (c.duesPaise <= kCodCapPaise) _duesPayCode = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _duesPayBusy = false;
+        _duesPayError = friendlyErrorText(
+          e,
+          fallback: 'Could not refresh dues. Check connection.',
+        );
+      });
+    }
   }
 
   void _onChange() {
@@ -1157,15 +1241,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
           if (!codOk)
             Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 4),
-              child: Text(
-                c.duesPaise > kCodCapPaise
-                    ? 'Pending dues exceed Rs 2,000. Open Wallet and tap Pay dues so your rider can collect cash first.'
-                    : 'Cash on delivery orders are capped at Rs 2,000 per order. Reduce jars to continue.',
-                style: TextStyle(
-                  color: ShodashaTheme.dangerInkOf(context),
-                  fontSize: 13,
-                ),
-              ),
+              child: c.duesPaise > kCodCapPaise
+                  ? _buildCheckoutDuesPickupBox(busy)
+                  : Text(
+                      'Cash on delivery orders are capped at Rs 2,000 per order. Reduce jars to continue.',
+                      style: TextStyle(
+                        color: ShodashaTheme.dangerInkOf(context),
+                        fontSize: 13,
+                      ),
+                    ),
             ),
         ] else
           Container(
@@ -1945,6 +2029,107 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildCheckoutDuesPickupBox(bool busy) {
+    final code = _duesPayCode;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: code != null && code.isNotEmpty
+            ? ShodashaTheme.successTintOf(context)
+            : ShodashaTheme.dangerTintOf(context),
+        borderRadius: BorderRadius.circular(ShodashaTheme.radius),
+        border: Border.all(
+          color: (code != null && code.isNotEmpty
+                  ? ShodashaTheme.successInkOf(context)
+                  : ShodashaTheme.dangerInkOf(context))
+              .withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Pending dues (${formatInr(c.duesPaise)}) exceed the Rs 2,000 COD limit.',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: code != null && code.isNotEmpty
+                  ? ShodashaTheme.successInkOf(context)
+                  : ShodashaTheme.dangerInkOf(context),
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (code != null && code.isNotEmpty) ...[
+            Text(
+              'Vendor & rider notified for ${formatInr(_duesPayRequestedPaise)} cash pickup. '
+              'Share code ${code.split('').join(' ')} when paying cash — dues clear once they submit collection.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: ShodashaTheme.inkOf(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            AppButton(
+              label: 'Refresh dues',
+              kind: AppButtonKind.secondary,
+              busy: _duesPayBusy,
+              busyLabel: 'Checking…',
+              onPressed: busy || _duesPayBusy ? null : _refreshLedgerInCheckout,
+            ),
+          ] else ...[
+            Text(
+              'Enter how much cash you want to pay now. Your vendor and rider will be notified.',
+              style: TextStyle(
+                fontSize: 12,
+                color: ShodashaTheme.inkSecondaryOf(context),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _duesPayCtrl,
+                    enabled: !busy && !_duesPayBusy,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Cash amount (₹)',
+                      prefixText: '₹ ',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AppButton(
+                  label: 'Pay dues',
+                  kind: AppButtonKind.primary,
+                  expand: false,
+                  busy: _duesPayBusy,
+                  busyLabel: 'Sending…',
+                  onPressed: busy || _duesPayBusy
+                      ? null
+                      : () => _submitDuesPickupInCheckout(c.duesPaise),
+                ),
+              ],
+            ),
+            if (_duesPayError != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _duesPayError!,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: ShodashaTheme.dangerInkOf(context),
+                ),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }

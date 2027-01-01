@@ -116,6 +116,37 @@ def test_customer_pickup_request_and_rider_money_pos_flow():
     assert replay.json()["request"]["id"] == body["request"]["id"]
     assert replay.json()["request"]["verification_code"] == code
 
+    # 2b. Notification persisted for BOTH vendor and rider with dues & requested amount (no verification code)
+    import json as _json
+
+    vendor_client = _client_for(c, {"id": "v1", "role": "vendor"})
+    v_notifs = [
+        dict(r)
+        for r in c.execute(
+            "SELECT type, entity_id, payload_json FROM notifications WHERE user_id = 'v1' AND type = 'dues_pickup_requested'"
+        ).fetchall()
+    ]
+    r_notifs = [
+        dict(r)
+        for r in c.execute(
+            "SELECT type, entity_id, payload_json FROM notifications WHERE user_id = 'r1' AND type = 'dues_pickup_requested'"
+        ).fetchall()
+    ]
+    assert len(v_notifs) == 1 and len(r_notifs) == 1
+    vp_payload = _json.loads(v_notifs[0]["payload_json"])
+    assert vp_payload["customer_id"] == "u1"
+    assert vp_payload["dues_paise"] == 36000
+    assert vp_payload["requested_amount_paise"] == 36000
+    assert "verification_code" not in vp_payload
+    assert vp_payload == _json.loads(r_notifs[0]["payload_json"])
+
+    # Vendor customer view shows pending pickup while dues remain 36000 until collection is submitted
+    vcusts = vendor_client.get("/v1/vendor/customers").json()["customers"]
+    u1_v = next(x for x in vcusts if x["customer_id"] == "u1")
+    assert u1_v["dues"] == 36000
+    assert u1_v["pending_dues_pickup"]["requested_amount_paise"] == 36000
+    assert "verification_code" not in u1_v["pending_dues_pickup"]
+
     # 3. Rider Money POS sees request & unpaid customers, NEVER exposes verification_code
     pos_r = rider.get("/v1/rider/money")
     assert pos_r.status_code == 200
