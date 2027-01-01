@@ -85,13 +85,18 @@ class PrivacyPolicyScreen extends StatelessWidget {
               body:
                   'We only collect information strictly required to fulfill your '
                   'water deliveries and maintain reusable jar inventory:\n\n'
-                  '• Mobile Number & Name: For password login, delivery route '
-                  'coordination, and critical service notifications.\n'
-                  '• Delivery Address: Used to deliver your order to your door.\n'
-                  '• Order & Jar Ledger: To track bottles delivered and empty '
-                  'jars returned, preventing asset disputes.\n\n'
-                  'We never sell your data, use it for third-party advertisements, '
-                  'or track your activities outside our delivery services.',
+                  '• Mobile Number, Name & Optional Email: For account sign-in, '
+                  'delivery coordination, household invites, and service updates.\n'
+                  '• Delivery Address & Map Pin Coordinates (GPS): To verify '
+                  'serviceability and locate your doorstep accurately.\n'
+                  '• Referral & Household Numbers: Optional friend mobile numbers '
+                  'entered for referrals or household member invites.\n'
+                  '• Order, Dues & Jar Ledger: To track bottles delivered, empty '
+                  'or damaged jars, and cash dues settlements.\n'
+                  '• App Device ID & Notification Token: App-generated device ID '
+                  'for security/rate-limiting and push tokens when alerts are enabled.\n\n'
+                  'We never sell your data, show third-party ads, or track your '
+                  'activity outside Shodasha delivery operations.',
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(
@@ -100,13 +105,21 @@ class PrivacyPolicyScreen extends StatelessWidget {
               title: '2. Data Storage & Security Safeguards',
               tag: 'AES-256 · TLS 1.3',
               body:
-                  'All personal information is secured with bank-grade encryption '
-                  'in transit (TLS 1.3) and at rest (AES-256) hosted on secure Indian '
-                  'cloud infrastructure.\n\n'
+                  'All personal information is protected with TLS encryption in '
+                  'transit and encrypted cloud storage at rest.\n\n'
+                  'Infrastructure & Transfers: Requests are processed over '
+                  'Cloudflare’s global edge network (Workers, Durable Objects, KV, '
+                  'and Queues) with primary D1 databases hosted in the '
+                  'Asia-Pacific (APAC) region — data may traverse global edge nodes.\n\n'
+                  'Third-Party Processors: Depending on the features you use, '
+                  'limited data is shared with Cloudflare (API hosting, database, '
+                  'and security), Google / Firebase Cloud Messaging (push delivery), '
+                  'Carto & OpenStreetMap (map tile requests), OSRM (anonymized '
+                  'coordinates for route geometry), and SMS or WhatsApp messaging '
+                  'providers (when delivery alerts are enabled).\n\n'
                   'Role-Based Access Control (RBAC): Delivery riders can only see '
                   'the name, address, and phone number of stops assigned to their '
-                  'current shift. They have zero access to your billing history '
-                  'or other user records.',
+                  'current shift, with zero access to other users’ records.',
             ),
             const SizedBox(height: AppSpacing.md),
             _policySection(

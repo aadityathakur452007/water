@@ -65,20 +65,27 @@ class PrivacyPolicyScreen extends StatelessWidget {
               context,
               title: '1. Data we collect',
               body:
-                  'Rider profile (name, phone, assigned vendor), your duty '
-                  'state, delivery stops assigned to you, and cash collected '
-                  'on deliveries. Your live location is recorded only while '
-                  'you are on duty during a shift, so your vendor can track '
-                  'deliveries. We never sell data or use it for advertising.',
+                  'Rider profile (name, phone, optional email, assigned vendor), '
+                  'app device ID and push notification token, duty state, assigned '
+                  'delivery stops (customer name, phone, and address), and cash '
+                  'collected on deliveries or dues pickups. Live GPS location is '
+                  'recorded in the foreground and background while you are on duty '
+                  'during a shift so your vendor and customers with active '
+                  'dispatched orders can track deliveries. We never sell data or '
+                  'use it for advertising.',
             ),
             const SizedBox(height: AppSpacing.md),
             _section(
               context,
               title: '2. Security',
               body:
-                  'Data is encrypted in transit (TLS) and at rest. You see '
-                  'only stops assigned to your shift — no other riders\' or '
-                  'customers\' billing history.',
+                  'Data is encrypted in transit (TLS) and at rest on Cloudflare’s '
+                  'global edge network (Workers, Durable Objects, KV, Queues) and '
+                  'Asia-Pacific (APAC) D1 databases. Third-party services used for '
+                  'app operation include Cloudflare (hosting/routing), Google / '
+                  'Firebase Cloud Messaging (alerts), Carto & OpenStreetMap (map '
+                  'tiles), OSRM (route paths), and SMS gateways where enabled. You '
+                  'see only stops and customers scoped to your assigned vendor and shift.',
             ),
             const SizedBox(height: AppSpacing.md),
             _section(

@@ -4,6 +4,10 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 7: ACCURATE PRIVACY POLICIES ACROSS ALL 3 APPS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-369):**
+- **Accurate Collection & Third-Party Disclosures (`apps/{user_app_donor,vendor_app,rider_app}/lib/features/legal/privacy_policy_screen.dart`):** Updated all 3 privacy policies to remove the inaccurate `"hosted on secure Indian cloud infrastructure"` claim and accurately list all collected fields (mobile, name, optional email, address/GPS pins, live on-duty GPS for riders, referral/household phone numbers, jar/dues ledger, app device ID & push tokens) and all real processors (Cloudflare global edge Workers/DO/KV/Queues + APAC D1, Google/Firebase FCM, Carto & OpenStreetMap tiles, OSRM routing, and SMS/WhatsApp providers when enabled).
+- **Verification:** `user_app_donor`, `vendor_app`, and `rider_app` `flutter analyze` (0 issues each) and `privacy_policy_screen_test.dart` (+ `damage_agreement_test.dart`) passing across all 3 apps.
+
 **LAUNCH READINESS — COMMIT 6: COD ₹2,000 LIMIT & DUES PICKUP NOTIFICATION FLOW (`068-launch-readiness-fixes`, `2027-01-01`, ADR-368):**
 - **Durable Vendor & Rider Notifications (`workers/api/src/app/services/dues_collection_service.py`):** `request_cash_pickup()` now persists durable `dues_pickup_requested` notifications (`emit_notification`, zero `verification_code` leak) and `emit_sync_signal` targets for BOTH the assigned **vendor** AND all active assigned **riders** (`role = 'rider', suspended = 0`), while `collect_dues_cash()` emits `dues_cash_collected` notifications once collected.
 - **Vendor Customers View & Clear-on-Submit (`workers/api/src/app/services/vendor/fleet_and_profile.py`, `apps/vendor_app`):** `today_customers()` surfaces open `pending_dues_pickup` requests (verified `ledger.dues` remains untouched until submission); `CustomersScreen` highlights `Pay req ₹X` badges and provides a `Confirm ₹X Cash Received & Clear Dues` action (`collectCustomerDues`).

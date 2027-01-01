@@ -69,10 +69,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
               context,
               title: '1. Data we collect',
               body:
-                  'Shop profile (name, phone, address, hours), the riders and '
-                  'customers you manage, orders and stops, and cash custody '
-                  '(cash in hand) for reconciliation. Rider live location is '
-                  'shared with you only while a rider is on duty during a '
+                  'Shop profile (name, phone, optional email, address, hours, '
+                  'pincodes), app device ID and push notification token, the '
+                  'riders and customers you manage (names, phones, addresses, GPS '
+                  'pins), orders and stops, cash dues pickup requests, and cash '
+                  'custody (cash in hand) for reconciliation. Rider live GPS '
+                  'location is shared with you while a rider is on duty during a '
                   'shift. We never sell data or use it for advertising.',
             ),
             const SizedBox(height: AppSpacing.md),
@@ -80,9 +82,13 @@ class PrivacyPolicyScreen extends StatelessWidget {
               context,
               title: '2. Security',
               body:
-                  'Data is encrypted in transit (TLS) and at rest. Access is '
-                  'role-based: riders see only their assigned stops, and '
-                  'customers see only their own orders.',
+                  'Data is encrypted in transit (TLS) and at rest on Cloudflare’s '
+                  'global edge network (Workers, Durable Objects, KV, Queues) and '
+                  'Asia-Pacific (APAC) D1 databases. Third-party services used for '
+                  'app operation include Cloudflare (hosting/routing), Google / '
+                  'Firebase Cloud Messaging (alerts), Carto & OpenStreetMap (map '
+                  'tiles), OSRM (route paths), and SMS/WhatsApp providers where '
+                  'enabled. Access is role-based across vendors, riders, and customers.',
             ),
             const SizedBox(height: AppSpacing.md),
             _section(
