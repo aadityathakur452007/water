@@ -557,3 +557,21 @@ def test_public_customer_tracking_strips_internal_ids():
 
     out = _public_customer_tracking({"vendor_id": "v1", "shard_id": 1, "lat": 23.25, "state": "dispatched"})
     assert out == {"lat": 23.25, "state": "dispatched"}
+
+
+def test_ws_ticket_fails_closed_in_prod_when_secret_missing(monkeypatch):
+    from app.services.tracking_service import (
+        WsSecretNotConfiguredError,
+        mint_ws_ticket,
+        verify_ws_ticket,
+    )
+
+    monkeypatch.setenv("APP_ENV", "prod")
+    monkeypatch.delenv("WS_TICKET_SECRET", raising=False)
+    monkeypatch.delenv("API_SECRET", raising=False)
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", "water-delivery-system-26")
+
+    with pytest.raises(WsSecretNotConfiguredError) as exc:
+        mint_ws_ticket({"id": "admin1", "role": "admin"})
+    assert exc.value.status_code == 503
+    assert verify_ws_ticket("eyJ0IjoiMSJ9.deadbeef", expected_role="admin") is None

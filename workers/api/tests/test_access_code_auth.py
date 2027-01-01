@@ -555,3 +555,19 @@ def test_access_code_flexible_expiry_inputs():
     res_bad = client.post("/v1/admin/users/aa/access-codes", json={"expires_at": "not-a-date"}, headers=ha)
     assert res_bad.status_code == 400
     assert "expires_at must be ISO-8601" in res_bad.json()["error"]["message"]
+
+
+def test_code_login_rate_limit_phone_blocks_device_rotation():
+    reset_rate_limits()
+    client = _client(_conn())
+    for i in range(5):
+        r = client.post(
+            "/v1/auth/admin/login",
+            json={"phone": PHONE_A, "code": "wrong-code", "device": {"id": f"rot-dev-{i}"}},
+        )
+        assert r.status_code == 401
+    blocked = client.post(
+        "/v1/auth/admin/login",
+        json={"phone": PHONE_A, "code": "wrong-code", "device": {"id": "rot-dev-5"}},
+    )
+    assert blocked.status_code == 429

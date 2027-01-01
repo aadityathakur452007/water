@@ -79,8 +79,13 @@ class AuthStaffMixin:
     # (027-seeded DBs); admin doors require the new flag/table only.
 
     async def code_login(
-        self, phone: str | None, code: str | None, device_id: str,
-        device: dict | None = None, expected_role: str = "vendor",
+        self,
+        phone: str | None,
+        code: str | None,
+        device_id: str,
+        device: dict | None = None,
+        expected_role: str = "vendor",
+        ip: str = "unknown",
     ) -> dict:
         """Phone + admin-issued code → session with absolute 30-day cap.
 
@@ -109,8 +114,12 @@ class AuthStaffMixin:
             legacy_flag_on = (legacy or "0").strip() == "1"
         if not (new_flag_on or legacy_flag_on):
             raise UnauthError("Invalid credentials.", {})
-        await self._limit_check(f"access-code-login:device:{device_id}", *ACCESS_CODE_DEVICE_LIMIT)
         phone_n = normalize_phone(phone or "")
+        await self._limit_checks([
+            (f"code-login:phone:{phone_n}", *LOGIN_PHONE_LIMIT),
+            (f"code-login:ip:{ip or 'unknown'}", *LOGIN_IP_LIMIT),
+            (f"access-code-login:device:{device_id}", *ACCESS_CODE_DEVICE_LIMIT),
+        ])
         user = await self._users.find_by_phone(phone_n)
         if user is None or user.get("role") != expected_role:
             raw_phone = (phone or "").strip()
@@ -175,8 +184,13 @@ class AuthStaffMixin:
         return out
 
     async def rider_login(
-        self, phone: str | None, name: str | None, code: str | None,
-        device_id: str, device: dict | None = None,
+        self,
+        phone: str | None,
+        name: str | None,
+        code: str | None,
+        device_id: str,
+        device: dict | None = None,
+        ip: str = "unknown",
     ) -> dict:
         """Rider login: registered mobile number + vendor-issued access code.
 
@@ -192,6 +206,7 @@ class AuthStaffMixin:
         phone_n = normalize_phone(phone or "")
         await self._limit_checks([
             (f"rider_login:phone:{phone_n}", *LOGIN_PHONE_LIMIT),
+            (f"rider_login:ip:{ip or 'unknown'}", *LOGIN_IP_LIMIT),
             (f"rider_login:device:{device_id}", *ACCESS_CODE_DEVICE_LIMIT),
         ])
 

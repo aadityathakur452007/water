@@ -304,22 +304,30 @@ def validate_location_event(
 
 # -- Stateless HMAC WS Tickets (60s single-use for Admin BFF -> WS) ------------
 
+class WsSecretNotConfiguredError(AppError):
+    code = "WS_SECRET_UNCONFIGURED"
+    status_code = 503
+
+
 _warned_ws_secret = False
 
 
-def _ws_secret() -> bytes:
+def _ws_secret() -> bytes | None:
+    """Return HMAC key bytes for WS tickets, or None in prod if unconfigured."""
     global _warned_ws_secret
     secret = env_get("WS_TICKET_SECRET") or env_get("API_SECRET")
     if not secret:
         app_env = (env_get("APP_ENV", "local") or "local").strip().lower()
-        if app_env in ("prod", "production", "staging") and not _warned_ws_secret:
-            _warned_ws_secret = True
-            log.warning(
-                "WS_TICKET_SECRET is missing in %s; falling back to FIREBASE_PROJECT_ID. "
-                "Set identical WS_TICKET_SECRET across workers via wrangler secret put.",
-                app_env,
-            )
-        secret = env_get("FIREBASE_PROJECT_ID") or "shodasha-local-ws-secret"
+        if app_env in ("prod", "production", "staging"):
+            if not _warned_ws_secret:
+                _warned_ws_secret = True
+                log.error(
+                    "WS_TICKET_SECRET is missing in %s; failing closed on WS tickets. "
+                    "Set identical WS_TICKET_SECRET across workers via wrangler secret put.",
+                    app_env,
+                )
+            return None
+        secret = "shodasha-local-ws-secret"
     return hashlib.sha256(secret.encode("utf-8")).digest()
 
 
@@ -331,6 +339,11 @@ def mint_ws_ticket(
     order_id: str | None = None,
     entity_id: str | None = None,
 ) -> dict[str, Any]:
+    secret_key = _ws_secret()
+    if secret_key is None:
+        raise WsSecretNotConfiguredError(
+            "Live tracking WebSocket tickets are unavailable: WS_TICKET_SECRET is not configured."
+        )
     now_s = int(time.time())
     payload: dict[str, Any] = {
         "uid": str(user["id"]),
@@ -346,7 +359,7 @@ def mint_ws_ticket(
         payload["eid"] = str(entity_id)
     raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-    sig = hmac.new(_ws_secret(), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    sig = hmac.new(secret_key, b64.encode("ascii"), hashlib.sha256).hexdigest()
     return {"ticket": f"{b64}.{sig}", "expires_in_s": payload["exp"] - now_s}
 
 
@@ -357,10 +370,13 @@ def verify_ws_ticket(
     expected_order_id: str | None = None,
     burn: bool = True,
 ) -> dict[str, Any] | None:
+    secret_key = _ws_secret()
+    if secret_key is None:
+        return None
     if not ticket or "." not in ticket:
         return None
     b64, _, sig = ticket.partition(".")
-    expected_sig = hmac.new(_ws_secret(), b64.encode("ascii"), hashlib.sha256).hexdigest()
+    expected_sig = hmac.new(secret_key, b64.encode("ascii"), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(expected_sig, sig):
         return None
     pad = "=" * ((4 - len(b64) % 4) % 4)

@@ -180,7 +180,9 @@ async def otp_verify():
 
 
 @customer_router.post("/auth/demo")
-async def demo_login(payload: DemoLoginIn, svc: AuthService = Depends(_service)):
+async def demo_login(
+    payload: DemoLoginIn, request: Request, svc: AuthService = Depends(_service)
+):
     """QA demo login: seeded phone + demo code → normal session. The service
     enforces the config flag + demo_codes row; closed in prod by default."""
     return await svc.demo_login(
@@ -188,11 +190,14 @@ async def demo_login(payload: DemoLoginIn, svc: AuthService = Depends(_service))
         payload.demo_code,
         payload.device.id,
         payload.device.model_dump(),
+        ip=client_ip(request),
     )
 
 
 @ops_router.post("/auth/vendor/login")
-async def vendor_login(payload: VendorLoginIn, svc: AuthService = Depends(_service)):
+async def vendor_login(
+    payload: VendorLoginIn, request: Request, svc: AuthService = Depends(_service)
+):
     """Vendor access-code login: admin-issued code + vendor role → normal session.
     Generalized (028): ONE access_codes table; legacy 027 rows honored as
     read-only fallback so 027-seeded DBs keep working. Generic 401, no oracle."""
@@ -202,11 +207,14 @@ async def vendor_login(payload: VendorLoginIn, svc: AuthService = Depends(_servi
         payload.device.id,
         payload.device.model_dump(),
         expected_role="vendor",
+        ip=client_ip(request),
     )
 
 
 @admin_router.post("/auth/admin/login")
-async def admin_login(payload: AdminLoginIn, svc: AuthService = Depends(_service)):
+async def admin_login(
+    payload: AdminLoginIn, request: Request, svc: AuthService = Depends(_service)
+):
     """Admin access-code login: admin-issued code + admin role → normal session.
     Same generic 401 shape as the vendor door (no role oracle)."""
     return await svc.code_login(
@@ -215,11 +223,14 @@ async def admin_login(payload: AdminLoginIn, svc: AuthService = Depends(_service
         payload.device.id,
         payload.device.model_dump(),
         expected_role="admin",
+        ip=client_ip(request),
     )
 
 
 @ops_router.post("/auth/rider/login")
-async def rider_login(payload: RiderLoginIn, svc: AuthService = Depends(_service)):
+async def rider_login(
+    payload: RiderLoginIn, request: Request, svc: AuthService = Depends(_service)
+):
     """Rider login: registered phone + vendor-issued code → rider session."""
     return await svc.rider_login(
         payload.phone,
@@ -227,6 +238,7 @@ async def rider_login(payload: RiderLoginIn, svc: AuthService = Depends(_service
         payload.code,
         payload.device.id,
         payload.device.model_dump(),
+        ip=client_ip(request),
     )
 
 

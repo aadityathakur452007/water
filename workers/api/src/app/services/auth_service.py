@@ -190,7 +190,12 @@ class AuthService(AuthStaffMixin):
     DEMO_LOGIN_DEVICE_LIMIT = (10, 3600)  # same shape as OTP verify abuse cap
 
     async def demo_login(
-        self, phone: str | None, code: str | None, device_id: str, device: dict | None = None
+        self,
+        phone: str | None,
+        code: str | None,
+        device_id: str,
+        device: dict | None = None,
+        ip: str = "unknown",
     ) -> dict:
         from app.repositories.config_repo import ConfigRepo  # noqa: PLC0415 (lazy seam)
 
@@ -202,8 +207,12 @@ class AuthService(AuthStaffMixin):
             flag = None
         if (flag or "0").strip() != "1":
             raise UnauthError("Demo login is off.", {})
-        await self._limit_check(f"demo-login:device:{device_id}", *self.DEMO_LOGIN_DEVICE_LIMIT)
         phone_n = normalize_phone(phone or "")
+        await self._limit_checks([
+            (f"demo-login:phone:{phone_n}", *LOGIN_PHONE_LIMIT),
+            (f"demo-login:ip:{ip or 'unknown'}", *LOGIN_IP_LIMIT),
+            (f"demo-login:device:{device_id}", *self.DEMO_LOGIN_DEVICE_LIMIT),
+        ])
         row = (
             await self._conn.execute(
                 "SELECT code_hash FROM demo_codes WHERE phone = ?", (phone_n,)

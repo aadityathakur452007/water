@@ -4,6 +4,11 @@ Update this file after every meaningful implementation change.
 
 ## Current Phase
 
+**LAUNCH READINESS — COMMIT 1: WS SECRET FAIL-CLOSED & STAFF AUTH RATE LIMITS (`068-launch-readiness-fixes`, `2027-01-01`, ADR-363):**
+- **Fail-Closed WS Ticket Secret (`workers/api/src/app/services/tracking_service.py`):** Removed fallback to public `FIREBASE_PROJECT_ID` in `prod`/`production`/`staging` when `WS_TICKET_SECRET` / `API_SECRET` are unset (`mint_ws_ticket` raises `503 WsSecretNotConfiguredError`; `verify_ws_ticket` returns `None`).
+- **Staff & Demo Login D1 Rate Limits (`workers/api/src/app/api/v1/auth.py`, `auth_staff.py`, `auth_service.py`):** Added D1 + L1 `phone` (`LOGIN_PHONE_LIMIT`) and socket `ip` (`LOGIN_IP_LIMIT`) rate-limit checks alongside `device` on `code_login` (`vendor_login`, `admin_login`), `rider_login`, and `demo_login` to defeat client `device.id` rotation.
+- **Verification:** `uv run pytest -q tests/test_live_tracking.py tests/test_access_code_auth.py tests/test_rider_login_code.py tests/test_auth.py tests/test_hardening.py` — **91 passed** (incl. `test_ws_ticket_fails_closed_in_prod_when_secret_missing` and `test_code_login_rate_limit_phone_blocks_device_rotation`).
+
 **LAUNCH RESILIENCE, SECURITY, PERFORMANCE & ADMIN UI REFLOW (`067-resilience-security-perf-ui`, `2026-12-31`, ADR-362):**
 - **Flutter Resilience & UX (`packages/shodasha_core`, `apps/user_app_donor`, `apps/vendor_app`, `apps/rider_app`):**
   - Added shared `decodeJsonResponseBody()` (`packages/shodasha_core/lib/src/network/api_exception.dart`) mapping captive-portal HTML `200 OK` and malformed proxy payloads to `ApiException(code: 'NETWORK', statusCode: 0)` across all 3 apps (`ApiClient`s).
