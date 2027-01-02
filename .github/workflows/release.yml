@@ -166,6 +166,14 @@ jobs:
             fi
           done
 
+      # 16 KB page-size gate (ADR-376): Google Play blocks updates targeting
+      # Android 15+ without 16 KB support from 2027-02-01. The stdlib-only
+      # checker validates every 64-bit .so in the arm64 APK (ELF LOAD/RELRO
+      # alignment + ZIP offsets); the armeabi-v7a APK is 32-bit and exempt.
+      # Same script runs locally: python3 scripts/check_android_16kb.py <apk>
+      - name: 16 KB page-size gate (arm64-v8a release APK)
+        run: python3 scripts/check_android_16kb.py ${{ matrix.dir }}/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
       # Unique artifact names per leg: identical names would collide and
       # overwrite each other on download.
       - name: Upload release APKs
