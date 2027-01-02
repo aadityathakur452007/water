@@ -68,12 +68,20 @@ class RiderService:
         )).fetchone()
         if row is None:
             now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
+            has_armed = "tracking_armed" in cols
             with WRITE_LOCK:
-                await self._conn.execute(
-                    "INSERT OR IGNORE INTO rider_profile(user_id, duty_status, duty_on, updated_at)"
-                    " VALUES (?, 'on_duty', ?, ?)",
-                    (rider_id, now_iso, now_iso),
-                )
+                if has_armed:
+                    await self._conn.execute(
+                        "INSERT OR IGNORE INTO rider_profile(user_id, duty_status, duty_on, tracking_armed, updated_at)"
+                        " VALUES (?, 'on_duty', ?, 1, ?)",
+                        (rider_id, now_iso, now_iso),
+                    )
+                else:
+                    await self._conn.execute(
+                        "INSERT OR IGNORE INTO rider_profile(user_id, duty_status, duty_on, updated_at)"
+                        " VALUES (?, 'on_duty', ?, ?)",
+                        (rider_id, now_iso, now_iso),
+                    )
                 self._conn.commit()
             row = (await self._conn.execute(
                 "SELECT * FROM rider_profile WHERE user_id = ?", (rider_id,)

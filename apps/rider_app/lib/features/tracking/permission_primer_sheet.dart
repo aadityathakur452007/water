@@ -40,19 +40,15 @@ Future<bool> showLocationPrimerSheet(
   final res = await showAppSheet<bool>(
     context: context,
     builder: (ctx) => AppSheet(
-      title: foregroundAlreadyGranted
-          ? 'Allow location all the time (optional)'
-          : 'Allow location for deliveries',
+      title: 'Allow location for deliveries',
       onClose: () => Navigator.of(ctx).pop(false),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            foregroundAlreadyGranted
-                ? 'Optional: choose "Allow all the time" only if your phone keeps closing the app during a shift. Most riders never need this step.'
-                : 'Tap "While using the app" so deliveries can share live GPS and show your route stops on the in-app map.\n'
-                    'Sharing works with your screen locked during a shift and stops when your route is done.',
+            'Tap "While using the app" so Vendor and customers can track deliveries smoothly on the in-app map.\n'
+            'Location sharing runs only while you are On Duty and stops automatically when you go Off Duty.',
             style: TextStyle(
               fontSize: 13.5,
               height: 1.45,
@@ -80,9 +76,8 @@ Future<bool> showLocationPrimerSheet(
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '• Stops automatically when all today stops finish.\n'
-                  '• Never tracks when you are Off Duty.\n'
-                  '• Uses foreground location only on delivery shifts.',
+                  '• Uses standard "While using the app" permission only.\n'
+                  '• Stops immediately when you go Off Duty.',
                   style: TextStyle(
                     fontSize: 12.5,
                     height: 1.45,
@@ -94,9 +89,7 @@ Future<bool> showLocationPrimerSheet(
           ),
           const SizedBox(height: 16),
           AppGradientButton(
-            label: foregroundAlreadyGranted
-                ? 'Open Location Permission'
-                : 'Continue & Allow',
+            label: 'Continue & Allow',
             icon: Icons.my_location_rounded,
             onTap: () => Navigator.of(ctx).pop(true),
           ),
@@ -133,9 +126,6 @@ class TrackingStatusCard extends StatelessWidget {
     );
     if (agreed) {
       await tracking.requestPermissionsAndStart();
-      if (await tracking.needsBackgroundPermission()) {
-        await tracking.requestAlwaysLocationPermission();
-      }
     }
   }
 
@@ -207,19 +197,6 @@ class TrackingStatusCard extends StatelessWidget {
                   kind: AppButtonKind.primary,
                   icon: Icons.settings_outlined,
                   onPressed: () => _fixAction(context, snap),
-                ),
-              ] else if (!snap.backgroundGranted) ...[
-                const SizedBox(height: AppSpacing.sm),
-                TextButton.icon(
-                  onPressed: () => tracking.requestAlwaysLocationPermission(),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(48, ShodashaTheme.minTarget),
-                  ),
-                  icon: const Icon(Icons.my_location_rounded, size: 17),
-                  label: const Text(
-                    'Optional: allow location all the time',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
-                  ),
                 ),
               ] else if (!snap.batteryOptimizationIgnored) ...[
                 const SizedBox(height: AppSpacing.sm),

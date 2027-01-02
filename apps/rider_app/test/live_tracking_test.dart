@@ -120,11 +120,11 @@ void main() {
       ),
     );
     expect(find.text('Location sharing stopped'), findsOneWidget);
-    expect(find.text('Optional: allow location all the time'), findsOneWidget);
+    expect(find.text('Optional: allow location all the time'), findsNothing);
     ctrl.dispose();
   });
 
-  testWidgets('showLocationPrimerSheet frames Allow all the time as optional',
+  testWidgets('showLocationPrimerSheet prompts While using the app cleanly',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -133,7 +133,7 @@ void main() {
             builder: (ctx) => ElevatedButton(
               onPressed: () => showLocationPrimerSheet(
                 ctx,
-                foregroundAlreadyGranted: true,
+                foregroundAlreadyGranted: false,
               ),
               child: const Text('Prompt'),
             ),
@@ -143,8 +143,8 @@ void main() {
     );
     await tester.tap(find.text('Prompt'));
     await tester.pumpAndSettle();
-    expect(find.text('Allow location all the time (optional)'), findsOneWidget);
-    expect(find.text('Open Location Permission'), findsOneWidget);
+    expect(find.text('Allow location for deliveries'), findsOneWidget);
+    expect(find.text('Continue & Allow'), findsOneWidget);
   });
 
   test('RiderTrackingEngine includes active_order_ids and battery_pct via HTTP fallback',

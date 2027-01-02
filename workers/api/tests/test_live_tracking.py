@@ -575,3 +575,32 @@ def test_ws_ticket_fails_closed_in_prod_when_secret_missing(monkeypatch):
         mint_ws_ticket({"id": "admin1", "role": "admin"})
     assert exc.value.status_code == 503
     assert verify_ws_ticket("eyJ0IjoiMSJ9.deadbeef", expected_role="admin") is None
+
+
+def test_on_duty_rider_eligible_between_deliveries_without_stops():
+    conn = _seed()
+    conn.execute("UPDATE stops SET status = 'done' WHERE rider_id = 'r1'")
+    conn.execute("DELETE FROM rider_profile WHERE user_id = 'r1'")
+    conn.commit()
+    client = _client(conn)
+
+    pol = client.get("/v1/rider/tracking/policy", headers={"Authorization": "Bearer tok-r1"})
+    assert pol.status_code == 200
+    assert pol.json()["eligible"] is True
+
+    ping = client.post(
+        "/v1/rider/tracking/ping",
+        headers={"Authorization": "Bearer tok-r1"},
+        json={
+            "seq": 1,
+            "lat": 23.2599,
+            "lng": 77.4126,
+            "accuracy_m": 10.0,
+            "device_ts": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+        },
+    )
+    assert ping.status_code == 200
+    adm = client.get("/v1/admin/tracking/live", headers={"Authorization": "Bearer tok-admin"}).json()
+    r1 = next(r for r in adm["riders"] if r["rider_id"] == "r1")
+    assert r1["has_location"] is True
+    assert r1["freshness"] == "live"

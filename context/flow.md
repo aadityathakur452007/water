@@ -12,6 +12,9 @@
 
 ## Overview
 
+- Live Maps Simplification, Google Maps Fallback & Apple-Jelly Map Dock (`069-delivery-ux-maps-whatsapp-compat`, `2027-01-02`, ADR-374):
+  - **Unblocked On-Duty Rider Telemetry (`RiderService.ensure_rider_profile` → `TrackingService.evaluate_rider_eligibility` → `TrackingService.ingest_http_ping`):** Any `on_duty` rider inside shift hours streams GPS under `"While using the app"` without requiring `ACCESS_BACKGROUND_LOCATION` or pre-assigned stops; DO ping ingest errors fall back cleanly to D1 `rider_live_status`.
+  - **OSM First + 2nd-Measure Google Maps & Doorstep Pinning (`ExternalMapLink`, `JellyMapPill`):** Customer `PinPickerSheet` (`Use Current GPS` + `Google Maps` on empty OSM results), Rider `RouteMapScreen` (`Google Maps`, `Pin Here`, `Call`), Vendor `VendorFleetMapScreen` (`LayeredGlassSurface` rider/next-stop Google fallback), and Admin `FleetMap` (OpenFreeMap → Carto/OSM raster fallback + orange `trail` `LineString` layer + `RiderDetailPanel` Google Maps link).
 - Calm Vendor-Only WhatsApp Receipts Queue (`069-delivery-ux-maps-whatsapp-compat`, `2027-01-02`, ADR-373):
   - **Zero-Nag Queue Flow (`VendorRoutesMixin.today_route` → `RouteController.pendingWhatsappReceipts` → `RouteScreen` → `showVendorWhatsappReceiptsSheet`):** Delivered stops (`status='done'`, today, valid customer mobile, `receipt_state='pending'`) silently increment one calm strip on `RouteScreen`; tapping opens `VendorWhatsappReceiptsSheet`, where tapping `Send` optimistically fires `POST /v1/vendor/stops/receipts/mark` (`sent`) and launches Vendor's `WhatsApp` via `wa.me` with Vendor's contact phone, while swipe/`×`/`Clear all` persist `dismissed` state.
   - **Rider Flow Uninterrupted (`delivery_screen.dart`):** Removed automatic post-delivery WhatsApp confirmation modal on Rider completion so confirmations originate strictly from the Vendor's phone.

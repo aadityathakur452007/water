@@ -478,10 +478,7 @@ class RiderTrackingController extends ChangeNotifier {
   }
 
   Future<bool> needsBackgroundPermission() async {
-    if (!enableHardwarePlugins) return false;
-    final perm = await currentPermissionLevel();
-    if (perm == null) return false;
-    return perm != LocationPermission.always;
+    return false;
   }
 
   Future<bool> requestBatteryOptimizationExemption() async {

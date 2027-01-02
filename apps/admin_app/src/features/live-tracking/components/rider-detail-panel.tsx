@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { ArrowUpRight, Gauge, MapPin, Navigation, Phone, ShieldAlert, Truck } from "lucide-react";
+import { ArrowUpRight, ExternalLink, Gauge, MapPin, Navigation, Phone, ShieldAlert, Truck } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -102,15 +102,28 @@ export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
             Mock GPS provider flagged by device.
           </div>
         ) : null}
-        {rider.rider_phone ? (
-          <a
-            href={`tel:${rider.rider_phone}`}
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-md border bg-background px-3 font-medium text-sm hover:bg-muted"
-          >
-            <Phone className="size-3.5" />
-            Call rider
-          </a>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {rider.has_location && rider.lat != null && rider.lng != null ? (
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${rider.lat},${rider.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md border bg-background px-3 font-medium text-sm hover:bg-muted"
+            >
+              <ExternalLink className="size-3.5" />
+              Google Maps
+            </a>
+          ) : null}
+          {rider.rider_phone ? (
+            <a
+              href={`tel:${rider.rider_phone}`}
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-md border bg-background px-3 font-medium text-sm hover:bg-muted"
+            >
+              <Phone className="size-3.5" />
+              Call rider
+            </a>
+          ) : null}
+        </div>
       </CardContent>
     </Card>
   );

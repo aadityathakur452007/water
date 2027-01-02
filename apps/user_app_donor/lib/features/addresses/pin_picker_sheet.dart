@@ -7,8 +7,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shodasha_core/shodasha_core.dart' show OsmGeocoder, OsmPlace;
+import 'package:shodasha_core/shodasha_core.dart'
+    show ExternalMapLink, OsmGeocoder, OsmPlace;
 import 'package:shodasha_ui/shodasha_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 Future<LatLng?> showPinPickerSheet(
   BuildContext context, {
@@ -47,6 +49,7 @@ class _PinPickerSheetState extends State<_PinPickerSheet> {
   LatLng? _picked;
   bool _locating = false;
   bool _searching = false;
+  bool _searchedOnce = false;
   bool _useOsmFallback = false;
   String? _error;
   List<OsmPlace> _results = const [];
@@ -79,11 +82,25 @@ class _PinPickerSheetState extends State<_PinPickerSheet> {
     if (!mounted) return;
     setState(() {
       _searching = false;
+      _searchedOnce = true;
       _results = found;
       if (found.isEmpty) {
-        _error = 'No matching place found. Tap on the map to drop a pin.';
+        _error = 'No matching place found on OSM. Tap map, Use GPS, or check Google Maps.';
       }
     });
+  }
+
+  Future<void> _openGoogleMapsFallback() async {
+    final uri = ExternalMapLink.googleMapsNavigateUri(
+      lat: _picked?.latitude,
+      lng: _picked?.longitude,
+      address: _searchCtrl.text.trim().isNotEmpty
+          ? _searchCtrl.text.trim()
+          : 'Bhopal',
+    );
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   Future<void> _useCurrentLocation() async {
@@ -286,18 +303,31 @@ class _PinPickerSheetState extends State<_PinPickerSheet> {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          AppButton(
-            label: 'Use my location',
-            kind: AppButtonKind.secondary,
-            busy: _locating,
-            busyLabel: 'Locating…',
-            onPressed: _locating ? null : _useCurrentLocation,
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              JellyMapPill(
+                icon: Icons.my_location_rounded,
+                label: _locating ? 'Locating…' : 'Use Current GPS',
+                busy: _locating,
+                onTap: _locating ? null : _useCurrentLocation,
+              ),
+              if (_searchedOnce && _results.isEmpty)
+                JellyMapPill(
+                  icon: Icons.map_outlined,
+                  label: 'Google Maps',
+                  foregroundColor: ShodashaTheme.emeraldDark,
+                  onTap: () => unawaited(_openGoogleMapsFallback()),
+                ),
+            ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          AppButton(
-            label: 'Confirm pin',
-            kind: AppButtonKind.primary,
-            onPressed: _picked == null
+          AppGradientButton(
+            label: 'Confirm location',
+            icon: Icons.check_rounded,
+            enabled: _picked != null,
+            onTap: _picked == null
                 ? null
                 : () => Navigator.of(context).pop(_picked),
           ),

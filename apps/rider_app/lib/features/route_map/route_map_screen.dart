@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shodasha_core/shodasha_core.dart' show ExternalMapLink;
 import 'package:shodasha_ui/shodasha_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -294,22 +295,14 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
 
   Future<void> _openExternal(Map<String, dynamic> stop) async {
     final pt = stopLatLng(stop);
-    final address =
-        (stop['address'] as Map<String, dynamic>?)?['formatted']?.toString() ??
-        '';
-    final Uri uri;
-    if (pt != null) {
-      uri = Uri.parse(
-        'https://www.google.com/maps/search/?api=1&query=${pt.latitude},${pt.longitude}',
-      );
-    } else if (address.isNotEmpty) {
-      uri = Uri.parse(
-        'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(address)}',
-      );
-    } else {
-      return;
-    }
-    if (await canLaunchUrl(uri)) {
+    final addr = (stop['address'] as Map<String, dynamic>?) ?? const {};
+    final uri = ExternalMapLink.googleMapsNavigateUri(
+      lat: pt?.latitude,
+      lng: pt?.longitude,
+      address: addr['formatted']?.toString() ?? '',
+      pincode: addr['pincode']?.toString() ?? '',
+    );
+    if (uri != null && await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
   }
@@ -791,9 +784,13 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
+              SizedBox(
+                width: 176,
                 child: AppGradientButton(
                   label: isPending ? 'Mark delivered' : 'Delivered',
                   icon: Icons.check_rounded,
@@ -802,26 +799,26 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                   onTapAsync: isPending ? () => _deliver(stop) : null,
                 ),
               ),
-              if (stopLatLng(stop) == null && isPending) ...[
-                const SizedBox(width: 8),
-                AppButton(
-                  label: _pinBusy ? 'Pinning…' : 'Set Pin',
-                  kind: AppButtonKind.secondary,
-                  expand: false,
-                  icon: Icons.add_location_alt_outlined,
-                  onPressed: _pinBusy ? null : () => _capturePinForStop(stop),
+              JellyMapPill(
+                icon: Icons.directions_rounded,
+                label: 'Google Maps',
+                foregroundColor: ShodashaTheme.emeraldDark,
+                onTap: () => unawaited(_openExternal(stop)),
+              ),
+              if (stopLatLng(stop) == null && isPending)
+                JellyMapPill(
+                  icon: Icons.add_location_alt_rounded,
+                  label: _pinBusy ? 'Pinning…' : 'Pin Here',
+                  busy: _pinBusy,
+                  onTap: _pinBusy ? null : () => _capturePinForStop(stop),
                 ),
-              ],
-              if (phone.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                AppButton(
-                  label: 'Call',
-                  kind: AppButtonKind.secondary,
-                  expand: false,
+              if (phone.isNotEmpty)
+                JellyMapPill(
                   icon: Icons.call_rounded,
-                  onPressed: () => widget.onCall(phone),
+                  label: 'Call',
+                  foregroundColor: ShodashaTheme.inkOf(context),
+                  onTap: () => widget.onCall(phone),
                 ),
-              ],
             ],
           ),
         ],

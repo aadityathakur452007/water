@@ -459,9 +459,12 @@ class TrackingService:
                 active_stops=[],
             )
 
-        prof = ctx["profile"] or {"duty_status": "on_duty", "tracking_armed": 0}
+        prof = ctx["profile"] or {"duty_status": "on_duty", "tracking_armed": 1}
         duty_status = str(prof.get("duty_status") or "on_duty")
-        armed = bool(int(prof.get("tracking_armed") or 0))
+        # Any on_duty rider is eligible to share GPS during shift hours; if a
+        # profile row had tracking_armed=0 from before duty toggle, treat on_duty
+        # as armed so Vendor & Admin can always see active riders.
+        armed = bool(int(prof.get("tracking_armed") or (1 if duty_status == "on_duty" else 0)))
         stops = ctx["active_stops"]
         stop_count = int(ctx.get("active_stop_count") or len(stops))
         has_stops = stop_count > 0
@@ -472,8 +475,6 @@ class TrackingService:
             eligible, reason = False, "rider_off_duty"
         elif require_armed and not armed:
             eligible, reason = False, "shift_not_started"
-        elif not has_stops:
-            eligible, reason = False, "no_active_stops"
         else:
             in_win, win_reason = evaluate_window(cfg, has_active_stops=has_stops, now_utc=now_utc)
             eligible, reason = in_win, win_reason
@@ -600,25 +601,31 @@ class TrackingService:
             ping = ping.model_copy(update=update_fields)
 
         if do_namespace is not None:
-            stub = _get_shard_stub(do_namespace, shard_id)
-            resp = await stub.fetch(
-                "https://track.internal/internal/ingest",
-                method="POST",
-                headers={"content-type": "application/json"},
-                body=json.dumps({
-                    "rider_id": rider_id,
-                    "vendor_id": vendor_id,
-                    "min_interval_s": min_interval,
-                    "flush_s": int(policy["policy"].get("d1_flush_s") or 30),
-                    "ping": ping.model_dump(mode="json"),
-                }),
-            )
-            data = json.loads(await resp.text())
-            if resp.status == 429:
-                raise RateLimitExceededError("Too many location updates.", data)
-            if resp.status >= 400:
-                raise ValidationError(data.get("message", "Invalid location ping."), data)
-            return data
+            try:
+                stub = _get_shard_stub(do_namespace, shard_id)
+                resp = await stub.fetch(
+                    "https://track.internal/internal/ingest",
+                    method="POST",
+                    headers={"content-type": "application/json"},
+                    body=json.dumps({
+                        "rider_id": rider_id,
+                        "vendor_id": vendor_id,
+                        "min_interval_s": min_interval,
+                        "flush_s": int(policy["policy"].get("d1_flush_s") or 30),
+                        "ping": ping.model_dump(mode="json"),
+                    }),
+                )
+                data = json.loads(await resp.text())
+                if resp.status == 429:
+                    raise RateLimitExceededError("Too many location updates.", data)
+                if resp.status >= 400:
+                    raise ValidationError(data.get("message", "Invalid location ping."), data)
+                return data
+            except (RateLimitExceededError, ValidationError):
+                raise
+            except Exception:
+                # DO transient failure must never drop rider GPS: write directly to D1.
+                log.warning("DO tracking ingest failed for rider %s; falling back to D1", rider_id, exc_info=True)
 
         res = await _LOCAL_SHARD_HUB.ingest(
             shard_id=shard_id,
@@ -936,10 +943,11 @@ class TrackingService:
             if not has_coords:
                 if str(r.get("duty_status") or "") != "on_duty":
                     r["tracking_reason"] = "rider_off_duty"
-                elif int(r.get("pending_stops") or 0) <= 0:
-                    r["tracking_reason"] = "no_active_stops"
                 else:
-                    in_win, _ = evaluate_window(cfg, has_active_stops=True)
+                    in_win, _ = evaluate_window(
+                        cfg,
+                        has_active_stops=int(r.get("pending_stops") or 0) > 0,
+                    )
                     r["tracking_reason"] = "waiting_for_gps" if in_win else "outside_shift_window"
             else:
                 r["tracking_reason"] = None

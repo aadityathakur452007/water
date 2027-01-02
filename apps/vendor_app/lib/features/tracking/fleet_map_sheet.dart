@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shodasha_core/shodasha_core.dart' show ExternalMapLink;
 import 'package:shodasha_ui/shodasha_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/vendor_locale.dart';
 import '../route/route_controller.dart';
@@ -281,6 +283,21 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
     );
     final doneCount = mine.where((s) => s.isDone).length;
     return '${rider.riderName} · Stop ${doneCount + 1} of ${mine.length} · next ${next.customerName}$dist';
+  }
+
+  Future<void> _launchExternalMap({
+    double? lat,
+    double? lng,
+    String address = '',
+  }) async {
+    final uri = ExternalMapLink.googleMapsNavigateUri(
+      lat: lat,
+      lng: lng,
+      address: address,
+    );
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   void _retryTilesAndRefresh() {
@@ -736,7 +753,58 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                           left: 16,
                           right: 16,
                           bottom: BottomPadding.of(context, minimum: 16),
-                          child: RiderLiveCard(rider: selected),
+                          child: LayeredGlassSurface(
+                            borderRadius: 18,
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                RiderLiveCard(rider: selected),
+                                if (selected.hasCoordinates ||
+                                    _pendingStopsFor(selected).isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (selected.hasCoordinates)
+                                        JellyMapPill(
+                                          icon: Icons.directions_rounded,
+                                          label: 'Google Maps · Rider',
+                                          foregroundColor:
+                                              ShodashaTheme.emeraldDark,
+                                          onTap: () => unawaited(
+                                            _launchExternalMap(
+                                              lat: selected.lat,
+                                              lng: selected.lng,
+                                            ),
+                                          ),
+                                        ),
+                                      if (_pendingStopsFor(selected)
+                                          .isNotEmpty)
+                                        JellyMapPill(
+                                          icon: Icons.location_on_outlined,
+                                          label: 'Next Stop · Google',
+                                          onTap: () {
+                                            final next =
+                                                _pendingStopsFor(selected)
+                                                    .first;
+                                            unawaited(
+                                              _launchExternalMap(
+                                                lat: next.lat,
+                                                lng: next.lng,
+                                                address: next.address,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                     ],
                   ),
