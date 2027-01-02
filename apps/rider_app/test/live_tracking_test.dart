@@ -119,7 +119,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Location sharing stopped'), findsOneWidget);
+    expect(find.text('Off duty'), findsOneWidget);
     expect(find.text('Optional: allow location all the time'), findsNothing);
     ctrl.dispose();
   });
@@ -204,6 +204,59 @@ void main() {
     expect(sentPayloads.first['active_order_ids'], ['o1', 'o2']);
     expect(sentPayloads.first['battery_pct'], 78);
     expect(sentPayloads.first['connectivity'], 'http_fallback');
+    engine.stop();
+  });
+
+  test('RiderTrackingEngine resilientPulse flushes buffered points and emits idle heartbeat cleanly',
+      () async {
+    final sentPayloads = <Map<String, dynamic>>[];
+    final mockHttp = MockClient((req) async {
+      sentPayloads.add(jsonDecode(req.body) as Map<String, dynamic>);
+      return http.Response('{"status":"accepted"}', 200);
+    });
+    final api = ApiClient(baseUrl: 'https://example.test', client: mockHttp);
+    final buf = LocationPingBuffer();
+    await buf.ensureLoaded();
+    await buf.push({
+      'lat': 23.251,
+      'lng': 77.411,
+      'accuracy_m': 8.0,
+      'heading_deg': 0.0,
+      'speed_mps': 0.0,
+      'device_ts': DateTime.now().toUtc().toIso8601String(),
+      'seq': 1,
+      'session_id': buf.sessionId,
+      'tracking_state': 'transmitting',
+      'connectivity': 'buffered',
+      'is_mock': false,
+    });
+
+    final engine = RiderTrackingEngine(
+      api: api,
+      buffer: buf,
+      onStatus: ({
+        state,
+        lastLat,
+        lastLng,
+        lastAccuracyM,
+        lastSentAt,
+        bufferedCount,
+        seq,
+        wsConnected,
+        pendingStops,
+      }) {},
+    );
+    engine.configure(
+      eligible: true,
+      movingIntervalS: 10,
+      stationaryIntervalS: 45,
+      distanceFilterM: 25,
+      pendingStops: 1,
+    );
+
+    await engine.resilientPulse();
+    expect(sentPayloads, hasLength(1));
+    expect(buf.length, 0);
     engine.stop();
   });
 }

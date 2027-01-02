@@ -5,7 +5,7 @@ import { ArrowUpRight, ExternalLink, Gauge, MapPin, Navigation, Phone, ShieldAle
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { FRESHNESS_META, TRACKING_REASON_LABELS } from "../config/constants";
+import { FRESHNESS_META, riderActivityLabel, TRACKING_REASON_LABELS } from "../config/constants";
 import type { LiveRider } from "../model/types";
 
 export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
@@ -31,7 +31,7 @@ export function RiderDetailPanel({ rider }: { rider: LiveRider | null }) {
             <CardTitle className="text-base">{rider.rider_name ?? "Rider"}</CardTitle>
             <CardDescription className="tabular-nums">{rider.rider_phone ?? rider.rider_id}</CardDescription>
           </div>
-          <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+          <Badge variant={meta.badgeVariant}>{riderActivityLabel(rider)}</Badge>
         </div>
         {rider.tracking_reason ? (
           <CardDescription className="pt-2">

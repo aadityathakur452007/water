@@ -363,6 +363,7 @@ class _RiderCard extends StatelessWidget {
     this.liveLng,
     this.liveTrail = const [],
     this.liveHeadingDeg,
+    this.liveSpeedMps,
     this.destinationLat,
     this.destinationLng,
     this.rasterTileUrl,
@@ -375,19 +376,24 @@ class _RiderCard extends StatelessWidget {
   final double? liveLng;
   final List<LatLng> liveTrail;
   final double? liveHeadingDeg;
+  final double? liveSpeedMps;
   final double? destinationLat;
   final double? destinationLng;
   final String? rasterTileUrl;
 
   String? get _freshnessText {
+    final age = liveAgeSeconds;
     if (liveFreshness == 'live') {
-      final age = liveAgeSeconds;
-      return age == null || age < 15
-          ? 'Live GPS active'
-          : 'Live · updated ${age}s ago';
+      final base = (liveSpeedMps != null && liveSpeedMps! >= 0.8)
+          ? 'On the way'
+          : 'Delivering nearby';
+      return age == null || age < 20 ? base : '$base · updated ${age}s ago';
     }
-    if (liveFreshness == 'stale') {
-      return 'Location signal delayed';
+    if (liveFreshness == 'stale' || liveFreshness == 'offline') {
+      if (age == null) return 'Low signal · Updating soon';
+      if (age < 60) return 'Low signal · ${age}s ago';
+      final mins = (age / 60).floor();
+      return 'Low signal · ${mins}m ago';
     }
     return null;
   }

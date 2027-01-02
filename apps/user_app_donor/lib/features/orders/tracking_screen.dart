@@ -517,6 +517,8 @@ class _TrackingScreenState extends State<TrackingScreen>
                                     liveTrail: widget.controller.liveTrail,
                                     liveHeadingDeg:
                                         widget.controller.liveHeadingDeg,
+                                    liveSpeedMps:
+                                        widget.controller.liveSpeedMps,
                                     destinationLat:
                                         widget.controller.liveDestinationLat,
                                     destinationLng:

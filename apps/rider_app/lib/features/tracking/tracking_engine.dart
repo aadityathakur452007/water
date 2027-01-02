@@ -24,9 +24,8 @@ typedef RiderStatusCallback = void Function({
 });
 
 /// Shared location transmission, buffering, WS heartbeat + pong watchdog, and
-/// HTTP fallback engine. Runs inside [_RiderForegroundTaskHandler] on Android
-/// (background isolate, independent of UI Activity lifetime) and inside
-/// [RiderTrackingController] on fallback platforms.
+/// HTTP fallback engine. Runs inside [RiderTrackingController] with Android
+/// wake-lock/Wi-Fi-lock foreground notification keeping the isolate alive.
 class RiderTrackingEngine {
   RiderTrackingEngine({
     required ApiClient api,
@@ -67,12 +66,15 @@ class RiderTrackingEngine {
   Timer? _heartbeatTimer;
   Timer? _pongTimer;
   Timer? _staleTimer;
+  Timer? _resilientTimer;
   Timer? _syncDebounce;
 
   DateTime? _lastTransmitAt;
   DateTime? _lastSentAt;
   double? _lastSentLat;
   double? _lastSentLng;
+  double _lastSentAccuracyM = 0.0;
+  double _lastSentHeadingDeg = 0.0;
   RiderTrackingState _currentState = RiderTrackingState.waitingForGps;
   Map<String, dynamic>? _pendingAckEvent;
   int? _cachedBatteryPct;
@@ -103,6 +105,7 @@ class RiderTrackingEngine {
   void start() {
     _stopped = false;
     _startStaleMonitor();
+    _startResilientHeartbeat();
     unawaited(connectWs());
   }
 
@@ -120,9 +123,33 @@ class RiderTrackingEngine {
     final now = DateTime.now().toUtc();
     if (!_shouldTransmit(lat, lng, speedMps, now)) return;
 
+    await _sendPositionEvent(
+      lat: lat,
+      lng: lng,
+      accuracyM: accuracyM,
+      headingDeg: headingDeg,
+      speedMps: speedMps,
+      deviceTs: deviceTs,
+      isMock: isMock,
+      now: now,
+    );
+  }
+
+  Future<void> _sendPositionEvent({
+    required double lat,
+    required double lng,
+    required double accuracyM,
+    required double headingDeg,
+    required double speedMps,
+    required DateTime deviceTs,
+    required bool isMock,
+    required DateTime now,
+  }) async {
     _lastTransmitAt = now;
     _lastSentLat = lat;
     _lastSentLng = lng;
+    _lastSentAccuracyM = accuracyM;
+    _lastSentHeadingDeg = headingDeg >= 0 ? headingDeg : 0.0;
 
     final batteryPct = await _sampleBatteryPct(now);
     final seq = await _buffer.nextSeq();
@@ -130,7 +157,7 @@ class RiderTrackingEngine {
       'lat': lat,
       'lng': lng,
       'accuracy_m': accuracyM,
-      'heading_deg': headingDeg >= 0 ? headingDeg : 0.0,
+      'heading_deg': _lastSentHeadingDeg,
       'speed_mps': speedMps >= 0 ? speedMps : 0.0,
       'device_ts': deviceTs.toUtc().toIso8601String(),
       'seq': seq,
@@ -407,6 +434,42 @@ class RiderTrackingEngine {
     });
   }
 
+  void _startResilientHeartbeat() {
+    _resilientTimer?.cancel();
+    _resilientTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      unawaited(resilientPulse());
+    });
+  }
+
+  /// Runs every 20s while `on_duty` so stationary indoor stops never decay
+  /// into false `stale`/`offline` status and buffered pings flush promptly.
+  Future<void> resilientPulse() async {
+    if (_stopped || !eligible) return;
+    if (_buffer.length > 0) {
+      await flushBuffered();
+    } else if (_ws == null && _reconnectTimer == null) {
+      unawaited(connectWs());
+    }
+    final lat = _lastSentLat;
+    final lng = _lastSentLng;
+    final lastTx = _lastTransmitAt;
+    if (lat == null || lng == null || lastTx == null) return;
+    final now = DateTime.now().toUtc();
+    final heartbeatThresholdS = math.max(25, stationaryIntervalS - 5);
+    if (now.difference(lastTx).inSeconds >= heartbeatThresholdS) {
+      await _sendPositionEvent(
+        lat: lat,
+        lng: lng,
+        accuracyM: _lastSentAccuracyM,
+        headingDeg: _lastSentHeadingDeg,
+        speedMps: 0.0,
+        deviceTs: now,
+        isMock: false,
+        now: now,
+      );
+    }
+  }
+
   void _onWsClosed() {
     final unacked = _pendingAckEvent;
     _pendingAckEvent = null;
@@ -452,6 +515,8 @@ class RiderTrackingEngine {
     _stopped = true;
     _staleTimer?.cancel();
     _staleTimer = null;
+    _resilientTimer?.cancel();
+    _resilientTimer = null;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     closeWs();

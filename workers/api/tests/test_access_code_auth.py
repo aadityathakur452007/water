@@ -571,3 +571,43 @@ def test_code_login_rate_limit_phone_blocks_device_rotation():
         json={"phone": PHONE_A, "code": "wrong-code", "device": {"id": "rot-dev-5"}},
     )
     assert blocked.status_code == 429
+
+
+async def test_staff_sessions_get_long_lived_ttl_and_immediate_revoke():
+    reset_rate_limits()
+    raw = _conn()
+    client = _client(raw)
+    out = await _svc(raw).code_login(PHONE_V, CODE_V, "staff-ttl-1", expected_role="vendor")
+    row = raw.execute(
+        "SELECT expires_at, refresh_expires_at, session_expires_at FROM sessions WHERE user_id = 'vv'"
+    ).fetchone()
+    assert row is not None
+    access_exp = _dt.datetime.fromisoformat(row["expires_at"])
+    refresh_exp = _dt.datetime.fromisoformat(row["refresh_expires_at"])
+    cap_exp = _dt.datetime.fromisoformat(row["session_expires_at"])
+    if access_exp.tzinfo is None:
+        access_exp = access_exp.replace(tzinfo=_dt.timezone.utc)
+        refresh_exp = refresh_exp.replace(tzinfo=_dt.timezone.utc)
+        cap_exp = cap_exp.replace(tzinfo=_dt.timezone.utc)
+    now_utc = _dt.datetime.now(_dt.timezone.utc)
+    assert (access_exp - now_utc).days >= 175
+    assert (refresh_exp - now_utc).days >= 360
+    assert (cap_exp - now_utc).days >= 360
+
+    # Immediate suspension visibility & revocation despite 180d token TTL.
+    from app.api.auth_deps import reset_session_cache
+
+    raw.execute("UPDATE users SET suspended = 1 WHERE id = 'vv'")
+    raw.commit()
+    reset_session_cache()
+    me_susp = client.get("/v1/auth/me", headers={"Authorization": f"Bearer {out['access_token']}"})
+    assert me_susp.status_code == 200
+    assert me_susp.json()["user"]["suspended"] is True
+    assert me_susp.json()["restrictions"]["suspended"] is True
+
+    # Explicit logout / session revocation blocks access immediately with 401.
+    raw.execute("UPDATE sessions SET revoked_at = '2026-01-01T00:00:00Z' WHERE user_id = 'vv'")
+    raw.commit()
+    reset_session_cache()
+    res = client.get("/v1/auth/me", headers={"Authorization": f"Bearer {out['access_token']}"})
+    assert res.status_code == 401

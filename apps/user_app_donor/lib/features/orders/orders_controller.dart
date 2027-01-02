@@ -162,6 +162,7 @@ class OrdersController extends ChangeNotifier {
   double? _liveLng;
   List<LatLng> _liveTrail = const [];
   double? _liveHeadingDeg;
+  double? _liveSpeedMps;
   double? _liveDestinationLat;
   double? _liveDestinationLng;
   String? _liveRasterTileUrl;
@@ -204,6 +205,7 @@ class OrdersController extends ChangeNotifier {
   double? get liveLng => _liveLng;
   List<LatLng> get liveTrail => _liveTrail;
   double? get liveHeadingDeg => _liveHeadingDeg;
+  double? get liveSpeedMps => _liveSpeedMps;
   double? get liveDestinationLat => _liveDestinationLat;
   double? get liveDestinationLng => _liveDestinationLng;
   String? get liveRasterTileUrl => _liveRasterTileUrl;
@@ -262,6 +264,7 @@ class OrdersController extends ChangeNotifier {
     _liveLng = null;
     _liveTrail = const [];
     _liveHeadingDeg = null;
+    _liveSpeedMps = null;
     _liveDestinationLat = null;
     _liveDestinationLng = null;
     _liveRasterTileUrl = null;
@@ -692,6 +695,7 @@ class OrdersController extends ChangeNotifier {
     _liveLng = null;
     _liveTrail = const [];
     _liveHeadingDeg = null;
+    _liveSpeedMps = null;
     _liveDestinationLat = null;
     _liveDestinationLng = null;
     _liveRasterTileUrl = null;
@@ -731,6 +735,7 @@ class OrdersController extends ChangeNotifier {
       }
       _liveTrail = _parseTrail(raw['trail']);
       _liveHeadingDeg = (raw['heading_deg'] as num?)?.toDouble() ?? _liveHeadingDeg;
+      _liveSpeedMps = (raw['speed_mps'] as num?)?.toDouble() ?? _liveSpeedMps;
       final dlat = (raw['destination_lat'] as num?)?.toDouble();
       final dlng = (raw['destination_lng'] as num?)?.toDouble();
       if (dlat != null && dlng != null && !(dlat == 0 && dlng == 0)) {
@@ -800,6 +805,8 @@ class OrdersController extends ChangeNotifier {
               }
               _liveHeadingDeg =
                   (msg['heading_deg'] as num?)?.toDouble() ?? _liveHeadingDeg;
+              _liveSpeedMps =
+                  (msg['speed_mps'] as num?)?.toDouble() ?? _liveSpeedMps;
               _notify();
             } else if (type == 'order_state') {
               unawaited(refreshOrder(id));
@@ -890,6 +897,7 @@ class OrdersController extends ChangeNotifier {
     double? lat,
     double? lng,
     double? headingDeg,
+    double? speedMps,
     double? destinationLat,
     double? destinationLng,
   }) {
@@ -898,6 +906,7 @@ class OrdersController extends ChangeNotifier {
     _liveLat = lat;
     _liveLng = lng;
     _liveHeadingDeg = headingDeg;
+    _liveSpeedMps = speedMps;
     _liveDestinationLat = destinationLat;
     _liveDestinationLng = destinationLng;
     _notify();

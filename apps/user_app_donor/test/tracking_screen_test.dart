@@ -194,6 +194,7 @@ void main() {
       lat: 23.251,
       lng: 77.411,
       headingDeg: 90.0,
+      speedMps: 0.0,
       destinationLat: 23.260,
       destinationLng: 77.420,
     );
@@ -208,15 +209,30 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.text('Live GPS active'), findsOneWidget);
+    expect(find.text('Delivering nearby'), findsOneWidget);
     expect(find.text('Center'), findsOneWidget);
     expect(find.byIcon(Icons.home_rounded), findsOneWidget);
     expect(find.byIcon(Icons.two_wheeler_rounded), findsOneWidget);
 
-    // Coordinate updates animate existing FlutterMap instead of key-rebuilding it
+    // Moving rider shows "On the way" smoothly without rebuilding map
     controller.setLiveTrackingForTest(
       freshness: 'live',
       ageSeconds: 2,
+      lat: 23.254,
+      lng: 77.414,
+      headingDeg: 110.0,
+      speedMps: 4.5,
+      destinationLat: 23.260,
+      destinationLng: 77.420,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('On the way'), findsNWidgets(2));
+
+    // Low-signal delayed state shows calm elapsed time instead of technical jargon
+    controller.setLiveTrackingForTest(
+      freshness: 'stale',
+      ageSeconds: 95,
       lat: 23.254,
       lng: 77.414,
       headingDeg: 110.0,
@@ -224,8 +240,7 @@ void main() {
       destinationLng: 77.420,
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Live GPS active'), findsOneWidget);
+    expect(find.text('Low signal · 1m ago'), findsOneWidget);
   });
 }
 
