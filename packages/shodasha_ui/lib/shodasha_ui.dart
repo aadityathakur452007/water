@@ -13,6 +13,7 @@ export 'src/widgets/button_motion_parts.dart'
     show JellyPressMotion, rubberBandDisplacement;
 export 'src/widgets/dew_flow.dart';
 export 'src/widgets/glass_host.dart';
+export 'src/widgets/jelly_map_pill.dart';
 export 'src/widgets/liquid_glass.dart';
 export 'src/widgets/liquid_glass_nav_bar.dart';
 export 'src/widgets/section_header.dart';

@@ -14,6 +14,7 @@ export type LiveRider = {
   active_stop_id: string | null;
   lat: number | null;
   lng: number | null;
+  trail?: [number, number][] | null;
   accuracy_m: number | null;
   heading_deg: number | null;
   speed_mps: number | null;

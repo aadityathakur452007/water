@@ -1,10 +1,8 @@
 // ignore_for_file: prefer_initializing_formals
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
-import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -17,240 +15,6 @@ import '../../core/api_client.dart';
 import 'location_buffer.dart';
 import 'tracking_engine.dart';
 import 'tracking_state.dart';
-
-const String _kFgCfgKey = 'rider_tracking_cfg_v1';
-const String _kFgActiveKey = 'rider_tracking_active_v1';
-
-@pragma('vm:entry-point')
-void startRiderTrackingCallback() {
-  FlutterForegroundTask.setTaskHandler(_RiderForegroundTaskHandler());
-}
-
-/// Runs GPS capture, buffering, WebSocket + pong watchdog, HTTP fallback,
-/// and connectivity flush completely inside the Android Foreground Service
-/// isolate so screen-off / Google Maps switches never pause live updates.
-class _RiderForegroundTaskHandler extends TaskHandler {
-  StreamSubscription<Position>? _posSub;
-  StreamSubscription<List<ConnectivityResult>>? _connSub;
-  ApiClient? _api;
-  LocationPingBuffer? _buffer;
-  RiderTrackingEngine? _engine;
-  final Battery _battery = Battery();
-  int _streamMovingS = -1;
-  int _streamDistM = -1;
-  bool _destroyed = false;
-
-  @override
-  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    DartPluginRegistrant.ensureInitialized();
-    _destroyed = false;
-
-    final rawCfg = await FlutterForegroundTask.getData<String>(key: _kFgCfgKey);
-    final cfg = _decodeCfg(rawCfg);
-    if (cfg == null || cfg['eligible'] != true) {
-      await FlutterForegroundTask.stopService();
-      return;
-    }
-
-    final baseUrl = (cfg['base_url']?.toString() ?? '').trim();
-    final api = ApiClient(
-      baseUrl: baseUrl.isNotEmpty
-          ? baseUrl
-          : const String.fromEnvironment(
-              'SHODASHA_API_BASE',
-              defaultValue: 'https://water-gateway.adityathakur452007.workers.dev',
-            ),
-    );
-    await api.init();
-    final token = cfg['access_token']?.toString();
-    if ((api.accessToken == null || api.accessToken!.isEmpty) &&
-        token != null &&
-        token.isNotEmpty) {
-      await api.adoptTokens(accessToken: token);
-    }
-    _api = api;
-
-    final buf = LocationPingBuffer();
-    await buf.reloadFromDisk();
-    _buffer = buf;
-
-    _engine = RiderTrackingEngine(
-      api: api,
-      buffer: buf,
-      onStatus: ({
-        state,
-        lastLat,
-        lastLng,
-        lastAccuracyM,
-        lastSentAt,
-        bufferedCount,
-        seq,
-        wsConnected,
-        pendingStops,
-      }) {
-        FlutterForegroundTask.sendDataToMain({
-          'type': 'status',
-          if (state != null) 'state': state.name,
-          'last_lat': ?lastLat,
-          'last_lng': ?lastLng,
-          'last_accuracy_m': ?lastAccuracyM,
-          if (lastSentAt != null)
-            'last_sent_at': lastSentAt.toUtc().toIso8601String(),
-          'buffered_count': ?bufferedCount,
-          'seq': ?seq,
-          'ws_connected': ?wsConnected,
-          'pending_stops': ?pendingStops,
-        });
-      },
-      onSyncSignal: () {
-        FlutterForegroundTask.sendDataToMain({'type': 'sync'});
-      },
-      readBatteryPct: () async {
-        try {
-          return await _battery.batteryLevel;
-        } catch (_) {
-          return null;
-        }
-      },
-      onNotificationUpdate: (stopsLeft, text) {
-        FlutterForegroundTask.updateService(
-          notificationTitle: 'Morning Delivery Active',
-          notificationText: text,
-        );
-      },
-    );
-
-    _applyCfg(cfg);
-    _engine!.start();
-
-    _connSub = Connectivity().onConnectivityChanged.listen((results) {
-      if (_destroyed) return;
-      final online = results.any((r) => r != ConnectivityResult.none);
-      if (online) {
-        unawaited(_engine?.flushBuffered());
-      }
-    });
-  }
-
-  @override
-  void onReceiveData(Object data) {
-    if (_destroyed || data is! Map) return;
-    final m = Map<String, dynamic>.from(data);
-    final action = m['action']?.toString();
-    if (action == 'stop') {
-      _engine?.stop();
-      unawaited(_posSub?.cancel());
-      _posSub = null;
-      return;
-    }
-    if (action == 'config') {
-      final token = m['access_token']?.toString();
-      if (token != null && token.isNotEmpty) {
-        unawaited(_api?.adoptTokens(accessToken: token));
-      }
-      _applyCfg(m);
-      if (m['eligible'] == true) {
-        _engine?.eligible = true;
-        if (!(_engine?.isWsConnected ?? false)) {
-          unawaited(_engine?.connectWs());
-        }
-      } else {
-        _engine?.stop();
-      }
-    }
-  }
-
-  void _applyCfg(Map<String, dynamic> cfg) {
-    final movingS = (cfg['moving_interval_s'] as num?)?.toInt() ?? 10;
-    final stationaryS = (cfg['stationary_interval_s'] as num?)?.toInt() ?? 45;
-    final distM = (cfg['distance_filter_m'] as num?)?.toInt() ?? 25;
-    final pending = (cfg['pending_stops'] as num?)?.toInt() ?? 0;
-    final activeOrderId = cfg['active_order_id']?.toString();
-    final activeStopId = cfg['active_stop_id']?.toString();
-    final rawOrders = cfg['active_order_ids'];
-    final activeOrderIds = rawOrders is List
-        ? rawOrders.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
-        : const <String>[];
-
-    _engine?.configure(
-      eligible: cfg['eligible'] == true,
-      movingIntervalS: movingS,
-      stationaryIntervalS: stationaryS,
-      distanceFilterM: distM,
-      pendingStops: pending,
-      activeOrderId: activeOrderId,
-      activeStopId: activeStopId,
-      activeOrderIds: activeOrderIds,
-    );
-
-    if (cfg['eligible'] == true &&
-        (_posSub == null || _streamMovingS != movingS || _streamDistM != distM)) {
-      _startPositionStream(movingS: movingS, distM: distM);
-    }
-  }
-
-  void _startPositionStream({required int movingS, required int distM}) {
-    _streamMovingS = movingS;
-    _streamDistM = distM;
-    unawaited(_posSub?.cancel());
-    _posSub = Geolocator.getPositionStream(
-      locationSettings: AndroidSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: math.max(5, distM ~/ 2),
-        intervalDuration: Duration(seconds: math.max(5, movingS)),
-      ),
-    ).listen(
-      (pos) {
-        if (_destroyed) return;
-        unawaited(
-          _engine?.onRawPosition(
-            lat: pos.latitude,
-            lng: pos.longitude,
-            accuracyM: pos.accuracy,
-            headingDeg: pos.heading,
-            speedMps: pos.speed,
-            deviceTs: pos.timestamp.toUtc(),
-            isMock: pos.isMocked,
-          ),
-        );
-      },
-      onError: (_) {
-        FlutterForegroundTask.sendDataToMain({
-          'type': 'status',
-          'state': RiderTrackingState.locationStale.name,
-        });
-      },
-    );
-  }
-
-  @override
-  void onRepeatEvent(DateTime timestamp) {
-    if (_destroyed) return;
-    _engine?.tickChecks();
-  }
-
-  @override
-  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
-    _destroyed = true;
-    await _posSub?.cancel();
-    _posSub = null;
-    await _connSub?.cancel();
-    _connSub = null;
-    _engine?.stop();
-    _engine = null;
-    await _buffer?.clear();
-  }
-
-  static Map<String, dynamic>? _decodeCfg(String? raw) {
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      final decoded = jsonDecode(raw);
-      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
-    } catch (_) {
-      return null;
-    }
-  }
-}
 
 class RiderTrackingController extends ChangeNotifier {
   RiderTrackingController({
@@ -270,17 +34,11 @@ class RiderTrackingController extends ChangeNotifier {
   StreamSubscription<Position>? _posSub;
   StreamSubscription<ServiceStatus>? _svcSub;
   StreamSubscription<List<ConnectivityResult>>? _connSub;
-  RiderTrackingEngine? _fallbackEngine;
+  RiderTrackingEngine? _engine;
   final Battery _battery = Battery();
   VoidCallback? onSyncSignal;
 
-  bool _fgWsConnected = false;
-  bool get isWsConnected =>
-      _fgRunning ? _fgWsConnected : (_fallbackEngine?.isWsConnected ?? false);
-
-  bool _fgInitialized = false;
-  bool _fgRunning = false;
-  bool _fgDataRegistered = false;
+  bool get isWsConnected => _engine?.isWsConnected ?? false;
   bool _permissionAskedInSession = false;
   bool _disposed = false;
   String? _activeOrderId;
@@ -391,8 +149,6 @@ class RiderTrackingController extends ChangeNotifier {
       ),
     );
 
-    await _persistBgConfig(eligible: eligible);
-
     if (!eligible) {
       await stopTracking(
         targetState: _inactiveStateForReason(
@@ -407,35 +163,6 @@ class RiderTrackingController extends ChangeNotifier {
     }
 
     await _ensureHardwareAndStart(allowPrompt: allowPermissionPrompt);
-  }
-
-  Map<String, dynamic> _buildBgConfigPayload({required bool eligible}) => {
-    'action': 'config',
-    'eligible': eligible,
-    'base_url': _api.baseUrl,
-    if (_api.accessToken != null && _api.accessToken!.isNotEmpty)
-      'access_token': _api.accessToken,
-    'moving_interval_s': _snapshot.movingIntervalS,
-    'stationary_interval_s': _snapshot.stationaryIntervalS,
-    'distance_filter_m': _snapshot.distanceFilterM,
-    'pending_stops': _snapshot.pendingStops,
-    'active_order_id': _activeOrderId,
-    'active_order_ids': _activeOrderIds,
-    'active_stop_id': _activeStopId,
-  };
-
-  Future<void> _persistBgConfig({required bool eligible}) async {
-    if (!isPlatformAndroid) return;
-    try {
-      await FlutterForegroundTask.saveData(
-        key: _kFgActiveKey,
-        value: eligible,
-      );
-      await FlutterForegroundTask.saveData(
-        key: _kFgCfgKey,
-        value: jsonEncode(_buildBgConfigPayload(eligible: eligible)),
-      );
-    } catch (_) {}
   }
 
   RiderTrackingState _inactiveStateForReason({
@@ -478,10 +205,7 @@ class RiderTrackingController extends ChangeNotifier {
   }
 
   Future<bool> needsBackgroundPermission() async {
-    if (!enableHardwarePlugins) return false;
-    final perm = await currentPermissionLevel();
-    if (perm == null) return false;
-    return perm != LocationPermission.always;
+    return false;
   }
 
   Future<bool> requestBatteryOptimizationExemption() async {
@@ -662,61 +386,11 @@ class RiderTrackingController extends ChangeNotifier {
   Future<void> _startForegroundAndStream() async {
     _watchServiceStatus();
 
-    if (isPlatformAndroid) {
-      if (!_fgInitialized) {
-        FlutterForegroundTask.init(
-          androidNotificationOptions: AndroidNotificationOptions(
-            channelId: 'shodasha_rider_tracking',
-            channelName: 'Delivery Location Sharing',
-            channelDescription:
-                'Keeps delivery GPS updates live even while screen is locked or navigating.',
-            onlyAlertOnce: true,
-          ),
-          iosNotificationOptions: const IOSNotificationOptions(
-            showNotification: true,
-            playSound: false,
-          ),
-          foregroundTaskOptions: ForegroundTaskOptions(
-            eventAction: ForegroundTaskEventAction.repeat(15000),
-            autoRunOnBoot: true,
-            allowWakeLock: true,
-            allowWifiLock: true,
-          ),
-        );
-        _fgInitialized = true;
-      }
-      if (!_fgDataRegistered) {
-        FlutterForegroundTask.addTaskDataCallback(_onFgData);
-        _fgDataRegistered = true;
-      }
-      if (!_fgRunning) {
-        _updateSnapshot(
-          _snapshot.copyWith(state: RiderTrackingState.waitingForGps),
-        );
-        try {
-          await FlutterForegroundTask.startService(
-            serviceId: 4041,
-            notificationTitle: 'Morning Delivery Active',
-            notificationText:
-                'Sharing live location (${_snapshot.pendingStops} stops remaining)',
-            callback: startRiderTrackingCallback,
-          );
-          _fgRunning = true;
-        } catch (_) {
-          _fgRunning = false;
-        }
-      }
-      if (_fgRunning) {
-        FlutterForegroundTask.sendDataToTask(
-          _buildBgConfigPayload(eligible: true),
-        );
-        return;
-      }
-    }
-
-    // Fallback when running on non-Android platforms or if Android service failed.
+    // Single-isolate execution with Geolocator's native ForegroundNotificationConfig
+    // (WakeLock + WifiLock + ongoing notification) eliminates dual-isolate token
+    // refresh races while surviving screen-off / Google Maps navigation.
     if (_posSub != null) {
-      _fallbackEngine?.configure(
+      _engine?.configure(
         eligible: true,
         movingIntervalS: _snapshot.movingIntervalS,
         stationaryIntervalS: _snapshot.stationaryIntervalS,
@@ -733,7 +407,7 @@ class RiderTrackingController extends ChangeNotifier {
       _snapshot.copyWith(state: RiderTrackingState.waitingForGps),
     );
 
-    _fallbackEngine ??= RiderTrackingEngine(
+    _engine ??= RiderTrackingEngine(
       api: _api,
       buffer: _buffer,
       onStatus: ({
@@ -769,7 +443,7 @@ class RiderTrackingController extends ChangeNotifier {
         }
       },
     );
-    _fallbackEngine!.configure(
+    _engine!.configure(
       eligible: true,
       movingIntervalS: _snapshot.movingIntervalS,
       stationaryIntervalS: _snapshot.stationaryIntervalS,
@@ -779,12 +453,12 @@ class RiderTrackingController extends ChangeNotifier {
       activeStopId: _activeStopId,
       activeOrderIds: _activeOrderIds,
     );
-    _fallbackEngine!.start();
+    _engine!.start();
 
     _connSub ??= Connectivity().onConnectivityChanged.listen((results) {
       if (_disposed) return;
       if (results.any((r) => r != ConnectivityResult.none)) {
-        unawaited(_fallbackEngine?.flushBuffered());
+        unawaited(_engine?.flushBuffered());
       }
     });
 
@@ -794,6 +468,15 @@ class RiderTrackingController extends ChangeNotifier {
             distanceFilter: math.max(5, _snapshot.distanceFilterM ~/ 2),
             intervalDuration: Duration(
               seconds: math.max(5, _snapshot.movingIntervalS),
+            ),
+            foregroundNotificationConfig: ForegroundNotificationConfig(
+              notificationTitle: 'Morning Delivery Active',
+              notificationText:
+                  'Live route active (${_snapshot.pendingStops} stops left)',
+              notificationChannelName: 'Delivery Location Sharing',
+              enableWakeLock: true,
+              enableWifiLock: true,
+              setOngoing: true,
             ),
           )
         : LocationSettings(
@@ -805,7 +488,7 @@ class RiderTrackingController extends ChangeNotifier {
       (pos) {
         if (_disposed) return;
         unawaited(
-          _fallbackEngine?.onRawPosition(
+          _engine?.onRawPosition(
             lat: pos.latitude,
             lng: pos.longitude,
             accuracyM: pos.accuracy,
@@ -823,44 +506,61 @@ class RiderTrackingController extends ChangeNotifier {
         );
       },
     );
+
+    unawaited(_seedInitialFix());
   }
 
-  void _onFgData(Object data) {
-    if (_disposed || data is! Map) return;
-    final m = Map<String, dynamic>.from(data);
-    final type = m['type']?.toString();
-    if (type == 'sync') {
-      onSyncSignal?.call();
-      return;
-    }
-    if (type != 'status') return;
-    final stateName = m['state']?.toString();
-    RiderTrackingState? parsedState;
-    if (stateName != null) {
-      for (final v in RiderTrackingState.values) {
-        if (v.name == stateName) {
-          parsedState = v;
-          break;
-        }
+  /// Google-Maps-style instant cold-start seeding:
+  /// 1) emit cached `getLastKnownPosition()` immediately when non-zero,
+  /// 2) fetch a balanced `LocationAccuracy.medium` Wi-Fi/cell fix (4s cap)
+  ///    if missing or old so indoor starts appear right away while GPS warms.
+  Future<void> _seedInitialFix() async {
+    if (_disposed || !enableHardwarePlugins) return;
+    Position? initial;
+    try {
+      initial = await Geolocator.getLastKnownPosition();
+      if (initial != null &&
+          !(initial.latitude == 0 && initial.longitude == 0) &&
+          !_disposed) {
+        await _engine?.onRawPosition(
+          lat: initial.latitude,
+          lng: initial.longitude,
+          accuracyM: initial.accuracy,
+          headingDeg: initial.heading,
+          speedMps: initial.speed,
+          deviceTs: initial.timestamp.toUtc(),
+          isMock: initial.isMocked,
+        );
       }
+    } catch (_) {}
+
+    final isFresh = initial != null &&
+        DateTime.now().toUtc().difference(initial.timestamp.toUtc()).inMinutes <
+            2 &&
+        initial.accuracy <= 150;
+    if (isFresh || _disposed) return;
+
+    try {
+      final quick = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 4),
+        ),
+      );
+      if (!(quick.latitude == 0 && quick.longitude == 0) && !_disposed) {
+        await _engine?.onRawPosition(
+          lat: quick.latitude,
+          lng: quick.longitude,
+          accuracyM: quick.accuracy,
+          headingDeg: quick.heading,
+          speedMps: quick.speed,
+          deviceTs: quick.timestamp.toUtc(),
+          isMock: quick.isMocked,
+        );
+      }
+    } catch (_) {
+      // High-accuracy stream already active and will deliver the fix outdoors.
     }
-    if (m.containsKey('ws_connected')) {
-      _fgWsConnected = m['ws_connected'] == true;
-    }
-    _updateSnapshot(
-      _snapshot.copyWith(
-        state: parsedState,
-        lastLat: (m['last_lat'] as num?)?.toDouble(),
-        lastLng: (m['last_lng'] as num?)?.toDouble(),
-        lastAccuracyM: (m['last_accuracy_m'] as num?)?.toDouble(),
-        lastSentAt: m['last_sent_at'] != null
-            ? DateTime.tryParse(m['last_sent_at'].toString())
-            : null,
-        bufferedCount: (m['buffered_count'] as num?)?.toInt(),
-        seq: (m['seq'] as num?)?.toInt(),
-        pendingStops: (m['pending_stops'] as num?)?.toInt(),
-      ),
-    );
   }
 
   Future<void> stopTracking({
@@ -872,34 +572,37 @@ class RiderTrackingController extends ChangeNotifier {
     _svcSub = null;
     await _connSub?.cancel();
     _connSub = null;
-    _fallbackEngine?.stop();
-    _fgWsConnected = false;
-
-    if (isPlatformAndroid) {
-      await _persistBgConfig(eligible: false);
-    }
-
-    if (_fgDataRegistered) {
-      FlutterForegroundTask.removeTaskDataCallback(_onFgData);
-      _fgDataRegistered = false;
-    }
-
-    if (isPlatformAndroid && _fgRunning) {
-      try {
-        FlutterForegroundTask.sendDataToTask(const {'action': 'stop'});
-        await FlutterForegroundTask.stopService();
-      } catch (_) {
-        // Ignore stop errors if service already terminated.
-      }
-      _fgRunning = false;
-    }
+    _engine?.stop();
 
     _updateSnapshot(_snapshot.copyWith(state: targetState));
   }
 
   void _updateSnapshot(RiderTrackingSnapshot next) {
     if (_disposed) return;
-    _snapshot = next;
+    final lat = next.lastLat;
+    final lng = next.lastLng;
+    var updated = next;
+    if (lat != null && lng != null && !(lat == 0 && lng == 0)) {
+      final prevTrail = _snapshot.trail;
+      final shouldAppend =
+          prevTrail.isEmpty ||
+          Geolocator.distanceBetween(
+                prevTrail.last[0],
+                prevTrail.last[1],
+                lat,
+                lng,
+              ) >=
+              20.0;
+      if (shouldAppend) {
+        final nextTrail = [...prevTrail, [lat, lng]];
+        updated = next.copyWith(
+          trail: nextTrail.length > 120
+              ? nextTrail.sublist(nextTrail.length - 120)
+              : nextTrail,
+        );
+      }
+    }
+    _snapshot = updated;
     notifyListeners();
   }
 

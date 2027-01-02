@@ -493,6 +493,59 @@ class _DonorProfileScreenState extends State<DonorProfileScreen> {
                                   subtitle: 'Order and subscription updates',
                                   onTap: widget.onOpenNotifications,
                                 ),
+                              if (!_isGuest)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                                  child: AppCard(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.md,
+                                      vertical: 6,
+                                    ),
+                                    child: SwitchListTile.adaptive(
+                                      contentPadding: EdgeInsets.zero,
+                                      secondary: Icon(
+                                        Icons.verified_user_outlined,
+                                        color: ShodashaTheme.blueAccentOf(context),
+                                      ),
+                                      title: Text(
+                                        'Delivery OTP',
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: ShodashaTheme.inkOf(context),
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        widget.controller.requireDeliveryOtp
+                                            ? 'Ask rider for 4-digit OTP on delivery'
+                                            : 'No OTP needed — direct doorstep drop',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: ShodashaTheme.mutedOf(context),
+                                        ),
+                                      ),
+                                      value: widget.controller.requireDeliveryOtp,
+                                      activeTrackColor: ShodashaTheme.blue,
+                                      onChanged: widget.controller.saving
+                                          ? null
+                                          : (v) async {
+                                              final err = await widget.controller
+                                                  .setDeliveryOtpRequired(v);
+                                              if (!context.mounted) return;
+                                              showAppToast(
+                                                context,
+                                                err ??
+                                                    (v
+                                                        ? 'Delivery OTP enabled'
+                                                        : 'Delivery OTP turned off'),
+                                                tone: err != null
+                                                    ? AppToastTone.error
+                                                    : AppToastTone.success,
+                                              );
+                                            },
+                                    ),
+                                  ),
+                                ),
                               const SizedBox(height: AppSpacing.xl),
                               Text(
                                 'Help & legal',

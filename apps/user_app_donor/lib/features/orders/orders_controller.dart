@@ -29,6 +29,7 @@ import 'dart:convert';
 import 'dart:io' show WebSocket;
 
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
@@ -159,7 +160,9 @@ class OrdersController extends ChangeNotifier {
   int? _liveAgeSeconds;
   double? _liveLat;
   double? _liveLng;
+  List<LatLng> _liveTrail = const [];
   double? _liveHeadingDeg;
+  double? _liveSpeedMps;
   double? _liveDestinationLat;
   double? _liveDestinationLng;
   String? _liveRasterTileUrl;
@@ -200,7 +203,9 @@ class OrdersController extends ChangeNotifier {
   int? get liveAgeSeconds => _liveAgeSeconds;
   double? get liveLat => _liveLat;
   double? get liveLng => _liveLng;
+  List<LatLng> get liveTrail => _liveTrail;
   double? get liveHeadingDeg => _liveHeadingDeg;
+  double? get liveSpeedMps => _liveSpeedMps;
   double? get liveDestinationLat => _liveDestinationLat;
   double? get liveDestinationLng => _liveDestinationLng;
   String? get liveRasterTileUrl => _liveRasterTileUrl;
@@ -257,7 +262,9 @@ class OrdersController extends ChangeNotifier {
     _liveAgeSeconds = null;
     _liveLat = null;
     _liveLng = null;
+    _liveTrail = const [];
     _liveHeadingDeg = null;
+    _liveSpeedMps = null;
     _liveDestinationLat = null;
     _liveDestinationLng = null;
     _liveRasterTileUrl = null;
@@ -686,13 +693,28 @@ class OrdersController extends ChangeNotifier {
     _liveAgeSeconds = null;
     _liveLat = null;
     _liveLng = null;
+    _liveTrail = const [];
     _liveHeadingDeg = null;
+    _liveSpeedMps = null;
     _liveDestinationLat = null;
     _liveDestinationLng = null;
     _liveRasterTileUrl = null;
     _pollTimer?.cancel();
     _pollTimer = null;
     _closeTrackingWs();
+  }
+
+  static List<LatLng> _parseTrail(dynamic raw) {
+    if (raw is! List) return const [];
+    final pts = <LatLng>[];
+    for (final item in raw) {
+      if (item is List && item.length >= 2 && item[0] is num && item[1] is num) {
+        final lat = (item[0] as num).toDouble();
+        final lng = (item[1] as num).toDouble();
+        if (!(lat == 0 && lng == 0)) pts.add(LatLng(lat, lng));
+      }
+    }
+    return pts;
   }
 
   Future<void> _fetchRestTracking(String id) async {
@@ -711,7 +733,9 @@ class OrdersController extends ChangeNotifier {
         _liveLat = lat;
         _liveLng = lng;
       }
+      _liveTrail = _parseTrail(raw['trail']);
       _liveHeadingDeg = (raw['heading_deg'] as num?)?.toDouble() ?? _liveHeadingDeg;
+      _liveSpeedMps = (raw['speed_mps'] as num?)?.toDouble() ?? _liveSpeedMps;
       final dlat = (raw['destination_lat'] as num?)?.toDouble();
       final dlng = (raw['destination_lng'] as num?)?.toDouble();
       if (dlat != null && dlng != null && !(dlat == 0 && dlng == 0)) {
@@ -770,8 +794,19 @@ class OrdersController extends ChangeNotifier {
                 _liveLat = lat;
                 _liveLng = lng;
               }
+              final parsedTrail = _parseTrail(msg['trail']);
+              if (parsedTrail.isNotEmpty) {
+                _liveTrail = parsedTrail;
+              } else if (_liveLat != null && _liveLng != null) {
+                final pt = LatLng(_liveLat!, _liveLng!);
+                if (_liveTrail.isEmpty || _liveTrail.last != pt) {
+                  _liveTrail = [..._liveTrail, pt];
+                }
+              }
               _liveHeadingDeg =
                   (msg['heading_deg'] as num?)?.toDouble() ?? _liveHeadingDeg;
+              _liveSpeedMps =
+                  (msg['speed_mps'] as num?)?.toDouble() ?? _liveSpeedMps;
               _notify();
             } else if (type == 'order_state') {
               unawaited(refreshOrder(id));
@@ -862,6 +897,7 @@ class OrdersController extends ChangeNotifier {
     double? lat,
     double? lng,
     double? headingDeg,
+    double? speedMps,
     double? destinationLat,
     double? destinationLng,
   }) {
@@ -870,6 +906,7 @@ class OrdersController extends ChangeNotifier {
     _liveLat = lat;
     _liveLng = lng;
     _liveHeadingDeg = headingDeg;
+    _liveSpeedMps = speedMps;
     _liveDestinationLat = destinationLat;
     _liveDestinationLng = destinationLng;
     _notify();

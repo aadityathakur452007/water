@@ -289,9 +289,28 @@ class VendorTrackingController extends ChangeNotifier {
     }
     final nextLat = (ev['lat'] as num?)?.toDouble();
     final nextLng = (ev['lng'] as num?)?.toDouble();
+    final rawTrail = ev['trail'];
+    List<List<double>>? nextTrail;
+    if (rawTrail is List && rawTrail.isNotEmpty) {
+      nextTrail = [
+        for (final pt in rawTrail)
+          if (pt is List && pt.length >= 2 && pt[0] is num && pt[1] is num)
+            [(pt[0] as num).toDouble(), (pt[1] as num).toDouble()],
+      ];
+    } else if (nextLat != null && nextLng != null && !(nextLat == 0 && nextLng == 0)) {
+      final baseTrail = sameSession ? cur.trail : const <List<double>>[];
+      if (baseTrail.isEmpty ||
+          (baseTrail.last[0] - nextLat).abs() + (baseTrail.last[1] - nextLng).abs() >= 0.0002) {
+        final appended = [...baseTrail, [nextLat, nextLng]];
+        nextTrail = appended.length > 120
+            ? appended.sublist(appended.length - 120)
+            : appended;
+      }
+    }
     final updated = cur.copyWith(
       lat: nextLat,
       lng: nextLng,
+      trail: nextTrail,
       accuracyM: (ev['accuracy_m'] as num?)?.toDouble(),
       headingDeg: (ev['heading_deg'] as num?)?.toDouble(),
       speedMps: (ev['speed_mps'] as num?)?.toDouble(),

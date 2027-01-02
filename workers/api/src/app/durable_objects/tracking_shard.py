@@ -97,6 +97,7 @@ class TrackingShardDO(DurableObject):
             " last_seq INTEGER NOT NULL DEFAULT 0,"
             " session_id TEXT,"
             " active_order_ids_json TEXT,"
+            " trail_json TEXT,"
             " device_ts TEXT NOT NULL,"
             " server_ts TEXT NOT NULL,"
             " dirty INTEGER NOT NULL DEFAULT 0"
@@ -105,6 +106,7 @@ class TrackingShardDO(DurableObject):
         for alter in (
             "ALTER TABLE rider_live_state ADD COLUMN session_id TEXT",
             "ALTER TABLE rider_live_state ADD COLUMN active_order_ids_json TEXT",
+            "ALTER TABLE rider_live_state ADD COLUMN trail_json TEXT",
         ):
             try:
                 sql.exec(alter)
@@ -121,13 +123,19 @@ class TrackingShardDO(DurableObject):
                         "rider_id", "vendor_id", "active_order_id", "active_stop_id",
                         "lat", "lng", "accuracy_m", "heading_deg", "speed_mps",
                         "tracking_state", "connectivity", "is_mock", "battery_pct",
-                        "last_seq", "session_id", "active_order_ids_json",
+                        "last_seq", "session_id", "active_order_ids_json", "trail_json",
                         "device_ts", "server_ts", "dirty",
                     )
                 }
                 item["active_order_ids"] = _parse_order_ids_json(
                     item.get("active_order_ids_json")
                 )
+                try:
+                    raw_trail = item.get("trail_json")
+                    parsed_trail = json.loads(raw_trail) if isinstance(raw_trail, str) and raw_trail else []
+                    item["trail"] = parsed_trail if isinstance(parsed_trail, list) else []
+                except Exception:
+                    item["trail"] = []
                 if item.get("active_order_id") and item["active_order_id"] not in item["active_order_ids"]:
                     item["active_order_ids"].append(item["active_order_id"])
                 rid = str(item["rider_id"])
@@ -155,13 +163,14 @@ class TrackingShardDO(DurableObject):
                 ]
             )
         )
+        trail_list = event.get("trail") if isinstance(event.get("trail"), list) else []
         sql.exec(
             "INSERT INTO rider_live_state("
             " rider_id, vendor_id, active_order_id, active_stop_id, lat, lng,"
             " accuracy_m, heading_deg, speed_mps, tracking_state, connectivity,"
-            " is_mock, battery_pct, last_seq, session_id, active_order_ids_json,"
+            " is_mock, battery_pct, last_seq, session_id, active_order_ids_json, trail_json,"
             " device_ts, server_ts, dirty"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT(rider_id) DO UPDATE SET"
             " vendor_id = excluded.vendor_id,"
             " active_order_id = excluded.active_order_id,"
@@ -178,6 +187,7 @@ class TrackingShardDO(DurableObject):
             " last_seq = excluded.last_seq,"
             " session_id = excluded.session_id,"
             " active_order_ids_json = excluded.active_order_ids_json,"
+            " trail_json = excluded.trail_json,"
             " device_ts = excluded.device_ts,"
             " server_ts = excluded.server_ts,"
             " dirty = excluded.dirty",
@@ -197,6 +207,7 @@ class TrackingShardDO(DurableObject):
             int(event.get("last_seq") or event.get("seq") or 0),
             event.get("session_id"),
             json.dumps(order_ids),
+            json.dumps(trail_list[-120:]),
             str(event.get("device_ts") or utc_now_iso()),
             str(event.get("server_ts") or utc_now_iso()),
             1 if dirty else 0,
@@ -270,6 +281,7 @@ class TrackingShardDO(DurableObject):
                     "tracking_active": not is_stopped,
                     "lat": rider_obj.get("lat"),
                     "lng": rider_obj.get("lng"),
+                    "trail": rider_obj.get("trail") or [],
                     "heading_deg": rider_obj.get("heading_deg"),
                     "speed_mps": rider_obj.get("speed_mps"),
                     "accuracy_m": rider_obj.get("accuracy_m"),
@@ -430,6 +442,7 @@ class TrackingShardDO(DurableObject):
                             "tracking_active": freshness == "live" and has_coords,
                             "lat": rider.get("lat") if has_coords else None,
                             "lng": rider.get("lng") if has_coords else None,
+                            "trail": (rider.get("trail") or []) if has_coords else [],
                             "heading_deg": rider.get("heading_deg") if has_coords else None,
                             "speed_mps": rider.get("speed_mps") if has_coords else None,
                             "accuracy_m": rider.get("accuracy_m") if has_coords else None,

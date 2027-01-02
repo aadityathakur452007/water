@@ -1,6 +1,8 @@
 // Today route sheet: emerald liquid-glass summary + compact extra-request
 // trigger + sequenced stop cards + SKIP list.
 
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +21,8 @@ import '../tracking/fleet_map_sheet.dart';
 import '../tracking/tracking_controller.dart';
 import 'guest_sale_sheet.dart';
 import 'route_controller.dart';
+import 'widgets/vendor_route_timeline.dart';
+import 'widgets/vendor_whatsapp_receipts_sheet.dart';
 
 part 'placed_sheet.dart';
 part 'widgets/route_widgets.dart';
@@ -54,12 +58,30 @@ enum _RouteTab { pending, delivered, skipped }
 class _RouteScreenState extends State<RouteScreen> {
   final ScrollController _scrollCtrl = ScrollController();
   _RouteTab _tab = _RouteTab.pending;
+  String _vendorName = '';
+  String _vendorPhone = '';
 
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_onChange);
     widget.controller.load();
+    unawaited(_loadVendorProfile());
+  }
+
+  Future<void> _loadVendorProfile() async {
+    final api = widget.api;
+    if (api == null) return;
+    try {
+      final me = await api.me();
+      if (!mounted) return;
+      setState(() {
+        _vendorName = (me['name'] ?? '').toString().trim();
+        _vendorPhone = (me['phone'] ?? '').toString().trim();
+      });
+    } catch (_) {
+      // Non-fatal.
+    }
   }
 
   void _onChange() {
@@ -333,6 +355,19 @@ class _RouteScreenState extends State<RouteScreen> {
                   iconSize: 28,
                   color: ShodashaTheme.mutedOf(context),
                 ),
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  curve: AppMotion.easeOut,
+                  alignment: Alignment.topCenter,
+                  child: c.pendingWhatsappReceipts.isNotEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.sm),
+                          child: _whatsappReceiptsBanner(c),
+                        )
+                      : const SizedBox.shrink(),
+                ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   c.error ?? vtr('रूट लोड नहीं हुआ', 'Could not load route'),
@@ -421,6 +456,19 @@ class _RouteScreenState extends State<RouteScreen> {
                         )
                       : const SizedBox.shrink(),
                 ),
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  curve: AppMotion.easeOut,
+                  alignment: Alignment.topCenter,
+                  child: c.pendingWhatsappReceipts.isNotEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.sm),
+                          child: _whatsappReceiptsBanner(c),
+                        )
+                      : const SizedBox.shrink(),
+                ),
                 const SizedBox(height: AppSpacing.md),
                 _RouteFilterTabs(
                   selected: _tab,
@@ -465,17 +513,16 @@ class _RouteScreenState extends State<RouteScreen> {
                     ),
                   )
                 else
-                  for (var i = 0; i < activeStops.length; i++) ...[
+                  for (var i = 0; i < activeStops.length; i++)
                     CascadeItem(
                       index: i,
                       child: _stopCard(
                         activeStops[i],
+                        isFirst: i == 0,
+                        isLast: i == activeStops.length - 1,
                         greyed: _tab == _RouteTab.skipped,
                       ),
                     ),
-                    if (i < activeStops.length - 1)
-                      const SizedBox(height: AppSpacing.sm),
-                  ],
               ],
             ),
           ),
@@ -846,9 +893,100 @@ class _RouteScreenState extends State<RouteScreen> {
     );
   }
 
-  Widget _stopCard(RouteStop s, {bool greyed = false}) {
-    final failed = s.isFailed;
-    final cancelled = s.isCancelled;
+  Widget _whatsappReceiptsBanner(RouteController c) {
+    final pending = c.pendingWhatsappReceipts;
+    final count = pending.length;
+    final successInk = ShodashaTheme.successInkOf(context);
+    return LayeredGlassSurface(
+      borderRadius: AppGrid.rInner,
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => showVendorWhatsappReceiptsSheet(
+            context,
+            controller: c,
+            vendorName: _vendorName,
+            vendorPhone: _vendorPhone,
+          ),
+          borderRadius: BorderRadius.circular(AppGrid.rInner),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppGrid.x2,
+              AppGrid.x1,
+              AppGrid.x1,
+              AppGrid.x1,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 19,
+                  color: successInk,
+                ),
+                const SizedBox(width: AppGrid.x1),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        count == 1
+                            ? '1 WhatsApp receipt ready'
+                            : '$count WhatsApp receipts ready',
+                        style: ShodashaType.bodyBoldOf(context).copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: ShodashaTheme.inkOf(context),
+                        ),
+                      ),
+                      Text(
+                        'Optional · Send from your number',
+                        style: ShodashaType.microOf(context),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  'Send',
+                  style: ShodashaType.microOf(context).copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: successInk,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    unawaited(
+                      c.markWhatsappReceipts(
+                        pending.map((s) => s.id).toList(growable: false),
+                        'dismissed',
+                      ),
+                    );
+                  },
+                  tooltip: 'Ignore all receipts',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stopCard(
+    RouteStop s, {
+    bool isFirst = false,
+    bool isLast = false,
+    bool greyed = false,
+  }) {
     final collectDue = s.remainingPaise;
     final orderDue = s.orderAmountDuePaise ?? collectDue;
     final pastDues = s.pastDuesPaise ?? 0;
@@ -885,117 +1023,59 @@ class _RouteScreenState extends State<RouteScreen> {
       moneyLine = '${s.fullsExpected} jars · ₹0 due';
     }
 
-    return Opacity(
-      opacity: greyed || failed || cancelled ? 0.65 : 1.0,
-      child: _PressableStopCard(
-        enabled: !greyed,
-        onTap: () => widget.onOpenStop(s),
-        color: cancelled
-            ? (ShodashaTheme.isDark(context)
-                ? const Color(0xFF3F1D24)
-                : ShodashaTheme.dangerTint)
-            : ShodashaTheme.surfaceOf(context),
-        borderColor: cancelled
-            ? ShodashaTheme.danger.withValues(alpha: 0.45)
-            : ShodashaTheme.borderOf(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: cancelled
-                      ? ShodashaTheme.danger
-                      : s.isDone
-                          ? ShodashaTheme.success
-                          : ShodashaTheme.emerald,
-                  foregroundColor: Colors.white,
-                  child: cancelled
-                      ? const Icon(Icons.close, size: 18)
-                      : s.isDone
-                          ? const Icon(Icons.check_rounded, size: 18)
-                          : Text(
-                              '${s.seq}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: [FontFeature.tabularFigures()],
-                              ),
-                            ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        s.customerName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: ShodashaType.bodyBoldOf(context).copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        cancelled
-                            ? vtr('ऑर्डर रद्द', 'Order cancelled by customer')
-                            : failed
-                                ? vtr('डिलीवरी असफल', 'Delivery failed')
-                                : moneyLine,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: (cancelled || failed)
-                              ? (ShodashaTheme.isDark(context)
-                                  ? const Color(0xFFF87171)
-                                  : ShodashaTheme.danger)
-                              : (s.isDone
-                                  ? (ShodashaTheme.isDark(context)
-                                      ? const Color(0xFF4ADE80)
-                                      : ShodashaTheme.success)
-                                  : ShodashaTheme.blueAccentOf(context)),
-                        ),
-                      ),
-                      if (s.address.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          s.address,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: ShodashaType.microOf(context).copyWith(
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (s.address.isNotEmpty)
-                  IconButton(
-                    icon: Icon(
-                      Icons.navigation_outlined,
-                      color: ShodashaTheme.blueAccentOf(context),
-                      size: 20,
-                    ),
-                    tooltip: 'Navigate',
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    onPressed: () => _navigate(
-                      address: s.address,
-                      lat: s.lat,
-                      lng: s.lng,
-                    ),
-                  ),
-              ],
+    final deliveredIst = formatVendorIstTime(s.syncedAt);
+    final windowIst = formatVendorIstTime(s.windowStart);
+    final timeLabel = s.isDone
+        ? (deliveredIst.isNotEmpty
+            ? 'Delivered $deliveredIst${s.riderName.isNotEmpty ? ' · ${s.riderName}' : ''}'
+            : 'Delivered${s.riderName.isNotEmpty ? ' · ${s.riderName}' : ''}')
+        : (windowIst.isNotEmpty ? windowIst : 'Stop #${s.seq}');
+
+    return VendorRouteTimelineRow(
+      stop: s,
+      timeLabel: timeLabel,
+      moneyLine: moneyLine,
+      isFirst: isFirst,
+      isLast: isLast,
+      isNextActive: isFirst && !s.isDone && !s.isCancelled && !s.isFailed,
+      greyed: greyed,
+      onTapStop: () {
+        if (widget.api != null) {
+          unawaited(
+            showVendorCustomerHistorySheet(
+              context,
+              api: widget.api!,
+              stop: s,
+              onOpenStopDetail: () => widget.onOpenStop(s),
+              onPinUpdated: () => widget.controller.load(silent: true),
             ),
-          ),
-        ),
-      );
+          );
+        } else {
+          widget.onOpenStop(s);
+        }
+      },
+      onNavigate: s.address.isNotEmpty
+          ? () => _navigate(address: s.address, lat: s.lat, lng: s.lng)
+          : null,
+      onWhatsApp: (s.isDone && s.customerPhone.trim().isNotEmpty && widget.api != null)
+          ? () => unawaited(
+                launchVendorDeliveryWhatsApp(
+                  context,
+                  customerName: s.customerName,
+                  customerPhone: s.customerPhone,
+                  fullsDelivered: s.fullsExpected,
+                  emptiesReturned: s.emptiesExpected,
+                  cashCollectedPaise: s.cashCollectedPaise,
+                  senderName: s.riderName.isNotEmpty
+                      ? s.riderName
+                      : (_vendorName.isNotEmpty ? _vendorName : 'Vendor'),
+                  senderPhone: _vendorPhone,
+                  senderRoleLabel: s.riderName.isNotEmpty ? 'Rider / Vendor' : 'Vendor',
+                  deliveredTimeLabel: deliveredIst,
+                ),
+              )
+          : null,
+    );
   }
 }
 

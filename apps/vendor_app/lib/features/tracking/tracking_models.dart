@@ -24,6 +24,7 @@ class VendorLiveRider {
     this.activeStopId,
     this.lat,
     this.lng,
+    this.trail = const [],
     this.accuracyM,
     this.headingDeg,
     this.speedMps,
@@ -51,6 +52,7 @@ class VendorLiveRider {
   final String? activeStopId;
   final double? lat;
   final double? lng;
+  final List<List<double>> trail;
   final double? accuracyM;
   final double? headingDeg;
   final double? speedMps;
@@ -93,6 +95,7 @@ class VendorLiveRider {
       activeStopId: j['active_stop_id']?.toString(),
       lat: (j['lat'] as num?)?.toDouble(),
       lng: (j['lng'] as num?)?.toDouble(),
+      trail: _parseTrail(j['trail']),
       accuracyM: (j['accuracy_m'] as num?)?.toDouble(),
       headingDeg: (j['heading_deg'] as num?)?.toDouble(),
       speedMps: (j['speed_mps'] as num?)?.toDouble(),
@@ -114,6 +117,7 @@ class VendorLiveRider {
   VendorLiveRider copyWith({
     double? lat,
     double? lng,
+    List<List<double>>? trail,
     double? accuracyM,
     double? headingDeg,
     double? speedMps,
@@ -143,6 +147,7 @@ class VendorLiveRider {
       activeStopId: activeStopId ?? this.activeStopId,
       lat: lat ?? this.lat,
       lng: lng ?? this.lng,
+      trail: trail ?? this.trail,
       accuracyM: accuracyM ?? this.accuracyM,
       headingDeg: headingDeg ?? this.headingDeg,
       speedMps: speedMps ?? this.speedMps,
@@ -158,6 +163,19 @@ class VendorLiveRider {
       ageSeconds: ageSeconds ?? this.ageSeconds,
       hasLocation: hasLocation ?? this.hasLocation,
     );
+  }
+
+  static List<List<double>> _parseTrail(dynamic raw) {
+    if (raw is! List) return const [];
+    final out = <List<double>>[];
+    for (final pt in raw) {
+      if (pt is List && pt.length >= 2 && pt[0] is num && pt[1] is num) {
+        final la = (pt[0] as num).toDouble();
+        final ln = (pt[1] as num).toDouble();
+        if (!(la == 0 && ln == 0)) out.add([la, ln]);
+      }
+    }
+    return out;
   }
 }
 

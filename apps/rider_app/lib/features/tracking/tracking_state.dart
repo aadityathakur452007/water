@@ -33,6 +33,7 @@ class RiderTrackingSnapshot {
     this.distanceFilterM = 25,
     this.lastLat,
     this.lastLng,
+    this.trail = const [],
     this.lastAccuracyM,
     this.lastSentAt,
     this.bufferedCount = 0,
@@ -56,6 +57,7 @@ class RiderTrackingSnapshot {
   final int distanceFilterM;
   final double? lastLat;
   final double? lastLng;
+  final List<List<double>> trail;
   final double? lastAccuracyM;
   final DateTime? lastSentAt;
   final int bufferedCount;
@@ -67,19 +69,19 @@ class RiderTrackingSnapshot {
   String get title => switch (state) {
         RiderTrackingState.permissionRequired => 'Location permission needed',
         RiderTrackingState.locationServicesDisabled => 'Turn on phone GPS',
-        RiderTrackingState.waitingForGps => 'Waiting for GPS signal…',
-        RiderTrackingState.gpsAcquired => 'GPS lock acquired',
+        RiderTrackingState.waitingForGps => 'Finding your location…',
+        RiderTrackingState.gpsAcquired => 'Location ready',
         RiderTrackingState.readyForDuty => 'Ready for morning shift',
-        RiderTrackingState.shiftActive => 'Shift active',
+        RiderTrackingState.shiftActive => 'On duty · Ready',
         RiderTrackingState.deliveryAssigned => 'Delivery assigned · Starting GPS',
-        RiderTrackingState.transmitting => 'Sharing live location',
+        RiderTrackingState.transmitting => 'On the way · Live location active',
         RiderTrackingState.connectionInterrupted =>
-          'Offline · Buffering location',
+          'Offline · Saving route safely',
         RiderTrackingState.reconnecting => 'Reconnecting live stream…',
-        RiderTrackingState.locationStale => 'GPS signal stale',
+        RiderTrackingState.locationStale => 'Low signal · Updating shortly',
         RiderTrackingState.deliveryCompleted =>
-          'All deliveries completed · GPS stopped',
-        RiderTrackingState.trackingStopped => 'Location sharing stopped',
+          'All deliveries completed',
+        RiderTrackingState.trackingStopped => 'Off duty',
       };
 
   String get subtitle {
@@ -92,11 +94,11 @@ class RiderTrackingSnapshot {
       return 'Device Location (GPS) is turned off. Enable Location to continue your route.';
     }
     if (state == RiderTrackingState.readyForDuty) {
-      return 'Shift window is $windowStartIst–$windowEndIst IST. GPS will start when stops are assigned.';
+      return 'Shift window is $windowStartIst–$windowEndIst IST. GPS will start when you go on duty.';
     }
     if (state == RiderTrackingState.transmitting) {
       final acc = lastAccuracyM != null ? '±${lastAccuracyM!.round()}m' : '';
-      return 'Updating every ${movingIntervalS}s moving / ${stationaryIntervalS}s idle $acc'
+      return 'Updating every ${movingIntervalS}s moving / ${stationaryIntervalS}s stopped $acc'
           .trim();
     }
     if (state == RiderTrackingState.connectionInterrupted ||
@@ -106,7 +108,7 @@ class RiderTrackingSnapshot {
           : 'Waiting for mobile network…';
     }
     if (state == RiderTrackingState.locationStale) {
-      return 'Waiting for a fresh GPS fix outdoors or near open sky.';
+      return 'Waiting for a clearer signal outdoors.';
     }
     if (state == RiderTrackingState.deliveryCompleted) {
       return 'No pending deliveries remain. Battery-saving mode active.';
@@ -154,6 +156,7 @@ class RiderTrackingSnapshot {
     int? distanceFilterM,
     double? lastLat,
     double? lastLng,
+    List<List<double>>? trail,
     double? lastAccuracyM,
     DateTime? lastSentAt,
     int? bufferedCount,
@@ -178,6 +181,7 @@ class RiderTrackingSnapshot {
       distanceFilterM: distanceFilterM ?? this.distanceFilterM,
       lastLat: lastLat ?? this.lastLat,
       lastLng: lastLng ?? this.lastLng,
+      trail: trail ?? this.trail,
       lastAccuracyM: lastAccuracyM ?? this.lastAccuracyM,
       lastSentAt: lastSentAt ?? this.lastSentAt,
       bufferedCount: bufferedCount ?? this.bufferedCount,

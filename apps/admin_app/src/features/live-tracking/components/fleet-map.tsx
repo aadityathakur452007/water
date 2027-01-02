@@ -8,6 +8,30 @@ import { Button } from "@/components/ui/button";
 import { DEFAULT_CENTER, DEFAULT_ZOOM, FALLBACK_STYLE_URL, FRESHNESS_META } from "../config/constants";
 import type { LiveRider } from "../model/types";
 
+const RASTER_FALLBACK_STYLE = {
+  version: 8,
+  sources: {
+    osmRaster: {
+      type: "raster",
+      tiles: [
+        "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      ],
+      tileSize: 256,
+      attribution: "© OpenStreetMap contributors · © CARTO",
+    },
+  },
+  layers: [
+    {
+      id: "osm-raster-tiles",
+      type: "raster",
+      source: "osmRaster",
+      minzoom: 0,
+      maxzoom: 19,
+    },
+  ],
+};
+
 type FleetMapProps = {
   styleUrl: string;
   filteredRiders: LiveRider[];
@@ -15,6 +39,26 @@ type FleetMapProps = {
   onSelectRider: (riderId: string) => void;
   onMapError: (reason: string) => void;
 };
+
+function toTrailGeoJson(riders: LiveRider[]) {
+  return {
+    type: "FeatureCollection" as const,
+    features: riders
+      .filter((r) => Array.isArray(r.trail) && r.trail.length >= 2)
+      .map((r) => ({
+        type: "Feature" as const,
+        geometry: {
+          type: "LineString" as const,
+          coordinates: (r.trail ?? [])
+            .filter((pt) => Array.isArray(pt) && pt.length >= 2)
+            .map(([la, ln]) => [Number(ln), Number(la)] as [number, number]),
+        },
+        properties: {
+          rider_id: r.rider_id,
+        },
+      })),
+  };
+}
 
 function toGeoJson(riders: LiveRider[]) {
   return {
@@ -78,8 +122,15 @@ export function FleetMap({ styleUrl, filteredRiders, selectedRiderId, onSelectRi
         mapRef.current = activeMap;
 
         let errorCount = 0;
+        let usingRasterFallback = false;
         activeMap.on("error", () => {
           errorCount += 1;
+          if (errorCount >= 4 && !readyRef.current && !usingRasterFallback) {
+            usingRasterFallback = true;
+            errorCount = 0;
+            activeMap.setStyle(RASTER_FALLBACK_STYLE as never);
+            return;
+          }
           if (errorCount >= 4 && !readyRef.current) {
             onErrorRef.current("Map tiles could not be loaded.");
           }
@@ -89,6 +140,26 @@ export function FleetMap({ styleUrl, filteredRiders, selectedRiderId, onSelectRi
           if (disposed) return;
           readyRef.current = true;
           setMapReady(true);
+
+          activeMap.addSource("rider-trails", {
+            type: "geojson",
+            data: toTrailGeoJson(latestRidersRef.current),
+          });
+
+          activeMap.addLayer({
+            id: "rider-trails-line",
+            type: "line",
+            source: "rider-trails",
+            layout: {
+              "line-cap": "round",
+              "line-join": "round",
+            },
+            paint: {
+              "line-color": "#f97316",
+              "line-width": 3.5,
+              "line-opacity": 0.85,
+            },
+          });
 
           activeMap.addSource("riders", {
             type: "geojson",
@@ -228,6 +299,10 @@ export function FleetMap({ styleUrl, filteredRiders, selectedRiderId, onSelectRi
     const src = map.getSource("riders") as GeoJSONSource | undefined;
     if (src) {
       void src.setData(toGeoJson(filteredRiders));
+    }
+    const trailSrc = map.getSource("rider-trails") as GeoJSONSource | undefined;
+    if (trailSrc) {
+      void trailSrc.setData(toTrailGeoJson(filteredRiders));
     }
     if (!initialFitDoneRef.current) {
       const located = filteredRiders.filter((r) => r.has_location && r.lat != null && r.lng != null);

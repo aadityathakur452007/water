@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shodasha_core/shodasha_core.dart' show ExternalMapLink;
 import 'package:shodasha_ui/shodasha_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/vendor_locale.dart';
 import '../route/route_controller.dart';
@@ -49,6 +51,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
 
   bool _showList = false;
   bool _tileError = false;
+  bool _useOsmFallback = false;
   bool _followSelected = true;
   bool _initialFitDone = false;
   String? _selectedRiderId;
@@ -282,6 +285,21 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
     return '${rider.riderName} · Stop ${doneCount + 1} of ${mine.length} · next ${next.customerName}$dist';
   }
 
+  Future<void> _launchExternalMap({
+    double? lat,
+    double? lng,
+    String address = '',
+  }) async {
+    final uri = ExternalMapLink.googleMapsNavigateUri(
+      lat: lat,
+      lng: lng,
+      address: address,
+    );
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
   void _retryTilesAndRefresh() {
     setState(() {
       _tileError = false;
@@ -457,16 +475,35 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                           ),
                           children: [
                             TileLayer(
-                              key: ValueKey('vendor-tiles-$_tileResetSeed'),
-                              urlTemplate: c.mapConfig.rasterTileUrl,
+                              key: ValueKey('vendor-tiles-$_useOsmFallback-$_tileResetSeed'),
+                              urlTemplate: _useOsmFallback
+                                  ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+                                  : c.mapConfig.rasterTileUrl,
                               userAgentPackageName: 'com.shodasha.vendor_app',
                               tileProvider: _tileProvider,
                               errorTileCallback: (_, _, _) {
-                                if (!_tileError && mounted) {
+                                if (!_useOsmFallback && mounted) {
+                                  setState(() => _useOsmFallback = true);
+                                } else if (!_tileError && mounted) {
                                   setState(() => _tileError = true);
                                 }
                               },
                             ),
+                            if (selected != null && selected.trail.length >= 2)
+                              PolylineLayer(
+                                polylines: [
+                                  Polyline(
+                                    points: [
+                                      for (final pt in selected.trail)
+                                        if (pt.length >= 2) LatLng(pt[0], pt[1]),
+                                      if (selected.hasCoordinates)
+                                        LatLng(selected.lat!, selected.lng!),
+                                    ],
+                                    strokeWidth: 4.5,
+                                    color: const Color(0xFFF97316),
+                                  ),
+                                ],
+                              ),
                             CircleLayer(
                               circles: located
                                   .where((r) => (r.accuracyM ?? 0) > 0 && (r.accuracyM ?? 0) <= 250)
@@ -716,7 +753,58 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                           left: 16,
                           right: 16,
                           bottom: BottomPadding.of(context, minimum: 16),
-                          child: RiderLiveCard(rider: selected),
+                          child: LayeredGlassSurface(
+                            borderRadius: 18,
+                            padding: const EdgeInsets.all(10),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                RiderLiveCard(rider: selected),
+                                if (selected.hasCoordinates ||
+                                    _pendingStopsFor(selected).isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (selected.hasCoordinates)
+                                        JellyMapPill(
+                                          icon: Icons.directions_rounded,
+                                          label: 'Google Maps · Rider',
+                                          foregroundColor:
+                                              ShodashaTheme.emeraldDark,
+                                          onTap: () => unawaited(
+                                            _launchExternalMap(
+                                              lat: selected.lat,
+                                              lng: selected.lng,
+                                            ),
+                                          ),
+                                        ),
+                                      if (_pendingStopsFor(selected)
+                                          .isNotEmpty)
+                                        JellyMapPill(
+                                          icon: Icons.location_on_outlined,
+                                          label: 'Next Stop · Google',
+                                          onTap: () {
+                                            final next =
+                                                _pendingStopsFor(selected)
+                                                    .first;
+                                            unawaited(
+                                              _launchExternalMap(
+                                                lat: next.lat,
+                                                lng: next.lng,
+                                                address: next.address,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                     ],
                   ),

@@ -29,8 +29,10 @@ class HandoverSheet extends StatefulWidget {
     this.isSubscription = false,
     this.isAdvancePaid = false,
     this.isOfflineCustomer = false,
+    this.otpRequired,
     this.tripleAlreadyDone = false,
     this.onCompleted,
+    this.onDeliveredDetail,
   });
 
   final StopsController controller;
@@ -46,8 +48,13 @@ class HandoverSheet extends StatefulWidget {
   final bool isSubscription;
   final bool isAdvancePaid;
   final bool isOfflineCustomer;
+  final bool? otpRequired;
   final bool tripleAlreadyDone;
   final VoidCallback? onCompleted;
+  final void Function(int fullsGiven, int emptiesCount, int cashPaise)?
+      onDeliveredDetail;
+
+  bool get effectiveOtpRequired => otpRequired ?? !isOfflineCustomer;
 
   @override
   State<HandoverSheet> createState() => _HandoverSheetState();
@@ -202,7 +209,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
     if (_submitting || _completed) return;
     final c = widget.controller;
     final otpStr = _otp.text.trim();
-    if (!widget.isOfflineCustomer && otpStr.length < 4) {
+    if (widget.effectiveOtpRequired && otpStr.length < 4) {
       setState(
         () => _errorMessage = 'Enter the 4-digit delivery OTP from customer',
       );
@@ -263,7 +270,14 @@ class _HandoverSheetState extends State<HandoverSheet> {
             _completed = true;
           });
           widget.onCompleted?.call();
+          final deliveredFulls =
+              widget.tripleAlreadyDone ? widget.fullsExp : _fulls;
           Navigator.of(context).pop();
+          widget.onDeliveredDetail?.call(
+            deliveredFulls,
+            _empties,
+            cashPaise,
+          );
         } else {
           setState(
             () => _errorMessage =
@@ -557,7 +571,7 @@ class _HandoverSheetState extends State<HandoverSheet> {
           ),
         ),
         const SizedBox(height: 16),
-        if (widget.isOfflineCustomer)
+        if (!widget.effectiveOtpRequired)
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -565,7 +579,9 @@ class _HandoverSheetState extends State<HandoverSheet> {
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
             child: Text(
-              'Offline customer — no OTP required. Tap Complete Delivery below.',
+              widget.isOfflineCustomer
+                  ? 'Offline customer — no OTP required. Tap Complete Delivery below.'
+                  : 'Customer chose direct delivery — no OTP required. Tap Complete Delivery below.',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

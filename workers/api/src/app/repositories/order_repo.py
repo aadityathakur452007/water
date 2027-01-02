@@ -761,6 +761,9 @@ class OrderRepo:
         if "actor_user_id" in tcols:
             cols.append("actor_user_id")
             vals.append(order.get("actor_user_id") or order["user_id"])
+        if "require_otp" in tcols and order.get("require_otp") is not None:
+            cols.append("require_otp")
+            vals.append(1 if order["require_otp"] else 0)
 
         ph = ", ".join(["?"] * len(vals))
         stmts.append((
@@ -839,6 +842,7 @@ class OrderRepo:
             "version": 1,
             "address_snapshot_json": order.get("address_snapshot_json"),
             "delivery_otp": order.get("delivery_otp"),
+            "require_otp": bool(order["require_otp"]) if order.get("require_otp") is not None else None,
             "actor_user_id": order.get("actor_user_id") or order["user_id"],
         }
 

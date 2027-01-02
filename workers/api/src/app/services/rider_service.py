@@ -68,12 +68,20 @@ class RiderService:
         )).fetchone()
         if row is None:
             now_iso = _dt.datetime.now(_dt.timezone.utc).isoformat()
+            has_armed = "tracking_armed" in cols
             with WRITE_LOCK:
-                await self._conn.execute(
-                    "INSERT OR IGNORE INTO rider_profile(user_id, duty_status, duty_on, updated_at)"
-                    " VALUES (?, 'on_duty', ?, ?)",
-                    (rider_id, now_iso, now_iso),
-                )
+                if has_armed:
+                    await self._conn.execute(
+                        "INSERT OR IGNORE INTO rider_profile(user_id, duty_status, duty_on, tracking_armed, updated_at)"
+                        " VALUES (?, 'on_duty', ?, 1, ?)",
+                        (rider_id, now_iso, now_iso),
+                    )
+                else:
+                    await self._conn.execute(
+                        "INSERT OR IGNORE INTO rider_profile(user_id, duty_status, duty_on, updated_at)"
+                        " VALUES (?, 'on_duty', ?, ?)",
+                        (rider_id, now_iso, now_iso),
+                    )
                 self._conn.commit()
             row = (await self._conn.execute(
                 "SELECT * FROM rider_profile WHERE user_id = ?", (rider_id,)
@@ -327,7 +335,8 @@ class RiderService:
             return {"rider": rider, "stops": [], "summary": {"total": 0, "delivered": 0, "pending": 0}}
 
         day = date or _today()
-        from app.db_schema import stop_columns, subscription_columns, user_columns  # noqa: PLC0415
+        from app.db_schema import order_columns, stop_columns, subscription_columns, user_columns  # noqa: PLC0415
+        from app.services.vendor._common import resolve_stop_coords  # noqa: PLC0415
 
         cols = await stop_columns(self._conn)
         fr_col = ", s.failure_reason" if "failure_reason" in cols else ""
@@ -336,16 +345,21 @@ class RiderService:
         # Fetch stops for this vendor on today's IST date (either route.date == day
         # or order window_start == day, so early-morning IST cron orders always surface)
         u_cols = await user_columns(self._conn)
+        o_cols = await order_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
+        req_u_otp_col = ", u.require_delivery_otp" if "require_delivery_otp" in u_cols else ""
+        req_o_otp_col = ", o.require_otp" if "require_otp" in o_cols else ""
+        snap_col = ", o.address_snapshot_json" if "address_snapshot_json" in o_cols else ""
         has_origin = "created_via" in u_cols and "created_by_vendor_id" in u_cols
         orig_col = ", u.created_via, u.created_by_vendor_id" if has_origin else ""
         query = (
             f"SELECT s.id, s.route_id, s.order_id, s.return_id, s.customer_id, s.seq, s.fulls_exp, s.empties_exp, "
-            f" s.status, s.triple, s.rider_id{fr_col}{ij_col}, "
-            " o.payment_mode, o.payment_status, o.total, o.state AS order_state, o.instructions, o.idempotency_key, o.items AS order_items, "
-            " a.formatted AS address_text, a.landmark, a.lift_flag, "
-            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}{orig_col} "
+            f" s.status, s.triple, s.synced_at, s.rider_id{fr_col}{ij_col}, "
+            " o.payment_mode, o.payment_status, o.total, o.state AS order_state, o.instructions,"
+            f" o.window_start, o.idempotency_key, o.items AS order_items{req_o_otp_col}{snap_col}, "
+            " a.formatted AS address_text, a.landmark, a.lift_flag, a.lat, a.lng, "
+            f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}{orig_col}{req_u_otp_col} "
             " FROM stops s "
             " JOIN routes r ON r.id = s.route_id "
             " LEFT JOIN orders o ON o.id = s.order_id "
@@ -560,6 +574,17 @@ class RiderService:
             container_p = cust_rates[1] if (is_vendor_created and cust_rates) else vendor_sell
             parsed_items = _parse_items(d.get("items_json")) or _parse_items(d.get("order_items"))
             daily_rate_paise = self._vendor_svc._calc_daily_rate_paise(parsed_items, qty, container_p)
+            rlat, rlng, pin_source = resolve_stop_coords(
+                d.get("lat"), d.get("lng"), d.get("address_snapshot_json")
+            )
+            if is_offline_customer or not d.get("order_id"):
+                otp_required = False
+            elif d.get("require_otp") is not None:
+                otp_required = bool(int(d["require_otp"]))
+            elif d.get("require_delivery_otp") is not None:
+                otp_required = bool(int(d["require_delivery_otp"]))
+            else:
+                otp_required = True
 
             stops.append({
                 "id": d["id"],
@@ -572,6 +597,7 @@ class RiderService:
                 "customer_name": d["customer_name"] or "Customer",
                 "customer_phone": (d["customer_phone"] or "").strip(),
                 "is_offline_customer": is_offline_customer,
+                "otp_required": otp_required,
                 "created_via": created_via,
                 "created_by_vendor_id": created_by_vendor_id,
                 "is_vendor_created": is_vendor_created,
@@ -598,10 +624,17 @@ class RiderService:
                 "is_monthly_dues": is_monthly_dues,
                 "monthly_dues": past_dues,
                 "billing_mode": "monthly_postpaid" if is_sub_order else "one_time",
+                "window_start": d.get("window_start") or "",
+                "synced_at": d.get("synced_at"),
+                "lat": rlat,
+                "lng": rlng,
+                "pin_source": pin_source,
                 "address": {
                     "formatted": d["address_text"] or "Delivery address",
                     "landmark": d["landmark"] or "",
                     "has_lift": bool(d.get("lift_flag")),
+                    "lat": rlat,
+                    "lng": rlng,
                 },
                 "instructions": d.get("instructions") or "",
             })
@@ -863,26 +896,37 @@ class RiderService:
         self,
         rider_id: str,
         stop_id: str,
-        cancel_otp: str,
+        cancel_otp: str | None = None,
         reason: str = "CUSTOMER_UNREACHABLE",
+        note: str = "",
     ) -> dict:
-        import hmac
         from app.db import WRITE_LOCK
         from app.core.errors import ConflictError, NotFoundError, ValidationError
         from app.repositories.order_repo import OrderRepo
         from app.services.dispatch_service import write_audit
-        from app.services.vendor_service import _ensure_stop_cancel_cols
+        from app.services.notifications import emit_notification
+        from app.services.realtime_notify import emit_sync_signal
 
         rider = await self._get_rider(rider_id)
+        prof = await self.ensure_rider_profile(rider_id)
+        if prof.get("duty_status") != "on_duty":
+            raise ValidationError(
+                "Rider must be on duty to cancel stops.",
+                {"duty_status": prof.get("duty_status")},
+            )
         vendor_id = rider.get("assigned_vendor_id")
         if not vendor_id:
             raise ValidationError("Rider is not assigned to a vendor.", {})
 
-        await _ensure_stop_cancel_cols(self._conn)
+        clean_reason = (reason or "").strip()
+        if not clean_reason:
+            raise ValidationError("Cancellation reason is required.", {"reason": reason})
 
         stop = (await self._conn.execute(
-            "SELECT s.id, s.route_id, s.order_id, s.status, s.cancel_otp, s.rider_id, r.vendor_id "
-            "FROM stops s JOIN routes r ON s.route_id = r.id WHERE s.id = ?",
+            "SELECT s.id, s.route_id, s.order_id, s.customer_id, s.status, s.rider_id,"
+            " r.vendor_id, u.name AS customer_name"
+            " FROM stops s JOIN routes r ON s.route_id = r.id"
+            " LEFT JOIN users u ON u.id = s.customer_id WHERE s.id = ?",
             (stop_id,),
         )).fetchone()
         if stop is None or stop["vendor_id"] != vendor_id:
@@ -892,30 +936,30 @@ class RiderService:
         if stop["status"] in ("done", "failed"):
             raise ConflictError("Stop is already finalized.", {"status": stop["status"]})
 
-        expected_otp = str(stop["cancel_otp"] or "").strip()
-        provided_otp = str(cancel_otp or "").strip()
-        if not expected_otp or not hmac.compare_digest(expected_otp, provided_otp):
-            raise ValidationError("Invalid cancellation OTP. Ask vendor for OTP.", {"cancel_otp": cancel_otp})
-
         order_id = stop["order_id"]
+        cust_id = stop["customer_id"]
         if order_id:
             try:
-                await OrderRepo(self._conn).transition(
-                    order_id, "cancelled", {"id": rider_id, "role": "rider"}, f"Rider cancelled: {reason}"
+                await OrderRepo(self._conn).cancel_settle(
+                    order_id, {"id": rider_id, "role": "rider"}
                 )
             except Exception:
                 try:
                     await OrderRepo(self._conn).transition(
-                        order_id, "failed", {"id": rider_id, "role": "rider"}, f"Rider cancelled: {reason}"
+                        order_id,
+                        "cancelled",
+                        {"id": rider_id, "role": "rider"},
+                        f"Rider cancelled: {clean_reason}",
                     )
                 except Exception:
                     pass
 
+        reason_text = f"CANCELLED: {clean_reason}" + (f" — {note.strip()}" if note and note.strip() else "")
         now = _dt.datetime.now(_dt.timezone.utc).isoformat()
         with WRITE_LOCK:
             await self._conn.execute(
-                "UPDATE stops SET status = 'failed', failure_reason = ?, cancel_otp = NULL, synced_at = ? WHERE id = ?",
-                (f"CANCELLED: {reason}", now, stop_id),
+                "UPDATE stops SET status = 'failed', failure_reason = ?, synced_at = ? WHERE id = ?",
+                (reason_text, now, stop_id),
             )
             self._conn.commit()
 
@@ -930,7 +974,70 @@ class RiderService:
         except Exception:
             pass
 
-        return {"stop_id": stop_id, "status": "cancelled", "reason": reason}
+        rider_name = str(rider.get("name") or "Rider").strip()
+        cust_name = str(stop["customer_name"] or "Customer").strip()
+        await emit_notification(
+            self._conn,
+            user_id=str(vendor_id),
+            event_type="order_cancelled_by_rider",
+            entity_type="stop",
+            entity_id=stop_id,
+            payload={
+                "title": f"Stop cancelled by {rider_name}",
+                "body": f"{cust_name} ({clean_reason})",
+                "reason": clean_reason,
+                "rider_name": rider_name,
+            },
+        )
+        if cust_id:
+            await emit_notification(
+                self._conn,
+                user_id=str(cust_id),
+                event_type="order_cancelled",
+                entity_type="order" if order_id else "stop",
+                entity_id=str(order_id or stop_id),
+                payload={
+                    "title": "Delivery cancelled",
+                    "body": f"Your delivery was cancelled by {rider_name} ({clean_reason}).",
+                    "reason": clean_reason,
+                    "rider_name": rider_name,
+                },
+            )
+        await emit_sync_signal(
+            vendor_id=str(vendor_id),
+            rider_id=rider_id,
+            entity_user_id=str(cust_id) if cust_id else None,
+            order_id=str(order_id) if order_id else None,
+            scope="route",
+            resource_id=stop_id,
+        )
+
+        return {"stop_id": stop_id, "status": "cancelled", "reason": clean_reason}
+
+    async def customer_history(self, rider_id: str, customer_id: str, limit: int = 30) -> dict:
+        rider = await self._get_rider(rider_id)
+        vendor_id = rider.get("assigned_vendor_id")
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+        return await self._vendor_svc.customer_history(str(vendor_id), customer_id, limit=limit)
+
+    async def update_stop_pin(self, rider_id: str, stop_id: str, lat: float, lng: float) -> dict:
+        rider = await self._get_rider(rider_id)
+        vendor_id = rider.get("assigned_vendor_id")
+        if not vendor_id:
+            raise ValidationError("Rider is not assigned to a vendor.", {})
+        stop = (await self._conn.execute(
+            "SELECT s.id, s.customer_id, s.order_id, s.rider_id, r.vendor_id"
+            " FROM stops s JOIN routes r ON r.id = s.route_id WHERE s.id = ?",
+            (stop_id,),
+        )).fetchone()
+        if stop is None or stop["vendor_id"] != vendor_id:
+            raise NotFoundError("Stop not found.", {"stop_id": stop_id})
+        if stop["rider_id"] is not None and stop["rider_id"] != rider_id:
+            raise NotFoundError("Stop not found.", {"stop_id": stop_id})
+        if not stop["customer_id"]:
+            raise ValidationError("Stop has no customer linked.", {"stop_id": stop_id})
+        return await self._vendor_svc.update_customer_pin(str(vendor_id), str(stop["customer_id"]), lat, lng)
 
     async def list_vendor_customers(self, rider_id: str) -> dict:
         """Synced vendor customer directory (vendor-entered & app) for on-duty quick deliveries."""

@@ -566,6 +566,7 @@ class AuthService(AuthStaffMixin):
                 {"device_id": device_id},
             )
         new_device = not await self._sessions.known_device(user["id"], device_id)
+        access_min, refresh_days, abs_days = session_ttls_for_role(user["role"])
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         now = _now()
         row = await self._sessions.create(
@@ -575,9 +576,9 @@ class AuthService(AuthStaffMixin):
             access_hash=hash_token(access),
             refresh_hash=hash_token(refresh),
             family_id=new_uuid7(),
-            expires_at=(now + _dt.timedelta(minutes=ACCESS_TTL_MIN)).isoformat(),
-            refresh_expires_at=(now + _dt.timedelta(days=REFRESH_TTL_DAYS)).isoformat(),
-            session_expires_at=(now + _dt.timedelta(days=ABSOLUTE_SESSION_DAYS)).isoformat(),
+            expires_at=(now + _dt.timedelta(minutes=access_min)).isoformat(),
+            refresh_expires_at=(now + _dt.timedelta(days=refresh_days)).isoformat(),
+            session_expires_at=(now + _dt.timedelta(days=abs_days)).isoformat(),
             created_at=now.isoformat(),
         )
         out = {
@@ -624,13 +625,14 @@ class AuthService(AuthStaffMixin):
         if cap is not None and _expired(cap):
             raise UnauthError("Session expired. Please log in again.", {})
         await self._limit_check(f"refresh:user:{row['user_id']}", *REFRESH_USER_LIMIT)
+        access_min, refresh_days, _ = session_ttls_for_role(row.get("role") or "")
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         rotated = await self._sessions.rotate(
             old_refresh_hash=h,
             new_access_hash=hash_token(access),
             new_refresh_hash=hash_token(refresh),
-            expires_at=(_now() + _dt.timedelta(minutes=ACCESS_TTL_MIN)).isoformat(),
-            refresh_expires_at=(_now() + _dt.timedelta(days=REFRESH_TTL_DAYS)).isoformat(),
+            expires_at=(_now() + _dt.timedelta(minutes=access_min)).isoformat(),
+            refresh_expires_at=(_now() + _dt.timedelta(days=refresh_days)).isoformat(),
         )
         if rotated is None:  # raced logout/reuse between check and rotate
             raise UnauthError("Session expired. Please log in again.", {})
@@ -830,6 +832,7 @@ class AuthService(AuthStaffMixin):
         language: str | None = None,
         phone: str | None = None,
         email: str | None = None,
+        require_delivery_otp: bool | None = None,
     ) -> dict:
         if language is not None and not LANG_RE.fullmatch(language):
             raise ValidationError("Unsupported language.", {"language": language})
@@ -861,7 +864,12 @@ class AuthService(AuthStaffMixin):
             email = normalize_email(email)
         try:
             user = await self._users.update_profile(
-                user_id, name=name, language=language, phone=phone, email=email
+                user_id,
+                name=name,
+                language=language,
+                phone=phone,
+                email=email,
+                require_delivery_otp=require_delivery_otp,
             )
         except Exception as e:  # noqa: BLE001 — unique race between check and update
             if "unique" in str(e).lower() or "constraint" in str(e).lower():

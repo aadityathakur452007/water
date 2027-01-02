@@ -45,7 +45,19 @@ class UserRepo:
         self._conn = conn
 
     async def _select_email_tolerant(self, where: str, arg: str) -> dict | None:
-        """User row with email and assigned_vendor_id when columns exist."""
+        """User row with email, assigned_vendor_id, and require_delivery_otp when columns exist."""
+        try:
+            row = (
+                await self._conn.execute(
+                    f"SELECT {_USER_COLS_FULL}, require_delivery_otp FROM users WHERE {where}", (arg,)  # noqa: S608
+                )
+            ).fetchone()
+            if row is not None:
+                return dict(row)
+            return None
+        except Exception as e0:  # noqa: BLE001
+            if not _no_such_column(e0):
+                raise
         try:
             row = (
                 await self._conn.execute(
@@ -376,6 +388,7 @@ class UserRepo:
         phone: str | None = None,
         email: str | None = None,
         assigned_vendor_id: str | None = None,
+        require_delivery_otp: bool | None = None,
     ) -> dict | None:
         """PATCH /auth/me fields only — role/suspend never change here (ssdlc)."""
         sets, args = [], []
@@ -394,6 +407,9 @@ class UserRepo:
         if assigned_vendor_id is not None:
             sets.append("assigned_vendor_id = ?")
             args.append(assigned_vendor_id)
+        if require_delivery_otp is not None:
+            sets.append("require_delivery_otp = ?")
+            args.append(1 if require_delivery_otp else 0)
         if not sets:
             return await self.find_by_id(user_id)
         with WRITE_LOCK:
@@ -407,6 +423,10 @@ class UserRepo:
                 args.pop(idx)
             if "assigned_vendor_id" not in cols and "assigned_vendor_id = ?" in sets:
                 idx = sets.index("assigned_vendor_id = ?")
+                sets.pop(idx)
+                args.pop(idx)
+            if "require_delivery_otp" not in cols and "require_delivery_otp = ?" in sets:
+                idx = sets.index("require_delivery_otp = ?")
                 sets.pop(idx)
                 args.pop(idx)
             if sets:

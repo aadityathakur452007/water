@@ -10,6 +10,10 @@ class _FakeApiClient extends ApiClient {
   _FakeApiClient() : super();
 
   Completer<Map<String, dynamic>>? completeCompleter;
+  String? lastDeliveryOtp;
+  String? lastCancelledStopId;
+  String? lastCancelReason;
+  String? lastCancelOtp;
 
   @override
   Future<Map<String, dynamic>> completeDelivery({
@@ -25,9 +29,23 @@ class _FakeApiClient extends ApiClient {
     bool? sealOk,
     String? idempotencyKey,
   }) {
+    lastDeliveryOtp = deliveryOtp;
     final c = completeCompleter;
     if (c != null) return c.future;
     return Future.value({'status': 'delivered', 'stop_id': stopId});
+  }
+
+  @override
+  Future<Map<String, dynamic>> cancelDelivery({
+    required String stopId,
+    String? cancelOtp,
+    String reason = 'CUSTOMER_UNREACHABLE',
+    String note = '',
+  }) async {
+    lastCancelledStopId = stopId;
+    lastCancelOtp = cancelOtp;
+    lastCancelReason = reason;
+    return {'status': 'cancelled', 'stop_id': stopId};
   }
 }
 
@@ -239,6 +257,100 @@ void main() {
 
         expect(succeeded, isTrue);
         expect(find.byType(PodSheet), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'otp_required false hides Customer Delivery OTP and completes directly',
+      (tester) async {
+        final api = _FakeApiClient();
+        var succeeded = false;
+        final stop = {
+          'id': 'stop-no-otp',
+          'order_id': 'ord-no-otp',
+          'customer_name': 'Sita Ram',
+          'quantity': 1,
+          'empties_expected': 1,
+          'is_subscription': false,
+          'is_monthly_dues': false,
+          'amount_due': 0,
+          'payment_mode': 'upi',
+          'otp_required': false,
+        };
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PodSheet(
+                stop: stop,
+                api: api,
+                onSuccess: () => succeeded = true,
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Customer Delivery OTP'), findsNothing);
+        expect(
+          find.text('Customer chose direct delivery — no OTP required'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Verify & Complete'));
+        await tester.pumpAndSettle();
+        expect(succeeded, isTrue);
+        expect(api.lastDeliveryOtp, '');
+      },
+    );
+
+    testWidgets(
+      'Cancel stop instead allows direct rider cancel without vendor OTP',
+      (tester) async {
+        final api = _FakeApiClient();
+        var cancelled = false;
+        final stop = {
+          'id': 'stop-cancel-1',
+          'order_id': 'ord-cancel-1',
+          'customer_name': 'Mohan',
+          'quantity': 1,
+          'empties_expected': 1,
+          'is_subscription': false,
+          'is_monthly_dues': false,
+          'amount_due': 7000,
+          'payment_mode': 'cod',
+          'otp_required': true,
+        };
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: PodSheet(
+                stop: stop,
+                api: api,
+                onSuccess: () {},
+                onCancelled: () => cancelled = true,
+              ),
+            ),
+          ),
+        );
+
+        await tester.ensureVisible(find.text('Cancel stop instead'));
+        await tester.tap(find.text('Cancel stop instead'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('without vendor approval'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Vendor Cancel OTP'), findsNothing);
+
+        await tester.ensureVisible(find.text('Confirm Cancel'));
+        await tester.tap(find.text('Confirm Cancel'));
+        await tester.pumpAndSettle();
+
+        expect(cancelled, isTrue);
+        expect(api.lastCancelledStopId, 'stop-cancel-1');
+        expect(api.lastCancelOtp, isNull);
+        expect(api.lastCancelReason, isNotEmpty);
       },
     );
   });

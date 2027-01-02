@@ -192,6 +192,15 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
             if (mounted) c.applyAllowance(res);
           })
           .catchError((_) {});
+      widget.api
+          .me()
+          .then((res) {
+            if (!mounted) return;
+            final u = res['user'] is Map ? res['user'] as Map : res;
+            final val = u['require_delivery_otp'];
+            if (val is bool) c.setRequireOtp(val);
+          })
+          .catchError((_) {});
       if (_isOnce) {
         _loadSlots();
       } else {
@@ -1278,6 +1287,45 @@ class _CheckoutSheetState extends State<_CheckoutSheet> {
               ],
             ),
           ),
+        if (_isOnce) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: ShodashaTheme.surfaceElevatedOf(context),
+              border: Border.all(color: ShodashaTheme.borderOf(context)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Require delivery OTP',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: ShodashaTheme.inkOf(context),
+                  ),
+                ),
+                subtitle: Text(
+                  c.requireOtp
+                      ? 'Share 4-digit OTP at the door'
+                      : 'Allow direct delivery without OTP',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
+                ),
+                value: c.requireOtp,
+                activeTrackColor: ShodashaTheme.blue,
+                onChanged: busy
+                    ? null
+                    : (v) => setState(() => c.setRequireOtp(v)),
+              ),
+            ),
+          ),
+        ],
         _damageAgreementCard(busy),
         if (_phase == _Phase.error) ...[
           const SizedBox(height: 12),

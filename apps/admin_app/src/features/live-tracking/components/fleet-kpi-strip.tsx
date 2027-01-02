@@ -50,9 +50,9 @@ export function FleetKpiStrip({ counts, totalRiders, streamHealth, lastSyncedAt,
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <KpiCard icon={Activity} label="Live (<45s)" value={counts.live} tone="text-emerald-600" />
-        <KpiCard icon={AlertTriangle} label="Stale (45s–3m)" value={counts.stale} tone="text-amber-600" />
+        <KpiCard icon={AlertTriangle} label="Low signal (45s–3m)" value={counts.stale} tone="text-amber-600" />
         <KpiCard icon={WifiOff} label="Offline (>3m)" value={counts.offline} tone="text-muted-foreground" />
-        <KpiCard icon={Clock} label="On duty · No GPS" value={counts.idle} tone="text-sky-600" />
+        <KpiCard icon={Clock} label="Waiting" value={counts.idle} tone="text-sky-600" />
         <KpiCard icon={Users} label="Total fleet" value={totalRiders} tone="text-foreground" />
       </div>
     </div>

@@ -21,6 +21,9 @@ log = logging.getLogger(__name__)
 
 ACCESS_TTL_MIN = 30
 REFRESH_TTL_DAYS = 7
+STAFF_ACCESS_TTL_DAYS = 180
+STAFF_REFRESH_TTL_DAYS = 365
+STAFF_ABSOLUTE_SESSION_DAYS = 365
 DEVICE_CAP = 3  # SEC-F01: <=3 accounts/device/30d, else review queue
 DEVICE_WINDOW_DAYS = 30
 RESEND_AFTER_S = 30
@@ -37,7 +40,25 @@ LOGIN_IP_LIMIT = (100, 3600)  # 100/IP/hr: shared NAT stays usable; phone cap is
 
 # 028 access-code auth (spec §1-§3, §5): generalized codes table.
 ACCESS_CODE_DEVICE_LIMIT = (10, 3600)  # 10/device/hr (mirrors DEMO pattern)
-ABSOLUTE_SESSION_DAYS = 30  # spec B3: day 30 forces re-login, no sliding extension
+ABSOLUTE_SESSION_DAYS = 30  # spec B3: day 30 forces re-login for customer/admin
+
+_STAFF_ROLES = frozenset({"rider", "vendor"})
+
+
+def session_ttls_for_role(role: str) -> tuple[int, int, int]:
+    """Return `(access_minutes, refresh_days, absolute_days)` for a session role.
+
+    Riders and vendors remain signed in long-term unless suspended by an admin
+    or logged out explicitly, cutting 30-min refresh load and mid-shift logouts.
+    Customers and admins retain strict 30m/7d/30d limits.
+    """
+    if role in _STAFF_ROLES:
+        return (
+            STAFF_ACCESS_TTL_DAYS * 24 * 60,
+            STAFF_REFRESH_TTL_DAYS,
+            STAFF_ABSOLUTE_SESSION_DAYS,
+        )
+    return (ACCESS_TTL_MIN, REFRESH_TTL_DAYS, ABSOLUTE_SESSION_DAYS)
 
 # Server-generated OTP codes (Fast2SMS slice, ssdlc: short, few attempts).
 OTP_CODE_LEN = 6
@@ -245,6 +266,8 @@ async def _audit_access_use(conn, user_id: str, code_id: str, legacy: bool) -> N
 
 
 def _public_user(user: dict) -> dict:
+    raw_otp = user.get("require_delivery_otp")
+    req_otp = True if raw_otp is None else bool(int(raw_otp))
     return {
         "id": user["id"],
         "phone": user["phone"],
@@ -255,6 +278,7 @@ def _public_user(user: dict) -> dict:
         "email": user.get("email") or "",
         "assigned_vendor_id": user.get("assigned_vendor_id") or "",
         "must_change_password": bool(int(user.get("must_change_password") or 0)),
+        "require_delivery_otp": req_otp,
     }
 
 

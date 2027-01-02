@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-import { FRESHNESS_META, TRACKING_REASON_LABELS } from "../config/constants";
+import { FRESHNESS_META, riderActivityLabel, TRACKING_REASON_LABELS } from "../config/constants";
 import type { LiveRider } from "../model/types";
 
 type FleetTableProps = {
@@ -57,7 +57,7 @@ export function FleetTable({ riders, selectedRiderId, onSelectRider }: FleetTabl
                   <TableCell className="text-sm">{r.vendor_name ?? r.vendor_id}</TableCell>
                   <TableCell>
                     <div className="flex flex-col items-start gap-1">
-                      <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
+                      <Badge variant={meta.badgeVariant}>{riderActivityLabel(r)}</Badge>
                       {r.tracking_reason ? (
                         <span className="text-muted-foreground text-xs">
                           {TRACKING_REASON_LABELS[r.tracking_reason] ?? r.tracking_reason}

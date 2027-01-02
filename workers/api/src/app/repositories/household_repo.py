@@ -74,6 +74,15 @@ class HouseholdRepo:
         )).fetchone()
         return dict(row) if row is not None else None
 
+    async def resolve_head_id(self, user_id: str) -> str:
+        try:
+            mem = await self.get_active_membership(user_id)
+            if mem and mem.get("head_user_id"):
+                return str(mem["head_user_id"])
+        except Exception:
+            pass
+        return str(user_id)
+
     async def get_pending_invite_for_actor(self, actor_user_id: str, phone: str) -> dict | None:
         now = utc_now_iso()
         row = (await self._conn.execute(

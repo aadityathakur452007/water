@@ -67,6 +67,7 @@ class ProfileController extends ChangeNotifier {
   Map<String, dynamic>? get user => _user;
   String? get errorMessage => _errorMessage;
   bool get saving => _saving;
+  bool get requireDeliveryOtp => (_user?['require_delivery_otp'] as bool?) ?? true;
 
   /// GET /auth/me. Best-effort identity read — money data is S7's job.
   Future<void> load() async {
@@ -138,6 +139,31 @@ class ProfileController extends ChangeNotifier {
       if (e.statusCode == 401 || e.statusCode == 403) {
         return kProfileSessionError;
       }
+      return kProfileSaveError;
+    } catch (_) {
+      return kProfileSaveError;
+    } finally {
+      _saving = false;
+      _notify();
+    }
+  }
+
+  /// PATCH /auth/me {require_delivery_otp}. Returns error copy or null.
+  Future<String?> setDeliveryOtpRequired(bool required) async {
+    if (_saving) return null;
+    _saving = true;
+    _notify();
+    final gen = _generation;
+    try {
+      final res = await _api.patchMe({'require_delivery_otp': required});
+      if (gen != _generation) return null;
+      _user = (res['user'] as Map<String, dynamic>?) ?? res;
+      _status = ProfileStatus.loaded;
+      _errorMessage = null;
+      return null;
+    } on ApiException catch (e) {
+      if (e.code == 'NETWORK') return kProfileOfflineError;
+      if (e.statusCode >= 500) return kProfileServerError;
       return kProfileSaveError;
     } catch (_) {
       return kProfileSaveError;

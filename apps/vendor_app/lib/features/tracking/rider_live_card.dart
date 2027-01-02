@@ -19,23 +19,36 @@ Color freshnessColorOf(BuildContext context, VendorRiderFreshness f) =>
         ShodashaTheme.mutedOf(context),
     };
 
-String freshnessLabel(VendorRiderFreshness f) => switch (f) {
-      VendorRiderFreshness.live => 'Live',
-      VendorRiderFreshness.stale => 'Stale',
-      VendorRiderFreshness.offline => 'Offline',
-      VendorRiderFreshness.stopped => 'Stopped',
-      VendorRiderFreshness.idle => 'Idle',
+String riderActivityLabel(VendorLiveRider rider) => switch (rider.freshness) {
+      VendorRiderFreshness.live => (rider.speedMps ?? 0) >= 0.8
+          ? 'On the way'
+          : (rider.pendingStops > 0 ? 'Delivering nearby' : 'Ready'),
+      VendorRiderFreshness.stale => 'Low signal · ${rider.ageLabel}',
+      VendorRiderFreshness.offline => 'Low signal · ${rider.ageLabel}',
+      VendorRiderFreshness.stopped => 'Off duty',
+      VendorRiderFreshness.idle => 'Waiting',
     };
 
+String freshnessLabel(VendorRiderFreshness f, {VendorLiveRider? rider}) {
+  if (rider != null) return riderActivityLabel(rider);
+  return switch (f) {
+    VendorRiderFreshness.live => 'On the way',
+    VendorRiderFreshness.stale => 'Low signal',
+    VendorRiderFreshness.offline => 'Low signal',
+    VendorRiderFreshness.stopped => 'Off duty',
+    VendorRiderFreshness.idle => 'Waiting',
+  };
+}
+
 String trackingReasonLabel(String? reason) => switch (reason) {
-      'outside_shift_window' => 'Outside tracking hours',
-      'waiting_for_gps' => 'Waiting for GPS',
-      'rider_not_armed' => 'GPS not started',
-      'shift_not_started' => 'GPS not started',
+      'outside_shift_window' => 'Outside shift hours',
+      'waiting_for_gps' => 'Starting route',
+      'rider_not_armed' => 'Off duty',
+      'shift_not_started' => 'Off duty',
       'no_active_stops' => 'Route complete',
       'rider_off_duty' => 'Off duty',
       'tracking_disabled_by_admin' => 'Paused by admin',
-      _ => 'No GPS yet',
+      _ => 'Waiting',
     };
 
 class RiderMiniBadge extends StatelessWidget {
@@ -66,9 +79,14 @@ class RiderMiniBadge extends StatelessWidget {
 }
 
 class RiderFreshnessBadge extends StatelessWidget {
-  const RiderFreshnessBadge({super.key, required this.freshness});
+  const RiderFreshnessBadge({
+    super.key,
+    required this.freshness,
+    this.rider,
+  });
 
   final VendorRiderFreshness freshness;
+  final VendorLiveRider? rider;
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +108,7 @@ class RiderFreshnessBadge extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           Text(
-            freshnessLabel(freshness),
+            freshnessLabel(freshness, rider: rider),
             style: TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
@@ -164,7 +182,10 @@ class RiderLiveCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        RiderFreshnessBadge(freshness: rider.freshness),
+                        RiderFreshnessBadge(
+                          freshness: rider.freshness,
+                          rider: rider,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
