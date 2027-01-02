@@ -663,6 +663,31 @@ async def decide_vendor_extra_request(
     return await JarLimitRepo(conn).decide_request(_uid(user), request_id, payload.approve)
 
 
+class PinUpdateIn(BaseModel):
+    lat: float = Field(ge=-90.0, le=90.0)
+    lng: float = Field(ge=-180.0, le=180.0)
+
+
+@router.get("/vendor/customers/{customer_id}/history")
+async def get_vendor_customer_history(
+    customer_id: str,
+    limit: int = Query(default=30, ge=1, le=50),
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).customer_history(_uid(user), customer_id, limit=limit)
+
+
+@router.post("/vendor/customers/{customer_id}/pin")
+async def update_vendor_customer_pin(
+    customer_id: str,
+    payload: PinUpdateIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).update_customer_pin(_uid(user), customer_id, payload.lat, payload.lng)
+
+
 @router.patch("/vendor/customers/{customer_id}/daily-limit")
 async def set_customer_daily_limit(
     customer_id: str,

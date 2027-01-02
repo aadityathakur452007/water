@@ -297,6 +297,7 @@ Future<CheckoutResult> placeCheckout({
         quoteExpiresAt: expires,
         paymentMode: controller.paymentMode == PaymentMode.upi ? 'upi' : 'cod',
         idempotencyKey: key,
+        requireOtp: controller.requireOtp,
       );
     } on ApiException catch (e) {
       // The first create committed but its response was lost. The server

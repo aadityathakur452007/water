@@ -41,6 +41,9 @@ class RouteStop {
     this.instructions = '',
     this.lat,
     this.lng,
+    this.pinSource = '',
+    this.syncedAt,
+    this.failureReason = '',
     this.cashCollectedPaise = 0,
     this.riderId = '',
     this.riderName = '',
@@ -53,6 +56,7 @@ class RouteStop {
     this.dailyRatePaise,
     this.unpaidToday = false,
     this.isOfflineCustomer = false,
+    this.otpRequired,
   });
 
   final String id;
@@ -96,6 +100,9 @@ class RouteStop {
   final String instructions;
   final double? lat;
   final double? lng;
+  final String pinSource;
+  final String? syncedAt;
+  final String failureReason;
   final int cashCollectedPaise;
   final String riderId;
   final String riderName;
@@ -108,6 +115,9 @@ class RouteStop {
   final int? dailyRatePaise;
   final bool unpaidToday;
   final bool isOfflineCustomer;
+  final bool? otpRequired;
+
+  bool get isOtpRequired => otpRequired ?? !isOfflineCustomer;
 
   bool get isDone => status == 'done';
   bool get isFailed => status == 'failed';
@@ -176,6 +186,9 @@ class RouteStop {
     instructions: (j['instructions'] ?? '') as String,
     lat: (j['lat'] as num?)?.toDouble(),
     lng: (j['lng'] as num?)?.toDouble(),
+    pinSource: (j['pin_source'] ?? '') as String,
+    syncedAt: j['synced_at']?.toString(),
+    failureReason: (j['failure_reason'] ?? '') as String,
     cashCollectedPaise: (j['cash_collected'] as num?)?.toInt() ?? 0,
     riderId: (j['rider_id'] ?? '') as String,
     riderName: (j['rider_name'] ?? '') as String,
@@ -188,6 +201,7 @@ class RouteStop {
     dailyRatePaise: (j['daily_rate_paise'] as num?)?.toInt(),
     unpaidToday: j['unpaid_today'] == true,
     isOfflineCustomer: j['is_offline_customer'] == true,
+    otpRequired: j['otp_required'] is bool ? j['otp_required'] as bool : null,
   );
 }
 

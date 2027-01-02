@@ -75,7 +75,35 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
       _landmark.addListener(_saveDraftSoon);
       _customLabel.addListener(_saveDraftSoon);
       _restoreDraft();
+      unawaited(_prefillGpsIfPermitted());
     }
+  }
+
+  Future<void> _prefillGpsIfPermitted() async {
+    if (!mounted || (_lat != 0 || _lng != 0)) return;
+    try {
+      final perm = await Geolocator.checkPermission();
+      if (perm != LocationPermission.whileInUse &&
+          perm != LocationPermission.always) {
+        return;
+      }
+      final pos =
+          await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 6),
+            ),
+          );
+      if (!mounted || (_lat != 0 || _lng != 0)) return;
+      if (pos.latitude != 0 || pos.longitude != 0) {
+        setState(() {
+          _lat = pos.latitude;
+          _lng = pos.longitude;
+          _hasPin = true;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _restoreDraft() async {
@@ -179,9 +207,14 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
   Future<void> _pickPin() async {
     FocusManager.instance.primaryFocus?.unfocus();
+    final q = [
+      _street.text.trim(),
+      _pincode.text.trim(),
+    ].where((s) => s.isNotEmpty).join(', ');
     final pt = await showPinPickerSheet(
       context,
       initial: (_lat != 0 || _lng != 0) ? LatLng(_lat, _lng) : null,
+      initialSearchQuery: q.isNotEmpty ? q : null,
     );
     if (pt != null && mounted) {
       setState(() {
@@ -215,6 +248,23 @@ class _AddressFormSheetState extends State<_AddressFormSheet> {
 
     setState(() => _busy = true);
     FocusManager.instance.primaryFocus?.unfocus();
+
+    if (_lat == 0 && _lng == 0 && _street.text.trim().isNotEmpty) {
+      try {
+        final geo = await OsmGeocoder.geocodeBestEffort(
+          address: _street.text.trim(),
+          pincode: _pincode.text.trim(),
+        ).timeout(const Duration(milliseconds: 1500));
+        if (!mounted) return;
+        if (geo != null) {
+          _lat = geo.lat;
+          _lng = geo.lng;
+          _hasPin = true;
+        }
+      } catch (_) {
+        // Offline / unmapped colony / test HTTP mock — save address without blocking.
+      }
+    }
 
     final house = _house.text.trim();
     final street = _street.text.trim();

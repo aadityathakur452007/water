@@ -7,10 +7,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/api_client.dart';
 import '../route_map/route_map_screen.dart';
+import '../route_map/route_plan.dart' show stopLatLng;
 import '../sync/rider_sync_controller.dart';
 import '../tracking/permission_primer_sheet.dart';
 import '../tracking/tracking_service.dart';
+import 'widgets/customer_history_sheet.dart';
 import 'widgets/pod_sheet.dart';
+import 'widgets/route_timeline.dart';
 
 part 'widgets/delivery_badges.dart';
 
@@ -138,6 +141,16 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 : 'Delivered · $emptiesCollected empties',
             tone: AppToastTone.success,
           );
+          final phone = stop['customer_phone']?.toString() ?? '';
+          if (phone.trim().isNotEmpty && mounted) {
+            unawaited(
+              _promptWhatsAppAfterDelivery(
+                stop: stop,
+                cashPaise: cashPaise,
+                emptiesCollected: emptiesCollected,
+              ),
+            );
+          }
         },
         onSuccess: () {
           complete('delivered');
@@ -165,6 +178,39 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
     complete('dismissed');
     return outcome.future;
+  }
+
+  Future<void> _promptWhatsAppAfterDelivery({
+    required Map<String, dynamic> stop,
+    required int cashPaise,
+    required int emptiesCollected,
+  }) async {
+    final custName = stop['customer_name']?.toString() ?? 'Customer';
+    final nowIst = formatIstTimeLabel(DateTime.now().toUtc().toIso8601String());
+    final send = await showAppDialog<bool>(
+      context: context,
+      title: 'Delivery marked successful',
+      message:
+          'Send a WhatsApp confirmation to $custName with your phone number?',
+      actions: [
+        const AppDialogAction<bool>(label: 'Later', value: false),
+        const AppDialogAction<bool>(
+          label: 'Send WhatsApp',
+          value: true,
+          isDefault: true,
+        ),
+      ],
+    );
+    if (send == true && mounted) {
+      await launchRiderDeliveryWhatsApp(
+        context,
+        stop: stop,
+        api: widget.api,
+        cashPaise: cashPaise,
+        emptiesReturned: emptiesCollected,
+        deliveredTimeLabel: nowIst,
+      );
+    }
   }
 
   @override
@@ -319,51 +365,20 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               ),
               const SizedBox(height: AppGrid.x1),
             ],
-            // Hero Metric First + Glass Progress Pill (stays compact above fold)
-            HeroMetricBlock(
-              eyebrow: 'Active Deliveries',
-              value: '$pending',
-              unit: pending == 1 ? 'stop left' : 'stops left',
-              trailing: LayeredGlassSurface(
-                borderRadius: AppGrid.rInner,
-                blurSigma: 14,
-                fillAlpha: 0.78,
-                accentGlow: true,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppGrid.x2,
-                  vertical: AppGrid.x1,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$delivered/$total delivered',
-                      style: ShodashaType.micro.copyWith(
-                        color: ShodashaTheme.blueAccentOf(context),
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: AppGrid.iconGap),
-                    SizedBox(
-                      width: 88,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: total > 0 ? (delivered / total) : 0,
-                          minHeight: 6,
-                          backgroundColor: ShodashaTheme.isDark(context)
-                              ? ShodashaTheme.borderDark
-                              : Colors.white.withValues(alpha: 0.8),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            ShodashaTheme.blueAccentOf(context),
-                          ),
+            // Reference Dark Route Summary Pill (modeled on reference UI)
+            _RiderRouteSummaryPill(
+              pending: pending,
+              delivered: delivered,
+              total: total,
+              stops: widget.stops,
+              onOpenMap: widget.stops.isEmpty
+                  ? null
+                  : () => _openRouteMap(
+                        widget.stops.firstWhere(
+                          (s) => s['status'] == 'pending',
+                          orElse: () => widget.stops.first,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
             ),
             const SizedBox(height: AppGrid.x1),
 
@@ -481,277 +496,222 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               )
             else
-              for (var i = 0; i < visibleStops.length; i++) ...[
-                _buildStopCard(visibleStops[i], i),
-                if (i < visibleStops.length - 1)
-                  const SizedBox(height: AppSpacing.md),
-              ],
+              for (var i = 0; i < visibleStops.length; i++)
+                _buildStopCard(
+                  visibleStops[i],
+                  i,
+                  isFirst: i == 0,
+                  isLast: i == visibleStops.length - 1,
+                ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildStopCard(Map<String, dynamic> stop, int index) {
+  Widget _buildStopCard(
+    Map<String, dynamic> stop,
+    int index, {
+    bool isFirst = false,
+    bool isLast = false,
+  }) {
     final isDelivered = stop['status'] == 'done';
     final isCancelled =
         stop['status'] == 'cancelled' || stop['order_state'] == 'cancelled';
     final isFailed = stop['status'] == 'failed';
+    final isPending = !isDelivered && !isCancelled && !isFailed;
+    final seq = (stop['seq'] as num?)?.toInt() ?? (index + 1);
     final customerName = stop['customer_name']?.toString() ?? 'Customer';
     final phone = stop['customer_phone']?.toString() ?? '';
     final qty = stop['quantity']?.toString() ?? '1';
     final address = (stop['address'] as Map<String, dynamic>?) ?? {};
     final formatted = address['formatted']?.toString() ?? 'Delivery address';
     final landmark = address['landmark']?.toString() ?? '';
-    final amountDue = stop['amount_due'] as int? ?? 0;
-    final isOffline = stop['is_offline_customer'] == true;
+    final amountDue = (stop['amount_due'] as num?)?.toInt() ?? 0;
+    final otpRequired = stop['otp_required'] == null
+        ? stop['is_offline_customer'] != true
+        : stop['otp_required'] == true;
+    final pinMissing = stopLatLng(stop) == null;
+    final queuedOffline =
+        widget.syncController?.hasPendingStop(stop['id']?.toString() ?? '') ??
+        false;
 
-    return LiquidGlassCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final deliveredIst = formatIstTimeLabel(stop['synced_at']?.toString());
+    final windowIst = formatIstTimeLabel(stop['window_start']?.toString());
+    final timeLabel = isDelivered
+        ? (deliveredIst.isNotEmpty ? 'Delivered $deliveredIst' : 'Delivered')
+        : (windowIst.isNotEmpty ? windowIst : 'Stop #$seq');
+
+    final moneyNote = switch (resolveHandoverMode(stop)) {
+      HandoverMode.dailySubscription =>
+        stop['is_advance_paid'] == true ? 'Advance Paid' : 'Monthly Plan',
+      HandoverMode.monthEndDues => 'Collect Dues ₹${amountDue ~/ 100}',
+      HandoverMode.standardCod => 'Collect ₹${amountDue ~/ 100} Cash',
+      HandoverMode.unpaidUdhaar => 'Udhaar',
+      HandoverMode.paidCash => 'Paid Cash',
+      HandoverMode.prepaid => 'Paid Online',
+    };
+    final metaLine = isCancelled
+        ? 'Cancelled · tap to view history'
+        : isFailed
+        ? 'Failed: ${stop['failure_reason'] ?? 'Not delivered'}'
+        : '$qty × 20L Jar';
+
+    return RouteTimelineStopRow(
+      seq: seq,
+      customerName: customerName,
+      address: formatted,
+      landmark: landmark,
+      timeLabel: timeLabel,
+      metaLine: metaLine,
+      moneyLabel: (!isCancelled && !isFailed) ? moneyNote : '',
+      noOtpBadge: !otpRequired && isPending,
+      isFirst: isFirst,
+      isLast: isLast,
+      isNextActive: isFirst && isPending,
+      isDone: isDelivered,
+      isCancelled: isCancelled,
+      isFailed: isFailed,
+      pinMissing: isPending && pinMissing,
+      queuedOffline: queuedOffline,
+      onTapStop: () => unawaited(
+        showRiderCustomerHistorySheet(
+          context,
+          api: widget.api,
+          stop: stop,
+          onDeliver: _openPodSheet,
+          onNavigate: _openRouteMap,
+          onCall: _makeCall,
+          onPinUpdated: () => unawaited(widget.onRefresh(silent: true)),
+        ),
+      ),
+      onDeliver: isPending ? () => _openPodSheet(stop) : null,
+      onNavigate: isPending ? () => _openRouteMap(stop) : null,
+      onCall: phone.isNotEmpty ? () => _makeCall(phone) : null,
+      onWhatsApp: (isDelivered && phone.isNotEmpty)
+          ? () => unawaited(
+                launchRiderDeliveryWhatsApp(
+                  context,
+                  stop: stop,
+                  api: widget.api,
+                  deliveredTimeLabel: deliveredIst,
+                ),
+              )
+          : null,
+    );
+  }
+}
+
+class _RiderRouteSummaryPill extends StatelessWidget {
+  const _RiderRouteSummaryPill({
+    required this.pending,
+    required this.delivered,
+    required this.total,
+    required this.stops,
+    this.onOpenMap,
+  });
+
+  final int pending;
+  final int delivered;
+  final int total;
+  final List<Map<String, dynamic>> stops;
+  final VoidCallback? onOpenMap;
+
+  @override
+  Widget build(BuildContext context) {
+    final pendingJars = stops
+        .where((s) => s['status'] == 'pending')
+        .fold<int>(0, (sum, s) => sum + ((s['quantity'] as num?)?.toInt() ?? 1));
+    final nextStop = stops.where((s) => s['status'] == 'pending').firstOrNull;
+    final nextName = nextStop?['customer_name']?.toString() ?? 'All done';
+    final estMins = pending * 8;
+    final finishDt = DateTime.now().add(Duration(minutes: estMins));
+    final finishLabel =
+        '${finishDt.hour.toString().padLeft(2, '0')}:${finishDt.minute.toString().padLeft(2, '0')}';
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF14171D),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x28000000),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
         children: [
-          // Top row: Name + Compact Navigate / Call bubble icons
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  customerName,
-                  maxLines: 2,
+          Text(
+            '$pending',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+              height: 1.0,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  pending > 0 ? 'stops left · Next: $nextName' : 'All stops completed',
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ShodashaType.bodyBoldOf(context).copyWith(
-                    color: isDelivered
-                        ? ShodashaTheme.mutedOf(context)
-                        : ShodashaTheme.inkOf(context),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-              if (!isDelivered && !isCancelled && !isFailed)
-                SkyBubbleIconButton(
-                  icon: Icons.navigation_rounded,
-                  tooltip: 'Navigate',
-                  size: 40,
-                  iconSize: 18,
-                  onPressed: () => _openRouteMap(stop),
-                ),
-              if (!isDelivered && !isCancelled && !isFailed && phone.isNotEmpty)
-                const SizedBox(width: 8),
-              if (phone.isNotEmpty)
-                SkyBubbleIconButton(
-                  icon: Icons.call_rounded,
-                  tooltip: 'Call customer',
-                  size: 40,
-                  iconSize: 18,
-                  onPressed: () => _makeCall(phone),
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-
-          // Address + Landmark
-          Text(
-            formatted,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: ShodashaType.micro.copyWith(
-              height: 1.35,
-              color: isDelivered
-                  ? ShodashaTheme.mutedOf(context)
-                  : ShodashaTheme.inkSecondaryOf(context),
-            ),
-          ),
-          if (landmark.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              'Landmark: $landmark',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: ShodashaType.micro.copyWith(
-                color: ShodashaTheme.mutedOf(context),
-              ),
-            ),
-          ],
-          const SizedBox(height: AppGrid.x1),
-
-          // High-signal badges only: Qty + Payment (+ No OTP only when offline)
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              _Badge(
-                label: '$qty × 20L Jar',
-                bg: ShodashaTheme.blueTintOf(context),
-                fg: ShodashaTheme.blueAccentOf(context),
-                icon: Icons.water_drop_rounded,
-              ),
-              if (isOffline)
-                _Badge(
-                  label: 'No OTP',
-                  bg: ShodashaTheme.bgOf(context),
-                  fg: ShodashaTheme.mutedOf(context),
-                  icon: Icons.verified_user_outlined,
-                ),
-              if (widget.syncController?.hasPendingStop(
-                    stop['id']?.toString() ?? '',
-                  ) ??
-                  false)
-                _Badge(
-                  label: 'Queued offline',
-                  bg: ShodashaTheme.warningTintOf(context),
-                  fg: ShodashaTheme.warningInkOf(context),
-                  icon: Icons.cloud_upload_outlined,
-                ),
-              switch (resolveHandoverMode(stop)) {
-                HandoverMode.dailySubscription => _Badge(
-                  label: stop['is_advance_paid'] == true
-                      ? 'Advance Paid · ₹0'
-                      : 'Monthly Plan · ₹0',
-                  bg: ShodashaTheme.blueTintOf(context),
-                  fg: ShodashaTheme.blueAccentOf(context),
-                  icon: Icons.calendar_month_rounded,
-                ),
-                HandoverMode.monthEndDues => () {
-                  final orderDue =
-                      (stop['order_amount_due'] as num?)?.toInt() ?? 0;
-                  final pastDues =
-                      (stop['past_dues'] as num?)?.toInt() ?? amountDue;
-                  final lbl = orderDue > 0 && pastDues > 0
-                      ? 'Collect ₹${(amountDue / 100).toStringAsFixed(0)} (₹${(orderDue / 100).toStringAsFixed(0)} + ₹${(pastDues / 100).toStringAsFixed(0)} dues)'
-                      : 'Collect Dues: ₹${(amountDue / 100).toStringAsFixed(0)}';
-                  return _Badge(
-                    label: lbl,
-                    bg: ShodashaTheme.warningTintOf(context),
-                    fg: ShodashaTheme.warningInkOf(context),
-                    icon: Icons.payments_rounded,
-                  );
-                }(),
-                HandoverMode.standardCod => _Badge(
-                  label:
-                      'Collect ₹${(amountDue / 100).toStringAsFixed(0)} Cash',
-                  bg: ShodashaTheme.warningTintOf(context),
-                  fg: ShodashaTheme.warningInkOf(context),
-                  icon: Icons.payments_rounded,
-                ),
-                HandoverMode.unpaidUdhaar => _Badge(
-                  label: 'Unpaid today (Udhaar)',
-                  bg: ShodashaTheme.warningTintOf(context),
-                  fg: ShodashaTheme.warningInkOf(context),
-                  icon: Icons.receipt_long_rounded,
-                ),
-                HandoverMode.paidCash => () {
-                  final cashAmt =
-                      (stop['cash_collected'] as num?)?.toInt() ??
-                      (stop['order_amount'] as num?)?.toInt() ??
-                      0;
-                  return _Badge(
-                    label: cashAmt > 0
-                        ? 'Paid in Cash (₹${(cashAmt / 100).toStringAsFixed(0)})'
-                        : 'Paid in Cash',
-                    bg: ShodashaTheme.successTintOf(context),
-                    fg: ShodashaTheme.successInkOf(context),
-                    icon: Icons.payments_rounded,
-                  );
-                }(),
-                HandoverMode.prepaid => _Badge(
-                  label: 'Paid Online (₹0 Cash)',
-                  bg: ShodashaTheme.successTintOf(context),
-                  fg: ShodashaTheme.successInkOf(context),
-                  icon: Icons.check_circle_outline_rounded,
-                ),
-              },
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Single Clear Primary Action / Status
-          if (isDelivered)
-            const Row(
-              children: [
-                Icon(
-                  Icons.check_circle_rounded,
-                  color: ShodashaTheme.successDark,
-                  size: 18,
-                ),
-                SizedBox(width: 6),
+                const SizedBox(height: 2),
                 Text(
-                  'Delivered successfully',
-                  style: TextStyle(
-                    color: ShodashaTheme.successDark,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13.5,
+                  '$pendingJars jars remaining · $delivered/$total done',
+                  style: const TextStyle(
+                    color: Color(0xFF9CA3AF),
+                    fontSize: 12,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
-            )
-          else if (isCancelled)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: ShodashaTheme.dangerTintOf(context),
-                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-                border: Border.all(
-                  color: ShodashaTheme.dangerInkOf(context)
-                      .withValues(alpha: 0.4),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                pending > 0 ? finishLabel : 'Done',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.block_rounded,
-                    color: ShodashaTheme.dangerInkOf(context),
-                    size: 18,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
+              if (onOpenMap != null)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onOpenMap,
+                  child: const Padding(
+                    padding: EdgeInsets.only(top: 2),
                     child: Text(
-                      'Order cancelled — do not deliver. Return jar to vehicle stock.',
+                      'Live Map ›',
                       style: TextStyle(
-                        color: ShodashaTheme.dangerInkOf(context),
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                        height: 1.35,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            )
-          else if (isFailed)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: ShodashaTheme.dangerTintOf(context),
-                borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.error_outline_rounded,
-                    color: ShodashaTheme.dangerInkOf(context),
-                    size: 16,
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      'Failed: ${stop['failure_reason'] ?? 'Not delivered'}',
-                      style: TextStyle(
-                        color: ShodashaTheme.dangerInkOf(context),
+                        color: Color(0xFFF97316),
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
-                        fontSize: 13,
                       ),
                     ),
                   ),
-                ],
-              ),
-            )
-          else
-            AppGradientButton(
-              label: isOffline ? 'Mark Delivered (No OTP)' : 'Mark Delivered',
-              icon: isOffline ? Icons.verified_outlined : Icons.key_rounded,
-              onTap: () => _openPodSheet(stop),
-            ),
+                ),
+            ],
+          ),
         ],
       ),
     );

@@ -96,17 +96,13 @@ async def test_vendor_cancel_otp_and_rider_cancel_stop():
     )
     c.commit()
 
-    # Vendor issues cancel OTP
+    # Vendor issues optional cancel OTP (backward-compat audit record)
     res_otp = await v_svc.issue_stop_cancel_otp('v1', 'stop1')
     otp = res_otp['cancel_otp']
     assert len(otp) == 4
 
-    # Rider cancels with wrong OTP -> fails
-    with pytest.raises(Exception):
-        await r_svc.cancel_stop('r1', 'stop1', '0000', 'CUSTOMER_UNREACHABLE')
-
-    # Rider cancels with valid OTP -> succeeds
-    res_cancel = await r_svc.cancel_stop('r1', 'stop1', otp, 'CUSTOMER_UNREACHABLE')
+    # Rider cancels directly without needing vendor cancel OTP (069 spec)
+    res_cancel = await r_svc.cancel_stop('r1', 'stop1', None, 'CUSTOMER_UNREACHABLE')
     assert res_cancel['status'] == 'cancelled'
 
     # Verify stop failed and order cancelled

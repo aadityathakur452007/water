@@ -361,6 +361,7 @@ class _RiderCard extends StatelessWidget {
     this.liveAgeSeconds,
     this.liveLat,
     this.liveLng,
+    this.liveTrail = const [],
     this.liveHeadingDeg,
     this.destinationLat,
     this.destinationLng,
@@ -372,6 +373,7 @@ class _RiderCard extends StatelessWidget {
   final int? liveAgeSeconds;
   final double? liveLat;
   final double? liveLng;
+  final List<LatLng> liveTrail;
   final double? liveHeadingDeg;
   final double? destinationLat;
   final double? destinationLng;
@@ -413,6 +415,7 @@ class _RiderCard extends StatelessWidget {
             _LiveRiderMapCard(
               riderLat: liveLat!,
               riderLng: liveLng!,
+              trail: liveTrail,
               headingDeg: liveHeadingDeg ?? 0.0,
               destinationLat: destinationLat,
               destinationLng: destinationLng,
@@ -1079,6 +1082,7 @@ class _LiveRiderMapCard extends StatefulWidget {
   const _LiveRiderMapCard({
     required this.riderLat,
     required this.riderLng,
+    this.trail = const [],
     required this.headingDeg,
     required this.isLive,
     this.destinationLat,
@@ -1088,6 +1092,7 @@ class _LiveRiderMapCard extends StatefulWidget {
 
   final double riderLat;
   final double riderLng;
+  final List<LatLng> trail;
   final double headingDeg;
   final bool isLive;
   final double? destinationLat;
@@ -1102,6 +1107,8 @@ class _LiveRiderMapCardState extends State<_LiveRiderMapCard>
     with SingleTickerProviderStateMixin {
   static const String _defaultTileUrl =
       'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+  static const String _osmFallbackTileUrl =
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   final MapController _mapCtrl = MapController();
   final NetworkTileProvider _tileProvider = NetworkTileProvider(
@@ -1118,6 +1125,7 @@ class _LiveRiderMapCardState extends State<_LiveRiderMapCard>
   late double _toDeg;
   bool _followRider = true;
   bool _didInitialFit = false;
+  bool _useOsmFallback = false;
 
   @override
   void initState() {
@@ -1246,10 +1254,26 @@ class _LiveRiderMapCardState extends State<_LiveRiderMapCard>
                   ),
                   children: [
                     TileLayer(
-                      urlTemplate: tileUrl,
+                      key: ValueKey('cust-tiles-$_useOsmFallback'),
+                      urlTemplate: _useOsmFallback ? _osmFallbackTileUrl : tileUrl,
                       userAgentPackageName: 'com.shodasha.shodasha_donor',
+                      errorTileCallback: (_, _, _) {
+                        if (!_useOsmFallback && mounted) {
+                          setState(() => _useOsmFallback = true);
+                        }
+                      },
                       tileProvider: _tileProvider,
                     ),
+                    if (widget.trail.length >= 2)
+                      PolylineLayer(
+                        polylines: [
+                          Polyline(
+                            points: [...widget.trail, riderPos],
+                            color: ShodashaTheme.blueAccentOf(context),
+                            strokeWidth: 4.5,
+                          ),
+                        ],
+                      ),
                     if (destPoint != null)
                       PolylineLayer(
                         polylines: [

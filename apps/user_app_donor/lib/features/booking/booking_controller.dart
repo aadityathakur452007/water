@@ -329,6 +329,13 @@ class BookingController extends ChangeNotifier {
   int extraEmptiesMax = 0;
   int declaredExtraEmpties = 0;
   int capsMissing = 0;
+  bool requireOtp = true;
+
+  void setRequireOtp(bool value) {
+    if (requireOtp == value) return;
+    requireOtp = value;
+    notifyListeners();
+  }
 
   /// Server-known ledger inputs (refreshed from GET /ledger/me).
   int duesPaise = 0;

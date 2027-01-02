@@ -235,6 +235,15 @@ class TrackingStatusCard extends StatelessWidget {
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
                   ),
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  'On Xiaomi, Oppo, Vivo, Realme or Samsung: also enable Autostart / Unrestricted battery in App Info so delivery tracking never pauses.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
+                ),
               ],
             ],
           ),

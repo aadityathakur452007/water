@@ -71,14 +71,12 @@ jobs:
             # rzp_test key must never ship baked into a release APK (UPI frozen,
             # booking_sheet guards empty key -> COD path).
             defines: --dart-define=SHODASHA_API_BASE=https://water-gateway.adityathakur452007.workers.dev/v1
-            target_platform: --target-platform android-arm64
             max_size_bytes: 25000000
           - app: vendor
             dir: apps/vendor_app
             label: Shodasha Vendor (agency)
             asset: shodasha-vendor
             defines: --dart-define=SHODASHA_API_BASE=https://water-gateway.adityathakur452007.workers.dev/v1
-            target_platform: --target-platform android-arm64
             max_size_bytes: 25000000
           - app: rider
             dir: apps/rider_app
@@ -86,7 +84,6 @@ jobs:
             asset: shodasha-rider
             # Rider paths already include /v1 (rider api_client.dart) — host only.
             defines: --dart-define=SHODASHA_API_BASE=https://water-gateway.adityathakur452007.workers.dev
-            target_platform: --target-platform android-arm64
             max_size_bytes: 22000000
     steps:
       - name: Checkout
@@ -148,32 +145,36 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build release APK
+      - name: Build release APKs (arm64-v8a + armeabi-v7a)
         working-directory: ${{ matrix.dir }}
-        run: flutter build apk --release --obfuscate --split-debug-info=build/symbols/${{ matrix.app }} --build-name=${{ needs.version.outputs.build_name }} --build-number=${{ github.run_number }} ${{ matrix.defines }} ${{ matrix.target_platform }}
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols/${{ matrix.app }} --build-name=${{ needs.version.outputs.build_name }} --build-number=${{ github.run_number }} ${{ matrix.defines }}
 
       # APK size gate: enforces strict on-disk and download footprint budgets
-      # across all apps (donor <= 25MB, vendor <= 25MB, rider <= 22MB).
-      - name: APK size gate (${{ matrix.max_size_bytes }} bytes)
+      # across all apps and both ARM ABIs (donor <= 25MB, vendor <= 25MB, rider <= 22MB).
+      - name: APK size gate (${{ matrix.max_size_bytes }} bytes per ABI)
         working-directory: ${{ matrix.dir }}
         run: |
           set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          test -f "$APK" || { echo "${{ matrix.app }} APK missing"; exit 1; }
-          SIZE="$(stat -c%s "$APK")"
-          echo "${{ matrix.app }} APK size: $SIZE bytes (limit ${{ matrix.max_size_bytes }})"
-          if [ "$SIZE" -gt "${{ matrix.max_size_bytes }}" ]; then
-            echo "::error::${{ matrix.app }} APK is $SIZE bytes; limit is ${{ matrix.max_size_bytes }} bytes."
-            exit 1
-          fi
+          for ABI in arm64-v8a armeabi-v7a; do
+            APK="build/app/outputs/flutter-apk/app-${ABI}-release.apk"
+            test -f "$APK" || { echo "${{ matrix.app }} (${ABI}) APK missing"; exit 1; }
+            SIZE="$(stat -c%s "$APK")"
+            echo "${{ matrix.app }} (${ABI}) APK size: $SIZE bytes (limit ${{ matrix.max_size_bytes }})"
+            if [ "$SIZE" -gt "${{ matrix.max_size_bytes }}" ]; then
+              echo "::error::${{ matrix.app }} (${ABI}) APK is $SIZE bytes; limit is ${{ matrix.max_size_bytes }} bytes."
+              exit 1
+            fi
+          done
 
       # Unique artifact names per leg: identical names would collide and
       # overwrite each other on download.
-      - name: Upload release APK
+      - name: Upload release APKs
         uses: actions/upload-artifact@v4
         with:
           name: apk-${{ matrix.app }}-${{ needs.version.outputs.tag }}
-          path: ${{ matrix.dir }}/build/app/outputs/flutter-apk/app-release.apk
+          path: |
+            ${{ matrix.dir }}/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            ${{ matrix.dir }}/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -206,18 +207,20 @@ jobs:
           name: apk-rider-${{ needs.version.outputs.tag }}
           path: dist/rider
 
-      # Rename to role-first asset names BEFORE checksumming, so
+      # Rename to role-first + ABI asset names BEFORE checksumming, so
       # SHA256SUMS.txt verifies exactly what users download. Fail loudly if
-      # a leg is missing instead of publishing a silent partial release.
+      # any ABI is missing instead of publishing a silent partial release.
       - name: Stage assets
         run: |
           set -euo pipefail
-          test -f dist/donor/app-release.apk || { echo "donor APK missing"; exit 1; }
-          test -f dist/vendor/app-release.apk || { echo "vendor APK missing"; exit 1; }
-          test -f dist/rider/app-release.apk || { echo "rider APK missing"; exit 1; }
-          mv dist/donor/app-release.apk "dist/shodasha-customer-${{ needs.version.outputs.tag }}.apk"
-          mv dist/vendor/app-release.apk "dist/shodasha-vendor-${{ needs.version.outputs.tag }}.apk"
-          mv dist/rider/app-release.apk "dist/shodasha-rider-${{ needs.version.outputs.tag }}.apk"
+          for ABI in arm64-v8a armeabi-v7a; do
+            test -f "dist/donor/app-${ABI}-release.apk" || { echo "donor ${ABI} APK missing"; exit 1; }
+            test -f "dist/vendor/app-${ABI}-release.apk" || { echo "vendor ${ABI} APK missing"; exit 1; }
+            test -f "dist/rider/app-${ABI}-release.apk" || { echo "rider ${ABI} APK missing"; exit 1; }
+            mv "dist/donor/app-${ABI}-release.apk" "dist/shodasha-customer-${{ needs.version.outputs.tag }}-${ABI}.apk"
+            mv "dist/vendor/app-${ABI}-release.apk" "dist/shodasha-vendor-${{ needs.version.outputs.tag }}-${ABI}.apk"
+            mv "dist/rider/app-${ABI}-release.apk" "dist/shodasha-rider-${{ needs.version.outputs.tag }}-${ABI}.apk"
+          done
           rm -rf dist/donor dist/vendor dist/rider
           (cd dist && sha256sum -- *.apk > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
@@ -225,7 +228,7 @@ jobs:
       # Signing note: this workflow publishes the build as produced. Unless
       # owner keystore secrets are wired in, that is a debug-signed artifact,
       # not a production-signed one — do not describe it as production.
-      - name: Create GitHub Release with all three APKs
+      - name: Create GitHub Release with all split APKs
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.version.outputs.tag }}
@@ -233,17 +236,26 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           body: |
-            ## APKs — pick your app
-            | File | App | Android package |
-            |------|-----|---------------|
-            | `shodasha-customer-${{ needs.version.outputs.tag }}.apk` | Shodasha Customer App (order water, subscriptions, delivery OTP) | `com.shodasha.shodasha_donor` |
-            | `shodasha-vendor-${{ needs.version.outputs.tag }}.apk` | Shodasha Vendor (agencies — routes, stops, earnings) | `com.shodasha.vendor_app` |
-            | `shodasha-rider-${{ needs.version.outputs.tag }}.apk` | Shodasha Rider (delivery partners — route manifest, OTP verification) | `com.shodasha.rider_app` |
+            ## APKs — pick your app & phone architecture
+            Most modern Android phones (2018+) use `arm64-v8a`; older or budget 32-bit Android phones use `armeabi-v7a`.
+
+            | File | App | Architecture | Android package |
+            |------|-----|--------------|-----------------|
+            | `shodasha-customer-${{ needs.version.outputs.tag }}-arm64-v8a.apk` | Shodasha Customer App | 64-bit (`arm64-v8a`) | `com.shodasha.shodasha_donor` |
+            | `shodasha-customer-${{ needs.version.outputs.tag }}-armeabi-v7a.apk` | Shodasha Customer App | 32-bit (`armeabi-v7a`) | `com.shodasha.shodasha_donor` |
+            | `shodasha-vendor-${{ needs.version.outputs.tag }}-arm64-v8a.apk` | Shodasha Vendor | 64-bit (`arm64-v8a`) | `com.shodasha.vendor_app` |
+            | `shodasha-vendor-${{ needs.version.outputs.tag }}-armeabi-v7a.apk` | Shodasha Vendor | 32-bit (`armeabi-v7a`) | `com.shodasha.vendor_app` |
+            | `shodasha-rider-${{ needs.version.outputs.tag }}-arm64-v8a.apk` | Shodasha Rider | 64-bit (`arm64-v8a`) | `com.shodasha.rider_app` |
+            | `shodasha-rider-${{ needs.version.outputs.tag }}-armeabi-v7a.apk` | Shodasha Rider | 32-bit (`armeabi-v7a`) | `com.shodasha.rider_app` |
+
             All three apps install side-by-side. Verify with `sha256sum -c SHA256SUMS.txt`.
             Release signing requires the owner keystore secrets; without them
             these APKs carry the Android debug certificate.
           files: |
-            dist/shodasha-customer-${{ needs.version.outputs.tag }}.apk
-            dist/shodasha-vendor-${{ needs.version.outputs.tag }}.apk
-            dist/shodasha-rider-${{ needs.version.outputs.tag }}.apk
+            dist/shodasha-customer-${{ needs.version.outputs.tag }}-arm64-v8a.apk
+            dist/shodasha-customer-${{ needs.version.outputs.tag }}-armeabi-v7a.apk
+            dist/shodasha-vendor-${{ needs.version.outputs.tag }}-arm64-v8a.apk
+            dist/shodasha-vendor-${{ needs.version.outputs.tag }}-armeabi-v7a.apk
+            dist/shodasha-rider-${{ needs.version.outputs.tag }}-arm64-v8a.apk
+            dist/shodasha-rider-${{ needs.version.outputs.tag }}-armeabi-v7a.apk
             dist/SHA256SUMS.txt

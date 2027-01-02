@@ -684,12 +684,23 @@ class VendorFleetMixin:
                 if address_text:
                     addr_cols = await table_cols(self._conn, "addresses")
                     addr_id = uuid.uuid4().hex
+                    raw_lat = payload.get("lat")
+                    raw_lng = payload.get("lng")
+                    lat_v = float(raw_lat) if isinstance(raw_lat, (int, float)) and abs(float(raw_lat)) > 0.0001 else None
+                    lng_v = float(raw_lng) if isinstance(raw_lng, (int, float)) and abs(float(raw_lng)) > 0.0001 else None
                     if "pincode" in addr_cols and "formatted" in addr_cols:
-                        await self._conn.execute(
-                            "INSERT INTO addresses(id, user_id, label, formatted, pincode, created_at)"
-                            " VALUES (?, ?, 'Home', ?, ?, ?)",
-                            (addr_id, customer_id, address_text, pincode or "462001", now),
-                        )
+                        if lat_v is not None and lng_v is not None and "lat" in addr_cols and "lng" in addr_cols:
+                            await self._conn.execute(
+                                "INSERT INTO addresses(id, user_id, label, formatted, pincode, lat, lng, created_at)"
+                                " VALUES (?, ?, 'Home', ?, ?, ?, ?, ?)",
+                                (addr_id, customer_id, address_text, pincode or "462001", lat_v, lng_v, now),
+                            )
+                        else:
+                            await self._conn.execute(
+                                "INSERT INTO addresses(id, user_id, label, formatted, pincode, created_at)"
+                                " VALUES (?, ?, 'Home', ?, ?, ?)",
+                                (addr_id, customer_id, address_text, pincode or "462001", now),
+                            )
                     else:
                         await self._conn.execute(
                             "INSERT INTO addresses(id, user_id, label, created_at) VALUES (?, ?, ?, ?)",
@@ -1835,3 +1846,157 @@ class VendorFleetMixin:
             )
             self._conn.commit()
         return {"stop_id": stop_id, "cancel_otp": otp}
+
+    async def customer_history(self, vendor_id: str, customer_id: str, limit: int = 30) -> dict:
+        """Vendor-scoped customer order, jar custody, dues, and pin history."""
+        from app.db_schema import stop_columns, user_columns  # noqa: PLC0415
+        from app.repositories.household_repo import HouseholdRepo  # noqa: PLC0415
+        from app.services.vendor._common import _parse_items  # noqa: PLC0415
+
+        head_id = await HouseholdRepo(self._conn).resolve_head_id(customer_id)
+        u_cols = await user_columns(self._conn)
+        otp_sel = ", require_delivery_otp" if "require_delivery_otp" in u_cols else ""
+        off_sel = ", is_offline_customer" if "is_offline_customer" in u_cols else ""
+        urow = (await self._conn.execute(
+            f"SELECT id, name, phone, assigned_vendor_id{otp_sel}{off_sel} FROM users WHERE id = ?",  # noqa: S608
+            (head_id,),
+        )).fetchone()
+        if urow is None:
+            raise NotFoundError("Customer not found.", {"customer_id": customer_id})
+        if str(urow["assigned_vendor_id"] or "") != vendor_id:
+            # Allow if customer has a stop on any route belonging to this vendor
+            has_stop = (await self._conn.execute(
+                "SELECT 1 FROM stops s JOIN routes r ON r.id = s.route_id"
+                " WHERE r.vendor_id = ? AND s.customer_id = ? LIMIT 1",
+                (vendor_id, head_id),
+            )).fetchone()
+            if has_stop is None:
+                raise NotFoundError("Customer not found.", {"customer_id": customer_id})
+
+        arow = (await self._conn.execute(
+            "SELECT id, formatted, landmark, pincode, lat, lng FROM addresses"
+            " WHERE user_id = ? ORDER BY rowid DESC LIMIT 1",
+            (head_id,),
+        )).fetchone()
+        lrow = (await self._conn.execute(
+            "SELECT held, dues FROM ledger WHERE customer_id = ?",
+            (head_id,),
+        )).fetchone()
+        srow = (await self._conn.execute(
+            "SELECT id, schedule_type, qty, status, billing_mode FROM subscriptions"
+            " WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
+            (head_id,),
+        )).fetchone()
+
+        lim = max(1, min(int(limit), 50))
+        s_cols = await stop_columns(self._conn)
+        rid_sel = ", ru.name AS rider_name, ru.phone AS rider_phone" if "rider_id" in s_cols else ", NULL AS rider_name, NULL AS rider_phone"
+        rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if "rider_id" in s_cols else ""
+        fr_sel = ", s.failure_reason" if "failure_reason" in s_cols else ", NULL AS failure_reason"
+
+        stop_rows = (await self._conn.execute(
+            f"SELECT s.id AS stop_id, s.order_id, s.status AS stop_status, s.synced_at,"  # noqa: S608
+            f" s.fulls_exp, s.empties_exp, s.triple, r.date AS route_date{fr_sel}{rid_sel},"
+            " o.state AS order_state, o.total, o.payment_mode, o.payment_status,"
+            " o.window_start, o.items AS order_items, o.created_at AS order_created_at"
+            " FROM stops s"
+            " JOIN routes r ON r.id = s.route_id"
+            " LEFT JOIN orders o ON o.id = s.order_id"
+            f"{rid_join}"
+            " WHERE s.customer_id = ? AND r.vendor_id = ?"
+            " ORDER BY COALESCE(s.synced_at, o.created_at, r.date) DESC LIMIT ?",
+            (head_id, vendor_id, lim),
+        )).fetchall()
+
+        history: list[dict] = []
+        for sr in stop_rows:
+            d = dict(sr)
+            try:
+                triple = json.loads(d["triple"]) if d.get("triple") else {}
+            except (TypeError, ValueError):
+                triple = {}
+            pod = triple.get("pod") if isinstance(triple.get("pod"), dict) else {}
+            qty = int(pod.get("fulls_given") if pod.get("fulls_given") is not None else (d.get("fulls_exp") or 1))
+            empties = int(pod.get("empties_count") if pod.get("empties_count") is not None else (d.get("empties_exp") or 0))
+            cash = int(pod.get("cash") or triple.get("cash") or 0)
+            history.append({
+                "stop_id": d["stop_id"],
+                "order_id": d.get("order_id"),
+                "date": d.get("route_date") or str(d.get("window_start") or "")[:10],
+                "status": d.get("order_state") or d.get("stop_status") or "pending",
+                "stop_status": d.get("stop_status") or "pending",
+                "qty": qty,
+                "empties": empties,
+                "total_paise": int(d.get("total") or cash),
+                "cash_collected_paise": cash,
+                "payment_mode": d.get("payment_mode") or "cod",
+                "payment_status": d.get("payment_status") or "unpaid",
+                "delivered_at": d.get("synced_at") or pod.get("completed_at"),
+                "rider_name": d.get("rider_name") or "",
+                "rider_phone": d.get("rider_phone") or "",
+                "failure_reason": d.get("failure_reason") or "",
+                "items": _parse_items(d.get("order_items")),
+            })
+
+        addr_lat = float(arow["lat"]) if arow and arow["lat"] is not None else None
+        addr_lng = float(arow["lng"]) if arow and arow["lng"] is not None else None
+        if addr_lat == 0.0 and addr_lng == 0.0:
+            addr_lat = addr_lng = None
+
+        return {
+            "customer": {
+                "id": head_id,
+                "name": urow["name"] or "Customer",
+                "phone": urow["phone"] or "",
+                "require_delivery_otp": (
+                    bool(int(urow["require_delivery_otp"]))
+                    if "require_delivery_otp" in u_cols and urow["require_delivery_otp"] is not None
+                    else True
+                ),
+                "address": (arow["formatted"] if arow else "") or "",
+                "landmark": (arow["landmark"] if arow else "") or "",
+                "pincode": (arow["pincode"] if arow else "") or "",
+                "lat": addr_lat,
+                "lng": addr_lng,
+            },
+            "ledger": {
+                "held": max(0, int(lrow["held"] or 0)) if lrow else 0,
+                "dues": max(0, int(lrow["dues"] or 0)) if lrow else 0,
+            },
+            "subscription": dict(srow) if srow is not None else None,
+            "orders": history,
+        }
+
+    async def update_customer_pin(self, vendor_id: str, customer_id: str, lat: float, lng: float) -> dict:
+        """Update customer's latest address coordinates (vendor/rider doorstep pin)."""
+        from app.repositories.household_repo import HouseholdRepo  # noqa: PLC0415
+
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0) or (abs(lat) < 0.0001 and abs(lng) < 0.0001):
+            raise ValidationError("Valid GPS coordinates required.", {"lat": lat, "lng": lng})
+        head_id = await HouseholdRepo(self._conn).resolve_head_id(customer_id)
+        urow = (await self._conn.execute(
+            "SELECT assigned_vendor_id FROM users WHERE id = ?",
+            (head_id,),
+        )).fetchone()
+        if urow is None or str(urow["assigned_vendor_id"] or "") != vendor_id:
+            has_stop = (await self._conn.execute(
+                "SELECT 1 FROM stops s JOIN routes r ON r.id = s.route_id"
+                " WHERE r.vendor_id = ? AND s.customer_id = ? LIMIT 1",
+                (vendor_id, head_id),
+            )).fetchone()
+            if has_stop is None:
+                raise NotFoundError("Customer not found.", {"customer_id": customer_id})
+
+        arow = (await self._conn.execute(
+            "SELECT id FROM addresses WHERE user_id = ? ORDER BY rowid DESC LIMIT 1",
+            (head_id,),
+        )).fetchone()
+        if arow is None:
+            raise NotFoundError("Customer has no address to pin.", {"customer_id": customer_id})
+        with WRITE_LOCK:
+            await self._conn.execute(
+                "UPDATE addresses SET lat = ?, lng = ? WHERE id = ?",
+                (float(lat), float(lng), arow["id"]),
+            )
+            self._conn.commit()
+        return {"customer_id": head_id, "address_id": arow["id"], "lat": float(lat), "lng": float(lng)}

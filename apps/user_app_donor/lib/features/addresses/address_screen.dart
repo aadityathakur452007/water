@@ -15,6 +15,7 @@
 
 import 'dart:async' show unawaited;
 
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -23,7 +24,7 @@ import '../../core/api_client.dart';
 import 'pin_picker_sheet.dart';
 
 import 'package:shodasha_core/shodasha_core.dart'
-    show DraftDebouncer, FormDraftStore;
+    show DraftDebouncer, FormDraftStore, OsmGeocoder;
 import 'package:shodasha_ui/shodasha_ui.dart';
 
 import '../household/household.dart';

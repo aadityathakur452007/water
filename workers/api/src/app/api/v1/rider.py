@@ -53,8 +53,14 @@ class RiderCashDeclarationIn(BaseModel):
 
 
 class RiderCancelIn(BaseModel):
-    cancel_otp: str = Field(min_length=4, max_length=8, pattern=r"^\d{4,8}$")
-    reason: str = Field(default="CUSTOMER_UNREACHABLE", max_length=200)
+    cancel_otp: str | None = Field(default=None, max_length=8)
+    reason: str = Field(default="CUSTOMER_UNREACHABLE", min_length=1, max_length=200)
+    note: str = Field(default="", max_length=500)
+
+
+class RiderPinIn(BaseModel):
+    lat: float = Field(ge=-90.0, le=90.0)
+    lng: float = Field(ge=-180.0, le=180.0)
 
 
 class RiderDutyIn(BaseModel):
@@ -160,7 +166,33 @@ async def rider_cancel_stop(
     conn=Depends(get_db_conn),
     user=Depends(_rider),
 ):
-    return await _svc(conn).cancel_stop(_uid(user), stop_id, payload.cancel_otp, payload.reason)
+    return await _svc(conn).cancel_stop(
+        _uid(user),
+        stop_id,
+        payload.cancel_otp,
+        payload.reason,
+        payload.note,
+    )
+
+
+@router.get("/rider/customers/{customer_id}/history")
+async def rider_customer_history(
+    customer_id: str,
+    limit: int = Query(default=30, ge=1, le=50),
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).customer_history(_uid(user), customer_id, limit=limit)
+
+
+@router.post("/rider/stops/{stop_id}/pin")
+async def rider_update_stop_pin(
+    stop_id: str,
+    payload: RiderPinIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_rider),
+):
+    return await _svc(conn).update_stop_pin(_uid(user), stop_id, payload.lat, payload.lng)
 
 
 @router.post("/rider/customers/{customer_id}/payment-days")

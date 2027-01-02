@@ -49,6 +49,7 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
 
   bool _showList = false;
   bool _tileError = false;
+  bool _useOsmFallback = false;
   bool _followSelected = true;
   bool _initialFitDone = false;
   String? _selectedRiderId;
@@ -457,16 +458,35 @@ class _VendorFleetMapScreenState extends State<VendorFleetMapScreen>
                           ),
                           children: [
                             TileLayer(
-                              key: ValueKey('vendor-tiles-$_tileResetSeed'),
-                              urlTemplate: c.mapConfig.rasterTileUrl,
+                              key: ValueKey('vendor-tiles-$_useOsmFallback-$_tileResetSeed'),
+                              urlTemplate: _useOsmFallback
+                                  ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+                                  : c.mapConfig.rasterTileUrl,
                               userAgentPackageName: 'com.shodasha.vendor_app',
                               tileProvider: _tileProvider,
                               errorTileCallback: (_, _, _) {
-                                if (!_tileError && mounted) {
+                                if (!_useOsmFallback && mounted) {
+                                  setState(() => _useOsmFallback = true);
+                                } else if (!_tileError && mounted) {
                                   setState(() => _tileError = true);
                                 }
                               },
                             ),
+                            if (selected != null && selected.trail.length >= 2)
+                              PolylineLayer(
+                                polylines: [
+                                  Polyline(
+                                    points: [
+                                      for (final pt in selected.trail)
+                                        if (pt.length >= 2) LatLng(pt[0], pt[1]),
+                                      if (selected.hasCoordinates)
+                                        LatLng(selected.lat!, selected.lng!),
+                                    ],
+                                    strokeWidth: 4.5,
+                                    color: const Color(0xFFF97316),
+                                  ),
+                                ],
+                              ),
                             CircleLayer(
                               circles: located
                                   .where((r) => (r.accuracyM ?? 0) > 0 && (r.accuracyM ?? 0) <= 250)

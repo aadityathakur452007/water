@@ -31,6 +31,9 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
   int _subQty = 1;
   bool _saving = false;
   bool _saved = false;
+  bool _detectingPin = false;
+  double? _lat;
+  double? _lng;
   String? _error;
 
   @override
@@ -121,6 +124,47 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
     return null;
   }
 
+  Future<void> _captureGpsPin() async {
+    if (_detectingPin || _saving) return;
+    setState(() => _detectingPin = true);
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        if (!mounted) return;
+        showAppToast(
+          context,
+          'Location permission needed to capture GPS pin.',
+          tone: AppToastTone.error,
+        );
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      if (!mounted) return;
+      setState(() {
+        _lat = pos.latitude;
+        _lng = pos.longitude;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      showAppToast(
+        context,
+        'Could not read GPS — address text will be geocoded automatically.',
+        tone: AppToastTone.info,
+      );
+    } finally {
+      if (mounted) setState(() => _detectingPin = false);
+    }
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false) || _saving || _saved) {
       return;
@@ -130,14 +174,30 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
       _error = null;
     });
     try {
+      var resolvedLat = _lat;
+      var resolvedLng = _lng;
+      final addrText = _address.text.trim();
+      final pinText = _pincode.text.trim();
+      if ((resolvedLat == null || resolvedLng == null) && addrText.isNotEmpty) {
+        final geo = await OsmGeocoder.geocodeBestEffort(
+          address: addrText,
+          pincode: pinText,
+        );
+        if (geo != null) {
+          resolvedLat = geo.lat;
+          resolvedLng = geo.lng;
+        }
+      }
       final containerRupees = int.parse(_container.text.trim());
       final heldCount = int.tryParse(_held.text.trim()) ?? 0;
       final duesRupees = int.tryParse(_dues.text.trim()) ?? 0;
       await widget.controller.addCustomer(
         name: _name.text.trim(),
         phone: _phone.text.trim(),
-        address: _address.text.trim(),
-        pincode: _pincode.text.trim(),
+        address: addrText,
+        pincode: pinText,
+        lat: resolvedLat,
+        lng: resolvedLng,
         containerPaise: containerRupees * 100,
         openingHeld: heldCount.clamp(0, 50),
         openingDuesPaise: (duesRupees * 100).clamp(0, 500000),
@@ -256,6 +316,31 @@ class _AddCustomerSheetState extends State<_AddCustomerSheet> {
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                       decoration: const InputDecoration(labelText: 'Pincode'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                children: [
+                  Flexible(
+                    child: TextButton.icon(
+                      onPressed: _detectingPin || _saving ? null : _captureGpsPin,
+                      icon: Icon(
+                        _lat != null
+                            ? Icons.location_on_rounded
+                            : Icons.my_location_rounded,
+                        size: 16,
+                      ),
+                      label: Text(
+                        _detectingPin
+                            ? 'Capturing GPS…'
+                            : (_lat != null && _lng != null
+                                ? 'Pin saved (${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)})'
+                                : 'Capture GPS pin (optional)'),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
                     ),
                   ),
                 ],

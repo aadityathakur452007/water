@@ -29,7 +29,9 @@ from app.services.vendor._common import (
     _triple_core,
     apply_stop_cap_and_damage_charges,
     assert_fulls_within_expected,
+    is_otp_required_for_stop,
     reprice_order_for_partial_delivery,
+    resolve_stop_coords,
     resolved_stop_fulls,
 )
 
@@ -46,16 +48,20 @@ class VendorRoutesMixin:
         rid_col = ", s.rider_id, ru.name AS rider_name" if extra["rider_id"] else ""
         rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if extra["rider_id"] else ""
         from app.db_schema import (  # noqa: PLC0415
+            order_columns,
             subscription_columns,
             user_columns,
             vendor_customer_rates_columns,
             vendor_profile_columns,
         )
         u_cols = await user_columns(self._conn)
+        o_cols = await order_columns(self._conn)
         vcr_cols = await vendor_customer_rates_columns(self._conn)
         vp_cols = await vendor_profile_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
+        req_user_otp_col = ", u.require_delivery_otp" if "require_delivery_otp" in u_cols else ""
+        req_ord_otp_col = ", o.require_otp" if "require_otp" in o_cols else ""
         has_origin = "created_via" in u_cols
         orig_col = ", u.created_via" if has_origin else ""
         has_vcr = "container_paise" in vcr_cols
@@ -74,8 +80,8 @@ class VendorRoutesMixin:
                 " s.fulls_exp, s.empties_exp, s.version, s.triple, s.status, s.synced_at,"
                 " o.payment_mode, o.payment_status, o.total, o.deposit_due, o.state AS order_state,"
                 " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
-                " a.label AS address_label, a.formatted AS address_text, a.pincode,"
-                f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}{orig_col}"
+                " a.label AS address_label, a.formatted AS address_text, a.pincode, a.lat, a.lng,"
+                f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}{orig_col}{req_user_otp_col}{req_ord_otp_col}"
                 f"{rid_col}{vcr_col}{ij}{ins}{fr}{asnap}"
                 " FROM stops s"
                 " JOIN routes r ON r.id = s.route_id"
@@ -189,10 +195,26 @@ class VendorRoutesMixin:
             s["hold_blocked"] = False
             raw_pw = s.pop("password_hash", None)
             raw_off = s.pop("is_offline_customer", None)
+            raw_u_otp = s.pop("require_delivery_otp", None)
+            raw_o_otp = s.pop("require_otp", None)
             if "is_offline_customer" in u_cols:
                 s["is_offline_customer"] = bool(int(raw_off or 0))
             else:
                 s["is_offline_customer"] = not bool((str(raw_pw or "")).strip())
+            if s["is_offline_customer"] or not s.get("order_id"):
+                s["otp_required"] = False
+            elif raw_o_otp is not None:
+                s["otp_required"] = bool(int(raw_o_otp))
+            elif raw_u_otp is not None:
+                s["otp_required"] = bool(int(raw_u_otp))
+            else:
+                s["otp_required"] = True
+            rlat, rlng, psrc = resolve_stop_coords(
+                s.get("lat"), s.get("lng"), s.get("address_snapshot_json")
+            )
+            s["lat"] = rlat
+            s["lng"] = rlng
+            s["pin_source"] = psrc
             sub_meta = sub_meta_by_cust.get(s.get("customer_id") or "", {})
             paid_through = sub_meta.get("paid_through_date")
             s["billing_cycle"] = sub_meta.get("billing_cycle", "monthly")
@@ -543,26 +565,15 @@ class VendorRoutesMixin:
             # code is already deleted, so the previous outcome is the proof.
             return {**self._stop_out(stop), "replay": True}
         if stop["order_id"]:
-            is_offline = False
-            if stop.get("customer_id"):
-                from app.db_schema import user_columns  # noqa: PLC0415
-                u_cols = await user_columns(self._conn)
-                if "is_offline_customer" in u_cols:
-                    urow = (await self._conn.execute(
-                        "SELECT is_offline_customer FROM users WHERE id = ?",
-                        (stop["customer_id"],),
-                    )).fetchone()
-                    is_offline = urow is not None and bool(int(urow["is_offline_customer"] or 0))
-                elif "password_hash" in u_cols:
-                    urow = (await self._conn.execute(
-                        "SELECT password_hash FROM users WHERE id = ?",
-                        (stop["customer_id"],),
-                    )).fetchone()
-                    is_offline = urow is not None and not bool((str(urow["password_hash"] or "")).strip())
+            otp_needed = await is_otp_required_for_stop(
+                self._conn,
+                customer_id=stop.get("customer_id"),
+                order_id=stop.get("order_id"),
+            )
             provided = str(payload.get("delivery_otp", ""))
-            if not is_offline:
+            if otp_needed:
                 life = await _pod_lifecycle(self._conn, stop_id)
-            if not is_offline:
+            if otp_needed:
                 if not life["has_otp"]:
                     raise DeliveryCodeUnavailableError(
                         "Delivery code is unavailable for this stop.",
@@ -1235,6 +1246,8 @@ class VendorRoutesMixin:
         out["instructions"] = stop.get("instructions") or ""
         idem_key = str(out.pop("order_idempotency_key", None) or "")
         out["is_subscription"] = ":sub:" in idem_key or idem_key.startswith("sub:")
+        if out.get("order_state") == "cancelled" or str(out.get("failure_reason") or "").startswith("CANCELLED"):
+            out["status"] = "cancelled"
         return out
 
     async def _idem_get(self, vendor_id: str, scoped: str) -> dict | None:

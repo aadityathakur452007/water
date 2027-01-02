@@ -767,6 +767,7 @@ class ApiClient {
     required String quoteExpiresAt,
     required String paymentMode,
     required String idempotencyKey,
+    bool? requireOtp,
   }) async => (await send(
     'POST',
     '/orders',
@@ -780,6 +781,7 @@ class ApiClient {
       'quote_rate_version': quoteRateVersion,
       'quote_expires_at': quoteExpiresAt,
       'payment_mode': paymentMode,
+      'require_otp': ?requireOtp,
     },
     idempotencyKey: idempotencyKey,
   )) as Map<String, dynamic>;

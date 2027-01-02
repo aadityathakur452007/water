@@ -27,6 +27,7 @@ class OrderIn(BaseModel):
     quote_rate_version: str = Field(min_length=1)
     quote_expires_at: datetime
     payment_mode: PaymentMode = "cod"
+    require_otp: bool | None = None
 
     @model_validator(mode="after")
     def _check_empties_and_minimum(self):
@@ -69,6 +70,7 @@ class OrderOut(BaseModel):
     delivery_otp: str | None = None
     delivery_otp_state: str = "none"
     delivery_otp_expires_at: str | None = None
+    require_otp: bool | None = None
     failure_reason: str | None = None
 
 

@@ -78,6 +78,13 @@ def _stop_status(stop: dict) -> str | None:
 
 
 def _delivery_view(order_state: str, stop: dict | None, order: dict | None = None) -> dict:
+    if order and order.get("require_otp") == 0:
+        return {
+            "delivery_otp": None,
+            "delivery_otp_expires_at": None,
+            "delivery_otp_state": "none",
+            "delivery_otp_reissue_available": False,
+        }
     if order_state == "delivered":
         return {
             "delivery_otp": None,
@@ -332,6 +339,23 @@ class OrderService:
         except Exception:
             pass
 
+        req_otp: bool
+        if payload.get("require_otp") is not None:
+            req_otp = bool(payload["require_otp"])
+        else:
+            req_otp = True
+            try:
+                from app.db_schema import user_columns  # noqa: PLC0415
+                if "require_delivery_otp" in await user_columns(self.orders._conn):
+                    urow = (await self.orders._conn.execute(
+                        "SELECT require_delivery_otp FROM users WHERE id = ?",
+                        (user_id,),
+                    )).fetchone()
+                    if urow is not None and urow["require_delivery_otp"] is not None:
+                        req_otp = bool(int(urow["require_delivery_otp"]))
+            except Exception:
+                pass
+
         window_end = self._window_end(str(payload.get("window_start", "")))
         order = {
             "user_id": user_id,
@@ -354,7 +378,8 @@ class OrderService:
             "vendor_buy_paise": vendor_buy_paise,
             "_actor": act_uid,
             "_actor_role": act_role,
-            "delivery_otp": delivery_code.mint(),
+            "require_otp": 1 if req_otp else 0,
+            "delivery_otp": delivery_code.mint() if req_otp else None,
         }
         if addr_snapshot:
             order["address_snapshot_json"] = addr_snapshot

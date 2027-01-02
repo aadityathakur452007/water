@@ -407,3 +407,93 @@ async def _ensure_stop_cancel_cols(conn) -> None:
     except Exception:
         pass
 
+
+def resolve_stop_coords(
+    addr_lat: object,
+    addr_lng: object,
+    address_snapshot_json: object = None,
+) -> tuple[float | None, float | None, str]:
+    """Return non-(0,0) (lat, lng, pin_source) preferring frozen snapshot coords."""
+    def _valid(la: object, ln: object) -> tuple[float, float] | None:
+        if la is None or ln is None:
+            return None
+        try:
+            la_f, ln_f = float(la), float(ln)
+        except (TypeError, ValueError):
+            return None
+        if abs(la_f) < 0.0001 and abs(ln_f) < 0.0001:
+            return None
+        if not (-90.0 <= la_f <= 90.0 and -180.0 <= ln_f <= 180.0):
+            return None
+        return (la_f, ln_f)
+
+    if address_snapshot_json:
+        try:
+            snap = (
+                json.loads(address_snapshot_json)
+                if isinstance(address_snapshot_json, str)
+                else address_snapshot_json
+            )
+            if isinstance(snap, dict):
+                pt = _valid(snap.get("lat"), snap.get("lng"))
+                if pt is not None:
+                    return (pt[0], pt[1], "exact")
+        except Exception:
+            pass
+    pt = _valid(addr_lat, addr_lng)
+    if pt is not None:
+        return (pt[0], pt[1], "exact")
+    return (None, None, "missing")
+
+
+async def is_otp_required_for_stop(
+    conn,
+    *,
+    customer_id: str | None,
+    order_id: str | None,
+    is_offline: bool | None = None,
+) -> bool:
+    """Authoritative server check for whether delivery OTP is required."""
+    from app.db_schema import order_columns, user_columns  # noqa: PLC0415
+
+    offline = bool(is_offline) if is_offline is not None else False
+    u_cols = await user_columns(conn)
+    user_req_otp: bool | None = None
+    if customer_id:
+        sel = ["id"]
+        if is_offline is None:
+            if "is_offline_customer" in u_cols:
+                sel.append("is_offline_customer")
+            if "password_hash" in u_cols:
+                sel.append("password_hash")
+        if "require_delivery_otp" in u_cols:
+            sel.append("require_delivery_otp")
+        if len(sel) > 1:
+            urow = (await conn.execute(
+                f"SELECT {', '.join(sel)} FROM users WHERE id = ?",  # noqa: S608
+                (customer_id,),
+            )).fetchone()
+            if urow is not None:
+                if is_offline is None:
+                    if "is_offline_customer" in u_cols:
+                        offline = bool(int(urow["is_offline_customer"] or 0))
+                    elif "password_hash" in u_cols:
+                        offline = not bool(str(urow["password_hash"] or "").strip())
+                if "require_delivery_otp" in u_cols and urow["require_delivery_otp"] is not None:
+                    user_req_otp = bool(int(urow["require_delivery_otp"]))
+    if offline:
+        return False
+    if order_id:
+        o_cols = await order_columns(conn)
+        if "require_otp" in o_cols:
+            orow = (await conn.execute(
+                "SELECT require_otp FROM orders WHERE id = ?",
+                (order_id,),
+            )).fetchone()
+            if orow is not None and orow["require_otp"] is not None:
+                return bool(int(orow["require_otp"]))
+    if user_req_otp is not None:
+        return user_req_otp
+    return True
+
+

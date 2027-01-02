@@ -16,6 +16,8 @@ const _kTilesLight =
     'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
 const _kTilesDark =
     'https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png';
+const _kTilesOsmFallback =
+    'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 /// In-app route map (ADR-358): numbered stops in order, road line from the
 /// server route plan, next-stop card one tap from the existing delivery
@@ -47,14 +49,22 @@ class RouteMapScreen extends StatefulWidget {
 
 class _RouteMapScreenState extends State<RouteMapScreen> {
   final MapController _mapCtrl = MapController();
+  final NetworkTileProvider _tileProvider = NetworkTileProvider(
+    cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
+      maxCacheSize: 200 * 1024 * 1024,
+      overrideFreshAge: const Duration(days: 7),
+    ),
+  );
   late List<Map<String, dynamic>> _stops;
   String? _selectedStopId;
   RoutePlan? _plan;
   LatLng? _riderPos;
   double? _bearingRad;
   bool _planInFlight = false;
+  bool _pinBusy = false;
   bool _fitted = false;
   bool _tileError = false;
+  bool _useOsmFallback = false;
   int _tileResetSeed = 0;
   int _offRouteStrikes = 0;
 
@@ -67,11 +77,15 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     widget.tracking?.addListener(_onTrackingChanged);
     unawaited(_loadLastKnown());
     unawaited(_fetchPlan());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fitStopsIfUnfitted();
+    });
   }
 
   @override
   void dispose() {
     widget.tracking?.removeListener(_onTrackingChanged);
+    _tileProvider.dispose();
     _mapCtrl.dispose();
     super.dispose();
   }
@@ -174,6 +188,85 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
       if (mounted) setState(() {});
     } finally {
       _planInFlight = false;
+    }
+  }
+
+  void _fitStopsIfUnfitted() {
+    if (_fitted) return;
+    final pts = <LatLng>[
+      ?_riderPos,
+      for (final s in _stops) ?stopLatLng(s),
+    ];
+    if (pts.isEmpty) return;
+    _fitted = true;
+    try {
+      if (pts.length == 1) {
+        _mapCtrl.move(pts.first, 15);
+      } else {
+        _mapCtrl.fitCamera(
+          CameraFit.bounds(
+            bounds: LatLngBounds.fromPoints(pts),
+            padding: const EdgeInsets.fromLTRB(40, 40, 40, 40),
+          ),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _capturePinForStop(Map<String, dynamic> stop) async {
+    final stopId = _idOf(stop);
+    if (_pinBusy || stopId.isEmpty) return;
+    setState(() => _pinBusy = true);
+    try {
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
+      if (perm == LocationPermission.denied ||
+          perm == LocationPermission.deniedForever) {
+        if (mounted) {
+          showAppToast(
+            context,
+            'Allow location permission to save doorstep pin.',
+            tone: AppToastTone.info,
+          );
+        }
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      );
+      await widget.api.updateStopPin(
+        stopId: stopId,
+        lat: pos.latitude,
+        lng: pos.longitude,
+      );
+      if (!mounted) return;
+      setState(() {
+        _stops = [
+          for (final s in _stops)
+            if (_idOf(s) == stopId)
+              {...s, 'lat': pos.latitude, 'lng': pos.longitude}
+            else
+              s,
+        ];
+      });
+      showAppToast(context, 'Doorstep pin saved', tone: AppToastTone.success);
+      _fitted = false;
+      unawaited(_fetchPlan());
+    } catch (e) {
+      if (mounted) {
+        showAppToast(
+          context,
+          friendlyErrorText(e, fallback: 'Could not save pin'),
+          tone: AppToastTone.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pinBusy = false);
     }
   }
 
@@ -340,6 +433,11 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
     }
     final riderPos = _riderPos;
     final accuracy = widget.tracking?.snapshot.lastAccuracyM;
+    final trailPoints = <LatLng>[
+      for (final p in widget.tracking?.snapshot.trail ?? const <List<double>>[])
+        if (p.length >= 2) LatLng(p[0], p[1]),
+      ?riderPos,
+    ];
     return Stack(
       children: [
         FlutterMap(
@@ -348,8 +446,10 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
             initialCenter:
                 riderPos ??
                 stopLatLng(_selected ?? _stops.firstOrNull ?? {}) ??
-                const LatLng(23.2599, 77.4126),
-            initialZoom: 14,
+                const LatLng(20.5937, 78.9629),
+            initialZoom: (riderPos != null || stopLatLng(_selected ?? {}) != null)
+                ? 14
+                : 5,
             onTap: (_, _) {
               if (_tileError) {
                 setState(() {
@@ -361,13 +461,30 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
           ),
           children: [
             TileLayer(
-              key: ValueKey('rider-tiles-$bright-$_tileResetSeed'),
-              urlTemplate: isDark ? _kTilesDark : _kTilesLight,
+              key: ValueKey('rider-tiles-$bright-$_useOsmFallback-$_tileResetSeed'),
+              urlTemplate: _useOsmFallback
+                  ? _kTilesOsmFallback
+                  : (isDark ? _kTilesDark : _kTilesLight),
               userAgentPackageName: 'com.shodasha.rider_app',
+              tileProvider: _tileProvider,
               errorTileCallback: (_, _, _) {
-                if (!_tileError && mounted) setState(() => _tileError = true);
+                if (!_useOsmFallback && mounted) {
+                  setState(() => _useOsmFallback = true);
+                } else if (!_tileError && mounted) {
+                  setState(() => _tileError = true);
+                }
               },
             ),
+            if (trailPoints.length >= 2)
+              PolylineLayer(
+                polylines: [
+                  Polyline(
+                    points: trailPoints,
+                    strokeWidth: 4.5,
+                    color: const Color(0xFFF97316),
+                  ),
+                ],
+              ),
             if (_plan != null && _plan!.geometry.length >= 2)
               PolylineLayer(
                 polylines: [
@@ -685,6 +802,16 @@ class _RouteMapScreenState extends State<RouteMapScreen> {
                   onTapAsync: isPending ? () => _deliver(stop) : null,
                 ),
               ),
+              if (stopLatLng(stop) == null && isPending) ...[
+                const SizedBox(width: 8),
+                AppButton(
+                  label: _pinBusy ? 'Pinning…' : 'Set Pin',
+                  kind: AppButtonKind.secondary,
+                  expand: false,
+                  icon: Icons.add_location_alt_outlined,
+                  onPressed: _pinBusy ? null : () => _capturePinForStop(stop),
+                ),
+              ],
               if (phone.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 AppButton(

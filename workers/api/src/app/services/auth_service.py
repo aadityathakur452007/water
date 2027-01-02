@@ -830,6 +830,7 @@ class AuthService(AuthStaffMixin):
         language: str | None = None,
         phone: str | None = None,
         email: str | None = None,
+        require_delivery_otp: bool | None = None,
     ) -> dict:
         if language is not None and not LANG_RE.fullmatch(language):
             raise ValidationError("Unsupported language.", {"language": language})
@@ -861,7 +862,12 @@ class AuthService(AuthStaffMixin):
             email = normalize_email(email)
         try:
             user = await self._users.update_profile(
-                user_id, name=name, language=language, phone=phone, email=email
+                user_id,
+                name=name,
+                language=language,
+                phone=phone,
+                email=email,
+                require_delivery_otp=require_delivery_otp,
             )
         except Exception as e:  # noqa: BLE001 — unique race between check and update
             if "unique" in str(e).lower() or "constraint" in str(e).lower():

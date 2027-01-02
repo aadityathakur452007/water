@@ -899,7 +899,30 @@ class RiderTrackingController extends ChangeNotifier {
 
   void _updateSnapshot(RiderTrackingSnapshot next) {
     if (_disposed) return;
-    _snapshot = next;
+    final lat = next.lastLat;
+    final lng = next.lastLng;
+    var updated = next;
+    if (lat != null && lng != null && !(lat == 0 && lng == 0)) {
+      final prevTrail = _snapshot.trail;
+      final shouldAppend =
+          prevTrail.isEmpty ||
+          Geolocator.distanceBetween(
+                prevTrail.last[0],
+                prevTrail.last[1],
+                lat,
+                lng,
+              ) >=
+              20.0;
+      if (shouldAppend) {
+        final nextTrail = [...prevTrail, [lat, lng]];
+        updated = next.copyWith(
+          trail: nextTrail.length > 120
+              ? nextTrail.sublist(nextTrail.length - 120)
+              : nextTrail,
+        );
+      }
+    }
+    _snapshot = updated;
     notifyListeners();
   }
 

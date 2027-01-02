@@ -617,8 +617,9 @@ class ApiClient {
 
   Future<Map<String, dynamic>> cancelDelivery({
     required String stopId,
-    required String cancelOtp,
+    String? cancelOtp,
     String reason = 'CUSTOMER_UNREACHABLE',
+    String note = '',
   }) async {
     final url = Uri.parse('$_activeBase/v1/rider/stops/$stopId/cancel');
     return _sendAuthed(
@@ -626,9 +627,36 @@ class ApiClient {
         url,
         headers: headers,
         body: jsonEncode({
-          'cancel_otp': cancelOtp.trim(),
+          if (cancelOtp != null && cancelOtp.trim().isNotEmpty)
+            'cancel_otp': cancelOtp.trim(),
           'reason': reason.trim(),
+          if (note.trim().isNotEmpty) 'note': note.trim(),
         }),
+      ),
+    );
+  }
+
+  Future<Map<String, dynamic>> getCustomerHistory(
+    String customerId, {
+    int limit = 30,
+  }) async {
+    final url = Uri.parse(
+      '$_activeBase/v1/rider/customers/$customerId/history?limit=$limit',
+    );
+    return _sendAuthed((headers) => _client.get(url, headers: headers));
+  }
+
+  Future<Map<String, dynamic>> updateStopPin({
+    required String stopId,
+    required double lat,
+    required double lng,
+  }) async {
+    final url = Uri.parse('$_activeBase/v1/rider/stops/$stopId/pin');
+    return _sendAuthed(
+      (headers) => _client.post(
+        url,
+        headers: headers,
+        body: jsonEncode({'lat': lat, 'lng': lng}),
       ),
     );
   }

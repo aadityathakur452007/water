@@ -276,6 +276,26 @@ def validate_location_event(
     )[:50]
     primary_order_id = ping.active_order_id or (order_ids[0] if order_ids else None)
 
+    lat_r = round(float(ping.lat), 6)
+    lng_r = round(float(ping.lng), 6)
+    prev_trail: list[list[float]] = []
+    if last_state is not None:
+        same_sess = not (
+            ping.session_id
+            and last_state.get("session_id")
+            and str(ping.session_id) != str(last_state.get("session_id"))
+        )
+        if same_sess and isinstance(last_state.get("trail"), list):
+            prev_trail = [
+                [float(pt[0]), float(pt[1])]
+                for pt in last_state["trail"]
+                if isinstance(pt, (list, tuple)) and len(pt) >= 2
+            ]
+    if not (lat_r == 0.0 and lng_r == 0.0):
+        if not prev_trail or haversine_m(prev_trail[-1][0], prev_trail[-1][1], lat_r, lng_r) >= 20.0:
+            prev_trail.append([lat_r, lng_r])
+    trail = prev_trail[-120:]
+
     server_ts = now.isoformat()
     normalized = {
         "event_id": ping.event_id,
@@ -286,8 +306,9 @@ def validate_location_event(
         "active_order_id": primary_order_id,
         "active_order_ids": order_ids,
         "active_stop_id": ping.active_stop_id,
-        "lat": round(float(ping.lat), 6),
-        "lng": round(float(ping.lng), 6),
+        "lat": lat_r,
+        "lng": lng_r,
+        "trail": trail,
         "session_id": ping.session_id,
         "accuracy_m": round(float(ping.accuracy_m or 0.0), 1),
         "heading_deg": round(float(ping.heading_deg or 0.0), 1),
@@ -719,14 +740,14 @@ class TrackingService:
             rows = (
                 await self._conn.execute(
                     _sql(
-                        "COALESCE(CAST(json_extract(o.address_snapshot_json, '$.lat') AS REAL), a.lat)",
-                        "COALESCE(CAST(json_extract(o.address_snapshot_json, '$.lng') AS REAL), a.lng)",
+                        "COALESCE(NULLIF(CAST(json_extract(o.address_snapshot_json, '$.lat') AS REAL), 0.0), NULLIF(a.lat, 0.0))",
+                        "COALESCE(NULLIF(CAST(json_extract(o.address_snapshot_json, '$.lng') AS REAL), 0.0), NULLIF(a.lng, 0.0))",
                     ),
                     params,
                 )
             ).fetchall()
         except Exception:
-            rows = (await self._conn.execute(_sql("a.lat", "a.lng"), params)).fetchall()
+            rows = (await self._conn.execute(_sql("NULLIF(a.lat, 0.0)", "NULLIF(a.lng, 0.0)"), params)).fetchall()
         by_id = {str(r["stop_id"]): dict(r) for r in rows}
         found = [by_id[sid] for sid in requested if sid in by_id]
         if not found:
@@ -890,7 +911,7 @@ class TrackingService:
             rid = str(r["rider_id"])
             hot = hot_by_rider.get(rid)
             if hot and (not r.get("server_ts") or str(hot.get("server_ts") or "") >= str(r.get("server_ts") or "")):
-                for k in ("lat", "lng", "accuracy_m", "heading_deg", "speed_mps", "tracking_state",
+                for k in ("lat", "lng", "trail", "accuracy_m", "heading_deg", "speed_mps", "tracking_state",
                           "connectivity", "is_mock", "battery_pct", "last_seq", "session_id",
                           "device_ts", "server_ts", "active_order_id", "active_stop_id"):
                     if hot.get(k) is not None:
@@ -1005,7 +1026,7 @@ class TrackingService:
             if hot and (not server_ts or str(hot.get("server_ts") or "") >= str(server_ts or "")):
                 server_ts = hot.get("server_ts")
                 tracking_state = hot.get("tracking_state")
-                for _k in ("lat", "lng", "accuracy_m", "heading_deg", "speed_mps", "is_mock"):
+                for _k in ("lat", "lng", "trail", "accuracy_m", "heading_deg", "speed_mps", "is_mock"):
                     if hot.get(_k) is not None:
                         row[_k] = hot[_k]
 
@@ -1045,6 +1066,7 @@ class TrackingService:
             "tracking_active": freshness == "live",
             "lat": _lat if is_active else None,
             "lng": _lng if is_active else None,
+            "trail": (row.get("trail") or []) if is_active else [],
             "destination_lat": _dlat,
             "destination_lng": _dlng,
             "map_raster_tile_url": raster_url,
@@ -1176,6 +1198,7 @@ class _LocalShardHub:
                 "tracking_active": not is_stopped,
                 "lat": rider_obj.get("lat"),
                 "lng": rider_obj.get("lng"),
+                "trail": rider_obj.get("trail") or [],
                 "heading_deg": rider_obj.get("heading_deg"),
                 "speed_mps": rider_obj.get("speed_mps"),
                 "accuracy_m": rider_obj.get("accuracy_m"),

@@ -591,7 +591,22 @@ async def assign_order(
                 "SELECT COUNT(*) c FROM stops WHERE route_id = ?", (route_id,)
             )).fetchone()["c"]
             stop_id = new_uuid7()
-            pod_code = order.get("delivery_otp") or await _mint_stop_pod_otp(conn)
+            req_otp = True
+            if order.get("require_otp") is not None:
+                req_otp = bool(int(order["require_otp"]))
+            else:
+                try:
+                    from app.db_schema import user_columns  # noqa: PLC0415
+                    if "require_delivery_otp" in await user_columns(conn):
+                        urow = (await conn.execute(
+                            "SELECT require_delivery_otp FROM users WHERE id = ?",
+                            (order["user_id"],),
+                        )).fetchone()
+                        if urow is not None and urow["require_delivery_otp"] is not None:
+                            req_otp = bool(int(urow["require_delivery_otp"]))
+                except Exception:
+                    pass
+            pod_code = (order.get("delivery_otp") or await _mint_stop_pod_otp(conn)) if req_otp else None
             cols = "id, route_id, order_id, customer_id, seq, fulls_exp, empties_exp, version"
             vals: tuple = (stop_id, route_id, order_id, order["user_id"], int(n_stops) + 1,
                            int(order["n"]), int(order["e"]), 1)

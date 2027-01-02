@@ -68,6 +68,9 @@ class _PodSheetState extends State<PodSheet> {
   String? _errorMessage;
 
   bool get _isOfflineCustomer => widget.stop['is_offline_customer'] == true;
+  bool get _otpRequired => widget.stop['otp_required'] == null
+      ? !_isOfflineCustomer
+      : widget.stop['otp_required'] == true;
   int get _maxCapsMissing => math.max(0, _emptiesCount - _damagedEmpties);
 
   @override
@@ -171,7 +174,7 @@ class _PodSheetState extends State<PodSheet> {
   Future<void> _submitHandover() async {
     if (_submitState == _PodSubmitState.submitting) return;
     final otp = _otpController.text.trim();
-    if (!_isOfflineCustomer && otp.length < 4) {
+    if (_otpRequired && otp.length < 4) {
       setState(
         () => _errorMessage = 'Enter the 4-digit delivery OTP from customer',
       );
@@ -278,13 +281,6 @@ class _PodSheetState extends State<PodSheet> {
 
   Future<void> _submitCancel() async {
     if (_submitState == _PodSubmitState.submitting) return;
-    final otp = _cancelOtpController.text.trim();
-    if (otp.length < 4) {
-      setState(
-        () => _errorMessage = 'Enter the 4-digit cancellation OTP from vendor',
-      );
-      return;
-    }
 
     setState(() {
       _submitState = _PodSubmitState.submitting;
@@ -294,8 +290,8 @@ class _PodSheetState extends State<PodSheet> {
     try {
       await widget.api.cancelDelivery(
         stopId: widget.stop['id'].toString(),
-        cancelOtp: otp,
         reason: _cancelReason,
+        note: _failNoteController.text.trim(),
       );
       if (mounted) {
         unawaited(FormDraftStore.clear(_draftId));
@@ -483,8 +479,8 @@ class _PodSheetState extends State<PodSheet> {
         ),
         const SizedBox(height: AppSpacing.md),
 
-        // OTP Input (bypassed for offline/uneducated vendor-added customers)
-        if (_isOfflineCustomer) ...[
+        // OTP Input (bypassed for offline customers or customers who opted out)
+        if (!_otpRequired) ...[
           Container(
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
@@ -492,7 +488,9 @@ class _PodSheetState extends State<PodSheet> {
               borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
             ),
             child: Text(
-              'Offline customer — no OTP required',
+              _isOfflineCustomer
+                  ? 'Offline customer — no OTP required'
+                  : 'Customer chose direct delivery — no OTP required',
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -1283,35 +1281,11 @@ class _PodSheetState extends State<PodSheet> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Ask your vendor for the 4-digit cancellation OTP before cancelling this stop.',
+          'Cancel this stop directly without vendor approval. Your vendor and customer will be notified automatically.',
           style: TextStyle(
             fontSize: 14,
             height: 1.45,
             color: ShodashaTheme.inkSecondaryOf(context),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        TextField(
-          controller: _cancelOtpController,
-          enabled: !busy,
-          keyboardType: TextInputType.number,
-          maxLength: 4,
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => _submitCancel(),
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(4),
-          ],
-          onChanged: (_) {
-            if (_errorMessage != null) setState(() => _errorMessage = null);
-          },
-          decoration: InputDecoration(
-            labelText: 'Cancellation OTP (4-digit)',
-            hintText: 'Enter OTP from vendor',
-            counterText: '',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
-            ),
           ),
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1345,6 +1319,20 @@ class _PodSheetState extends State<PodSheet> {
               ? null
               : (v) =>
                     setState(() => _cancelReason = v ?? 'CUSTOMER_UNREACHABLE'),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _failNoteController,
+          enabled: !busy,
+          maxLines: 2,
+          maxLength: 200,
+          decoration: InputDecoration(
+            labelText: 'Note (optional)',
+            hintText: 'Add reason details for vendor',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(ShodashaTheme.radiusSm),
+            ),
+          ),
         ),
         AnimatedSize(
           duration: reduceMotion

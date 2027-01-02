@@ -113,6 +113,7 @@ class MePatchIn(BaseModel):
     language: str | None = Field(default=None, pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
     phone: str | None = Field(default=None, max_length=16)
     email: str | None = Field(default=None, max_length=254)
+    require_delivery_otp: bool | None = None
 
 
 def _service(conn=Depends(get_db_conn), verifier=Depends(get_verifier)) -> AuthService:
@@ -351,6 +352,7 @@ async def patch_me(
         language=payload.language,
         phone=payload.phone,
         email=payload.email,
+        require_delivery_otp=payload.require_delivery_otp,
     )
 
 

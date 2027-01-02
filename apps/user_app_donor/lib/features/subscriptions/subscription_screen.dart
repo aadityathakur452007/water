@@ -57,6 +57,8 @@ class SubscriptionScreen extends StatefulWidget {
 
 class _SubscriptionScreenState extends State<SubscriptionScreen> {
   late final SubscriptionController _controller;
+  bool? _otpRequired;
+  bool _otpSaving = false;
 
   @override
   void initState() {
@@ -64,8 +66,48 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     _controller = SubscriptionController(api: widget.api);
     if (widget.api.hasToken) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.api.hasToken) _controller.load();
+        if (mounted && widget.api.hasToken) {
+          _controller.load();
+          _loadOtpPref();
+        }
       });
+    }
+  }
+
+  Future<void> _loadOtpPref() async {
+    try {
+      final res = await widget.api.me();
+      final u = res['user'] is Map ? res['user'] as Map : res;
+      if (!mounted) return;
+      final val = u['require_delivery_otp'];
+      if (val is bool) {
+        setState(() => _otpRequired = val);
+      } else {
+        setState(() => _otpRequired = true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleOtpPref(bool next) async {
+    if (_otpSaving) return;
+    final prev = _otpRequired ?? true;
+    setState(() {
+      _otpRequired = next;
+      _otpSaving = true;
+    });
+    try {
+      await widget.api.patchMe({'require_delivery_otp': next});
+      if (!mounted) return;
+      _showMessage(
+        next ? 'Delivery OTP enabled' : 'Delivery OTP turned off',
+        tone: AppToastTone.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _otpRequired = prev);
+      _showMessage('Could not update OTP preference', tone: AppToastTone.error);
+    } finally {
+      if (mounted) setState(() => _otpSaving = false);
     }
   }
 
@@ -457,6 +499,42 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                   title: 'Head-managed plans',
                                   message: householdStrings['plansLocked']!,
                                   roleLabel: hhState.role.displayLabel,
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              if (canManagePlans && _otpRequired != null) ...[
+                                AppCard(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.md,
+                                    vertical: 4,
+                                  ),
+                                  child: SwitchListTile.adaptive(
+                                    contentPadding: EdgeInsets.zero,
+                                    secondary: Icon(
+                                      Icons.verified_user_outlined,
+                                      color: ShodashaTheme.blueAccentOf(context),
+                                    ),
+                                    title: Text(
+                                      'Delivery OTP',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                        color: ShodashaTheme.inkOf(context),
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      _otpRequired!
+                                          ? 'Verify deliveries with 4-digit OTP'
+                                          : 'Deliver directly without OTP',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: ShodashaTheme.mutedOf(context),
+                                      ),
+                                    ),
+                                    value: _otpRequired!,
+                                    activeTrackColor: ShodashaTheme.blue,
+                                    onChanged: _otpSaving ? null : _toggleOtpPref,
+                                  ),
                                 ),
                                 const SizedBox(height: 12),
                               ],

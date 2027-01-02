@@ -33,6 +33,7 @@ class RiderTrackingSnapshot {
     this.distanceFilterM = 25,
     this.lastLat,
     this.lastLng,
+    this.trail = const [],
     this.lastAccuracyM,
     this.lastSentAt,
     this.bufferedCount = 0,
@@ -56,6 +57,7 @@ class RiderTrackingSnapshot {
   final int distanceFilterM;
   final double? lastLat;
   final double? lastLng;
+  final List<List<double>> trail;
   final double? lastAccuracyM;
   final DateTime? lastSentAt;
   final int bufferedCount;
@@ -154,6 +156,7 @@ class RiderTrackingSnapshot {
     int? distanceFilterM,
     double? lastLat,
     double? lastLng,
+    List<List<double>>? trail,
     double? lastAccuracyM,
     DateTime? lastSentAt,
     int? bufferedCount,
@@ -178,6 +181,7 @@ class RiderTrackingSnapshot {
       distanceFilterM: distanceFilterM ?? this.distanceFilterM,
       lastLat: lastLat ?? this.lastLat,
       lastLng: lastLng ?? this.lastLng,
+      trail: trail ?? this.trail,
       lastAccuracyM: lastAccuracyM ?? this.lastAccuracyM,
       lastSentAt: lastSentAt ?? this.lastSentAt,
       bufferedCount: bufferedCount ?? this.bufferedCount,

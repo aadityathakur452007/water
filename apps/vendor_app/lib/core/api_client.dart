@@ -615,6 +615,8 @@ class ApiClient {
     required String phone,
     String address = '',
     String pincode = '',
+    double? lat,
+    double? lng,
     int? containerPaise,
     int openingHeld = 0,
     int openingDuesPaise = 0,
@@ -634,6 +636,8 @@ class ApiClient {
         'phone': phone,
         'address': address,
         'pincode': pincode,
+        'lat': ?lat,
+        'lng': ?lng,
         'container_paise': ?containerPaise,
         'opening_held': openingHeld,
         'opening_dues_paise': openingDuesPaise,
@@ -645,6 +649,31 @@ class ApiClient {
         'billing_cycle': billingCycle,
         'initial_paid_days': initialPaidDays,
       },
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> getCustomerHistory(
+    String customerId, {
+    int limit = 30,
+  }) async {
+    final raw = await send(
+      'GET',
+      '/vendor/customers/$customerId/history',
+      query: {'limit': '$limit'},
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
+  Future<Map<String, dynamic>> updateCustomerPin({
+    required String customerId,
+    required double lat,
+    required double lng,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/customers/$customerId/pin',
+      body: {'lat': lat, 'lng': lng},
     );
     return (raw as Map<String, dynamic>);
   }

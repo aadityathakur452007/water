@@ -1,12 +1,16 @@
 // Stop detail: emerald liquid-glass snapshot + explicit action hierarchy +
 // bottom-sheet RTO & Rider Cancel OTP flows.
 
+import 'dart:async' show unawaited;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:shodasha_core/shodasha_core.dart';
 import 'package:shodasha_ui/shodasha_ui.dart';
 import '../../core/vendor_locale.dart';
+import '../route/widgets/vendor_route_timeline.dart'
+    show formatVendorIstTime, launchVendorDeliveryWhatsApp;
 import '../sync/sync_controller.dart';
 import '../tracking/assign_rider_sheet.dart';
 import '../tracking/fleet_map_sheet.dart';
@@ -42,12 +46,28 @@ class StopDetailScreen extends StatefulWidget {
 
 class _StopDetailScreenState extends State<StopDetailScreen> {
   final ScrollController _scrollCtrl = ScrollController();
+  String _vendorName = '';
+  String _vendorPhone = '';
 
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_onChange);
     widget.controller.load(widget.stopId);
+    unawaited(_loadVendorProfile());
+  }
+
+  Future<void> _loadVendorProfile() async {
+    try {
+      final me = await widget.controller.api.me();
+      if (!mounted) return;
+      setState(() {
+        _vendorName = (me['name'] ?? '').toString().trim();
+        _vendorPhone = (me['phone'] ?? '').toString().trim();
+      });
+    } catch (_) {
+      // Non-fatal: WhatsApp confirmation still works without vendor phone.
+    }
   }
 
   void _onChange() {
@@ -959,13 +979,38 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     size: 20,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    vtr('डिलीवरी पूरी हुई', 'Delivery completed'),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: ShodashaTheme.successInkOf(context),
+                  Expanded(
+                    child: Text(
+                      vtr('डिलीवरी पूरी हुई', 'Delivery completed'),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: ShodashaTheme.successInkOf(context),
+                      ),
                     ),
                   ),
+                  if (phone.trim().isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () => unawaited(
+                        launchVendorDeliveryWhatsApp(
+                          context,
+                          customerName: name,
+                          customerPhone: phone,
+                          fullsDelivered: fullsExp,
+                          emptiesReturned: emptiesExp,
+                          cashCollectedPaise: cashCollectedPaise,
+                          senderName: _vendorName.isNotEmpty
+                              ? _vendorName
+                              : (riderName.isNotEmpty ? riderName : 'Vendor'),
+                          senderPhone: _vendorPhone,
+                          senderRoleLabel: 'Vendor',
+                          deliveredTimeLabel: formatVendorIstTime(
+                            (s['synced_at'] ?? '').toString(),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.chat_rounded, size: 17),
+                      label: const Text('WhatsApp'),
+                    ),
                 ],
               ),
             if (stopFailed)
@@ -1030,8 +1075,29 @@ class _StopDetailScreenState extends State<StopDetailScreen> {
                     isSubscription: isSubscription,
                     isAdvancePaid: isAdvancePaid,
                     isOfflineCustomer: s['is_offline_customer'] == true,
+                    otpRequired: s['otp_required'] is bool
+                        ? s['otp_required'] as bool
+                        : null,
                     tripleAlreadyDone: tripleDone,
                     onCompleted: widget.onCompleted,
+                    onDeliveredDetail: (fullsGiven, emptiesCount, cashPaise) {
+                      if (phone.trim().isEmpty || !mounted) return;
+                      unawaited(
+                        launchVendorDeliveryWhatsApp(
+                          context,
+                          customerName: name,
+                          customerPhone: phone,
+                          fullsDelivered: fullsGiven,
+                          emptiesReturned: emptiesCount,
+                          cashCollectedPaise: cashPaise,
+                          senderName: _vendorName.isNotEmpty
+                              ? _vendorName
+                              : (riderName.isNotEmpty ? riderName : 'Vendor'),
+                          senderPhone: _vendorPhone,
+                          senderRoleLabel: 'Vendor',
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
