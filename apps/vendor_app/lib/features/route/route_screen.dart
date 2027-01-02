@@ -22,6 +22,7 @@ import '../tracking/tracking_controller.dart';
 import 'guest_sale_sheet.dart';
 import 'route_controller.dart';
 import 'widgets/vendor_route_timeline.dart';
+import 'widgets/vendor_whatsapp_receipts_sheet.dart';
 
 part 'placed_sheet.dart';
 part 'widgets/route_widgets.dart';
@@ -354,6 +355,19 @@ class _RouteScreenState extends State<RouteScreen> {
                   iconSize: 28,
                   color: ShodashaTheme.mutedOf(context),
                 ),
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  curve: AppMotion.easeOut,
+                  alignment: Alignment.topCenter,
+                  child: c.pendingWhatsappReceipts.isNotEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.sm),
+                          child: _whatsappReceiptsBanner(c),
+                        )
+                      : const SizedBox.shrink(),
+                ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   c.error ?? vtr('रूट लोड नहीं हुआ', 'Could not load route'),
@@ -439,6 +453,19 @@ class _RouteScreenState extends State<RouteScreen> {
                       ? Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.sm),
                           child: _extraRequestsBanner(c),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  curve: AppMotion.easeOut,
+                  alignment: Alignment.topCenter,
+                  child: c.pendingWhatsappReceipts.isNotEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.sm),
+                          child: _whatsappReceiptsBanner(c),
                         )
                       : const SizedBox.shrink(),
                 ),
@@ -857,6 +884,94 @@ class _RouteScreenState extends State<RouteScreen> {
                   Icons.chevron_right_rounded,
                   size: 18,
                   color: successInk,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _whatsappReceiptsBanner(RouteController c) {
+    final pending = c.pendingWhatsappReceipts;
+    final count = pending.length;
+    final successInk = ShodashaTheme.successInkOf(context);
+    return LayeredGlassSurface(
+      borderRadius: AppGrid.rInner,
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => showVendorWhatsappReceiptsSheet(
+            context,
+            controller: c,
+            vendorName: _vendorName,
+            vendorPhone: _vendorPhone,
+          ),
+          borderRadius: BorderRadius.circular(AppGrid.rInner),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppGrid.x2,
+              AppGrid.x1,
+              AppGrid.x1,
+              AppGrid.x1,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.chat_bubble_outline_rounded,
+                  size: 19,
+                  color: successInk,
+                ),
+                const SizedBox(width: AppGrid.x1),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        count == 1
+                            ? '1 WhatsApp receipt ready'
+                            : '$count WhatsApp receipts ready',
+                        style: ShodashaType.bodyBoldOf(context).copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: ShodashaTheme.inkOf(context),
+                        ),
+                      ),
+                      Text(
+                        'Optional · Send from your number',
+                        style: ShodashaType.microOf(context),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  'Send',
+                  style: ShodashaType.microOf(context).copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: successInk,
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    unawaited(
+                      c.markWhatsappReceipts(
+                        pending.map((s) => s.id).toList(growable: false),
+                        'dismissed',
+                      ),
+                    );
+                  },
+                  tooltip: 'Ignore all receipts',
+                  constraints: const BoxConstraints(
+                    minWidth: 44,
+                    minHeight: 44,
+                  ),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: ShodashaTheme.mutedOf(context),
+                  ),
                 ),
               ],
             ),

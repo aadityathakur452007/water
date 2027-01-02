@@ -678,6 +678,18 @@ class ApiClient {
     return (raw as Map<String, dynamic>);
   }
 
+  Future<Map<String, dynamic>> markWhatsappReceipts({
+    required List<String> stopIds,
+    required String state,
+  }) async {
+    final raw = await send(
+      'POST',
+      '/vendor/stops/receipts/mark',
+      body: {'stop_ids': stopIds, 'state': state},
+    );
+    return (raw as Map<String, dynamic>);
+  }
+
   Future<Map<String, dynamic>> deleteCustomer(String customerId) async {
     final raw = await send('DELETE', '/vendor/customers/$customerId');
     return (raw as Map<String, dynamic>);

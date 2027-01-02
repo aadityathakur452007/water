@@ -141,16 +141,6 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 : 'Delivered · $emptiesCollected empties',
             tone: AppToastTone.success,
           );
-          final phone = stop['customer_phone']?.toString() ?? '';
-          if (phone.trim().isNotEmpty && mounted) {
-            unawaited(
-              _promptWhatsAppAfterDelivery(
-                stop: stop,
-                cashPaise: cashPaise,
-                emptiesCollected: emptiesCollected,
-              ),
-            );
-          }
         },
         onSuccess: () {
           complete('delivered');
@@ -178,39 +168,6 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
     complete('dismissed');
     return outcome.future;
-  }
-
-  Future<void> _promptWhatsAppAfterDelivery({
-    required Map<String, dynamic> stop,
-    required int cashPaise,
-    required int emptiesCollected,
-  }) async {
-    final custName = stop['customer_name']?.toString() ?? 'Customer';
-    final nowIst = formatIstTimeLabel(DateTime.now().toUtc().toIso8601String());
-    final send = await showAppDialog<bool>(
-      context: context,
-      title: 'Delivery marked successful',
-      message:
-          'Send a WhatsApp confirmation to $custName with your phone number?',
-      actions: [
-        const AppDialogAction<bool>(label: 'Later', value: false),
-        const AppDialogAction<bool>(
-          label: 'Send WhatsApp',
-          value: true,
-          isDefault: true,
-        ),
-      ],
-    );
-    if (send == true && mounted) {
-      await launchRiderDeliveryWhatsApp(
-        context,
-        stop: stop,
-        api: widget.api,
-        cashPaise: cashPaise,
-        emptiesReturned: emptiesCollected,
-        deliveredTimeLabel: nowIst,
-      );
-    }
   }
 
   @override

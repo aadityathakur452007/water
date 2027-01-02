@@ -231,3 +231,36 @@ def test_live_trail_accumulates_and_resets_on_new_session() -> None:
     s4, st4 = validate_location_event(p4, rider_id="r1", vendor_id="v1", last_state=s3, now_utc=now + _dt.timedelta(seconds=25))
     assert st4 == "accepted"
     assert len(s4["trail"]) == 1
+
+
+def test_vendor_whatsapp_receipt_mark_scoped_and_exposed() -> None:
+    raw, client = _setup("vendor")
+    raw.execute("UPDATE stops SET status = 'done' WHERE id = 's1'")
+    raw.execute("INSERT OR IGNORE INTO routes (id, vendor_id, date, status) VALUES ('r2', 'v2', date('now'), 'open')")
+    raw.execute(
+        "INSERT INTO stops (id, route_id, order_id, customer_id, seq, fulls_exp, empties_exp, status, version) "
+        "VALUES ('s_other', 'r2', 'o1', 'u1', 1, 1, 0, 'done', 1)"
+    )
+    raw.commit()
+
+    rt = client.get("/v1/vendor/routes/today")
+    assert rt.status_code == 200
+    s1 = next(s for s in rt.json()["stops"] if s["id"] == "s1")
+    assert s1["receipt_state"] == "pending"
+
+    # Cross-vendor stop update must affect 0 rows
+    other_res = client.post("/v1/vendor/stops/receipts/mark", json={"stop_ids": ["s_other"], "state": "dismissed"})
+    assert other_res.status_code == 200
+    assert other_res.json()["updated"] == 0
+
+    # Own stop mark as sent updates DB & surfaces on route reload
+    mark_res = client.post("/v1/vendor/stops/receipts/mark", json={"stop_ids": ["s1"], "state": "sent"})
+    assert mark_res.status_code == 200
+    assert mark_res.json()["updated"] == 1
+    rt2 = client.get("/v1/vendor/routes/today")
+    s1_after = next(s for s in rt2.json()["stops"] if s["id"] == "s1")
+    assert s1_after["receipt_state"] == "sent"
+
+    # Invalid state rejected
+    bad = client.post("/v1/vendor/stops/receipts/mark", json={"stop_ids": ["s1"], "state": "invalid"})
+    assert bad.status_code == 400

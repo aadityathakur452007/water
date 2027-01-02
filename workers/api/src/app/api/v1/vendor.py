@@ -7,7 +7,7 @@ every endpoint, actor from the session, never the body).
 
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Any
+from typing import Any, Literal
 
 from app.api.auth_deps import require_role
 from app.api.deps import get_db_conn
@@ -135,6 +135,21 @@ async def routes_today(date: str | None = None, conn=Depends(get_db_conn), user=
 
 # 015: placed pool for the Pull button (simple, no geo/auto-assign).
 # 016: zone-scoped — vendor sees only their zones' placed orders.
+class ReceiptMarkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    stop_ids: list[str] = Field(min_length=1, max_length=200)
+    state: Literal["sent", "dismissed"]
+
+
+@router.post("/vendor/stops/receipts/mark")
+async def mark_whatsapp_receipts(
+    payload: ReceiptMarkIn,
+    conn=Depends(get_db_conn),
+    user=Depends(_vendor),
+):
+    return await _svc(conn).mark_receipt_state(_uid(user), payload.stop_ids, payload.state)
+
+
 @router.get("/vendor/placed")
 async def placed_orders(limit: int = Query(default=20, ge=1, le=50),
                  conn=Depends(get_db_conn), user=Depends(_vendor)):

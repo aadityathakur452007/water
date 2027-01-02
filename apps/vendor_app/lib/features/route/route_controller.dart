@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shodasha_core/shodasha_core.dart' show WhatsAppReceipt;
 
 import '../../core/api_client.dart';
 import '../../core/vendor_locale.dart';
@@ -57,6 +58,7 @@ class RouteStop {
     this.unpaidToday = false,
     this.isOfflineCustomer = false,
     this.otpRequired,
+    this.receiptState = 'pending',
   });
 
   final String id;
@@ -116,8 +118,61 @@ class RouteStop {
   final bool unpaidToday;
   final bool isOfflineCustomer;
   final bool? otpRequired;
+  final String receiptState;
 
   bool get isOtpRequired => otpRequired ?? !isOfflineCustomer;
+
+  bool get isReceiptPending =>
+      isDone &&
+      returnId.isEmpty &&
+      receiptState == 'pending' &&
+      WhatsAppReceipt.normalizeIndianDigits(customerPhone) != null;
+
+  RouteStop copyWith({String? receiptState}) => RouteStop(
+    id: id,
+    seq: seq,
+    customerName: customerName,
+    customerId: customerId,
+    customerPhone: customerPhone,
+    address: address,
+    fullsExpected: fullsExpected,
+    emptiesExpected: emptiesExpected,
+    cashDuePaise: cashDuePaise,
+    version: version,
+    status: status,
+    holdBlocked: holdBlocked,
+    holdReason: holdReason,
+    paymentMode: paymentMode,
+    totalPaise: totalPaise,
+    paymentStatus: paymentStatus,
+    paidSum: paidSum,
+    returnId: returnId,
+    orderId: orderId,
+    orderState: orderState,
+    depositDuePaise: depositDuePaise,
+    windowStart: windowStart,
+    items: items,
+    instructions: instructions,
+    lat: lat,
+    lng: lng,
+    pinSource: pinSource,
+    syncedAt: syncedAt,
+    failureReason: failureReason,
+    cashCollectedPaise: cashCollectedPaise,
+    riderId: riderId,
+    riderName: riderName,
+    jarsHeld: jarsHeld,
+    isSubscription: isSubscription,
+    isAdvancePaid: isAdvancePaid,
+    amountDuePaise: amountDuePaise,
+    orderAmountDuePaise: orderAmountDuePaise,
+    pastDuesPaise: pastDuesPaise,
+    dailyRatePaise: dailyRatePaise,
+    unpaidToday: unpaidToday,
+    isOfflineCustomer: isOfflineCustomer,
+    otpRequired: otpRequired,
+    receiptState: receiptState ?? this.receiptState,
+  );
 
   bool get isDone => status == 'done';
   bool get isFailed => status == 'failed';
@@ -202,6 +257,7 @@ class RouteStop {
     unpaidToday: j['unpaid_today'] == true,
     isOfflineCustomer: j['is_offline_customer'] == true,
     otpRequired: j['otp_required'] is bool ? j['otp_required'] as bool : null,
+    receiptState: (j['receipt_state'] ?? 'pending') as String,
   );
 }
 
@@ -232,6 +288,22 @@ class RouteController extends ChangeNotifier {
   int get pendingSync => _pendingSync;
   List<Map<String, dynamic>> get extraRequests => _extraRequests;
   int get doneCount => _stops.where((s) => s.isDone).length;
+  List<RouteStop> get pendingWhatsappReceipts =>
+      _stops.where((s) => s.isReceiptPending).toList(growable: false);
+
+  Future<void> markWhatsappReceipts(List<String> stopIds, String state) async {
+    if (stopIds.isEmpty) return;
+    final idSet = stopIds.toSet();
+    _stops = _stops
+        .map((s) => idSet.contains(s.id) ? s.copyWith(receiptState: state) : s)
+        .toList(growable: false);
+    _safeNotify();
+    try {
+      await _api.markWhatsappReceipts(stopIds: stopIds, state: state);
+    } catch (_) {
+      // Non-fatal: local optimistic state prevents overwhelming the vendor.
+    }
+  }
 
   bool _disposed = false;
   Future<void>? _loadInFlight;

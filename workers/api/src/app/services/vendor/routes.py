@@ -47,6 +47,7 @@ class VendorRoutesMixin:
         asnap = ", o.address_snapshot_json" if extra["address_snapshot_json"] else ""
         rid_col = ", s.rider_id, ru.name AS rider_name" if extra["rider_id"] else ""
         rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if extra["rider_id"] else ""
+        rec_col = ", s.receipt_state" if extra["receipt_state"] else ""
         from app.db_schema import (  # noqa: PLC0415
             order_columns,
             subscription_columns,
@@ -82,7 +83,7 @@ class VendorRoutesMixin:
                 " o.window_start, o.items AS order_items, o.idempotency_key AS order_idempotency_key,"
                 " a.label AS address_label, a.formatted AS address_text, a.pincode, a.lat, a.lng,"
                 f" u.name AS customer_name, u.phone AS customer_phone{pw_col}{off_col}{orig_col}{req_user_otp_col}{req_ord_otp_col}"
-                f"{rid_col}{vcr_col}{ij}{ins}{fr}{asnap}"
+                f"{rid_col}{rec_col}{vcr_col}{ij}{ins}{fr}{asnap}"
                 " FROM stops s"
                 " JOIN routes r ON r.id = s.route_id"
                 " LEFT JOIN orders o ON o.id = s.order_id"
@@ -1068,6 +1069,7 @@ class VendorRoutesMixin:
         snap_col = ", o.address_snapshot_json" if extra["address_snapshot_json"] else ""
         rid_col = ", s.rider_id, ru.name AS rider_name" if extra["rider_id"] else ""
         rid_join = " LEFT JOIN users ru ON ru.id = s.rider_id" if extra["rider_id"] else ""
+        rec_col = ", s.receipt_state" if extra["receipt_state"] else ""
         u_cols = await user_columns(self._conn)
         pw_col = ", u.password_hash" if "password_hash" in u_cols else ""
         off_col = ", u.is_offline_customer" if "is_offline_customer" in u_cols else ""
@@ -1246,9 +1248,29 @@ class VendorRoutesMixin:
         out["instructions"] = stop.get("instructions") or ""
         idem_key = str(out.pop("order_idempotency_key", None) or "")
         out["is_subscription"] = ":sub:" in idem_key or idem_key.startswith("sub:")
+        out["receipt_state"] = stop.get("receipt_state") or "pending"
         if out.get("order_state") == "cancelled" or str(out.get("failure_reason") or "").startswith("CANCELLED"):
             out["status"] = "cancelled"
         return out
+
+    async def mark_receipt_state(self, vendor_id: str, stop_ids: list[str], state: str) -> dict:
+        if state not in ("sent", "dismissed"):
+            raise ValidationError("Invalid receipt state", {"state": state})
+        cleaned = [s.strip() for s in stop_ids if isinstance(s, str) and s.strip()]
+        if not cleaned or len(cleaned) > 200:
+            raise ValidationError("Invalid stop_ids count", {"count": len(cleaned)})
+        if "receipt_state" not in await stop_columns(self._conn):
+            return {"updated": 0, "state": state}
+        placeholders = ",".join("?" for _ in cleaned)
+        with WRITE_LOCK:
+            cur = await self._conn.execute(
+                f"UPDATE stops SET receipt_state = ? "
+                f"WHERE id IN ({placeholders}) "
+                f"AND route_id IN (SELECT id FROM routes WHERE vendor_id = ?)",
+                (state, *cleaned, vendor_id),
+            )
+            self._conn.commit()
+        return {"updated": cur.rowcount or 0, "state": state}
 
     async def _idem_get(self, vendor_id: str, scoped: str) -> dict | None:
         row = (await self._conn.execute(
